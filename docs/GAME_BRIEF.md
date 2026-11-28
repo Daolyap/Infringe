@@ -111,7 +111,9 @@ DECIDE. The owner already uses Godot (4.7, Forward+) on Nightshade, so Godot is 
 ### 3.6 Your setup
 > What OS do you develop and play-test on? Can you run builds and play them yourself? How should builds reach you (zip, installer, browser link, store beta)?
 
-Windows. DECIDE build delivery (zipped Windows export from CI / GitHub release artifacts).
+Windows. Owner's PC: Ryzen 5 5600X, RTX 3070, 32 GB RAM. This is the reference machine for real performance numbers (the cloud container only has a software renderer).
+- **Standing offer for all of development:** the owner will run sessions on this PC. When something needs real hardware (GPU timings, feel tests, Windows export checks, anything the cloud can't verify), write a **handover**: what to run, what to look at, and what to report back.
+- Build delivery: DECIDE (zipped Windows export from CI / GitHub release artifacts).
 
 ---
 
