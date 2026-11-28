@@ -225,3 +225,23 @@ func test_gibs_never_rest_in_mid_air() -> void:
 	gibs.clear()
 	await ticks(2)
 	check(lod.batcher.count() == 0, "clear removes resting gibs too")
+
+
+func test_torn_off_parts_never_freeze_in_the_air() -> void:
+	var r := Ragdoll.spawn(_world(), Ragdoll.DEFAULT_VARIANT, Transform3D.IDENTITY)
+	await ticks(10)
+	r.kill()
+	await ticks(60)
+	# The body lies still; then an arm is torn off and thrown high.
+	var piece := r.sever("upperarm_l")
+	(r.bodies["upperarm_l"] as RigidBody3D).linear_velocity = Vector3(0, 14, 0)
+	(r.bodies["forearm_l"] as RigidBody3D).linear_velocity = Vector3(0, 14, 0)
+	(r.bodies["hand_l"] as RigidBody3D).linear_velocity = Vector3(0, 14, 0)
+	var froze_high := false
+	for i in 600:
+		await ticks(1)
+		if r.frozen and r.segment_position("upperarm_l").y > 0.6:
+			froze_high = true
+			break
+	check(not froze_high, "froze while the arm was in the air (%.2f m)" % r.segment_position("upperarm_l").y)
+	check(r.segment_position("upperarm_l").y < 0.6, "the arm came down")

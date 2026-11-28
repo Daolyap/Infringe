@@ -54,3 +54,53 @@ func test_oldest_corpses_bake_past_the_budget() -> void:
 	check(surf > 3 and surf < 40, "a handful of surfaces, one per material")
 	check(shapes >= 14, "collision kept (%d shapes, head burst)" % shapes)
 	Tuning.reload()
+
+
+func test_corpses_near_you_stay_real_and_baked_ones_come_back() -> void:
+	Tuning.reload()
+	Tuning.set_value("lod.budget.corpse.frozen", 0)
+	var w := world()
+	var f := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(200, 0.2, 200)
+	cs.shape = box
+	f.add_child(cs)
+	f.position = Vector3(0, -0.1, 0)
+	w.add_child(f)
+	var cam := Camera3D.new()
+	w.add_child(cam)
+	cam.global_position = Vector3(0, 1.7, 5)
+	cam.make_current()
+	var keeper := CorpseKeeper.new()
+	w.add_child(keeper)
+	var near_one := Ragdoll.spawn(w, Ragdoll.DEFAULT_VARIANT, Transform3D(Basis(), Vector3(0, 0, 0)))
+	var far_one := Ragdoll.spawn(w, Ragdoll.DEFAULT_VARIANT, Transform3D(Basis(), Vector3(0, 0, -60)))
+	await ticks(10)
+	far_one.take_hit("forearm_r", 2500.0, true, far_one.segment_position("forearm_r"), Vector3.BACK, Vector3.ZERO)
+	near_one.kill()
+	far_one.kill()
+	for i in 60:
+		await ticks(10)
+		if keeper.baked_count() >= 1 and near_one.frozen:
+			break
+	await ticks(30)
+	check(is_instance_valid(near_one), "the corpse near you is still a real body")
+	check(keeper.baked_count() == 1, "only the far one baked (%d)" % keeper.baked_count())
+	# Walk over to the baked one: it comes back as a real, hittable body.
+	cam.global_position = Vector3(0, 1.7, -55)
+	await ticks(30)
+	# (The first corpse is now 60 m behind you, so it may bake in turn.)
+	var back: Ragdoll
+	for r in w.get_children():
+		if r is Ragdoll and r != near_one:
+			back = r
+	check(back != null, "a ragdoll stands in for the baked corpse")
+	if back:
+		check(not back.is_alive(), "still dead")
+		check(back.damage.severed.has("forearm_r"), "keeps its missing forearm")
+		check(back.segment_position("torso_lower").distance_to(Vector3(0, 0, -60)) < 2.0, "where it lay")
+		back.take_hit("head", 9000.0, true, back.segment_position("head"), Vector3.BACK, Vector3.ZERO)
+		await ticks(3)
+		check(back.damage.destroyed.has("head"), "and you can keep mutilating it")
+	Tuning.reload()

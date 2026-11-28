@@ -119,7 +119,10 @@ static func scene_for(p_variant: String) -> PackedScene:
 	return _scenes[p_variant]
 
 
-func build() -> void:
+## `register`: hook up blood, gibs, hit pause, guts and the corpse keeper.
+## A restored corpse registers only after it has been put back together, so
+## rebuilding it sprays no blood.
+func build(register := true) -> void:
 	plan = BodyPlan.load_variant(variant)
 	damage = BodyDamage.new(plan)
 	add_to_group("ragdolls")
@@ -149,6 +152,11 @@ func build() -> void:
 			_make_joint(seg)
 	_collision_exceptions()
 	_ignore_corpses_underfoot()
+	if register:
+		register_systems()
+
+
+func register_systems() -> void:
 	if is_inside_tree():
 		for group in ["blood_system", "gibs", "hitstop", "viscera", "corpse_keeper"]:
 			var sys := get_tree().get_first_node_in_group(group)
@@ -675,11 +683,19 @@ func _settle(delta: float) -> void:
 	# Calm when at most one segment is still moving: one buzzing limb against a
 	# contact must not keep a whole corpse awake (the damping below settles it).
 	var moving := 0
+	var flying := false
 	for seg: String in bodies:
+		if damage.destroyed.has(seg):
+			continue
 		var b: RigidBody3D = bodies[seg]
-		if b.linear_velocity.length() > 0.35 or b.angular_velocity.length() > 2.5:
+		var lv := b.linear_velocity.length()
+		if lv > 0.35 or b.angular_velocity.length() > 2.5:
 			moving += 1
-	var calm := moving <= 1
+		# A torn-off part still travelling is not "one buzzing limb": freezing
+		# now would leave it hanging in the air.
+		if lv > 1.0:
+			flying = true
+	var calm := moving <= 1 and not flying and _pieces_grounded()
 	_calm = _calm + delta if calm else 0.0
 	_dead_time += delta
 	# Fallback: a corpse long dead that is no longer travelling is settled, whatever its limbs do.
@@ -689,7 +705,7 @@ func _settle(delta: float) -> void:
 			if (bodies[seg] as RigidBody3D).linear_velocity.length() > 0.5:
 				travelling = true
 				break
-		if not travelling:
+		if not travelling and _pieces_grounded():
 			_calm = maxf(_calm, Tuning.number("body.settle_freeze_after", 2.5) + 0.01)
 	var damp_after := Tuning.number("body.settle_damp_after", 1.0)
 	if _calm > damp_after:
@@ -702,6 +718,96 @@ func _settle(delta: float) -> void:
 			var b: RigidBody3D = bodies[seg]
 			b.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 			b.freeze = true
+
+
+## Every separate piece of this body (the trunk and each torn-off part) is
+## touching something: nothing is in mid-air, so freezing leaves nothing
+## hanging.
+func _pieces_grounded() -> bool:
+	for v in visuals:
+		var touching := false
+		for seg: String in v["segs"]:
+			if damage.destroyed.has(seg) or not bodies.has(seg):
+				continue
+			if (bodies[seg] as RigidBody3D).get_contact_count() > 0:
+				touching = true
+				break
+		if not touching and not (v["segs"] as Dictionary).is_empty():
+			var any_alive := false
+			for seg: String in v["segs"]:
+				if not damage.destroyed.has(seg):
+					any_alive = true
+			if any_alive:
+				return false
+	return true
+
+
+# --- Saving and restoring a corpse (CorpseKeeper bakes far ones) -----------
+
+## Everything needed to rebuild this corpse exactly as it lies.
+func capture() -> Dictionary:
+	var xf := {}
+	for seg: String in bodies:
+		xf[seg] = (bodies[seg] as Node3D).global_transform
+	return {"variant": variant, "look_seed": look_seed, "xform": global_transform, "bodies": xf,
+		"severed": damage.severed.keys(), "destroyed": damage.destroyed.keys(),
+		"broken": damage.broken.keys(), "wounds": wounds.duplicate(true), "taken": damage.taken.duplicate()}
+
+
+## A corpse rebuilt from capture(): same pose, missing parts, wounds and look,
+## frozen where it lay and fully hittable again. No blood, no hit pause.
+static func restore(parent: Node, state: Dictionary) -> Ragdoll:
+	var r := Ragdoll.new()
+	r.variant = state["variant"]
+	r.look_seed = int(state["look_seed"])
+	r.name = "Ragdoll_%s" % r.variant
+	parent.add_child(r)
+	r.global_transform = state["xform"]
+	r.build(false)
+	r.damage.alive = false
+	r.kinematic = false
+	for seg: String in r.plan.order:
+		if seg in state["destroyed"]:
+			r._destroy_quietly(seg)
+	for seg: String in r.plan.order:
+		if seg in state["severed"] and r.joints.has(seg):
+			r.sever(seg)
+	for seg: String in state["broken"]:
+		r.damage.broken[seg] = true
+	r.damage.taken.merge(state["taken"], true)
+	r.wounds = (state["wounds"] as Dictionary).duplicate(true)
+	if not r.wounds.is_empty():
+		r.unmerge()
+	var xf: Dictionary = state["bodies"]
+	for seg: String in xf:
+		if r.bodies.has(seg):
+			var b := r.bodies[seg] as RigidBody3D
+			b.global_transform = xf[seg]
+			b.linear_velocity = Vector3.ZERO
+			b.angular_velocity = Vector3.ZERO
+			b.reset_physics_interpolation()
+	r.settle_now()
+	r._wounds_dirty = true
+	for v in r.visuals:
+		r._apply_visibility(v)
+		r._drive(v)
+		r._update_wounds(v)
+	r.register_systems()
+	return r
+
+
+## A burst segment without the burst: gone, no collision, no signals.
+func _destroy_quietly(seg: String) -> void:
+	damage.destroyed[seg] = true
+	if joints.has(seg):
+		sever(seg)
+	for c in plan.order:
+		if plan.parent_of(c) == seg and joints.has(c):
+			sever(c)
+	var b := bodies[seg] as RigidBody3D
+	b.collision_layer = 0
+	b.collision_mask = 0
+	b.freeze = true
 
 
 ## Freeze a corpse where it lies right now (a rewind does this to every corpse:

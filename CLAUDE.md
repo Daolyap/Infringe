@@ -78,6 +78,8 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - Gore is detailed and physical: never primitives as people, blobs for blood, or flat red smears.
 
 ## Rules that bite
+- Corpses near you must stay real (the owner mutilates the dead): CorpseKeeper bakes only corpses beyond `lod.corpse_bake_m` (30 m), restores baked ones within `lod.corpse_restore_m` (18 m) via `Ragdoll.capture()` / `Ragdoll.restore()` (pose, missing parts, wounds, look; no blood or hit pause because systems register after rebuilding), and bakes the farthest only past a hard cap (≥ 40).
+- A corpse freezes only when every separate piece (trunk and each torn-off part) is touching something and nothing moves faster than 1 m/s: "at most one moving segment" let a flying torn-off arm freeze in mid-air.
 - Gibs rest only after touching something and being still ~0.35 s (a gib at the top of its arc is slow too: the old 'slow after 4 s' rule and freezing the oldest at the cap left gibs hanging in the sky). Resting gibs become MeshBatcher instances (no nodes); over the live cap the oldest is removed unless it has landed.
 - "Clear" (Bench.clear, gore pad) clears every gore system: ragdolls, corpses, gibs, guts, blood in flight and bleeders, screen blood. Blood on surfaces stays. New gore systems need a `clear()` and a place in that list.
 - A living person grabbed or thrown must be knocked out (`Ragdoll.knock_out`): the standing pose otherwise fights the hold (stiff floating pose) and drags a thrown body back to `home`.

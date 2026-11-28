@@ -2,8 +2,9 @@ class_name CorpseKeeper
 extends Node3D
 ## Physics LOD for the dead (PLAN D5). A Ragdoll freezes itself once
 ## settled, but a frozen corpse is still 15 bodies, 14 joints and skinned
-## meshes. Past `lod.budget.corpse.frozen` frozen corpses, the oldest is
-## BAKED: its meshes become static meshes in their final pose (wounds and
+## meshes. Past `lod.budget.corpse.frozen` frozen corpses, the oldest one
+## more than `lod.corpse_bake_m` from the camera is BAKED (corpses near you
+## stay real, so you can keep mutilating them): its meshes become static meshes in their final pose (wounds and
 ## blood kept), its shapes move to one static body (you still walk over
 ## it), and the ragdoll is freed. Past `lod.budget.corpse.shadowed` baked
 ## corpses, older ones stop casting shadows; past `lod.budget.corpse.baked`
@@ -19,6 +20,8 @@ func _ready() -> void:
 
 
 func register(r: Ragdoll) -> void:
+	if not r.is_alive():
+		_frozen_order.append(r)  # a restored corpse
 	r.died.connect(func() -> void:
 		if not _frozen_order.has(r):
 			_frozen_order.append(r))
@@ -53,9 +56,29 @@ func _physics_process(dt: float) -> void:
 	for r in _frozen_order:
 		if r.frozen:
 			frozen.append(r)
+	var cam := get_viewport().get_camera_3d()
+	var eye := cam.global_position if cam else Vector3.INF
+	var far_m := Tuning.number("lod.corpse_bake_m", 30.0)
+	var per := int(Tuning.number("lod.corpse_bakes_per_check", 3))
 	var over := frozen.size() - int(Tuning.number("lod.budget.corpse.frozen", 24))
-	for i in mini(over, int(Tuning.number("lod.corpse_bakes_per_check", 3))):
-		bake(frozen[i])
+	var done := 0
+	# Oldest first, but only those out of reach.
+	for r in frozen:
+		if over - done <= 0 or done >= per:
+			break
+		if r.segment_position("torso_lower").distance_to(eye) > far_m:
+			bake(r)
+			done += 1
+	# Hard cap: if far too many lie near you, the farthest go anyway.
+	var hard := maxi(int(Tuning.number("lod.budget.corpse.frozen", 24) * Tuning.number("lod.corpse_hard_cap_k", 3.0)),
+			int(Tuning.number("lod.corpse_hard_cap_min", 40)))
+	if frozen.size() - done > hard:
+		var rest := frozen.filter(func(x: Ragdoll) -> bool: return is_instance_valid(x) and not x.is_queued_for_deletion())
+		rest.sort_custom(func(a: Ragdoll, b: Ragdoll) -> bool:
+			return a.segment_position("torso_lower").distance_to(eye) > b.segment_position("torso_lower").distance_to(eye))
+		for i in mini(rest.size() - hard, per):
+			bake(rest[i])
+	_restore_near(eye)
 	_shadows()
 	var too_many := _baked.size() - int(Tuning.number("lod.budget.corpse.baked", 400))
 	for i in maxi(too_many, 0):
@@ -110,6 +133,8 @@ func bake(r: Ragdoll) -> Node3D:
 		for i in mats.size():
 			mi2.set_surface_override_material(i, mats[i])
 		root.add_child(mi2)
+	root.set_meta("state", r.capture())
+	root.set_meta("at", r.segment_position("torso_lower"))
 	var body := StaticBody3D.new()
 	body.collision_layer = 2
 	body.collision_mask = 0
@@ -206,6 +231,29 @@ static func skin_pose(mi: MeshInstance3D, skel: Skeleton3D) -> ArrayMesh:
 			arrays[Mesh.ARRAY_TANGENT] = tans
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return out
+
+
+## Baked corpses you come back to become real bodies again (frozen, as they lay).
+func _restore_near(eye: Vector3) -> void:
+	var near_m := Tuning.number("lod.corpse_restore_m", 18.0)
+	var n := 0
+	for i in range(_baked.size() - 1, -1, -1):
+		if n >= int(Tuning.number("lod.corpse_restores_per_check", 2)):
+			break
+		var b: Node3D = _baked[i]
+		if not is_instance_valid(b) or not b.has_meta("state"):
+			continue
+		if (b.get_meta("at") as Vector3).distance_to(eye) < near_m:
+			restore(b)
+			n += 1
+
+
+func restore(b: Node3D) -> Ragdoll:
+	var state: Dictionary = b.get_meta("state")
+	_baked.erase(b)
+	b.queue_free()
+	var parent := get_parent()
+	return Ragdoll.restore(parent, state)
 
 
 func _shadows() -> void:

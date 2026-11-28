@@ -68,7 +68,12 @@
     "evict_min_active_s": 1.0,
     "evict_min_still_s": 0.15,
     "transitions_per_tick": 40,
-    "corpse_bakes_per_check": 3
+    "corpse_bakes_per_check": 3,
+    "corpse_bake_m": 30.0,
+    "corpse_restore_m": 18.0,
+    "corpse_hard_cap_k": 3.0,
+    "corpse_restores_per_check": 2,
+    "corpse_hard_cap_min": 40
   },
   "destruction": {
     "shatter_dv": 6.0
