@@ -99,6 +99,7 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - Autonomous within a milestone; check in at milestones and on taste decisions.
 - **Ask the owner about a third-person toggle when flight works (M5).**
 - Ask before anything outward-facing (releases, store pages, posting).
+- Don't watch the repo or PRs (no PR subscriptions, no check-in tasks).
 
 ## Workflow
 1. Rules and physics changes get a test first; tests must pass.

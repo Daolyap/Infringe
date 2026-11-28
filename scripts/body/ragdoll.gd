@@ -760,15 +760,22 @@ func sever(seg: String) -> Node3D:
 	var j: Joint3D = joints[seg]
 	joints.erase(seg)
 	j.queue_free()
-	var sub := plan.subtree(seg)
-	# Find the visual that currently holds this segment and split it.
+	# Find the visual that currently holds this segment and split it. The new
+	# piece takes only the segments still attached there: limbs already torn
+	# off below this cut live in their own piece. (Taking the whole subtree
+	# drew a second copy of them, stretched between the two pieces.)
+	var sub := PackedStringArray()
 	for v in visuals:
 		var segs: Dictionary = v["segs"]
 		if segs.has(seg):
-			for s in sub:
-				segs.erase(s)
+			for s in plan.subtree(seg):
+				if segs.has(s):
+					sub.append(s)
+					segs.erase(s)
 			_finish_visual(v)
 			break
+	if sub.is_empty():
+		sub.append(seg)
 	var piece := _add_visual(sub)
 	_finish_visual(piece)
 	for s in sub:

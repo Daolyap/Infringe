@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore", "gore_multi"]
 
 
 static func names() -> PackedStringArray:
@@ -38,6 +38,24 @@ static func build(scenario: String, root: Node) -> Callable:
 				it["crouch"] = t >= 0.0 and t < 0.9
 				it["jump"] = t >= 0.88 and t < 0.92
 				it["look"] = Vector2.ZERO if t < 1.2 else Vector2(0, -0.012)
+	if scenario == "gore_multi":
+		# Like pressing "Tear a limb off" again and again on one body.
+		var pad2 := (main.world as TestRange).get_node("GorePad") as GorePad
+		var at2 := TestRange.GORE_PAD + Vector3(0, 0.1, 0)
+		var p2 := pad2.spawn_person(Transform3D(Basis(), at2))
+		r.global_transform = Transform3D(Basis(), at2 + Vector3(0, 0, 3.0))
+		var seq := ["forearm_l", "upperarm_l", "thigh_r", "shin_l", "upperarm_r", "head", "thigh_l"]
+		var hit_i := [0]
+		return func(t: float) -> void:
+			r.global_position = at2 + Vector3(1.5, 0, 3.5)
+			r.head.rotation.x = deg_to_rad(-30.0)
+			if t >= 0.3 + hit_i[0] * 0.35 and hit_i[0] < seq.size():
+				var seg: String = seq[hit_i[0]]
+				hit_i[0] += 1
+				if not p2.damage.severed.has(seg):
+					p2.wake()
+					var dir := Vector3(0.3, 0.1, -1).normalized()
+					p2.take_hit(seg, 5000.0, true, p2.segment_position(seg), dir, dir * 250.0)
 	if scenario == "gore":
 		var pad := (main.world as TestRange).get_node("GorePad") as GorePad
 		var at := TestRange.GORE_PAD + Vector3(0, 0.1, 0)

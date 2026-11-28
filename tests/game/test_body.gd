@@ -73,3 +73,31 @@ func test_head_off_kills_and_bleeds_on_the_floor() -> void:
 	check(r.damage.severed.has("head") or r.damage.severed.size() > 0, "head (or neck) severed: %s" % str(r.damage.severed.keys()))
 	note("splats %d" % canvas.splat_log.size())
 	check(canvas.splat_log.size() > 5, "blood reached the floor")
+
+
+func test_cutting_above_an_earlier_cut_makes_no_duplicate_piece() -> void:
+	var r := Ragdoll.spawn(_world(), Ragdoll.DEFAULT_VARIANT, Transform3D.IDENTITY)
+	await ticks(20)
+	r.sever("forearm_l")
+	await ticks(20)
+	r.sever("upperarm_l")
+	await ticks(20)
+	# Each segment is shown by exactly one visual.
+	for seg in r.plan.order:
+		var holders := 0
+		for v in r.visuals:
+			if (v["segs"] as Dictionary).has(seg):
+				holders += 1
+		check(holders == 1, "%s is in %d visuals" % [seg, holders])
+	# No visible part flies far from its body: every bone of a segment a
+	# visual shows stays within 1 m of the body driving it.
+	var bone_seg: Array = r.get("_bone_seg")
+	for v in r.visuals:
+		var skel: Skeleton3D = v["skeleton"]
+		for i in skel.get_bone_count():
+			if not (v["segs"] as Dictionary).has(bone_seg[i]):
+				continue
+			var bone_w := skel.global_transform * skel.get_bone_global_pose(i)
+			var drv: String = (v["drivers"] as PackedStringArray)[i]
+			var d := bone_w.origin.distance_to(r.segment_position(drv))
+			check(d < 1.0, "bone %s is %.2f m from %s" % [skel.get_bone_name(i), d, drv])
