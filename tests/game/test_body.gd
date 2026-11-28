@@ -153,3 +153,31 @@ func test_ordinary_hits_never_burst() -> void:
 		r.take_hit("thigh_l", 600.0, true, r.segment_position("thigh_l"), Vector3.BACK, Vector3.ZERO)
 	await ticks(5)
 	check(r.damage.destroyed.is_empty(), "many smaller hits cut, they don't burst")
+
+
+func test_corpse_pools_blood_on_a_raised_floor() -> void:
+	var w := _world()
+	var blood := BloodSystem.new()
+	w.add_child(blood)
+	# A slab whose top is 0.1 m up, like the gore pad (pools used to assume y = 0).
+	var slab := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(10, 0.1, 10)
+	cs.shape = box
+	slab.add_child(cs)
+	slab.position = Vector3(0, 0.05, 0)
+	w.add_child(slab)
+	var canvas := BloodCanvas.new()
+	w.add_child(canvas)
+	canvas.setup(Vector3(-5, 0.1, -5), Vector3.RIGHT, Vector3.BACK, Vector2(10, 10), 16.0)
+	var r := Ragdoll.spawn(w, Ragdoll.DEFAULT_VARIANT, Transform3D(Basis(), Vector3(0, 0.1, 0)))
+	await ticks(10)
+	r.kill()
+	await ticks(600)
+	var big := 0
+	for sp: Array in canvas.splat_log:
+		if float(sp[2]) / canvas.px_per_m > 0.3:
+			big += 1
+	note("splats %d, pool-sized %d" % [canvas.splat_log.size(), big])
+	check(big > 3, "a pool spreads under the corpse")

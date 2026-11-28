@@ -55,12 +55,35 @@ func register(r: Ragdoll) -> void:
 	r.wounded.connect(_on_wound.bind(r))
 	r.severed.connect(_on_sever.bind(r))
 	r.burst.connect(_on_burst.bind(r))
+	r.hit_taken.connect(_on_hit.bind(r))
+	r.died.connect(_on_died.bind(r))
+
+
+## Any heavy blow bursts blood out of the impact, more the harder it hits
+## (superhuman punches are kJ). Blunt hits below ~250 J only bruise.
+func _on_hit(seg: String, energy: float, point: Vector3, dir: Vector3, r: Ragdoll) -> void:
+	if energy < Tuning.number("gore.hit_blood_min_j", 250.0) or r.damage.destroyed.has(seg):
+		return
+	var k := Tuning.number("gore.blood_amount", 2.0)
+	var n := int(clampf(energy / 35.0, 6.0, 160.0) * k)
+	var d := dir if dir.length() > 0.01 else (point - r.segment_position("torso_lower")).normalized()
+	spray(point, d, n, 2.0, 7.0 + minf(energy / 800.0, 6.0), 0.9, 0.003, 0.014)
+	spray(point, -d, int(n * 0.25), 0.8, 3.0, 0.8, 0.003, 0.01)
+
+
+## The dead keep bleeding: a slow seep from the chest that pools under the
+## body once it has settled, for a long time.
+func _on_died(r: Ragdoll) -> void:
+	for seg in ["torso_upper", "torso_lower"]:
+		if r.bodies.has(seg) and not r.damage.destroyed.has(seg):
+			_add_bleeder(r, seg, r.segment_position(seg), Vector3.DOWN, 2.0, 0.2, 0.0,
+					Tuning.number("gore.corpse_seep_s", 40.0))
 
 
 # --- Sources ---------------------------------------------------------------
 
 func _on_wound(seg: String, point: Vector3, dir: Vector3, energy: float, kind: int, r: Ragdoll) -> void:
-	var k := Tuning.number("gore.blood_amount", 1.0)
+	var k := Tuning.number("gore.blood_amount", 2.0)
 	if kind == Ragdoll.EXIT:
 		# Spray out of the exit along the round's path.
 		spray(point, dir, int(clampf(energy / 9.0, 8, 35) * k), 2.5, 7.5, 0.55, 0.002, 0.009)
@@ -74,22 +97,23 @@ func _on_sever(seg: String, _piece: Node3D, r: Ragdoll) -> void:
 	var parent := r.plan.parent_of(seg)
 	var jp: Vector3 = r.global_transform * r._joint_pos(seg)
 	var from_parent := (r.segment_position(seg) - jp).normalized()
-	var k := Tuning.number("gore.blood_amount", 1.0)
-	spray(jp, from_parent, int(30 * k), 2.0, 6.0, 0.7, 0.003, 0.011)
+	var k := Tuning.number("gore.blood_amount", 2.0)
+	spray(jp, from_parent, int(70 * k), 2.0, 8.0, 0.8, 0.003, 0.016)
+	spray(jp, -from_parent, int(25 * k), 1.0, 4.0, 0.9, 0.003, 0.012)
 	# Arterial pumping from both stumps: the attached side pulses with the heart.
-	_add_bleeder(r, parent, jp, from_parent, 55.0 * k, 3.2, 1.25, 9.0)
-	_add_bleeder(r, seg, jp, -from_parent, 30.0 * k, 1.6, 0.0, 5.0)
+	_add_bleeder(r, parent, jp, from_parent, 70.0 * k, 3.6, 1.25, Tuning.number("gore.stump_bleed_s", 22.0))
+	_add_bleeder(r, seg, jp, -from_parent, 30.0 * k, 1.6, 0.0, Tuning.number("gore.stump_bleed_s", 22.0) * 0.6)
 
 
 ## A body part blown apart: a wide burst of blood along the blow, mist, and
 ## every stump it leaves pumping hard. Scales with the part's mass.
 func _on_burst(seg: String, at: Vector3, dir: Vector3, _energy: float, r: Ragdoll) -> void:
-	var k := Tuning.number("gore.blood_amount", 1.0)
+	var k := Tuning.number("gore.blood_amount", 2.0)
 	var kg := r.plan.segment_mass(seg)
 	var n := int(clampf(kg * 14.0, 60.0, 400.0) * k)
 	var d := dir if dir.length() > 0.01 else Vector3.UP
 	spray(at, d, n, 3.0, 13.0, 1.1, 0.003, 0.022)
-	spray(at, Vector3.UP, int(n * 0.35), 1.0, 5.0, 1.4, 0.004, 0.015)
+	spray(at, Vector3.UP, int(n * 0.3), 0.5, 3.0, 1.4, 0.004, 0.015)
 	var mist := get_tree().get_first_node_in_group("blood_mist") as BloodMist
 	if mist:
 		mist.puff(at, d, clampf(kg / 8.0, 0.5, 2.0))
@@ -123,7 +147,11 @@ func spray(p: Vector3, dir: Vector3, count: int, v_min: float, v_max: float, con
 			drops.pop_front()
 		var jitter := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * cone
 		var d := (dir + jitter).normalized()
-		drops.append({"p": p + d * 0.01, "v": d * _rng.randf_range(v_min, v_max), "r": _rng.randf_range(r_min, r_max), "life": 3.0})
+		# Skewed to slow drops: spatter is dense near the source and thins out
+		# with distance; big drops are rare.
+		var speed := v_min + (v_max - v_min) * pow(_rng.randf(), 1.8)
+		var rad := r_min + (r_max - r_min) * pow(_rng.randf(), 2.2)
+		drops.append({"p": p + d * 0.01, "v": d * speed, "r": rad, "life": 3.0})
 
 
 # --- Simulation ------------------------------------------------------------
@@ -156,11 +184,11 @@ func _update_bleeders(dt: float) -> void:
 		var pulse := 1.0
 		if float(b["hz"]) > 0.0:
 			pulse = 0.25 + 0.75 * pow(maxf(0.0, sin(float(b["t"]) * TAU * float(b["hz"]))), 3.0)
-		var near_floor := p.y < 0.35 and body.linear_velocity.length() < 0.3
+		var near_floor := body.linear_velocity.length() < 0.3 and _rng.randf() < 0.25
 		if near_floor:
-			_grow_pool(b, p, dt, pressure)
+			_grow_pool(b, p, dt * 4.0, pressure)  # checked on ~1 tick in 4
 		var moving := body.linear_velocity.length()
-		if p.y < 0.3 and moving > 0.5:
+		if moving > 0.5:
 			_smear(p, body.linear_velocity, dt)
 		b["acc"] = float(b["acc"]) + float(b["rate"]) * pressure * pulse * dt
 		while float(b["acc"]) >= 1.0:
@@ -170,25 +198,39 @@ func _update_bleeders(dt: float) -> void:
 	bleeders = keep
 
 
+## The floor point under `p` (a ray down, not "y = 0": floors aren't all at 0).
+func _floor_under(p: Vector3) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.05, p + Vector3.DOWN * 1.5, WORLD_MASK)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit["position"] if not hit.is_empty() else Vector3.INF
+
+
 func _grow_pool(b: Dictionary, p: Vector3, dt: float, pressure: float) -> void:
-	var at := Vector3(p.x, 0.0, p.z)
+	var at := _floor_under(p)
+	if at == Vector3.INF or p.y - at.y > 0.4:
+		return
 	var c := _canvas_at(at, Vector3.UP)
 	if c == null:
 		return
 	if (b["pool_at"] as Vector3).distance_to(at) > 0.15:
 		b["pool_at"] = at
 		b["pool"] = 0.05
-	b["pool"] = minf(0.55, float(b["pool"]) + dt * 0.05 * pressure)
-	# A few soft overlapping splats per second as the pool spreads.
-	if _rng.randf() < dt * 3.0:
-		var jitter := Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1)) * float(b["pool"]) * 0.3
-		c.splat(at + jitter, float(b["pool"]), 0.18)
+	# Pools spread for as long as the wound feeds them, up to ~1.6 m across;
+	# overlapping pools from several bodies merge on the canvas.
+	b["pool"] = minf(Tuning.number("gore.pool_max_m", 0.8), float(b["pool"]) + dt * Tuning.number("gore.pool_grow_mps", 0.12) * maxf(pressure, 0.3))
+	if _rng.randf() < dt * 4.0:
+		var jitter := Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1)) * float(b["pool"]) * 0.45
+		c.splat(at + jitter, float(b["pool"]), Tuning.number("gore.pool_alpha", 0.4))
 
 
 func _smear(p: Vector3, vel: Vector3, dt: float) -> void:
-	var at := Vector3(p.x, 0.0, p.z)
+	if _rng.randf() >= dt * 20.0:
+		return
+	var at := _floor_under(p)
+	if at == Vector3.INF or p.y - at.y > 0.3:
+		return
 	var c := _canvas_at(at, Vector3.UP)
-	if c and _rng.randf() < dt * 20.0:
+	if c:
 		c.splat(at, 0.045, 0.28, vel, 2.6, 1)
 
 
@@ -240,8 +282,10 @@ func _land(p: Vector3, n: Vector3, v: Vector3, r: float) -> void:
 	if absf(n.y) < 0.5:
 		# Walls: a splat, then a run of blood down the wall.
 		c.splat(p, size, 0.85, tangential, 1.0 + graze * 2.0)
-		if r > 0.006:
-			c.splat(p + Vector3.DOWN * size * 2.0, size * 0.6, 0.6, Vector3.DOWN, 4.0, 1)
+		# Only the heavier drops run, each a different length.
+		if r > 0.007 and _rng.randf() < 0.6:
+			var run := _rng.randf_range(2.0, 7.5)
+			c.splat(p + Vector3.DOWN * size * run * 0.45, size * _rng.randf_range(0.4, 0.7), 0.6, Vector3.DOWN, run, 1)
 	else:
 		c.splat(p, size, 0.85, tangential, 1.0 + graze * 2.5)
 

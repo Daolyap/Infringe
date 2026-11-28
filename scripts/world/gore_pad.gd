@@ -38,6 +38,10 @@ func _ready() -> void:
 	canvas.bind(m)
 	mi.material_override = m
 	body.add_child(mi)
+	_wall("WallNorth", Vector3(0, 2.0, -SIZE * 0.5 - 0.15), Vector3(SIZE, 4.0, 0.3),
+			global_position + Vector3(-SIZE * 0.5, 4.0, -SIZE * 0.5), Vector3.RIGHT, Vector3.DOWN)
+	_wall("WallWest", Vector3(-SIZE * 0.5 - 0.15, 2.0, 0), Vector3(0.3, 4.0, SIZE),
+			global_position + Vector3(-SIZE * 0.5, 4.0, -SIZE * 0.5), Vector3.BACK, Vector3.DOWN)
 	DebugHook.button(self, "Gore pad", "Spawn a person in front of me", func() -> String:
 		var p := get_tree().get_first_node_in_group("player") as Node3D
 		var at := global_position + Vector3(0, 0.1, 0)
@@ -49,6 +53,38 @@ func _ready() -> void:
 		return tear_random_limb())
 	DebugHook.button(self, "Gore pad", "Burst the nearest (head, chest or limb)", func() -> String:
 		return burst_nearest())
+
+
+## A 4 m wall along one side of the pad whose face keeps blood: spatter,
+## and runs down it.
+func _wall(n: String, centre: Vector3, size: Vector3, corner: Vector3, u: Vector3, v: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = n
+	body.position = centre
+	add_child(body)
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	body.add_child(cs)
+	var c := BloodCanvas.new()
+	c.name = n + "Blood"
+	add_child(c)
+	var along := size.x if size.x > size.z else size.z
+	# The canvas sits on the wall's inner face (towards the pad).
+	var face := corner + (Vector3(0, 0, 0.0))
+	c.setup(face, u, v, Vector2(along, size.y), 48.0)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/blood_surface.gdshader")
+	m.set_shader_parameter("base_color", Color(0.5, 0.48, 0.45))
+	m.set_shader_parameter("base_roughness", 0.85)
+	c.bind(m)
+	mi.material_override = m
+	body.add_child(mi)
 
 
 func spawn_person(xf: Transform3D) -> Ragdoll:

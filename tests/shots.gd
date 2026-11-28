@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore", "gore_multi", "burst"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore", "gore_multi", "burst", "wall_burst"]
 
 
 static func names() -> PackedStringArray:
@@ -38,6 +38,27 @@ static func build(scenario: String, root: Node) -> Callable:
 				it["crouch"] = t >= 0.0 and t < 0.9
 				it["jump"] = t >= 0.88 and t < 0.92
 				it["look"] = Vector2.ZERO if t < 1.2 else Vector2(0, -0.012)
+	if scenario == "wall_burst":
+		# Bodies broken against the pad's north wall: spatter, runs, pools.
+		var pad4 := (main.world as TestRange).get_node("GorePad") as GorePad
+		var base := TestRange.GORE_PAD + Vector3(0, 0.1, -12.8)
+		var ppl: Array[Ragdoll] = []
+		for i in 3:
+			ppl.append(pad4.spawn_person(Transform3D(Basis(), base + Vector3(-1.6 + i * 1.6, 0, 0))))
+		var plan := [[0.3, 0, "torso_upper", 4000.0], [0.8, 1, "head", 12000.0], [1.3, 2, "torso_upper", 30000.0], [1.6, 0, "forearm_r", 2500.0]]
+		return func(t: float) -> void:
+			r.global_position = base + Vector3(0.3, 0, 4.5)
+			r.velocity = Vector3.ZERO
+			r.head.rotation.x = deg_to_rad(-6.0)
+			if t < 0.0:
+				return
+			for h: Array in plan:
+				if t >= float(h[0]) and h.size() == 4:
+					h.append(true)
+					var who: Ragdoll = ppl[int(h[1])]
+					var dir := Vector3(0, 0.15, -1).normalized()
+					if not who.damage.destroyed.has(h[2]):
+						who.take_hit(h[2], float(h[3]), true, who.segment_position(h[2]), dir, dir * 220.0)
 	if scenario == "burst":
 		# Two people: a head blown off, then a chest burst. CAM=x,z offsets the eye.
 		var pad3 := (main.world as TestRange).get_node("GorePad") as GorePad

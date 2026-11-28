@@ -85,7 +85,13 @@
   },
   "gore": {
     "blunt_speed_threshold": 7.0,
-    "blood_amount": 1.0,
-    "burst_push": 0.12
+    "blood_amount": 2.0,
+    "burst_push": 0.12,
+    "hit_blood_min_j": 250.0,
+    "corpse_seep_s": 40.0,
+    "stump_bleed_s": 22.0,
+    "pool_max_m": 0.8,
+    "pool_grow_mps": 0.12,
+    "pool_alpha": 0.4
   }
 }
