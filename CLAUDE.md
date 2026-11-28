@@ -40,6 +40,7 @@ Then tell the owner. Don't guess at performance from cloud numbers.
 - `scripts/world/gore_pad.gd`: 30 m blood-keeping slab with two blood-keeping walls (debug rows: spawn a person / a crowd of 12, clear, tear a limb off, burst the nearest).
 - `scripts/powers/strength.gd` (`Strength`, child of the Reaper; reads `reaper.intent`): punch/haymaker, grab/throw, slam and landing shockwaves. Numbers in `data/tuning.json` "strength".
 - `scripts/body/corpse_keeper.gd`: bakes old frozen corpses into one static mesh (CPU-skinned pose, one surface per material) + one static body; shadow and count budgets.
+- Per-person look: `Ragdoll.look_seed` → `BodyLook.variation` tints clothes, shoes, skin and hair (every piece of a person shares it). A stopgap against clone crowds until real civilian variants exist.
 - `scripts/fx/viscera.gd` (guts ropes), `scripts/fx/screen_blood.gd` + `shaders/screen_blood.gdshader` (blood on the view).
 - `assets/bodies/<variant>/` (generated; regenerate, never hand-edit), `assets/anim/mpfb_clips.glb` (Mixamo-derived: private repo only).
 - `scripts/player/reaper.gd`: first-person controller (intent-driven: `intent_source` for scripts and tests).

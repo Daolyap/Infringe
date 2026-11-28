@@ -87,6 +87,8 @@ var _last_hit := [Vector3.ZERO, Vector3.ZERO, 0.0]  ## point, dir, J of the late
 ## 0 fresh .. 1 dry: darkens with every rewind the body lies through.
 var blood_age := 0.0
 var _shared_mats := {}
+## This person's look (clothing, skin, hair tints): every piece of them uses it.
+var look_seed := 0
 var _wounds_dirty := false
 
 static var _scenes: Dictionary = {}
@@ -279,7 +281,9 @@ func _add_visual(segs: PackedStringArray) -> Dictionary:
 		set[s] = true
 	var meshes := node.find_children("*", "MeshInstance3D", true, false)
 	var v := {"node": node, "skeleton": skel, "segs": set, "meshes": meshes}
-	v["wound_mats"] = BodyLook.apply(meshes, BodyPlan.load_variant(variant).tallyman, _shared_mats)
+	if look_seed == 0:
+		look_seed = 1 + int(FxRng.randf() * 2147483000.0)
+	v["wound_mats"] = BodyLook.apply(meshes, BodyPlan.load_variant(variant).tallyman, _shared_mats, BodyLook.variation(look_seed))
 	v["by_seg"] = {}  # seg -> Array[ShaderMaterial] taking that segment's wounds
 	for mi: MeshInstance3D in meshes:
 		var n := String(mi.name)
