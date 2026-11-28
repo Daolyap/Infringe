@@ -1,0 +1,183 @@
+class_name CorpseKeeper
+extends Node3D
+## Physics LOD for the dead (PLAN D5). A Ragdoll freezes itself once
+## settled, but a frozen corpse is still 15 bodies, 14 joints and skinned
+## meshes. Past `lod.budget.corpse.frozen` frozen corpses, the oldest is
+## BAKED: its meshes become static meshes in their final pose (wounds and
+## blood kept), its shapes move to one static body (you still walk over
+## it), and the ragdoll is freed. Past `lod.budget.corpse.shadowed` baked
+## corpses, older ones stop casting shadows; past `lod.budget.corpse.baked`
+## the oldest are removed. Checked a few times a second, a few per tick.
+
+var _frozen_order: Array[Ragdoll] = []
+var _baked: Array[Node3D] = []
+var _t := 0.0
+
+
+func _ready() -> void:
+	add_to_group("corpse_keeper")
+
+
+func register(r: Ragdoll) -> void:
+	r.died.connect(func() -> void:
+		if not _frozen_order.has(r):
+			_frozen_order.append(r))
+
+
+func baked_count() -> int:
+	return _baked.size()
+
+
+func frozen_count() -> int:
+	var n := 0
+	for r in _frozen_order:
+		if is_instance_valid(r) and r.frozen:
+			n += 1
+	return n
+
+
+func _physics_process(dt: float) -> void:
+	_t -= dt
+	if _t > 0.0:
+		return
+	_t = 0.25
+	_frozen_order = _frozen_order.filter(func(r: Ragdoll) -> bool: return is_instance_valid(r))
+	var frozen: Array[Ragdoll] = []
+	for r in _frozen_order:
+		if r.frozen:
+			frozen.append(r)
+	var over := frozen.size() - int(Tuning.number("lod.budget.corpse.frozen", 24))
+	for i in mini(over, int(Tuning.number("lod.corpse_bakes_per_check", 3))):
+		bake(frozen[i])
+	_shadows()
+	var too_many := _baked.size() - int(Tuning.number("lod.budget.corpse.baked", 400))
+	for i in maxi(too_many, 0):
+		var b: Node3D = _baked.pop_front()
+		if is_instance_valid(b):
+			b.queue_free()
+
+
+## Turn a settled corpse into static scenery in its final pose.
+func bake(r: Ragdoll) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Corpse%d" % _baked.size()
+	add_child(root)
+	for v: Dictionary in r.visuals:
+		var node: Node3D = v["node"]
+		if not node.visible:
+			continue
+		var skel: Skeleton3D = v["skeleton"]
+		for mi: MeshInstance3D in v["meshes"]:
+			if not mi.visible or mi.mesh == null:
+				continue
+			var mesh := skin_pose(mi, skel)
+			if mesh == null:
+				continue
+			var baked := MeshInstance3D.new()
+			baked.mesh = mesh
+			for si in mesh.get_surface_count():
+				var m := mi.get_active_material(si)
+				if m:
+					baked.set_surface_override_material(si, m)
+			if mi.material_override:
+				baked.material_override = mi.material_override
+			root.add_child(baked)
+			baked.global_transform = skel.global_transform
+	var body := StaticBody3D.new()
+	body.collision_layer = 2
+	body.collision_mask = 0
+	root.add_child(body)
+	for seg: String in r.bodies:
+		if r.damage.destroyed.has(seg):
+			continue
+		var sb: RigidBody3D = r.bodies[seg]
+		for c in sb.get_children():
+			if c is CollisionShape3D:
+				var cs := CollisionShape3D.new()
+				cs.shape = (c as CollisionShape3D).shape
+				body.add_child(cs)
+				cs.global_transform = (c as CollisionShape3D).global_transform
+	_frozen_order.erase(r)
+	_baked.append(root)
+	# Whatever lay against it must not hang in the air (gibs, guts, other dead).
+	var lod := get_tree().get_first_node_in_group("physics_lod") as PhysicsLod
+	r.queue_free()
+	if lod:
+		lod.wake_sphere(root.get_child(0).global_position if root.get_child_count() > 0 else global_position, 0.5)
+	return root
+
+
+## The mesh as it is posed right now, skinned on the CPU, in the skeleton's
+## space. (MeshInstance3D.bake_mesh_from_current_skeleton_pose needs the
+## renderer to have registered the skin, which headless runs never do.)
+static func skin_pose(mi: MeshInstance3D, skel: Skeleton3D) -> ArrayMesh:
+	var src := mi.mesh
+	var skin := mi.skin
+	if skin == null or not (src is ArrayMesh or src is Mesh):
+		return null
+	# Bind i -> matrix taking a rest-space vertex to its posed place (skeleton space).
+	var mats: Array[Transform3D] = []
+	for i in skin.get_bind_count():
+		var bone := skin.get_bind_bone(i)
+		if bone < 0:
+			bone = skel.find_bone(skin.get_bind_name(i))
+		mats.append(skel.get_bone_global_pose(maxi(bone, 0)) * skin.get_bind_pose(i))
+	var out := ArrayMesh.new()
+	for si in src.get_surface_count():
+		var arrays := src.surface_get_arrays(si)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES] if arrays[Mesh.ARRAY_BONES] != null else PackedInt32Array()
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS] if arrays[Mesh.ARRAY_WEIGHTS] != null else PackedFloat32Array()
+		var tans: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT] if arrays[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+		if bones.is_empty() or verts.is_empty():
+			continue
+		var per := bones.size() / verts.size()
+		for vi in verts.size():
+			var p := Vector3.ZERO
+			var n := Vector3.ZERO
+			var tg := Vector3.ZERO
+			var t0 := Vector3(tans[vi * 4], tans[vi * 4 + 1], tans[vi * 4 + 2]) if not tans.is_empty() else Vector3.ZERO
+			var wsum := 0.0
+			for k in per:
+				var w := weights[vi * per + k]
+				if w <= 0.0:
+					continue
+				var m: Transform3D = mats[bones[vi * per + k]]
+				p += (m * verts[vi]) * w
+				if not norms.is_empty():
+					n += (m.basis * norms[vi]) * w
+				if not tans.is_empty():
+					tg += (m.basis * t0) * w
+				wsum += w
+			if wsum > 0.0:
+				verts[vi] = p / wsum
+				if not norms.is_empty():
+					norms[vi] = n.normalized()
+				if not tans.is_empty():
+					tg = tg.normalized()
+					tans[vi * 4] = tg.x
+					tans[vi * 4 + 1] = tg.y
+					tans[vi * 4 + 2] = tg.z
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		if not norms.is_empty():
+			arrays[Mesh.ARRAY_NORMAL] = norms
+		arrays[Mesh.ARRAY_BONES] = null
+		arrays[Mesh.ARRAY_WEIGHTS] = null
+		if not tans.is_empty():
+			arrays[Mesh.ARRAY_TANGENT] = tans
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return out
+
+
+func _shadows() -> void:
+	var keep := int(Tuning.number("lod.budget.corpse.shadowed", 60))
+	var n := _baked.size()
+	for i in n:
+		var b: Node3D = _baked[i]
+		if not is_instance_valid(b):
+			continue
+		var cast := i >= n - keep
+		for c in b.get_children():
+			if c is MeshInstance3D:
+				(c as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

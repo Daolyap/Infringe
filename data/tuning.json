@@ -58,11 +58,17 @@
         "active": 10,
         "frozen": 30,
         "baked": 300
+      },
+      "corpse": {
+        "frozen": 24,
+        "shadowed": 60,
+        "baked": 400
       }
     },
     "evict_min_active_s": 1.0,
     "evict_min_still_s": 0.15,
-    "transitions_per_tick": 40
+    "transitions_per_tick": 40,
+    "corpse_bakes_per_check": 3
   },
   "destruction": {
     "shatter_dv": 6.0

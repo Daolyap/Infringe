@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked"]
 
 
 static func names() -> PackedStringArray:
@@ -38,6 +38,31 @@ static func build(scenario: String, root: Node) -> Callable:
 				it["crouch"] = t >= 0.0 and t < 0.9
 				it["jump"] = t >= 0.88 and t < 0.92
 				it["look"] = Vector2.ZERO if t < 1.2 else Vector2(0, -0.012)
+	if scenario == "baked":
+		# Left pair: baked corpses (static meshes). Right pair: live frozen ragdolls.
+		var pad8 := (main.world as TestRange).get_node("GorePad") as GorePad
+		var c8 := TestRange.GORE_PAD + Vector3(0, 0.1, 0)
+		var who: Array[Ragdoll] = []
+		for i in 4:
+			who.append(pad8.spawn_person(Transform3D(Basis(Vector3.UP, PI), c8 + Vector3(-2.4 + i * 1.6, 0, 0))))
+		var keeper := main.get_node("CorpseKeeper") as CorpseKeeper
+		var step := [0]
+		return func(t: float) -> void:
+			r.global_position = c8 + Vector3(0, 0, 3.6)
+			r.velocity = Vector3.ZERO
+			r.head.rotation.x = deg_to_rad(-28.0)
+			if t < 0.0:
+				return
+			if t > 0.2 and step[0] == 0:
+				step[0] = 1
+				for p8 in who:
+					p8.take_hit("forearm_r", 2500.0, true, p8.segment_position("forearm_r"), Vector3.BACK, Vector3.ZERO)
+					p8.kill()
+			if t > 4.0 and step[0] == 1:
+				step[0] = 2
+				for p8 in [who[0], who[1]]:
+					p8.settle_now()
+					keeper.bake(p8)
 	if scenario == "guts":
 		# Torn in half at the waist, and a gut-punch: guts hanging and spilling.
 		var pad7 := (main.world as TestRange).get_node("GorePad") as GorePad
