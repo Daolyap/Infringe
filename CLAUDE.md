@@ -77,7 +77,7 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - Gore is detailed and physical: never primitives as people, blobs for blood, or flat red smears.
 
 ## Rules that bite
-- Real bodies are ~40 skinned MeshInstances each (segment skin/cap/stub/shell/garment): 80 people ≈ 3,100 draws + 8,400 shadow draws (cloud count). Crowds are render-bound, not physics-bound. Plan: one merged body mesh while intact, split only when cut; impostors far away.
+- Real bodies are ~40 skinned MeshInstances each (segment skin/cap/stub/shell/garment). An intact body now draws as ONE merged skinned mesh (`Ragdoll._merge_intact`, 8 surfaces, built once per variant, LODs via ImporterMesh.generate_lods) and splits back on the first wound/cut/burst (`unmerge`). 80 people: 651 draws / 2,588 shadow draws merged vs 2,810 / 11,228 split. Anything that changes a body's look must call `unmerge()` first. Merged meshes built from surface arrays lose the imported LODs unless regenerated (×6.5 triangles).
 - `MeshInstance3D.bake_mesh_from_current_skeleton_pose` fails headless (no registered skin): use `CorpseKeeper.skin_pose` (CPU skinning, tangents included).
 - Shot timelines get `t = -1` while `WARP` runs and usually return early: scripted actions don't happen during a warp.
 - Reaper intents now include `primary`/`secondary`; scripted intents must set them (or leave them out = false).

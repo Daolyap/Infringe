@@ -129,6 +129,8 @@ func build() -> void:
 	poser = BodyPoser.new(plan, jp)
 	_compute_target_pose()
 	_finish_visual(main)
+	if Tuning.number("body.merge_intact", 1.0) > 0.5:
+		_merge_intact(main)
 	for seg in plan.order:
 		_make_body(seg)
 	for seg in plan.order:
@@ -141,6 +143,128 @@ func build() -> void:
 			var sys := get_tree().get_first_node_in_group(group)
 			if sys:
 				sys.register(self)
+
+
+# --- Merged intact mesh ------------------------------------------------------
+# An intact body is ~35 visible skinned pieces (each segment's skin and
+# garments): ~35 draws, plus shadows, per person. While nothing is cut or
+# wounded, it draws as ONE skinned mesh with a surface per material group
+# (skin, each garment, hair, eyes...). The first wound or cut splits it back
+# (unmerge), since wounds are per-segment shader state. The merged geometry
+# is built once per variant and cached; materials are the body's own.
+
+static var _merged_cache: Dictionary = {}  # variant -> {mesh: ArrayMesh, firsts: PackedStringArray}
+
+
+func _merge_intact(v: Dictionary) -> void:
+	var meshes: Array = v["meshes"]
+	var by_name := {}
+	for mi: MeshInstance3D in meshes:
+		by_name[String(mi.name)] = mi
+	if not _merged_cache.has(variant):
+		_merged_cache[variant] = _build_merged(meshes)
+	var cache: Dictionary = _merged_cache[variant]
+	var mesh: ArrayMesh = cache["mesh"]
+	if mesh == null or mesh.get_surface_count() == 0:
+		return
+	var firsts: PackedStringArray = cache["firsts"]
+	var any: MeshInstance3D = meshes[0]
+	var m := MeshInstance3D.new()
+	m.name = "Merged"
+	m.mesh = mesh
+	m.skin = any.skin
+	any.get_parent().add_child(m)
+	m.skeleton = m.get_path_to(v["skeleton"])
+	for i in firsts.size():
+		var src: MeshInstance3D = by_name.get(firsts[i])
+		if src:
+			m.set_surface_override_material(i, src.material_override if src.material_override else src.get_active_material(0))
+	v["merged"] = m
+	_apply_visibility(v)
+
+
+## Back to separate pieces (first wound, cut or burst).
+func unmerge() -> void:
+	for v in visuals:
+		if v.has("merged"):
+			if is_instance_valid(v["merged"]):
+				(v["merged"] as Node).queue_free()
+			v.erase("merged")
+			_apply_visibility(v)
+
+
+func is_merged() -> bool:
+	return not visuals.is_empty() and (visuals[0] as Dictionary).has("merged")
+
+
+## The pieces visible on an intact body, concatenated per material group
+## (same texture and clip/cloth flags). Same skin, so bone indices carry over.
+static func _build_merged(meshes: Array) -> Dictionary:
+	var groups := {}  # key -> {arrays: Array, first: String}
+	var order: Array[String] = []
+	for mi: MeshInstance3D in meshes:
+		if not mi.visible or mi.mesh == null or mi.mesh.get_surface_count() != 1:
+			continue
+		var mat := mi.material_override if mi.material_override else mi.get_active_material(0)
+		var key := "none"
+		if mat is ShaderMaterial:
+			var sm := mat as ShaderMaterial
+			var tex: Variant = sm.get_shader_parameter("albedo_tex")
+			key = "%s/%s/%s/%s" % [str(tex.get_rid().get_id()) if tex is Texture2D else "0", str(sm.get_shader_parameter("is_cloth")), str(sm.get_shader_parameter("alpha_clip")), sm.shader.resource_path if sm.shader else ""]
+		elif mat:
+			key = "mat%d" % mat.get_rid().get_id()
+		var arr := mi.mesh.surface_get_arrays(0)
+		if not groups.has(key):
+			groups[key] = {"arrays": arr, "first": String(mi.name)}
+			order.append(key)
+		else:
+			var merged_arr: Variant = _concat(groups[key]["arrays"], arr)
+			if merged_arr == null:
+				continue
+			groups[key]["arrays"] = merged_arr
+	# Through ImporterMesh so the merged mesh gets distance LODs like the
+	# imported pieces had (without them a crowd draws every body at full detail).
+	var im := ImporterMesh.new()
+	var firsts := PackedStringArray()
+	for key in order:
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, groups[key]["arrays"])
+		firsts.append(groups[key]["first"])
+	im.generate_lods(25.0, 60.0, [])
+	return {"mesh": im.get_mesh(), "firsts": firsts}
+
+
+## a + b as one surface, or null if their formats differ (left unmerged).
+static func _concat(a: Array, b: Array) -> Variant:
+	var na: int = (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var nb: int = (b[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	if (a[Mesh.ARRAY_BONES] == null) != (b[Mesh.ARRAY_BONES] == null):
+		return null
+	if a[Mesh.ARRAY_BONES] != null and (a[Mesh.ARRAY_BONES] as PackedInt32Array).size() / na != (b[Mesh.ARRAY_BONES] as PackedInt32Array).size() / nb:
+		return null
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	for i in Mesh.ARRAY_MAX:
+		var x: Variant = a[i]
+		var y: Variant = b[i]
+		if i == Mesh.ARRAY_INDEX:
+			continue
+		if x == null or y == null:
+			if x != null or y != null:
+				# One side lacks this channel: drop it for the group.
+				out[i] = null
+			continue
+		out[i] = x + y
+	if a[Mesh.ARRAY_INDEX] != null and b[Mesh.ARRAY_INDEX] != null:
+		var ib: PackedInt32Array = (b[Mesh.ARRAY_INDEX] as PackedInt32Array).duplicate()
+		for k in ib.size():
+			ib[k] += na
+		out[Mesh.ARRAY_INDEX] = (a[Mesh.ARRAY_INDEX] as PackedInt32Array) + ib
+	elif a[Mesh.ARRAY_INDEX] != null or b[Mesh.ARRAY_INDEX] != null:
+		return null
+	# Vertex and skin channels must stay (a mesh without them can't skin).
+	if out[Mesh.ARRAY_VERTEX] == null:
+		return null
+	return out
 
 
 # --- Setup -----------------------------------------------------------------
@@ -276,6 +400,10 @@ func _finish_visual(v: Dictionary) -> void:
 
 func _apply_visibility(v: Dictionary) -> void:
 	var segs: Dictionary = v["segs"]
+	if v.has("merged") and is_instance_valid(v["merged"]):
+		for mi: MeshInstance3D in v["meshes"]:
+			mi.visible = false
+		return
 	for mi: MeshInstance3D in v["meshes"]:
 		var info := _mesh_info(String(mi.name))
 		var seg: String = info[0]
@@ -621,6 +749,7 @@ func take_hit(seg: String, energy: float, hits_bone: bool, point: Vector3, dir: 
 func burst_segment(seg: String, point: Vector3, dir: Vector3, energy: float) -> void:
 	if not bodies.has(seg):
 		return
+	unmerge()
 	wake()
 	go_physical()
 	damage.destroyed[seg] = true
@@ -665,6 +794,7 @@ func burst_segment(seg: String, point: Vector3, dir: Vector3, energy: float) -> 
 func add_wound(seg: String, point: Vector3, dir: Vector3, radius: float, kind: int, energy := 0.0) -> void:
 	if not bodies.has(seg):
 		return
+	unmerge()
 	var inv := (bodies[seg] as Node3D).global_transform.affine_inverse()
 	if not wounds.has(seg):
 		wounds[seg] = []
@@ -810,6 +940,7 @@ func _on_death() -> void:
 func sever(seg: String) -> Node3D:
 	if not joints.has(seg):
 		return null
+	unmerge()
 	wake()
 	var j: Joint3D = joints[seg]
 	joints.erase(seg)

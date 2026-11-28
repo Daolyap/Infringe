@@ -68,7 +68,11 @@ func bake(r: Ragdoll) -> Node3D:
 		if not node.visible:
 			continue
 		var skel: Skeleton3D = v["skeleton"]
-		for mi: MeshInstance3D in v["meshes"]:
+		var parts: Array = v["meshes"].duplicate()
+		# An uncut corpse is still one merged mesh (Ragdoll._merge_intact).
+		if v.has("merged") and is_instance_valid(v["merged"]):
+			parts.append(v["merged"])
+		for mi: MeshInstance3D in parts:
 			if not mi.visible or mi.mesh == null:
 				continue
 			var mesh := skin_pose(mi, skel)
@@ -76,16 +80,22 @@ func bake(r: Ragdoll) -> Node3D:
 				continue
 			for si in mesh.get_surface_count():
 				var m := mi.material_override if mi.material_override else mi.get_active_material(si)
+				if m == null:
+					continue
 				var into: Transform3D = root.global_transform.affine_inverse() * skel.global_transform
 				_merge_surface(merged, mesh.surface_get_arrays(si), m, into)
 	# One mesh for the whole corpse, one surface per material: ~40 skinned
 	# pieces become a handful of static draws.
-	var out := ArrayMesh.new()
+	var im := ImporterMesh.new()
 	var mats: Array[Material] = []
 	for m: Material in merged:
 		var st: SurfaceTool = merged[m]
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
 		mats.append(m)
+	# Distance LODs, as the imported pieces had.
+	if im.get_surface_count() > 0:
+		im.generate_lods(25.0, 60.0, [])
+	var out: ArrayMesh = im.get_mesh() if im.get_surface_count() > 0 else ArrayMesh.new()
 	if out.get_surface_count() > 0:
 		var mi2 := MeshInstance3D.new()
 		mi2.name = "Mesh"

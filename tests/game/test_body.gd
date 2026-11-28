@@ -181,3 +181,25 @@ func test_corpse_pools_blood_on_a_raised_floor() -> void:
 			big += 1
 	note("splats %d, pool-sized %d" % [canvas.splat_log.size(), big])
 	check(big > 3, "a pool spreads under the corpse")
+
+
+func test_intact_body_draws_as_one_mesh_and_splits_on_a_cut() -> void:
+	var r := Ragdoll.spawn(_world(), Ragdoll.DEFAULT_VARIANT, Transform3D.IDENTITY)
+	await ticks(5)
+	check(r.is_merged(), "intact body is merged")
+	var shown := 0
+	for mi: MeshInstance3D in r.visuals[0]["meshes"]:
+		if mi.visible:
+			shown += 1
+	check(shown == 0, "pieces hidden while merged (%d shown)" % shown)
+	var m: MeshInstance3D = r.visuals[0]["merged"]
+	note("merged surfaces %d" % m.mesh.get_surface_count())
+	check(m.mesh.get_surface_count() <= 12, "a handful of surfaces")
+	r.take_hit("forearm_l", 2500.0, true, r.segment_position("forearm_l"), Vector3.LEFT, Vector3.ZERO)
+	await ticks(2)
+	check(not r.is_merged(), "split back on the cut")
+	var after := 0
+	for mi: MeshInstance3D in r.visuals[0]["meshes"]:
+		if mi.visible:
+			after += 1
+	check(after > 20, "pieces shown again (%d)" % after)

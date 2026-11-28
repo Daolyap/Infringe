@@ -92,7 +92,8 @@
     "settle_damp_after": 1.0,
     "settle_freeze_after": 2.5,
     "settle_force_after": 6.0,
-    "bleed_out_j_per_s": 90.0
+    "bleed_out_j_per_s": 90.0,
+    "merge_intact": 1.0
   },
   "gore": {
     "blunt_speed_threshold": 7.0,

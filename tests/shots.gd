@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80"]
 
 
 static func names() -> PackedStringArray:
@@ -38,6 +38,19 @@ static func build(scenario: String, root: Node) -> Callable:
 				it["crouch"] = t >= 0.0 and t < 0.9
 				it["jump"] = t >= 0.88 and t < 0.92
 				it["look"] = Vector2.ZERO if t < 1.2 else Vector2(0, -0.012)
+	if scenario == "crowd80":
+		# 80 living people in front of you; MERGE=0 draws them unmerged.
+		if OS.get_environment("MERGE") == "0":
+			Tuning.set_value("body.merge_intact", 0.0)
+		var pad9 := (main.world as TestRange).get_node("GorePad") as GorePad
+		var c9 := TestRange.GORE_PAD + Vector3(0, 0.1, 0)
+		for i in 80:
+			var at9 := c9 + Vector3(-9.0 + (i % 10) * 2.0, 0, -10.0 + (i / 10) * 2.0)
+			pad9.spawn_person(Transform3D(Basis(Vector3.UP, PI), at9))
+		r.global_position = c9 + Vector3(0, 0, 9.0)
+		r.head.rotation.x = deg_to_rad(-8.0)
+		main.perf.visible = true
+		return Callable()
 	if scenario == "baked":
 		# Left pair: baked corpses (static meshes). Right pair: live frozen ragdolls.
 		var pad8 := (main.world as TestRange).get_node("GorePad") as GorePad
