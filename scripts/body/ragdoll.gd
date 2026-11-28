@@ -1,0 +1,856 @@
+class_name Ragdoll
+extends Node3D
+## A severable, physically simulated person (PLAN D5).
+##
+## One SegmentBody (RigidBody3D) per segment, joined by Generic6DOF joints with
+## anatomical limits. The skinned glTF body is driven from those bodies every
+## frame. While alive, an "active ragdoll" holds a standing pose by torques
+## toward a target pose plus support at the pelvis; hits knock strength out of
+## it (stagger, limp, buckle), death drops it to nothing.
+##
+## Severing removes one joint. The cut-off part gets its own copy of the visual
+## (the meshes are shared resources), showing only its segments and the stump
+## cap on its side; the original hides those segments and shows its own cap.
+
+signal hit_taken(segment: String, energy: float, point: Vector3, dir: Vector3)
+signal bone_broken(segment: String)
+signal severed(segment: String, piece: Node3D)
+signal died
+signal wounded(segment: String, point: Vector3, dir: Vector3, energy: float, kind: int)
+## Knocked flat and able to rise: the AI plays a getting-up clip.
+signal wants_get_up
+
+## Wound kinds (match shaders/wound_layers.gdshader).
+const ENTRY := 0
+const EXIT := 1
+const BLUNT := 2
+const TEAR := 3
+const MAX_WOUNDS := 16
+
+const GLB := "res://assets/bodies/%s/%s.glb"
+const ROOT_SEG := "torso_lower"
+
+## The body every spawn uses unless told otherwise.
+const DEFAULT_VARIANT := "townsperson"
+
+var variant := DEFAULT_VARIANT
+var plan: BodyPlan
+var damage: BodyDamage
+var bodies: Dictionary = {}       ## seg -> SegmentBody
+var joints: Dictionary = {}       ## child seg -> Generic6DOFJoint3D
+var rest_body: Dictionary = {}    ## seg -> Transform3D, model space
+var target_body: Dictionary = {}  ## seg -> Transform3D, model space (standing pose)
+var seg_strength: Dictionary = {} ## seg -> 0..1 muscle in that segment
+var strength := 1.0               ## overall muscle 0..1
+var visuals: Array[Dictionary] = []  ## {node, skeleton, segs: Dictionary, offsets: Array[Transform3D], drivers: PackedStringArray}
+var home := Transform3D.IDENTITY  ## where the body stands (world), yaw only
+## Pose parameters for the active ragdoll's target (see BodyPoser); AI sets these.
+var pose_params := {}
+## 0..1: how hard the support holds the pelvis over `home` horizontally (walking bodies need 1).
+var follow := 0.25
+var poser: BodyPoser
+var _dying := 0.0
+var _calm := 0.0
+var _dead_time := 0.0
+## Impulses for bodies that were frozen this tick: applied once physics has them back.
+var _pending_impulses: Array = []
+## True once a corpse has settled and its bodies are frozen (static cover, no physics cost).
+var frozen := false
+## Caught on a conveyor hook (or pinned by bolts): must not freeze mid-air.
+var hooked := false
+## Was the last round to strike this body an echo's? (Kill camera crossfire.)
+var last_hit_echo := false
+var pinned_parts: PackedStringArray = []
+## M5: a healthy body driven by motion capture is KINEMATIC: every segment
+## follows the animated pose exactly (no motors holding up a ragdoll). A hit
+## makes it physical: it staggers where it was struck while the motors chase
+## the animated pose, and once it has its feet again it blends back onto the
+## animation. Knocked flat, it asks to get up (wants_get_up).
+var kinematic := false
+var _kin_blend := 1.0
+var _phys_t := 0.0
+var _down_t := 0.0
+var _kin_vel: Dictionary = {}
+## Collision exceptions with corpses this body spawned inside; dropped after a
+## second, once it has stood clear (corpses are cover, never ghosts).
+var _spawn_exceptions: Array = []
+var _spawn_exception_t := 0.0
+var _skel_rest: Array[Transform3D] = []
+var _bone_seg: PackedStringArray = []
+var _bone_order: PackedInt32Array = []
+var _physics_root: Node3D
+## seg -> Array of {p: local pos, d: local dir, r: radius, k: kind} in the segment body's frame.
+var wounds: Dictionary = {}
+## 0 fresh .. 1 dry: darkens with every rewind the body lies through.
+var blood_age := 0.0
+var _shared_mats := {}
+var _wounds_dirty := false
+
+static var _scenes: Dictionary = {}
+
+
+static func spawn(parent: Node, p_variant: String, xf: Transform3D) -> Ragdoll:
+	var r := Ragdoll.new()
+	r.variant = p_variant
+	r.name = "Ragdoll_%s" % p_variant
+	parent.add_child(r)
+	r.global_transform = xf
+	r.build()
+	return r
+
+
+static func scene_for(p_variant: String) -> PackedScene:
+	if not _scenes.has(p_variant):
+		_scenes[p_variant] = load(GLB % [p_variant, p_variant])
+	return _scenes[p_variant]
+
+
+func build() -> void:
+	plan = BodyPlan.load_variant(variant)
+	damage = BodyDamage.new(plan)
+	add_to_group("ragdolls")
+	home = Transform3D(Basis(Vector3.UP, global_transform.basis.get_euler().y), global_transform.origin)
+	_physics_root = Node3D.new()
+	_physics_root.name = "Physics"
+	add_child(_physics_root)
+	_physics_root.top_level = true
+	_physics_root.global_transform = Transform3D.IDENTITY
+	var main := _add_visual(PackedStringArray(plan.order))
+	_read_skeleton(main["skeleton"])
+	for seg in plan.order:
+		rest_body[seg] = _rest_transform(seg)
+		seg_strength[seg] = 1.0
+	var jp := {}
+	for seg in plan.order:
+		jp[seg] = _joint_pos(seg)
+	poser = BodyPoser.new(plan, jp)
+	_compute_target_pose()
+	_finish_visual(main)
+	for seg in plan.order:
+		_make_body(seg)
+	for seg in plan.order:
+		if plan.parent_of(seg) != "":
+			_make_joint(seg)
+	_collision_exceptions()
+	_ignore_corpses_underfoot()
+	if is_inside_tree():
+		for group in ["blood_system", "gibs", "hitstop"]:
+			var sys := get_tree().get_first_node_in_group(group)
+			if sys:
+				sys.register(self)
+
+
+# --- Setup -----------------------------------------------------------------
+
+func _add_visual(segs: PackedStringArray) -> Dictionary:
+	var node: Node3D = scene_for(variant).instantiate()
+	node.name = "Visual%d" % visuals.size()
+	add_child(node)
+	var skel: Skeleton3D = node.find_children("*", "Skeleton3D", true, false)[0]
+	var set := {}
+	for s in segs:
+		set[s] = true
+	var meshes := node.find_children("*", "MeshInstance3D", true, false)
+	var v := {"node": node, "skeleton": skel, "segs": set, "meshes": meshes}
+	v["wound_mats"] = BodyLook.apply(meshes, BodyPlan.load_variant(variant).tallyman, _shared_mats)
+	v["by_seg"] = {}  # seg -> Array[ShaderMaterial] taking that segment's wounds
+	for mi: MeshInstance3D in meshes:
+		var n := String(mi.name)
+		if (v["wound_mats"] as Dictionary).has(n):
+			var seg: String = _mesh_info(n)[0] if plan else ""
+			if seg != "":
+				if not (v["by_seg"] as Dictionary).has(seg):
+					v["by_seg"][seg] = []
+				(v["by_seg"][seg] as Array).append(v["wound_mats"][n])
+	visuals.append(v)
+	return v
+
+
+func _read_skeleton(skel: Skeleton3D) -> void:
+	var b2s := {}
+	for seg in plan.order:
+		for b: String in plan.segments[seg]["bones"]:
+			b2s[b] = seg
+	_bone_seg.resize(skel.get_bone_count())
+	_skel_rest.resize(skel.get_bone_count())
+	for i in skel.get_bone_count():
+		_skel_rest[i] = skel.get_bone_global_rest(i)
+		var j := i
+		var seg := ""
+		while j >= 0:
+			var n := skel.get_bone_name(j)
+			if b2s.has(n):
+				seg = b2s[n]
+				break
+			j = skel.get_bone_parent(j)
+		_bone_seg[i] = seg if seg != "" else ROOT_SEG
+	# Parent-first bone order.
+	var done := {}
+	while _bone_order.size() < skel.get_bone_count():
+		for i in skel.get_bone_count():
+			if done.has(i):
+				continue
+			var p := skel.get_bone_parent(i)
+			if p < 0 or done.has(p):
+				_bone_order.append(i)
+				done[i] = true
+
+
+func _rest_transform(seg: String) -> Transform3D:
+	return rest_transform_for(plan, seg)
+
+
+static func rest_transform_for(p_plan: BodyPlan, seg: String) -> Transform3D:
+	var sh: Dictionary = p_plan.segments[seg]["shape"]
+	if sh["type"] == "capsule":
+		var a := BodyPlan.v3(sh["a"])
+		var b := BodyPlan.v3(sh["b"])
+		var y := (b - a).normalized()
+		var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+		var z := x.cross(y).normalized()
+		return Transform3D(Basis(x, y, z), (a + b) * 0.5)
+	var bx := Basis(BodyPlan.v3(sh["x"]), BodyPlan.v3(sh["y"]), BodyPlan.v3(sh["z"])).orthonormalized()
+	return Transform3D(bx, BodyPlan.v3(sh["centre"]))
+
+
+func _joint_pos(seg: String) -> Vector3:
+	var skel: Skeleton3D = visuals[0]["skeleton"]
+	return _skel_rest[skel.find_bone(plan.segments[seg]["main_bone"])].origin
+
+
+## Standing pose: arms hang from the A-pose, elbows slightly bent.
+func _compute_target_pose() -> void:
+	var extra := {
+		"upperarm_l": Basis(Vector3.BACK, deg_to_rad(-38.0)),
+		"upperarm_r": Basis(Vector3.BACK, deg_to_rad(38.0)),
+		"forearm_l": Basis(Vector3.RIGHT, deg_to_rad(-14.0)),
+		"forearm_r": Basis(Vector3.RIGHT, deg_to_rad(-14.0)),
+	}
+	var delta := {}  ## seg -> model-space transform taking rest to target
+	for seg in plan.order:
+		var parent := plan.parent_of(seg)
+		var d: Transform3D = delta[parent] if parent != "" else Transform3D.IDENTITY
+		if extra.has(seg):
+			var pivot := d * _joint_pos(seg)
+			var r := Transform3D(extra[seg], Vector3.ZERO)
+			d = Transform3D(Basis.IDENTITY, pivot) * r * Transform3D(Basis.IDENTITY, -pivot) * d
+		delta[seg] = d
+		target_body[seg] = d * (rest_body[seg] as Transform3D)
+
+
+## Per visual: which segment body drives each bone, and the bone's offset from it.
+func _finish_visual(v: Dictionary) -> void:
+	var segs: Dictionary = v["segs"]
+	var drivers := PackedStringArray()
+	var offsets: Array[Transform3D] = []
+	drivers.resize(_bone_seg.size())
+	offsets.resize(_bone_seg.size())
+	# A visual's own root segment: the one whose parent isn't in the visual.
+	var root := ""
+	for s in plan.order:
+		if segs.has(s) and not segs.has(plan.parent_of(s)):
+			root = s
+			break
+	for i in _bone_seg.size():
+		var seg := _bone_seg[i]
+		var drv := seg
+		if not segs.has(drv):
+			# Walk up to an attached segment; if none (the bone is above this piece), use the piece root.
+			var s := plan.parent_of(seg)
+			drv = root
+			while s != "":
+				if segs.has(s):
+					drv = s
+					break
+				s = plan.parent_of(s)
+		drivers[i] = drv
+		offsets[i] = (rest_body[drv] as Transform3D).affine_inverse() * _skel_rest[i]
+	v["drivers"] = drivers
+	v["offsets"] = offsets
+	v["root"] = root
+	_apply_visibility(v)
+
+
+func _apply_visibility(v: Dictionary) -> void:
+	var segs: Dictionary = v["segs"]
+	for mi: MeshInstance3D in v["meshes"]:
+		var info := _mesh_info(String(mi.name))
+		var seg: String = info[0]
+		var kind: String = info[1]
+		var other: String = info[2]
+		var show := segs.has(seg)
+		if kind == "cap" or kind == "stub":
+			show = show and not segs.has(other)
+		elif kind == "shell":
+			show = show and wounds.has(seg)
+		mi.visible = show
+
+
+## "forearm_l_cap_upperarm_l" -> ["forearm_l", "cap", "upperarm_l"].
+func _mesh_info(n: String) -> Array:
+	var seg := ""
+	for s in plan.order:
+		if n.begins_with(s + "_") and s.length() > seg.length():
+			seg = s
+	var rest := n.substr(seg.length() + 1)
+	for kind in ["cap_", "stub_"]:
+		if rest.begins_with(kind):
+			return [seg, kind.trim_suffix("_"), rest.substr(kind.length())]
+	if rest == "skin" or rest == "shell":
+		return [seg, rest, ""]
+	return [seg, "garment", rest]
+
+
+func _make_body(seg: String) -> void:
+	var sb := SegmentBody.new()
+	sb.name = seg
+	sb.setup(self, seg)
+	sb.mass = plan.segment_mass(seg)
+	sb.collision_layer = 2
+	sb.collision_mask = 1 | 2 | 64
+	# Soft tissue and joint friction: bodies settle instead of rolling forever.
+	sb.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	sb.angular_damp = Tuning.number("body.angular_damp", 2.5)
+	sb.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	sb.linear_damp = Tuning.number("body.linear_damp", 0.05)
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.9
+	pm.bounce = 0.0
+	sb.physics_material_override = pm
+	var cs := CollisionShape3D.new()
+	var sh: Dictionary = plan.segments[seg]["shape"]
+	if sh["type"] == "capsule":
+		var a := BodyPlan.v3(sh["a"])
+		var b := BodyPlan.v3(sh["b"])
+		var r := float(sh["radius"])
+		var cap := CapsuleShape3D.new()
+		cap.radius = r
+		cap.height = (b - a).length() + 2.0 * r
+		cs.shape = cap
+		sb.shape_kind = "capsule"
+		sb.cap_a = Vector3(0, -(b - a).length() * 0.5, 0)
+		sb.cap_b = Vector3(0, (b - a).length() * 0.5, 0)
+		sb.radius = r
+		var h := cap.height
+		sb.inertia_scalar = sb.mass * (h * h / 12.0 + r * r / 4.0)
+	else:
+		var box := BoxShape3D.new()
+		box.size = Vector3(sh["size"][0], sh["size"][1], sh["size"][2])
+		cs.shape = box
+		sb.shape_kind = "box"
+		sb.box_size = box.size
+		var e := box.size
+		sb.inertia_scalar = sb.mass * maxf(e.x * e.x + e.y * e.y, e.y * e.y + e.z * e.z) / 12.0
+	sb.add_child(cs)
+	_physics_root.add_child(sb)
+	sb.global_transform = global_transform * (rest_body[seg] as Transform3D)
+	bodies[seg] = sb
+
+
+func _make_joint(seg: String) -> void:
+	var parent := plan.parent_of(seg)
+	var spec: Variant = plan.segments[seg]["joint"]
+	var j := Generic6DOFJoint3D.new()
+	j.name = "Joint_" + seg
+	_physics_root.add_child(j)
+	var pos := global_transform * _joint_pos(seg)
+	var along := ((bodies[seg] as Node3D).global_position - pos).normalized()
+	var basis: Basis
+	var t := deg_to_rad(5.0)
+	var lim := {"x": Vector2(-t, t), "y": Vector2(-t, t), "z": Vector2(-t, t)}
+	if spec != null and spec["type"] == "hinge":
+		# Hinge about X: elbows flex forward (+Z), knees backward (-Z).
+		var flex := Vector3.BACK if seg.begins_with("forearm") else Vector3.FORWARD
+		flex = global_transform.basis * flex
+		var axis := along.cross(flex).normalized()
+		basis = Basis(axis, along, axis.cross(along).normalized())
+		lim["x"] = Vector2(-deg_to_rad(float(spec["max"])), deg_to_rad(4.0))
+	else:
+		var up := along
+		var side := up.cross(Vector3.BACK if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+		basis = Basis(side, up, side.cross(up).normalized())
+		if spec != null:
+			var sw := deg_to_rad(float(spec["swing"]))
+			var tw := deg_to_rad(float(spec["twist"]))
+			lim = {"x": Vector2(-sw, sw), "y": Vector2(-tw, tw), "z": Vector2(-sw, sw)}
+	j.global_transform = Transform3D(basis, pos)
+	for ax in ["x", "y", "z"]:
+		var l: Vector2 = lim[ax]
+		j.call("set_flag_" + ax, Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, true)
+		j.call("set_param_" + ax, Generic6DOFJoint3D.PARAM_ANGULAR_LOWER_LIMIT, l.x)
+		j.call("set_param_" + ax, Generic6DOFJoint3D.PARAM_ANGULAR_UPPER_LIMIT, l.y)
+		j.call("set_flag_" + ax, Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_LIMIT, true)
+		j.call("set_param_" + ax, Generic6DOFJoint3D.PARAM_LINEAR_LOWER_LIMIT, 0.0)
+		j.call("set_param_" + ax, Generic6DOFJoint3D.PARAM_LINEAR_UPPER_LIMIT, 0.0)
+	j.node_a = j.get_path_to(bodies[parent])
+	j.node_b = j.get_path_to(bodies[seg])
+	joints[seg] = j
+
+
+## A body spawning where earlier loops' corpses lie passes through them for a
+## moment rather than being blasted out of the overlap.
+func _ignore_corpses_underfoot() -> void:
+	if not is_inside_tree():
+		return
+	var me := global_position
+	for other: Ragdoll in get_tree().get_nodes_in_group("ragdolls"):
+		if other == self or other.is_alive() or other.bodies.is_empty():
+			continue
+		if other.segment_position("torso_lower").distance_to(me) > 1.6:
+			continue
+		for a: String in bodies:
+			for b: String in other.bodies:
+				(bodies[a] as RigidBody3D).add_collision_exception_with(other.bodies[b])
+				_spawn_exceptions.append([bodies[a], other.bodies[b]])
+	_spawn_exception_t = Tuning.number("body.spawn_pass_through_s", 1.0)
+
+
+func _drop_spawn_exceptions(delta: float) -> void:
+	_spawn_exception_t -= delta
+	if _spawn_exception_t > 0.0:
+		return
+	for pair: Array in _spawn_exceptions:
+		if is_instance_valid(pair[0]) and is_instance_valid(pair[1]):
+			(pair[0] as RigidBody3D).remove_collision_exception_with(pair[1])
+	_spawn_exceptions.clear()
+
+
+func _collision_exceptions() -> void:
+	var pairs := [["thigh_l", "thigh_r"], ["upperarm_l", "head"], ["upperarm_r", "head"],
+		["upperarm_l", "torso_lower"], ["upperarm_r", "torso_lower"], ["thigh_l", "torso_upper"], ["thigh_r", "torso_upper"]]
+	for p in pairs:
+		if bodies.has(p[0]) and bodies.has(p[1]):
+			(bodies[p[0]] as RigidBody3D).add_collision_exception_with(bodies[p[1]])
+
+
+# --- Simulation ------------------------------------------------------------
+
+func is_alive() -> bool:
+	return damage.alive
+
+
+func _physics_process(delta: float) -> void:
+	if not _spawn_exceptions.is_empty():
+		_drop_spawn_exceptions(delta)
+	if not _pending_impulses.is_empty():
+		for pi in _pending_impulses:
+			(pi[0] as RigidBody3D).apply_impulse(pi[1], pi[2])
+		_pending_impulses.clear()
+	if not damage.alive:
+		_dying = maxf(0.0, _dying - delta)
+		_settle(delta)
+	# Recover from staggers while alive; the badly hurt bleed out.
+	if damage.alive:
+		strength = minf(1.0, strength + delta * Tuning.number("body.recover_rate", 1.2))
+		if not damage.severed.is_empty() or damage.total > damage.lethal() * 0.5:
+			damage.total += Tuning.number("body.bleed_out_j_per_s", 90.0) * delta
+			if damage.total >= damage.lethal():
+				damage.kill()
+				_on_death()
+	var global_k := strength if damage.alive else 0.5 * (_dying / 0.6)
+	if global_k <= 0.001:
+		return
+	var main_segs: Dictionary = visuals[0]["segs"]
+	var support := _support() if damage.alive else 0.0
+	var kp := Tuning.number("body.pose_kp", 500.0)
+	var kd := Tuning.number("body.pose_kd", 40.0)
+	var max_t := Tuning.number("body.pose_max_torque", 260.0)
+	var frame := Transform3D(home.basis, Vector3.ZERO)
+	if damage.alive and not pose_params.is_empty():
+		var posed := poser.pose(pose_params)
+		for s2 in plan.order:
+			target_body[s2] = (posed[s2] as Transform3D) * (rest_body[s2] as Transform3D)
+	if damage.alive and pose_params.has("anim") and Tuning.number("body.kinematic", 1.0) > 0.5:
+		if kinematic:
+			_drive_kinematic(delta)
+			return
+		_phys_t += delta
+		if _can_rejoin():
+			go_kinematic()
+		else:
+			_check_down(delta)
+	for seg in plan.order:
+		if not main_segs.has(seg):
+			continue
+		var k := global_k * float(seg_strength[seg])
+		if k <= 0.001:
+			continue
+		var sb: SegmentBody = bodies[seg]
+		var want := frame.basis * (target_body[seg] as Transform3D).basis
+		var err := (want * sb.global_transform.basis.inverse()).orthonormalized().get_rotation_quaternion()
+		if err.w < 0.0:
+			err = -err
+		var angle := 2.0 * acos(clampf(err.w, -1.0, 1.0))
+		var axis := Vector3(err.x, err.y, err.z)
+		axis = axis.normalized() if axis.length() > 1e-6 else Vector3.ZERO
+		# Desired angular acceleration, turned into torque through the body's real
+		# inertia tensor so low-inertia axes (a limb's twist) aren't over-driven.
+		var alpha := (axis * angle * kp - sb.angular_velocity * kd) * k
+		var st := PhysicsServer3D.body_get_direct_state(sb.get_rid())
+		var inv_i: Basis = st.inverse_inertia_tensor if st else Basis.IDENTITY
+		var tq := inv_i.inverse() * alpha if absf(inv_i.determinant()) > 1e-12 else alpha * sb.inertia_scalar
+		sb.apply_torque(tq.limit_length(max_t * k * sb.mass / 10.0))
+	if support > 0.001:
+		var pelvis: SegmentBody = bodies[ROOT_SEG]
+		var want_pos := home * (rest_body[ROOT_SEG] as Transform3D).origin
+		var err_p := want_pos - pelvis.global_position
+		err_p.x *= follow
+		err_p.z *= follow
+		var m := _attached_mass()
+		var f := (err_p * Tuning.number("body.support_kp", 120.0) - pelvis.linear_velocity * Tuning.number("body.support_kd", 18.0)) * m
+		f.y += m * 9.81
+		pelvis.apply_central_force(f * support)
+
+
+## Corpses: once calm for a moment, damp harder; once calm for longer, freeze.
+func _settle(delta: float) -> void:
+	if frozen or hooked:
+		return
+	# Calm when at most one segment is still moving: one buzzing limb against a
+	# contact must not keep a whole corpse awake (the damping below settles it).
+	var moving := 0
+	for seg: String in bodies:
+		var b: RigidBody3D = bodies[seg]
+		if b.linear_velocity.length() > 0.35 or b.angular_velocity.length() > 2.5:
+			moving += 1
+	var calm := moving <= 1
+	_calm = _calm + delta if calm else 0.0
+	_dead_time += delta
+	# Fallback: a corpse long dead that is no longer travelling is settled, whatever its limbs do.
+	if _dead_time > Tuning.number("body.settle_force_after", 6.0):
+		var travelling := false
+		for seg: String in bodies:
+			if (bodies[seg] as RigidBody3D).linear_velocity.length() > 0.5:
+				travelling = true
+				break
+		if not travelling:
+			_calm = maxf(_calm, Tuning.number("body.settle_freeze_after", 2.5) + 0.01)
+	var damp_after := Tuning.number("body.settle_damp_after", 1.0)
+	if _calm > damp_after:
+		for seg: String in bodies:
+			(bodies[seg] as RigidBody3D).angular_damp = 10.0
+			(bodies[seg] as RigidBody3D).linear_damp = 2.0
+	if _calm > Tuning.number("body.settle_freeze_after", 2.5):
+		frozen = true
+		for seg: String in bodies:
+			var b: RigidBody3D = bodies[seg]
+			b.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+			b.freeze = true
+
+
+## Freeze a corpse where it lies right now (a rewind does this to every corpse:
+## the dead are part of the room's record, and the living must not shove them).
+func settle_now() -> void:
+	if damage.alive or frozen or hooked:
+		return
+	_calm = Tuning.number("body.settle_freeze_after", 2.5) + 1.0
+	frozen = true
+	for seg: String in bodies:
+		var b: RigidBody3D = bodies[seg]
+		b.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		b.freeze = true
+
+
+## Hits and cuts wake a settled corpse.
+func wake() -> void:
+	_calm = 0.0
+	_dead_time = 0.0
+	if not frozen:
+		return
+	frozen = false
+	for seg: String in bodies:
+		var b: RigidBody3D = bodies[seg]
+		b.freeze = false
+		b.angular_damp = Tuning.number("body.angular_damp", 2.5)
+		b.linear_damp = Tuning.number("body.linear_damp", 0.05)
+
+
+func _attached_mass() -> float:
+	var m := 0.0
+	for seg: String in visuals[0]["segs"]:
+		m += plan.segment_mass(seg)
+	return m
+
+
+## How well the legs hold the body up: 1 with two good legs, less when broken or gone.
+func _support() -> float:
+	var s := strength
+	for side in ["_l", "_r"]:
+		var leg := 1.0
+		for part in ["thigh", "shin", "foot"]:
+			var seg: String = part + side
+			if damage.severed.has(seg) or not (visuals[0]["segs"] as Dictionary).has(seg):
+				leg = 0.0
+			elif damage.broken.has(seg):
+				leg = minf(leg, 0.15)
+		s *= 0.5 + 0.5 * leg if leg > 0.0 else 0.2
+	return s
+
+
+# --- Damage ----------------------------------------------------------------
+
+## A projectile or blade put `energy` joules into `seg`. `momentum` is the
+## push (N s, world) to apply at `point`.
+func take_hit(seg: String, energy: float, hits_bone: bool, point: Vector3, dir: Vector3, momentum: Vector3) -> void:
+	if not bodies.has(seg):
+		return
+	var was_frozen := frozen or kinematic
+	go_physical()
+	wake()
+	var sb: SegmentBody = bodies[seg]
+	if was_frozen:
+		_pending_impulses.append([sb, momentum, point - sb.global_position])
+	else:
+		sb.apply_impulse(momentum, point - sb.global_position)
+	hit_taken.emit(seg, energy, point, dir)
+	# Stagger: knock strength out, more in the segment that was hit.
+	strength = maxf(0.15, strength - energy / Tuning.number("body.stagger_j", 500.0))
+	seg_strength[seg] = minf(float(seg_strength[seg]), 0.2)
+	_handle(damage.apply(seg, energy, hits_bone))
+
+
+## Mark a wound on `seg` at world `point`, travelling along world `dir`.
+func add_wound(seg: String, point: Vector3, dir: Vector3, radius: float, kind: int, energy := 0.0) -> void:
+	if not bodies.has(seg):
+		return
+	var inv := (bodies[seg] as Node3D).global_transform.affine_inverse()
+	if not wounds.has(seg):
+		wounds[seg] = []
+	var list: Array = wounds[seg]
+	list.append({"p": inv * point, "d": (inv.basis * dir).normalized() if dir != Vector3.ZERO else Vector3.ZERO, "r": radius, "k": kind})
+	if list.size() > MAX_WOUNDS:
+		list.pop_front()
+	for v in visuals:
+		if (v["segs"] as Dictionary).has(seg):
+			_apply_visibility(v)
+	_wounds_dirty = true
+	wounded.emit(seg, point, dir, energy, kind)
+
+
+func on_blunt(seg: String, energy: float, point: Vector3) -> void:
+	if energy < 1.0 or not bodies.has(seg) or frozen:
+		return
+	hit_taken.emit(seg, energy, point, Vector3.ZERO)
+	_handle(damage.apply(seg, energy, false))
+
+
+func kill() -> void:
+	if damage.alive:
+		damage.kill()
+		_on_death()
+
+
+func _handle(events: Array[Dictionary]) -> void:
+	for e in events:
+		match e["type"]:
+			"break":
+				var seg: String = e["segment"]
+				for s in plan.subtree(seg):
+					seg_strength[s] = 0.0
+				bone_broken.emit(seg)
+				Sfx.at(self, "bone_break", segment_position(seg))
+			"sever":
+				sever(e["segment"])
+			"death":
+				_on_death()
+
+
+## Leave the animation: segments become dynamic, keeping their motion.
+func go_physical() -> void:
+	if not kinematic:
+		return
+	kinematic = false
+	_phys_t = 0.0
+	for seg: String in bodies:
+		var b: RigidBody3D = bodies[seg]
+		if not (visuals[0]["segs"] as Dictionary).has(seg):
+			continue
+		b.freeze = false
+		b.linear_velocity = _kin_vel.get(seg, Vector3.ZERO)
+		b.angular_velocity = Vector3.ZERO
+
+
+## Back onto the animation (blending from where the body is over a moment).
+func go_kinematic(blend_s := -1.0) -> void:
+	if kinematic or not damage.alive or frozen or hooked:
+		return
+	kinematic = true
+	_kin_blend = 0.0
+	_kin_blend_s = blend_s if blend_s > 0.0 else Tuning.number("body.kin_blend_s", 0.3)
+	for seg: String in bodies:
+		if not (visuals[0]["segs"] as Dictionary).has(seg):
+			continue
+		var b: RigidBody3D = bodies[seg]
+		b.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		b.freeze = true
+
+
+var _kin_blend_s := 0.3
+
+
+func _drive_kinematic(delta: float) -> void:
+	_kin_blend = minf(1.0, _kin_blend + delta / maxf(_kin_blend_s, 0.01))
+	var main_segs: Dictionary = visuals[0]["segs"]
+	for seg in plan.order:
+		if not main_segs.has(seg):
+			continue
+		var sb: SegmentBody = bodies[seg]
+		var want: Transform3D = home * (target_body[seg] as Transform3D)
+		var cur := sb.global_transform
+		var nx := want if _kin_blend >= 1.0 else cur.interpolate_with(want, clampf(_kin_blend * 1.5, 0.0, 1.0))
+		_kin_vel[seg] = (nx.origin - cur.origin) / maxf(delta, 1e-4)
+		sb.global_transform = nx
+
+
+## A staggered body may rejoin the animation once it is upright, steady and
+## standing where it should be.
+func _can_rejoin() -> bool:
+	if _phys_t < Tuning.number("body.stagger_min_s", 0.45) or strength < 0.9:
+		return false
+	if not pose_params.has("anim") or _support() < 0.95:
+		return false
+	var pelvis: SegmentBody = bodies[ROOT_SEG]
+	var want := home * (rest_body[ROOT_SEG] as Transform3D).origin
+	# Upright and near where it should stand (a walking body is moving, so no speed test).
+	var up := (bodies["torso_upper"] as Node3D).global_position - pelvis.global_position
+	return absf(pelvis.global_position.y - want.y) < 0.2 and up.normalized().y > 0.5 and Vector2(pelvis.global_position.x - want.x, pelvis.global_position.z - want.z).length() < 0.7
+
+
+## Knocked flat but alive with legs to stand on: ask to get up after a beat.
+func _check_down(delta: float) -> void:
+	var pelvis: SegmentBody = bodies[ROOT_SEG]
+	var stand_y := (rest_body[ROOT_SEG] as Transform3D).origin.y
+	if pelvis.global_position.y - home.origin.y < stand_y * 0.5 and pelvis.linear_velocity.length() < 0.8:
+		_down_t += delta
+	else:
+		_down_t = 0.0
+	if _down_t > Tuning.number("body.get_up_after_s", 1.0) and strength > 0.5 and _support() > 0.5 and pose_params.has("anim"):
+		_down_t = -3.0
+		# Stand up where the body lies, facing the way its chest points.
+		var chest := (bodies["torso_upper"] as Node3D).global_position - pelvis.global_position
+		var yaw := atan2(chest.x, chest.z)
+		home = Transform3D(Basis(Vector3.UP, yaw), Vector3(pelvis.global_position.x, home.origin.y, pelvis.global_position.z))
+		wants_get_up.emit()
+		go_kinematic(Tuning.number("body.get_up_blend_s", 0.5))
+
+
+func _on_death() -> void:
+	go_physical()
+	_dying = 0.6
+	if GameSettings.gore == GameSettings.GORE_OFF:
+		# The dead unwind into clockwork: brass-tinted, no blood.
+		for v in visuals:
+			for m: ShaderMaterial in (v["wound_mats"] as Dictionary).values():
+				m.set_shader_parameter("tint", Color(0.85, 0.66, 0.36))
+	died.emit()
+	# Tallymen (and every body with gore Off) die with brass and gears inside.
+	if variant == "tallyman" or variant == "foreman" or GameSettings.gore == GameSettings.GORE_OFF:
+		Sfx.at(self, "brass_rattle", segment_position("torso_upper"))
+	if is_inside_tree():
+		get_tree().create_timer(0.45, false).timeout.connect(func() -> void:
+			if is_instance_valid(self) and not bodies.is_empty():
+				Sfx.at(self, "body_fall", segment_position("torso_lower")))
+
+
+## Cut `seg` (and everything below it) from its parent.
+func sever(seg: String) -> Node3D:
+	if not joints.has(seg):
+		return null
+	wake()
+	var j: Joint3D = joints[seg]
+	joints.erase(seg)
+	j.queue_free()
+	var sub := plan.subtree(seg)
+	# Find the visual that currently holds this segment and split it.
+	for v in visuals:
+		var segs: Dictionary = v["segs"]
+		if segs.has(seg):
+			for s in sub:
+				segs.erase(s)
+			_finish_visual(v)
+			break
+	var piece := _add_visual(sub)
+	_finish_visual(piece)
+	for s in sub:
+		seg_strength[s] = 0.0
+		damage.severed[s] = true
+	if seg == "head" or sub.has("head"):
+		kill()
+	var jp := global_transform * _joint_pos(seg)
+	var parent := plan.parent_of(seg)
+	var r := 0.05 + 0.4 * float(plan.segments[seg]["bone_radius"]) * 10.0 * 0.1
+	add_wound(seg, jp, Vector3.ZERO, r, TEAR)
+	add_wound(parent, jp, Vector3.ZERO, r, TEAR)
+	severed.emit(seg, piece["node"])
+	Sfx.at(self, "sever", jp)
+	return piece["node"]
+
+
+# --- Presentation ----------------------------------------------------------
+
+func _process(_delta: float) -> void:
+	var moving := not frozen or _wounds_dirty
+	for v in visuals:
+		if moving:
+			_drive(v)
+			_update_wounds(v)
+	_wounds_dirty = false
+
+
+func _update_wounds(v: Dictionary) -> void:
+	if wounds.is_empty() or GameSettings.gore == GameSettings.GORE_OFF:
+		return
+	var skel: Skeleton3D = v["skeleton"]
+	var inv := skel.global_transform.affine_inverse()
+	var down := (inv.basis * Vector3.DOWN).normalized()
+	var by_seg: Dictionary = v["by_seg"]
+	for seg: String in wounds:
+		if not by_seg.has(seg) or not (v["segs"] as Dictionary).has(seg):
+			continue
+		var w := inv * (bodies[seg] as SegmentBody).get_global_transform_interpolated()
+		var pos := PackedVector4Array()
+		var dirs := PackedVector4Array()
+		for wd: Dictionary in wounds[seg]:
+			var p: Vector3 = w * (wd["p"] as Vector3)
+			var d: Vector3 = w.basis * (wd["d"] as Vector3)
+			pos.append(Vector4(p.x, p.y, p.z, float(wd["r"])))
+			dirs.append(Vector4(d.x, d.y, d.z, float(wd["k"])))
+		pos.resize(MAX_WOUNDS)
+		dirs.resize(MAX_WOUNDS)
+		for m: ShaderMaterial in by_seg[seg]:
+			m.set_shader_parameter("wounds", pos)
+			m.set_shader_parameter("wound_dirs", dirs)
+			m.set_shader_parameter("wound_count", (wounds[seg] as Array).size())
+			m.set_shader_parameter("down_model", down)
+
+
+## Called by the room on every rewind this body lies through.
+func age_blood(amount: float) -> void:
+	blood_age = clampf(blood_age + amount, 0.0, 1.0)
+	for v in visuals:
+		for m: ShaderMaterial in (v["wound_mats"] as Dictionary).values():
+			m.set_shader_parameter("blood_age", blood_age)
+	for m: ShaderMaterial in _shared_mats.values():
+		m.set_shader_parameter("blood_age", blood_age)
+
+
+func _drive(v: Dictionary) -> void:
+	var skel: Skeleton3D = v["skeleton"]
+	var inv := skel.global_transform.affine_inverse()
+	var drivers: PackedStringArray = v["drivers"]
+	var offsets: Array[Transform3D] = v["offsets"]
+	var cache := {}
+	for i in _bone_order:
+		var d := drivers[i]
+		var w: Transform3D
+		if cache.has(d):
+			w = cache[d]
+		else:
+			w = (bodies[d] as SegmentBody).get_global_transform_interpolated()
+			cache[d] = w
+		skel.set_bone_global_pose(i, inv * w * offsets[i])
+
+
+## Segment world centre (for aiming in tests and scenarios).
+func segment_position(seg: String) -> Vector3:
+	return (bodies[seg] as Node3D).global_position

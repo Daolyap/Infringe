@@ -1,0 +1,69 @@
+class_name BodyDamage
+extends RefCounted
+## Per-segment damage for one body (DESIGN §6.1): energy taken, bone broken,
+## severed. Thresholds scale with segment mass, so the same rule works for a
+## light Clerk's hand and a Butcher's thigh. Emits events for presentation.
+
+## Energy (J) to break the segment's bone, per sqrt(kg) of segment mass.
+const BREAK_J_PER_SQRT_KG := 120.0
+## Accumulated energy (J) to sever the segment from its parent, per sqrt(kg).
+const SEVER_J_PER_SQRT_KG := 420.0
+## Blood volume (litres) and how much each joule of wound bleeds out (vitals lose more).
+const BLOOD_L := 5.0
+const VITAL := {"head": 6.0, "torso_upper": 2.5, "torso_lower": 1.5}
+## Body dies when total damage passes this (J), or the head is destroyed or severed.
+const LETHAL_J := 900.0
+const HEAD_LETHAL_J := 260.0
+
+var plan: BodyPlan
+var taken: Dictionary = {}   ## seg -> J
+var broken: Dictionary = {}  ## seg -> true
+var severed: Dictionary = {} ## seg -> true (cut from its parent)
+var alive := true
+var total := 0.0
+## Bosses and brutes: multiplies every threshold (break, sever, lethal).
+var toughness := 1.0
+
+
+func _init(p_plan: BodyPlan) -> void:
+	plan = p_plan
+	for s in plan.order:
+		taken[s] = 0.0
+
+
+func break_threshold(seg: String) -> float:
+	return BREAK_J_PER_SQRT_KG * sqrt(plan.segment_mass(seg)) * toughness
+
+
+func sever_threshold(seg: String) -> float:
+	return SEVER_J_PER_SQRT_KG * sqrt(plan.segment_mass(seg)) * toughness
+
+
+func lethal() -> float:
+	return LETHAL_J * toughness
+
+
+## Apply `energy` joules to `seg`. Returns a list of events:
+## {"type": "break"|"sever"|"death", "segment": seg}
+func apply(seg: String, energy: float, hits_bone: bool) -> Array[Dictionary]:
+	var ev: Array[Dictionary] = []
+	if energy <= 0.0 or not taken.has(seg):
+		return ev
+	taken[seg] = float(taken[seg]) + energy
+	total += energy * float(VITAL.get(seg, 1.0))
+	if hits_bone and not broken.has(seg) and energy >= break_threshold(seg):
+		broken[seg] = true
+		ev.append({"type": "break", "segment": seg})
+	# The torso_lower is the root; it can't be cut from anything.
+	if plan.parent_of(seg) != "" and not severed.has(seg) and float(taken[seg]) >= sever_threshold(seg):
+		severed[seg] = true
+		broken[seg] = true
+		ev.append({"type": "sever", "segment": seg})
+	if alive and (total >= lethal() or (seg == "head" and (float(taken[seg]) >= HEAD_LETHAL_J * toughness or severed.has("head")))):
+		alive = false
+		ev.append({"type": "death", "segment": seg})
+	return ev
+
+
+func kill() -> void:
+	alive = false

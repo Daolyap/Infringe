@@ -18,6 +18,12 @@ func _ready() -> void:
 	hitstop = HitStop.new()
 	hitstop.name = "HitStop"
 	add_child(hitstop)
+	var blood := BloodSystem.new()
+	blood.name = "BloodSystem"
+	add_child(blood)
+	var gibs := Gibs.new()
+	gibs.name = "Gibs"
+	add_child(gibs)
 	lod = PhysicsLod.new()
 	lod.name = "PhysicsLod"
 	add_child(lod)

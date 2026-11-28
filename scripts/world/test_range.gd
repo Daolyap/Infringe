@@ -7,6 +7,7 @@ extends Node3D
 ## is a viewpoint, listed in the debug menu's World > Teleport to.
 
 const GROUND_SIZE := 600.0
+const GORE_PAD := Vector3(-120, 0, 0)
 
 var viewpoints: Dictionary = {}  # name -> Transform3D (eye position, facing)
 var _grid_mat: ShaderMaterial
@@ -29,12 +30,17 @@ func _ready() -> void:
 	_ramp("Ramp35", Vector3(-35, 0, 15), 35.0)
 	for i in 10:
 		_box("Wall%d" % i, Vector3(-45.0 + i * 10.0, 2.0, 40.0), Vector3(8.0, 4.0, 0.4), Color(0.6, 0.58, 0.55), true)
+	var pad := GorePad.new()
+	pad.name = "GorePad"
+	pad.position = GORE_PAD
+	add_child(pad)
 	viewpoints = {
 		"spawn": _vp(Vector3(2.5, 0, 20), 0.0),
 		"towers": _vp(Vector3(0, 0, -20), 0.0),
 		"tower_80m_top": _vp(Vector3(60, 80, -60), 180.0),
 		"walls": _vp(Vector3(0, 0, 28), 0.0),
 		"bench": _vp(Bench.ORIGIN + Vector3(0, 0, 30), 0.0),
+		"gore_pad": _vp(GORE_PAD + Vector3(0, 0.1, 8), 0.0),
 	}
 	DebugHook.pick(self, "World", "Teleport to", viewpoints.keys(), func(i: int) -> String:
 		var p := get_tree().get_first_node_in_group("player") as Node3D

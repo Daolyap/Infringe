@@ -1,0 +1,389 @@
+{
+ "_doc": "How bodies move (M5): clip names come from assets/anim/mpfb_clips.glb (pipeline/anim/clips.json). sets: a locomotion set per stance, with clips at speeds (m/s, the clip's own pace) forward, back and sideways. roles pick a set and the one-shot clips each action plays; lists are variants picked per body.",
+ "loop": [
+  "idle",
+  "idle_2",
+  "idle_3",
+  "walk",
+  "run",
+  "sprint",
+  "walk_back",
+  "run_back",
+  "strafe_l",
+  "strafe_r",
+  "crouch_idle",
+  "crouch_walk",
+  "sneak_l",
+  "sneak_r",
+  "pistol_idle",
+  "pistol_walk",
+  "pistol_walk_back",
+  "pistol_run",
+  "pistol_run_back",
+  "pistol_strafe_l",
+  "pistol_strafe_r",
+  "pistol_kneel",
+  "rifle_idle",
+  "rifle_walk",
+  "rifle_walk_back",
+  "rifle_run",
+  "rifle_strafe_l",
+  "rifle_strafe_r",
+  "walk_fire_rifle",
+  "zombie_idle",
+  "zombie_idle_2",
+  "zombie_idle_3",
+  "zombie_idle_4",
+  "zombie_walk",
+  "zombie_walk_2",
+  "zombie_run",
+  "zombie_stumble",
+  "zombie_agonize",
+  "drunk_walk",
+  "drunk_idle",
+  "drunk_idle_2",
+  "drunk_run",
+  "blade_idle",
+  "blade_idle_2",
+  "blade_walk",
+  "blade_walk_2",
+  "blade_run",
+  "stunned",
+  "injured_walk",
+  "injured_idle",
+  "injured_hurt_idle",
+  "injured_stumble",
+  "injured_run"
+ ],
+ "sets": {
+  "plain": {
+   "idle": [
+    "idle",
+    "idle_2",
+    "idle_3"
+   ],
+   "walk": [
+    "walk",
+    1.35
+   ],
+   "run": [
+    "run",
+    3.6
+   ],
+   "sprint": [
+    "sprint",
+    5.6
+   ],
+   "back": [
+    "walk_back",
+    1.25
+   ],
+   "left": [
+    "strafe_l",
+    1.3
+   ],
+   "right": [
+    "strafe_r",
+    1.3
+   ]
+  },
+  "pistol": {
+   "idle": [
+    "pistol_idle"
+   ],
+   "walk": [
+    "pistol_walk",
+    1.4
+   ],
+   "run": [
+    "pistol_run",
+    3.8
+   ],
+   "back": [
+    "pistol_walk_back",
+    1.3
+   ],
+   "left": [
+    "pistol_strafe_l",
+    1.6
+   ],
+   "right": [
+    "pistol_strafe_r",
+    1.6
+   ]
+  },
+  "rifle": {
+   "idle": [
+    "rifle_idle"
+   ],
+   "walk": [
+    "rifle_walk",
+    1.3
+   ],
+   "run": [
+    "rifle_run",
+    3.6
+   ],
+   "back": [
+    "rifle_walk_back",
+    1.2
+   ],
+   "left": [
+    "rifle_strafe_l",
+    1.4
+   ],
+   "right": [
+    "rifle_strafe_r",
+    1.4
+   ]
+  },
+  "zombie": {
+   "idle": [
+    "zombie_idle",
+    "zombie_idle_2",
+    "zombie_idle_3",
+    "zombie_idle_4"
+   ],
+   "walk": [
+    "zombie_walk",
+    0.9
+   ],
+   "walk_2": [
+    "zombie_walk_2",
+    0.9
+   ],
+   "run": [
+    "zombie_run",
+    3.4
+   ]
+  },
+  "blade": {
+   "idle": [
+    "blade_idle",
+    "blade_idle_2"
+   ],
+   "walk": [
+    "blade_walk",
+    1.3
+   ],
+   "walk_2": [
+    "blade_walk_2",
+    1.3
+   ],
+   "run": [
+    "blade_run",
+    3.6
+   ]
+  },
+  "drunk": {
+   "idle": [
+    "drunk_idle",
+    "drunk_idle_2"
+   ],
+   "walk": [
+    "drunk_walk",
+    1.0
+   ],
+   "run": [
+    "drunk_run",
+    2.8
+   ]
+  },
+  "injured": {
+   "idle": [
+    "injured_idle",
+    "injured_hurt_idle",
+    "injured_stumble"
+   ],
+   "walk": [
+    "injured_walk",
+    0.9
+   ],
+   "run": [
+    "injured_run",
+    2.6
+   ]
+  },
+  "crouch": {
+   "idle": [
+    "crouch_idle"
+   ],
+   "walk": [
+    "crouch_walk",
+    1.1
+   ],
+   "left": [
+    "sneak_l",
+    1.0
+   ],
+   "right": [
+    "sneak_r",
+    1.0
+   ]
+  }
+ },
+ "roles": {
+  "keeper_pistol": {
+   "set": "pistol",
+   "fire": [],
+   "hit": [
+    "hit_pistol"
+   ],
+   "kick": [
+    "kick"
+   ],
+   "throw": [
+    "throw"
+   ],
+   "lever": [
+    "pull_lever"
+   ]
+  },
+  "keeper_long": {
+   "set": "rifle",
+   "fire": [],
+   "hit": [
+    "hit_rifle"
+   ],
+   "kick": [
+    "kick"
+   ],
+   "throw": [
+    "throw"
+   ],
+   "lever": [
+    "pull_lever"
+   ]
+  },
+  "keeper_melee": {
+   "set": "plain",
+   "swing": [
+    "cleaver_slash",
+    "cleaver_slash_2",
+    "cleaver_slash_3"
+   ],
+   "hit": [
+    "hit_stomach"
+   ],
+   "kick": [
+    "kick"
+   ],
+   "throw": [
+    "throw"
+   ],
+   "lever": [
+    "pull_lever"
+   ]
+  },
+  "tallyman": {
+   "set": "zombie",
+   "attack": [
+    "zombie_attack",
+    "zombie_punch",
+    "zombie_punch_2",
+    "zombie_headbutt"
+   ],
+   "hit": [
+    "zombie_hit",
+    "zombie_hit_2"
+   ],
+   "get_up": [
+    "zombie_stand_up",
+    "zombie_stand_up_2"
+   ],
+   "stun": [
+    "zombie_agonize"
+   ]
+  },
+  "butcher": {
+   "set": "blade",
+   "attack": [
+    "blade_slash",
+    "blade_slash_2",
+    "blade_slash_3",
+    "blade_attack"
+   ],
+   "hit": [
+    "blade_hit",
+    "blade_hit_2",
+    "blade_hit_3"
+   ],
+   "get_up": [
+    "get_up",
+    "stand_up"
+   ],
+   "stun": [
+    "stunned"
+   ]
+  },
+  "foreman": {
+   "set": "blade",
+   "attack": [
+    "blade_slash_4",
+    "blade_slash_5",
+    "blade_spin",
+    "blade_kick"
+   ],
+   "hit": [
+    "blade_hit",
+    "blade_hit_2"
+   ],
+   "get_up": [
+    "stand_up"
+   ],
+   "stun": [
+    "stunned"
+   ],
+   "taunt": [
+    "taunt_battlecry",
+    "taunt_chest"
+   ]
+  },
+  "clerk": {
+   "set": "rifle",
+   "attack": [
+    "rifle_fire"
+   ],
+   "hit": [
+    "hit_rifle",
+    "hit_shoot"
+   ],
+   "get_up": [
+    "get_up"
+   ],
+   "stun": [
+    "stunned"
+   ]
+  },
+  "cuckoo": {
+   "set": "crouch",
+   "attack": [
+    "zombie_attack",
+    "zombie_headbutt"
+   ],
+   "hit": [
+    "zombie_hit"
+   ],
+   "get_up": [
+    "zombie_stand_up"
+   ],
+   "stun": [
+    "zombie_agonize"
+   ],
+   "run_set": "zombie"
+  },
+  "townsperson": {
+   "set": "injured",
+   "hit": [
+    "hit_head",
+    "hit_stomach"
+   ],
+   "get_up": [
+    "get_up"
+   ],
+   "stun": [
+    "stunned"
+   ]
+  }
+ }
+}

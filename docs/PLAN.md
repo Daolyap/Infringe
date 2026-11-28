@@ -136,7 +136,7 @@ retire the three risks before the slice.
   - Windows zip builds;
   - CREDITS file present.
 
-### M1: Physics stress test (risk 1) (built; waiting on the 3070 report)
+### M1: Physics stress test (risk 1) (done)
 - **Player can:** open bench scenes from the debug menu:
   - 200 ragdolls dropped in a heap;
   - 50 cars thrown;
@@ -151,7 +151,8 @@ retire the three risks before the slice.
 - **Output:** budgets written into `data/tuning.json` and this plan.
 - **Gate:** 60 fps at 1080p High in the worst bench, or a written fallback
   (lower budgets, GDExtension, voxel style) agreed with the owner.
-- **Found so far (cloud, counts and physics only):**
+- **On the owner's 3070 (1440p):** every individual scene stays above 220 fps. "all" (heap + cars + collapse + debris, ~3,600 bodies created in a single frame) dips to ~24 fps for a moment and otherwise holds well. Gate passed for individual events. For the burst: spawn in time slices (no system creates hundreds of bodies in one frame), and confirm from the report whether the dip is spawning or the physics peak.
+- **Found in the cloud (counts and physics only):**
   - Jolt never sleeps jittering ragdolls, so without the LOD every corpse
     simulates forever; with it, aftermath physics drops 12× (heap) and 3×
     (everything at once).
@@ -164,7 +165,9 @@ retire the three risks before the slice.
     primitives with capsules; real skinned bodies are heavier). Plan: mesh
     LODs for bodies, and no shadows from baked/distant corpses.
 
-### M2: Body tech (risk 2)
+### M2: Body tech (risk 2) (in progress)
+- **Done:** Second-Hand's body stack ported (`townsperson` variant, 15 segments, energy-based sever, wounds, stumps, blood onto a canvas, gibs); tests for standing, death, settling, a super-punch tearing off a forearm, decapitation with blood on the floor; gore pad on the range.
+- **Next:** modern civilian variants from the MPFB pipeline (Blender install here); crowd of 100 with variety; PhysicsLod owning body freeze/bake (baking skinned corpses needs pose baking); body mesh LODs and shadow budgets; blood for open ground (decals); close-up gore review with the owner.
 - **Player can:** punch, rip and throw realistic skinned people:
   - every major joint severable (head, arms at shoulder/elbow, legs at
     hip/knee, torso split);

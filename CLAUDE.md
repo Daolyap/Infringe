@@ -3,7 +3,7 @@
 Infringe (codename) is a Godot 4.7.2-stable game (typed GDScript, Jolt physics, Forward+). Primary target: Windows PC.
 Units: metres, kilograms, seconds (a person ~75 kg, a car ~1,400 kg, gravity 9.81). Simulation ticks at a fixed 60 Hz.
 Design: `docs/GAME_BRIEF.md` (the contract). Decisions, architecture, milestones: `docs/PLAN.md`.
-Workflow: the game-forge skill in `skills/game-forge`. Current phase: **3 (Build)**. Plan approved. M0 done (owner played it). **M1 (physics stress bench) is built; waiting on the owner's real numbers** (`docs/handovers/m1.md`). Then M2 (body tech).
+Workflow: the game-forge skill in `skills/game-forge`. Current phase: **3 (Build)**. Plan approved. M0 done (owner played it). M1 done: on the owner's 3070 every bench scene stays above 220 fps; "all" (3,600 bodies spawned in one frame) dips to 24 fps briefly (report file still to come). **Now M2 (body tech):** Second-Hand's severable body stack is ported and working (one variant, `townsperson`); next are modern civilian variants, crowd variety, physics-LOD integration for bodies, and gore quality checks.
 
 ## Sister projects (same owner, reuse freely)
 - **Second-Hand** (`Daolyap/Second-Hand`): Godot 4.7.2 + Jolt first-person gore sandbox. Source of the body/ragdoll/dismemberment code, `body_damage`, the blood system, gibs, hitstop, the Blender MPFB2 body pipeline (`make_body.py`, `cut_body.py`), Mixamo retargeting and the whole `tools/` chain. Its CLAUDE.md "Rules that bite" apply here too; read it when porting.
@@ -35,6 +35,10 @@ Then tell the owner. Don't guess at performance from cloud numbers.
 - `scripts/core/`: `input_setup.gd` (default bindings in code), `hitstop.gd` (the one owner of `Engine.time_scale`), `real_clock.gd`, `fx_rng.gd`.
 - `scripts/core/physics_lod.gd` (`PhysicsLod`: active → frozen → baked, budgets in `data/tuning.json` "lod") and `mesh_batcher.gd` (MultiMesh batches for baked things).
 - `scripts/bench/`: M1 bench: `bench.gd` (scenes, debug rows, `-- bench` command line), `bench_ragdoll.gd` (11-segment capsule test body; not content), `bench_building.gd` (chunked building with support graph, shattering and progressive collapse).
+- `scripts/body/` (from Second-Hand): `ragdoll.gd` (severable 15-segment body: kinematic on animation while healthy, physical when hit or dead; its own settle/freeze), `segment_body.gd`, `anim_rig.gd`, `body_poser.gd`, `posed_body.gd`, `body_rig.gd`. Rules: `scripts/sim/body_plan.gd`, `body_damage.gd` (energy-based break/sever per segment mass), `ballistics.gd`, `game_settings.gd` (gore level).
+- `scripts/fx/`: `blood_system.gd` + `blood_canvas.gd` (+ `blood_grid.gd`), `gibs.gd`, `body_look.gd` (gore materials), `shader_warmup.gd`, `sfx.gd` (placeholder: records sound events until the audio pass). Shaders: `wound_layers`, `stump_cap`, `flesh_shell`, `bone`, `blood_surface`, `gib_flesh`.
+- `scripts/world/gore_pad.gd`: 30 m blood-keeping slab on the range (debug rows: spawn a person, tear a limb off).
+- `assets/bodies/<variant>/` (generated; regenerate, never hand-edit), `assets/anim/mpfb_clips.glb` (Mixamo-derived: private repo only).
 - `scripts/player/reaper.gd`: first-person controller (intent-driven: `intent_source` for scripts and tests).
 - `scripts/world/test_range.gd`: M0 grey-box range (towers of known height, ramps, steps, walls with occluders, viewpoints).
 - `scripts/dev/`: `debug_menu.gd` (autoload `Debug`) + `debug_hook.gd`, `perf_overlay.gd` (F3, `counts()`, `measure()`).
@@ -59,6 +63,7 @@ Then tell the owner. Don't guess at performance from cloud numbers.
 - Tunable numbers live in `data/tuning.json` (the tuning panel reads them live).
 - **Debug menu (F1, autoload `Debug`, `scripts/dev/debug_menu.gd`, our own):** add rows through `DebugHook.button/toggle/pick` from the owning script. **Keep it lean:** only rows actively needed for testing (spawn/trigger something, a bench, a switch you must flip to compare). Feel numbers go in the tuning panel, counts in the perf overlay. Don't add rows "just in case".
 - Every asset added gets a line in `docs/CREDITS.md` (source, author, licence). Free/CC0 only unless the owner says otherwise.
+- The repo is private: Mixamo-derived clips may live in it only while it stays private.
 - Track work in GitHub issues (daolyap/infringe), one label per milestone.
 
 ## Animations
@@ -69,6 +74,9 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - Gore is detailed and physical: never primitives as people, blobs for blood, or flat red smears.
 
 ## Rules that bite
+- Body hits: `Ragdoll.take_hit(seg, joules, hits_bone, point, dir, momentum)`. Second-Hand's guns put ~100s of J into a limb; superpowers are kJ (4 kJ severs a forearm, 5–6 kJ a head). Sever thresholds scale with sqrt(segment mass).
+- BloodCanvas is a SubViewport per flat surface at up to 128 px/m: fine for rooms and the gore pad, impossible for the endless city. City blood needs decals or a moving canvas window (M3).
+- `Sfx.at` is a placeholder that only records events; don't build on it beyond naming events.
 - Jolt never sleeps a jointed ragdoll whose limbs jitter: without PhysicsLod every corpse simulates forever (M1 bench: 2,200 bodies still active after settling, 22 ms vs 1.8 ms physics).
 - Jolt doesn't fill Godot's `PHYSICS_3D_ACTIVE_OBJECTS` monitor (reads 0): count with `PhysicsLod.active_bodies()`.
 - Godot's Forward+ already instances identical meshes (200 capsule ragdolls = ~10 draw calls), so baking mostly saves nodes and physics, not draws.

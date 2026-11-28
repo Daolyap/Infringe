@@ -17,6 +17,13 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
+## Bodies call this when they appear: a short pause on a death, longer on a
+## dismemberment (data/tuning.json "feel").
+func register(r: Ragdoll) -> void:
+	r.died.connect(func() -> void: kick(Tuning.number("feel.hitstop_kill_ms", 70.0)))
+	r.severed.connect(func(_s: String, _p: Node3D) -> void: kick(Tuning.number("feel.hitstop_sever_ms", 110.0)))
+
+
 func kick(ms: float) -> void:
 	if ms <= 0.0:
 		return

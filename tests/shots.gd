@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore"]
 
 
 static func names() -> PackedStringArray:
@@ -38,6 +38,20 @@ static func build(scenario: String, root: Node) -> Callable:
 				it["crouch"] = t >= 0.0 and t < 0.9
 				it["jump"] = t >= 0.88 and t < 0.92
 				it["look"] = Vector2.ZERO if t < 1.2 else Vector2(0, -0.012)
+	if scenario == "gore":
+		var pad := (main.world as TestRange).get_node("GorePad") as GorePad
+		var at := TestRange.GORE_PAD + Vector3(0, 0.1, 0)
+		var person := pad.spawn_person(Transform3D(Basis(Vector3.UP, 0.0), at))
+		r.global_transform = Transform3D(Basis(), at + Vector3(0.4, 0, 2.2))
+		r.head.rotation.x = deg_to_rad(-28.0)
+		r.set_deferred("global_position", at + Vector3(0.4, 0, 2.2))
+		var hits := [[0.4, "forearm_l"], [0.9, "head"], [1.4, "thigh_r"]]
+		return func(t: float) -> void:
+			for h: Array in hits:
+				if t >= float(h[0]) and not person.damage.severed.has(h[1]) and not h.has("done"):
+					h.append("done")
+					var dir := Vector3(-0.6, 0.1, -1).normalized()
+					person.take_hit(h[1], 5000.0, true, person.segment_position(h[1]), dir, dir * 250.0)
 	if scenario.begins_with("bench_"):
 		r.global_transform = vps["bench"]
 		r.head.rotation.x = deg_to_rad(-4.0)

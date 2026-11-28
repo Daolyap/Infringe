@@ -20,7 +20,10 @@
   "feel": {
     "hitstop_scale": 0.05,
     "land_shake_per_mps": 0.0035,
-    "shake_decay": 6.0
+    "shake_decay": 6.0,
+    "curl_sign": 1.0,
+    "hitstop_kill_ms": 35.0,
+    "hitstop_sever_ms": 55.0
   },
   "lod": {
     "checks_per_tick": 400,
@@ -57,5 +60,30 @@
   },
   "destruction": {
     "shatter_dv": 6.0
+  },
+  "body": {
+    "kinematic": 1.0,
+    "kin_blend_s": 0.3,
+    "stagger_min_s": 0.45,
+    "get_up_after_s": 1.0,
+    "get_up_blend_s": 0.5,
+    "spawn_pass_through_s": 1.0,
+    "pose_kp": 500.0,
+    "pose_kd": 40.0,
+    "pose_max_torque": 260.0,
+    "support_kp": 120.0,
+    "support_kd": 18.0,
+    "recover_rate": 1.2,
+    "stagger_j": 500.0,
+    "angular_damp": 2.5,
+    "linear_damp": 0.05,
+    "settle_damp_after": 1.0,
+    "settle_freeze_after": 2.5,
+    "settle_force_after": 6.0,
+    "bleed_out_j_per_s": 90.0
+  },
+  "gore": {
+    "blunt_speed_threshold": 7.0,
+    "blood_amount": 1.0
   }
 }

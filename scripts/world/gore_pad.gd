@@ -1,0 +1,75 @@
+class_name GorePad
+extends Node3D
+## A 30 x 30 m slab on the test range whose floor keeps blood (a
+## BloodCanvas): where bodies are spawned and torn apart for M2 checks.
+## Placeholder: room-style canvases don't scale to the endless city; city
+## blood becomes decals or a moving canvas window in M3.
+
+const SIZE := 30.0
+
+var canvas: BloodCanvas
+var people: Array[Ragdoll] = []
+const LIMBS := ["forearm_l", "forearm_r", "upperarm_l", "upperarm_r", "shin_l", "shin_r", "thigh_l", "thigh_r", "head"]
+
+
+func _ready() -> void:
+	var body := StaticBody3D.new()
+	body.name = "Slab"
+	body.position = Vector3(0, 0.05, 0)
+	add_child(body)
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(SIZE, 0.1, SIZE)
+	cs.shape = box
+	body.add_child(cs)
+	canvas = BloodCanvas.new()
+	canvas.name = "BloodCanvas"
+	add_child(canvas)
+	var corner := global_position + Vector3(-SIZE * 0.5, 0.1, -SIZE * 0.5)
+	canvas.setup(corner, Vector3.RIGHT, Vector3.BACK, Vector2(SIZE, SIZE), 64.0)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = box.size
+	mi.mesh = bm
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/blood_surface.gdshader")
+	m.set_shader_parameter("base_color", Color(0.36, 0.35, 0.33))
+	m.set_shader_parameter("base_roughness", 0.8)
+	canvas.bind(m)
+	mi.material_override = m
+	body.add_child(mi)
+	DebugHook.button(self, "Gore pad", "Spawn a person in front of me", func() -> String:
+		var p := get_tree().get_first_node_in_group("player") as Node3D
+		var at := global_position + Vector3(0, 0.1, 0)
+		if p:
+			at = p.global_position - p.global_basis.z * 3.0
+		spawn_person(Transform3D(Basis(Vector3.UP, (p.rotation.y if p else 0.0)), at))
+		return "Spawned (gore pad floor keeps blood)")
+	DebugHook.button(self, "Gore pad", "Tear a limb off the nearest", func() -> String:
+		return tear_random_limb())
+
+
+func spawn_person(xf: Transform3D) -> Ragdoll:
+	var r := Ragdoll.spawn(self, Ragdoll.DEFAULT_VARIANT, xf)
+	people.append(r)
+	return r
+
+
+## A superhuman blow to one limb of the nearest living or dead person.
+func tear_random_limb() -> String:
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	var best: Ragdoll
+	var d := INF
+	for r in people:
+		if is_instance_valid(r) and p and r.segment_position("torso_upper").distance_to(p.global_position) < d:
+			d = r.segment_position("torso_upper").distance_to(p.global_position)
+			best = r
+	if best == null:
+		return "Nobody to hit"
+	var seg: String = LIMBS[FxRng.randf_range(0, LIMBS.size() - 0.01)]
+	if best.damage.severed.has(seg):
+		return "Already gone: %s" % seg
+	best.wake()
+	var dir := (best.segment_position(seg) - p.global_position).normalized()
+	best.take_hit(seg, 5000.0, true, best.segment_position(seg), dir, dir * 250.0)
+	return "Hit %s" % seg
