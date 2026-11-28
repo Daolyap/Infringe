@@ -38,6 +38,15 @@ const ROOT_SEG := "torso_lower"
 
 ## The body every spawn uses unless told otherwise.
 const DEFAULT_VARIANT := "townsperson"
+## Modern adult civilians (pipeline/blender/make_body.py, civ_*).
+const CIVILIANS := ["civ_m_casual", "civ_f_casual", "civ_m_office", "civ_f_sport",
+	"civ_m_heavy", "civ_f_office", "civ_m_old", "civ_f_casual2"]
+
+
+## A random civilian body type (cosmetic choice: FxRng unless a seed is given).
+static func random_civilian(rng: RandomNumberGenerator = null) -> String:
+	var i := rng.randi() % CIVILIANS.size() if rng else int(FxRng.randf() * CIVILIANS.size()) % CIVILIANS.size()
+	return CIVILIANS[i]
 
 var variant := DEFAULT_VARIANT
 var plan: BodyPlan
@@ -301,7 +310,10 @@ func _add_visual(segs: PackedStringArray) -> Dictionary:
 	var v := {"node": node, "skeleton": skel, "segs": set, "meshes": meshes}
 	if look_seed == 0:
 		look_seed = 1 + int(FxRng.randf() * 2147483000.0)
-	v["wound_mats"] = BodyLook.apply(meshes, BodyPlan.load_variant(variant).tallyman, _shared_mats, BodyLook.variation(look_seed))
+	var look := BodyLook.variation(look_seed)
+	if variant.begins_with("civ_"):
+		look["skin"] = Color(1, 1, 1)  # civilians have real skin tones; vary clothes and hair only
+	v["wound_mats"] = BodyLook.apply(meshes, BodyPlan.load_variant(variant).tallyman, _shared_mats, look)
 	v["by_seg"] = {}  # seg -> Array[ShaderMaterial] taking that segment's wounds
 	for mi: MeshInstance3D in meshes:
 		var n := String(mi.name)

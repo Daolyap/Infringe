@@ -19,6 +19,7 @@ This container has no GPU: lavapipe gives draw counts, not timings. Whenever som
 Then tell the owner. Don't guess at performance from cloud numbers.
 
 ## Commands (all verified working here)
+- Blender 4.5 + MPFB2 + CC0 MakeHuman assets for the body pipeline: `tools/install_blender`; run scripts with `tools/blender <script.py> -- --variant=<name>` (previews in `build/pipeline/`).
 - Install the pinned engine (SHA512-checked) and export templates: `tools/install_godot` (`--no-templates` for test-only machines). Pinned version: `tools/_env.sh` only.
 - Run: `tools/run`
 - Tests (headless, fixed 60 fps, deterministic seed; filter with `TEST=a,b`): `tools/test`
@@ -78,6 +79,8 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - Gore is detailed and physical: never primitives as people, blobs for blood, or flat red smears.
 
 ## Rules that bite
+- Body textures must import VRAM-compressed with mipmaps (`compress/mode=2`, normal maps `compress/normal_map=1` in each `assets/bodies/*/*.webp.import`): the pipeline's extracted textures default to lossless (uncompressed), which took 8 civilians to 1.7 GB VRAM (788 MB compressed). After generating a body, fix its `.import` files and reimport.
+- Civilian bodies: `Ragdoll.CIVILIANS` / `random_civilian()`; generate with `tools/blender pipeline/blender/make_body.py -- --variant=civ_x` then `cut_body.py` (civ_* keep real clothing colours). All weigh 75 kg (plan mass) for now. Keep every variant clearly adult (one read too young and was regenerated older).
 - Massacre physics (cloud, `PERF_MASSACRE=1 TEST=massacre_breakdown tools/test`): 47 → 24.5 ms avg, 102 → 44 ms worst after: bleeders capped (`gore.max_bleeders`) and distance-scaled (`BloodSystem._distance_k`: far gore emits fewer drops, bleeds briefly, corpses don't seep), shorter/damped guts with a rope cap, gib bodies pooled (spawning nodes per gib was the spike) and fewer per burst, ragdoll settle checks every 3rd tick. The rest is the ragdolls themselves.
 - Corpses near you must stay real (the owner mutilates the dead): CorpseKeeper bakes only corpses beyond `lod.corpse_bake_m` (30 m), restores baked ones within `lod.corpse_restore_m` (18 m) via `Ragdoll.capture()` / `Ragdoll.restore()` (pose, missing parts, wounds, look; no blood or hit pause because systems register after rebuilding), and bakes the farthest only past a hard cap (≥ 40).
 - A corpse freezes only when every separate piece (trunk and each torn-off part) is touching something and nothing moves faster than 1 m/s: "at most one moving segment" let a flying torn-off arm freeze in mid-air.

@@ -126,7 +126,7 @@ func _massacre(n: int) -> void:
 		if gen != _generation or not is_inside_tree():
 			return
 		var p := ORIGIN + Vector3(_rng.randf_range(-20, 20), 0.05, _rng.randf_range(-20, 5))
-		var r := Ragdoll.spawn(self, Ragdoll.DEFAULT_VARIANT, Transform3D(Basis(Vector3.UP, _rng.randf_range(-PI, PI)), p))
+		var r := Ragdoll.spawn(self, Ragdoll.random_civilian(_rng), Transform3D(Basis(Vector3.UP, _rng.randf_range(-PI, PI)), p))
 		_spawned.append(r)
 		people.append(r)
 		if i % 8 == 7:

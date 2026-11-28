@@ -1,0 +1,742 @@
+{
+ "variant": "civ_m_heavy",
+ "tallyman": false,
+ "units": "metres, kilograms; Godot model space (Y up)",
+ "mass": 75.0,
+ "segments": {
+  "torso_lower": {
+   "bones": [
+    "Root",
+    "pelvis",
+    "spine_01"
+   ],
+   "main_bone": "pelvis",
+   "parent": null,
+   "mass": 21.075,
+   "bone_radius": 0.013,
+   "shape": {
+    "type": "box",
+    "centre": [
+     -0.00011,
+     1.10473,
+     0.03639
+    ],
+    "x": [
+     0.0,
+     -0.3486,
+     -0.93727
+    ],
+    "y": [
+     0.0,
+     0.93727,
+     -0.3486
+    ],
+    "z": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "size": [
+     0.299,
+     0.2536,
+     0.3265
+    ]
+   },
+   "joint": null,
+   "verts": 458
+  },
+  "torso_upper": {
+   "bones": [
+    "spine_02",
+    "spine_03",
+    "clavicle_l",
+    "clavicle_r"
+   ],
+   "main_bone": "spine_02",
+   "parent": "torso_lower",
+   "mass": 16.2,
+   "bone_radius": 0.013,
+   "shape": {
+    "type": "box",
+    "centre": [
+     0.00021,
+     1.45846,
+     0.0228
+    ],
+    "x": [
+     0.0,
+     -0.22442,
+     -0.97449
+    ],
+    "y": [
+     0.0,
+     0.97449,
+     -0.22442
+    ],
+    "z": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "size": [
+     0.2518,
+     0.4402,
+     0.3501
+    ]
+   },
+   "joint": {
+    "type": "cone",
+    "swing": 30,
+    "twist": 25
+   },
+   "verts": 1250
+  },
+  "head": {
+   "bones": [
+    "neck_01",
+    "head"
+   ],
+   "main_bone": "neck_01",
+   "parent": "torso_upper",
+   "mass": 6.075,
+   "bone_radius": 0.01,
+   "shape": {
+    "type": "capsule",
+    "a": [
+     0.0,
+     1.75036,
+     0.02134
+    ],
+    "b": [
+     0.0,
+     1.89943,
+     0.03881
+    ],
+    "radius": 0.1194
+   },
+   "joint": {
+    "type": "cone",
+    "swing": 45,
+    "twist": 60
+   },
+   "verts": 4321
+  },
+  "upperarm_l": {
+   "bones": [
+    "upperarm_l"
+   ],
+   "main_bone": "upperarm_l",
+   "parent": "torso_upper",
+   "mass": 2.1,
+   "bone_radius": 0.012,
+   "shape": {
+    "type": "capsule",
+    "a": [
+     0.22483,
+     1.55544,
+     0.01924
+    ],
+    "b": [
+     0.37459,
+     1.38687,
+     0.02438
+    ],
+    "radius": 0.0601
+   },
+   "joint": {
+    "type": "cone",
+    "swing": 85,
+    "twist": 70
+   },
+   "verts": 313
+  },
+  "forearm_l": {
+   "bones": [
+    "lowerarm_l"
+   ],
+   "main_bone": "lowerarm_l",
+   "parent": "upperarm_l",
+   "mass": 1.2,
+   "bone_radius": 0.01,
+   "shape": {
+    "type": "capsule",
+    "a": [
+     0.40398,
+     1.35532,
+     0.03874
+    ],
+    "b": [
+     0.5338,
+     1.23015,
+     0.22676
+    ],
+    "radius": 0.0379
+   },
+   "joint": {
+    "type": "hinge",
+    "min": 0,
+    "max": 145
+   },
+   "verts": 279
+  },
+  "hand_l": {
+   "bones": [
+    "hand_l"
+   ],
+   "main_bone": "hand_l",
+   "parent": "forearm_l",
+   "mass": 0.45,
+   "bone_radius": 0.007,
+   "shape": {
+    "type": "box",
+    "centre": [
+     0.55925,
+     1.14499,
+     0.33122
+    ],
+    "x": [
+     -0.93439,
+     0.0,
+     0.35624
+    ],
+    "y": [
+     0.31425,
+     -0.47101,
+     0.82425
+    ],
+    "z": [
+     0.1678,
+     0.88213,
+     0.44011
+    ],
+    "size": [
+     0.1261,
+     0.1721,
+     0.0893
+    ]
+   },
+   "joint": {
+    "type": "cone",
+    "swing": 60,
+    "twist": 35
+   },
+   "verts": 1608
+  },
+  "upperarm_r": {
+   "bones": [
+    "upperarm_r"
+   ],
+   "main_bone": "upperarm_r",
+   "parent": "torso_upper",
+   "mass": 2.1,
+   "bone_radius": 0.012,
+   "shape": {
+    "type": "capsule",
+    "a": [
+     -0.22483,
+     1.55544,
+     0.01924
+    ],
+    "b": [
+     -0.37459,
+     1.38687,
+     0.02438
+    ],
+    "radius": 0.0601
+   },
+   "joint": {
+    "type": "cone",
+    "swing": 85,
+    "twist": 70
+   },
+   "verts": 313
+  },
+  "forearm_r": {
+   "bones": [
+    "lowerarm_r"
+   ],
+   "main_bone": "lowerarm_r",
+   "parent": "upperarm_r",
+   "mass": 1.2,
+   "bone_radius": 0.01,
+   "shape": {
+    "type": "capsule",
+    "a": [
+     -0.40398,
+     1.35532,
+     0.03874
+    ],
+    "b": [
+     -0.5338,
+     1.23015,
+     0.22676
+    ],
+    "radius": 0.0379
+   },
+   "joint": {
+    "type": "hinge",
+    "min": 0,
+    "max": 145
+   },
+   "verts": 279
+  },
+  "hand_r": {
+   "bones": [
+    "hand_r"
+   ],
+   "main_bone": "hand_r",
+   "parent": "forearm_r",
+   "mass": 0.45,
+   "bone_radius": 0.007,
+   "shape": {
+    "type": "box",
+    "centre": [
+     -0.55925,
+     1.14499,
+     0.33122
+    ],
+    "x": [
+     -0.93439,
+     0.0,
+     -0.35624
+    ],
+    "y": [
+     -0.31425,
+     -0.47101,
+     0.82425
+    ],
+    "z": [
+     -0.1678,
+     0.88213,
+     0.44011
+    ],
+    "size": [
+     0.1261,
+     0.1721,
+     0.0893
+    ]
+   },
+   "joint": {
+    "type": "cone",
+    "swing": 60,
+    "twist": 35
+   },
+   "verts": 1608
+  },
+  "thigh_l": {
+   "bones": [
+    "thigh_l"
+   ],
+   "main_bone": "thigh_l",
+   "parent": "torso_lower",
+   "mass": 7.5,
+   "bone_radius": 0.015,
+   "shape": {
+    "type": "capsule",
+    "a": [
+     0.12759,
+     1.01373,
+     -0.00031
+    ],
+    "b": [
+     0.16299,
+     0.63231,
+     0.02916
+    ],
+    "radius": 0.0863
+   },
+   "joint": {
+    "type": "cone",
+    "swing": 75,
+    "twist": 35
+   },
+   "verts": 358
+  },
+  "shin_l": {
+   "bones": [
+    "calf_l"
+   ],
+   "main_bone": "calf_l",
+   "parent": "thigh_l",
+   "mass": 3.487,
+   "bone_radius": 0.013,
+   "shape": {
+    "type": "capsule",
+    "a": [
+     0.16943,
+     0.56391,
+     0.03119
+    ],
+    "b": [
+     0.21355,
+     0.10646,
+     0.00843
+    ],
+    "radius": 0.0515
+   },
+   "joint": {
+    "type": "hinge",
+    "min": 0,
+    "max": 140
+   },
+   "verts": 248
+  },
+  "foot_l": {
+   "bones": [
+    "foot_l",
+    "ball_l"
+   ],
+   "main_bone": "foot_l",
+   "parent": "shin_l",
+   "mass": 1.088,
+   "bone_radius": 0.01,
+   "shape": {
+    "type": "box",
+    "centre": [
+     0.22573,
+     0.02779,
+     0.1023
+    ],
+    "x": [
+     -0.99944,
+     0.0,
+     0.0335
+    ],
+    "y": [
+     0.03013,
+     -0.43729,
+     0.89882
+    ],
+    "z": [
+     0.01465,
+     0.89932,
+     0.43704
+    ],
+    "size": [
+     0.0848,
+     0.2335,
+     0.1011
+    ]
+   },
+   "joint": {
+    "type": "cone",
+    "swing": 35,
+    "twist": 15
+   },
+   "verts": 1086
+  },
+  "thigh_r": {
+   "bones": [
+    "thigh_r"
+   ],
+   "main_bone": "thigh_r",
+   "parent": "torso_lower",
+   "mass": 7.5,
+   "bone_radius": 0.015,
+   "shape": {
+    "type": "capsule",
+    "a": [
+     -0.12764,
+     1.01323,
+     -0.00027
+    ],
+    "b": [
+     -0.16295,
+     0.63282,
+     0.02912
+    ],
+    "radius": 0.0873
+   },
+   "joint": {
+    "type": "cone",
+    "swing": 75,
+    "twist": 35
+   },
+   "verts": 356
+  },
+  "shin_r": {
+   "bones": [
+    "calf_r"
+   ],
+   "main_bone": "calf_r",
+   "parent": "thigh_r",
+   "mass": 3.487,
+   "bone_radius": 0.013,
+   "shape": {
+    "type": "capsule",
+    "a": [
+     -0.16945,
+     0.56375,
+     0.03118
+    ],
+    "b": [
+     -0.21353,
+     0.10662,
+     0.00844
+    ],
+    "radius": 0.0518
+   },
+   "joint": {
+    "type": "hinge",
+    "min": 0,
+    "max": 140
+   },
+   "verts": 250
+  },
+  "foot_r": {
+   "bones": [
+    "foot_r",
+    "ball_r"
+   ],
+   "main_bone": "foot_r",
+   "parent": "shin_r",
+   "mass": 1.088,
+   "bone_radius": 0.01,
+   "shape": {
+    "type": "box",
+    "centre": [
+     -0.22573,
+     0.02779,
+     0.1023
+    ],
+    "x": [
+     -0.99944,
+     0.0,
+     -0.0335
+    ],
+    "y": [
+     -0.03013,
+     -0.43729,
+     0.89882
+    ],
+    "z": [
+     -0.01465,
+     0.89932,
+     0.43704
+    ],
+    "size": [
+     0.0848,
+     0.2335,
+     0.1011
+    ]
+   },
+   "joint": {
+    "type": "cone",
+    "swing": 35,
+    "twist": 15
+   },
+   "verts": 1085
+  }
+ },
+ "caps": [
+  {
+   "parent": "torso_upper",
+   "child": "head",
+   "loop_verts": 48,
+   "joint": [
+    0.0,
+    1.69106,
+    0.01439
+   ]
+  },
+  {
+   "parent": "torso_upper",
+   "child": "upperarm_r",
+   "loop_verts": 38,
+   "joint": [
+    -0.20488,
+    1.57789,
+    0.01856
+   ]
+  },
+  {
+   "parent": "upperarm_r",
+   "child": "forearm_r",
+   "loop_verts": 26,
+   "joint": [
+    -0.39453,
+    1.36442,
+    0.02506
+   ]
+  },
+  {
+   "parent": "forearm_r",
+   "child": "hand_r",
+   "loop_verts": 26,
+   "joint": [
+    -0.54324,
+    1.22105,
+    0.24044
+   ]
+  },
+  {
+   "parent": "torso_lower",
+   "child": "torso_upper",
+   "loop_verts": 48,
+   "joint": [
+    0.0,
+    1.24376,
+    -0.01767
+   ]
+  },
+  {
+   "parent": "torso_lower",
+   "child": "thigh_r",
+   "loop_verts": 28,
+   "joint": [
+    -0.12362,
+    1.05654,
+    -0.00362
+   ]
+  },
+  {
+   "parent": "thigh_r",
+   "child": "shin_r",
+   "loop_verts": 24,
+   "joint": [
+    -0.16697,
+    0.5895,
+    0.03246
+   ]
+  },
+  {
+   "parent": "shin_r",
+   "child": "foot_r",
+   "loop_verts": 26,
+   "joint": [
+    -0.21602,
+    0.08087,
+    0.00716
+   ]
+  },
+  {
+   "parent": "torso_upper",
+   "child": "upperarm_l",
+   "loop_verts": 38,
+   "joint": [
+    0.20488,
+    1.57789,
+    0.01856
+   ]
+  },
+  {
+   "parent": "upperarm_l",
+   "child": "forearm_l",
+   "loop_verts": 26,
+   "joint": [
+    0.39453,
+    1.36442,
+    0.02506
+   ]
+  },
+  {
+   "parent": "forearm_l",
+   "child": "hand_l",
+   "loop_verts": 26,
+   "joint": [
+    0.54324,
+    1.22105,
+    0.24044
+   ]
+  },
+  {
+   "parent": "torso_lower",
+   "child": "thigh_l",
+   "loop_verts": 28,
+   "joint": [
+    0.12362,
+    1.05654,
+    -0.00362
+   ]
+  },
+  {
+   "parent": "thigh_l",
+   "child": "shin_l",
+   "loop_verts": 24,
+   "joint": [
+    0.16697,
+    0.5895,
+    0.03246
+   ]
+  },
+  {
+   "parent": "shin_l",
+   "child": "foot_l",
+   "loop_verts": 26,
+   "joint": [
+    0.21602,
+    0.08087,
+    0.00716
+   ]
+  }
+ ],
+ "garments": [
+  {
+   "part": "eyebrow001",
+   "kind": "brow",
+   "segments": [
+    "head"
+   ]
+  },
+  {
+   "part": "eyelashes01",
+   "kind": "lash",
+   "segments": [
+    "head"
+   ]
+  },
+  {
+   "part": "high-poly",
+   "kind": "eye",
+   "segments": [
+    "head"
+   ]
+  },
+  {
+   "part": "male_casualsuit04",
+   "kind": "cloth",
+   "segments": [
+    "foot_r",
+    "head",
+    "shin_l",
+    "shin_r",
+    "thigh_l",
+    "thigh_r",
+    "torso_lower",
+    "torso_upper",
+    "upperarm_l",
+    "upperarm_r"
+   ]
+  },
+  {
+   "part": "shoes04",
+   "kind": "shoes",
+   "segments": [
+    "foot_l",
+    "foot_r",
+    "shin_l",
+    "shin_r"
+   ]
+  },
+  {
+   "part": "short03",
+   "kind": "hair",
+   "segments": [
+    "head"
+   ]
+  },
+  {
+   "part": "teeth_base",
+   "kind": "teeth",
+   "segments": [
+    "head"
+   ]
+  }
+ ],
+ "materials": {
+  "skin": "skin",
+  "interior": "flesh",
+  "cap": "cap",
+  "bone": "bone"
+ }
+}

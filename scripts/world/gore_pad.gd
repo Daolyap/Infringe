@@ -104,7 +104,7 @@ func _wall(n: String, centre: Vector3, size: Vector3, corner: Vector3, u: Vector
 
 
 func spawn_person(xf: Transform3D) -> Ragdoll:
-	var r := Ragdoll.spawn(self, Ragdoll.DEFAULT_VARIANT, xf)
+	var r := Ragdoll.spawn(self, Ragdoll.random_civilian(), xf)
 	people.append(r)
 	return r
 
