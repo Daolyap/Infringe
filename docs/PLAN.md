@@ -186,6 +186,13 @@ retire the three risks before the slice.
 - **Start from:** Second-Hand `body/`, `body_damage`, `blood_system`, `gibs`,
   `cut_body.py`.
 
+### Agreed with the owner: M2 close-out + M3, one check-in
+The owner chose to have both done before the next check-in (build + handover):
+- **A1** Massacre physics cost (their 3070 screenshot: 67 ms physics, 664 bodies simulating, 600 gibs flying, 2,000 drops): fewer live gibs, shorter guts, faster freezing, bursts spread over frames.
+- **A2** Blender + MPFB2 pipeline here; 6–8 modern adult civilians (men and women, varied builds and ages, everyday CC0 clothes).
+- **A3** Crowd reactions: panic and flee from violence (existing clips).
+- **B** M3 below: seeded streaming city blocks, roads, chunk-destructible buildings, occlusion culling, decal blood for any surface, crowd in the streets.
+
 ### M3: Endless city (risk 3)
 - **Player can:** run and leap through a seeded, streamed modern city in any
   direction. Buildings are from a modular kit; there are streets, traffic,
