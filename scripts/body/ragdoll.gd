@@ -17,6 +17,10 @@ signal bone_broken(segment: String)
 signal severed(segment: String, piece: Node3D)
 ## A segment destroyed outright by an overwhelming hit (`point`, `dir` of the blow).
 signal burst(segment: String, point: Vector3, dir: Vector3, energy: float)
+## A body part hit something hard (a wall, the floor, another body) at `speed`
+## m/s: `normal` points from the surface into the body (sign may vary: compare
+## with absf of dot products).
+signal impacted(segment: String, energy: float, point: Vector3, normal: Vector3, speed: float)
 signal died
 signal wounded(segment: String, point: Vector3, dir: Vector3, energy: float, kind: int)
 ## Knocked flat and able to rise: the AI plays a getting-up clip.
@@ -46,6 +50,11 @@ var seg_strength: Dictionary = {} ## seg -> 0..1 muscle in that segment
 var strength := 1.0               ## overall muscle 0..1
 var visuals: Array[Dictionary] = []  ## {node, skeleton, segs: Dictionary, offsets: Array[Transform3D], drivers: PackedStringArray}
 var home := Transform3D.IDENTITY  ## where the body stands (world), yaw only
+var _knocked_out := 0.0  ## seconds left fully limp (thrown, held): no muscle, no pull home
+## While > 0 (seconds), impacts hit `impact_boost` times harder: a body hurled by
+## a super is carrying the whole of itself into the wall, not one limb's mass.
+var impact_boost := 1.0
+var _boost_t := 0.0
 ## Pose parameters for the active ragdoll's target (see BodyPoser); AI sets these.
 var pose_params := {}
 ## 0..1: how hard the support holds the pelvis over `home` horizontally (walking bodies need 1).
@@ -560,6 +569,22 @@ func _collision_exceptions() -> void:
 
 # --- Simulation ------------------------------------------------------------
 
+## Fully limp for `seconds` (thrown, grabbed): no standing pose fighting the
+## motion, no pull back to `home`. Afterwards the get-up logic takes over
+## from wherever the body ended up.
+## Impacts in the next `seconds` hit `k` times harder (thrown by a super).
+func boost_impacts(k: float, seconds: float) -> void:
+	impact_boost = k
+	_boost_t = seconds
+
+
+func knock_out(seconds: float) -> void:
+	_knocked_out = maxf(_knocked_out, seconds)
+	strength = 0.0
+	for s: String in seg_strength:
+		seg_strength[s] = 0.0
+
+
 func is_alive() -> bool:
 	return damage.alive
 
@@ -571,12 +596,18 @@ func _physics_process(delta: float) -> void:
 		for pi in _pending_impulses:
 			(pi[0] as RigidBody3D).apply_impulse(pi[1], pi[2])
 		_pending_impulses.clear()
+	if _boost_t > 0.0:
+		_boost_t -= delta
 	if not damage.alive:
 		_dying = maxf(0.0, _dying - delta)
 		_settle(delta)
-	# Recover from staggers while alive; the badly hurt bleed out.
+	# Recover from staggers while alive (not while knocked out); the badly hurt bleed out.
 	if damage.alive:
-		strength = minf(1.0, strength + delta * Tuning.number("body.recover_rate", 1.2))
+		if _knocked_out > 0.0:
+			_knocked_out -= delta
+			strength = 0.0
+		else:
+			strength = minf(1.0, strength + delta * Tuning.number("body.recover_rate", 1.2))
 		if not damage.severed.is_empty() or damage.total > damage.lethal() * 0.5:
 			damage.total += Tuning.number("body.bleed_out_j_per_s", 90.0) * delta
 			if damage.total >= damage.lethal():
@@ -813,10 +844,16 @@ func add_wound(seg: String, point: Vector3, dir: Vector3, radius: float, kind: i
 	wounded.emit(seg, point, dir, energy, kind)
 
 
-func on_blunt(seg: String, energy: float, point: Vector3) -> void:
-	if energy < 1.0 or not bodies.has(seg) or frozen:
+func on_blunt(seg: String, energy: float, point: Vector3, normal := Vector3.ZERO, speed := 0.0) -> void:
+	if energy < 1.0 or not bodies.has(seg) or frozen or damage.destroyed.has(seg):
 		return
+	if _boost_t > 0.0:
+		energy *= impact_boost
+	impacted.emit(seg, energy, point, normal, speed)
+	if energy >= Tuning.number("gore.impact_wound_j", 400.0):
+		add_wound(seg, point, -normal, clampf(0.04 + energy / 40000.0, 0.04, 0.14), BLUNT, energy)
 	hit_taken.emit(seg, energy, point, Vector3.ZERO)
+	_last_hit = [point, -normal, energy]
 	_handle(damage.apply(seg, energy, false))
 
 

@@ -142,3 +142,54 @@ func test_bursting_someone_up_close_bloodies_the_view() -> void:
 	await ticks(5)
 	note("screen splats %d" % screen.count())
 	check(screen.count() > 0, "blood on the view")
+
+
+func test_grabbed_living_person_hangs_limp() -> void:
+	await _setup()
+	var p := Ragdoll.spawn(_w, Ragdoll.DEFAULT_VARIANT, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 0)))
+	await ticks(30)
+	_aim(p.segment_position("torso_upper"))
+	_it["secondary"] = true
+	await ticks(60)
+	check(p.is_alive(), "still alive")
+	# Limp: the feet hang below the held chest instead of being held out in a pose.
+	var chest := p.segment_position("torso_upper")
+	var foot := p.segment_position("foot_l")
+	note("chest %.2f, foot %.2f" % [chest.y, foot.y])
+	check(chest.y - foot.y > 0.8, "legs hang down under the hold")
+	check(foot.y > 0.3, "lifted clear of the ground")
+	_it["secondary"] = false
+	await ticks(5)
+
+
+func test_body_thrown_into_a_wall_leaves_blood_and_breaks() -> void:
+	await _setup()
+	var blood := BloodSystem.new()
+	_w.add_child(blood)
+	var wall := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(10, 4, 0.3)
+	cs.shape = box
+	wall.add_child(cs)
+	wall.position = Vector3(0, 2, -6.15)
+	_w.add_child(wall)
+	var canvas := BloodCanvas.new()
+	_w.add_child(canvas)
+	canvas.setup(Vector3(-5, 4, -6.0), Vector3.RIGHT, Vector3.DOWN, Vector2(10, 4), 16.0)
+	var p := Ragdoll.spawn(_w, Ragdoll.DEFAULT_VARIANT, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 0)))
+	await ticks(30)
+	_aim(p.segment_position("torso_upper"))
+	_it["secondary"] = true
+	await ticks(30)
+	_r.rotation.y = 0.0
+	_r.head.rotation.x = 0.0
+	_it["secondary"] = false
+	var hits := [0]
+	p.impacted.connect(func(_s: String, e: float, _pt: Vector3, _n: Vector3, sp: float) -> void:
+		hits[0] += 1)
+	await ticks(60)
+	note("wall splats %d, broken %s, severed %s, destroyed %s" % [canvas.splat_log.size(), str(p.damage.broken.keys()), str(p.damage.severed.keys()), str(p.damage.destroyed.keys())])
+	check(canvas.splat_log.size() > 0, "blood on the wall")
+	check(not p.is_alive(), "a 28 m/s wall impact kills")
+	check(p.damage.broken.size() + p.damage.severed.size() >= 2, "bones break / parts come off")

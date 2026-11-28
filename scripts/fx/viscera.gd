@@ -74,6 +74,11 @@ func _on_hit(r: Ragdoll, seg: String, e: float, p: Vector3, d: Vector3) -> void:
 	spill(r.bodies[seg], p + d * 0.1, d, 1, 11)
 
 
+func clear() -> void:
+	for c in get_children():
+		c.queue_free()
+
+
 ## `ropes` ropes of `links` segments from `at`, the first pinned to `anchor`
 ## (or free when null), thrown out along `dir`.
 func spill(anchor: RigidBody3D, at: Vector3, dir: Vector3, ropes: int, links: int) -> void:

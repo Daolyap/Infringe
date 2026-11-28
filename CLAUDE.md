@@ -78,6 +78,11 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - Gore is detailed and physical: never primitives as people, blobs for blood, or flat red smears.
 
 ## Rules that bite
+- Gibs rest only after touching something and being still ~0.35 s (a gib at the top of its arc is slow too: the old 'slow after 4 s' rule and freezing the oldest at the cap left gibs hanging in the sky). Resting gibs become MeshBatcher instances (no nodes); over the live cap the oldest is removed unless it has landed.
+- "Clear" (Bench.clear, gore pad) clears every gore system: ragdolls, corpses, gibs, guts, blood in flight and bleeders, screen blood. Blood on surfaces stays. New gore systems need a `clear()` and a place in that list.
+- A living person grabbed or thrown must be knocked out (`Ragdoll.knock_out`): the standing pose otherwise fights the hold (stiff floating pose) and drags a thrown body back to `home`.
+- Bodies thrown by the Reaper (and slam-thrown) get `Ragdoll.boost_impacts` for a couple of seconds: the impact energy counts the whole body, not one segment's mass. Ordinary falls aren't boosted.
+- Blood drops are packed arrays; each drop raycasts every 3rd tick over all travel since its last check; drawn via one MultiMesh buffer upload. 2,000 drops ≈ 2.6 ms/tick on the cloud CPU.
 - Real bodies are ~40 skinned MeshInstances each (segment skin/cap/stub/shell/garment). An intact body now draws as ONE merged skinned mesh (`Ragdoll._merge_intact`, 8 surfaces, built once per variant, LODs via ImporterMesh.generate_lods) and splits back on the first wound/cut/burst (`unmerge`). 80 people: 651 draws / 2,588 shadow draws merged vs 2,810 / 11,228 split. Anything that changes a body's look must call `unmerge()` first. Merged meshes built from surface arrays lose the imported LODs unless regenerated (×6.5 triangles).
 - `MeshInstance3D.bake_mesh_from_current_skeleton_pose` fails headless (no registered skin): use `CorpseKeeper.skin_pose` (CPU skinning, tangents included).
 - Shot timelines get `t = -1` while `WARP` runs and usually return early: scripted actions don't happen during a warp.

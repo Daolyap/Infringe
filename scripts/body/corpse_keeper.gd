@@ -24,6 +24,13 @@ func register(r: Ragdoll) -> void:
 			_frozen_order.append(r))
 
 
+func clear() -> void:
+	for c in get_children():
+		c.queue_free()
+	_baked.clear()
+	_frozen_order.clear()
+
+
 func baked_count() -> int:
 	return _baked.size()
 

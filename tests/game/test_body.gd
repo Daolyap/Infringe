@@ -203,3 +203,25 @@ func test_intact_body_draws_as_one_mesh_and_splits_on_a_cut() -> void:
 		if mi.visible:
 			after += 1
 	check(after > 20, "pieces shown again (%d)" % after)
+
+
+func test_gibs_never_rest_in_mid_air() -> void:
+	var w := _world()
+	var lod := PhysicsLod.new()
+	w.add_child(lod)
+	var gibs := Gibs.new()
+	w.add_child(gibs)
+	# Thrown straight up: slow at the top of the arc, but must not stop there.
+	for i in 20:
+		gibs.spawn("meat", Vector3(i * 0.2, 1.0, 0), Vector3(0, 30.0, 0))
+	for i in 600:
+		await ticks(1)
+	var stuck := 0
+	for c in gibs.get_children():
+		if c is RigidBody3D and (c as RigidBody3D).global_position.y > 1.0:
+			stuck += 1
+	check(stuck == 0, "%d gibs left above the ground" % stuck)
+	check(gibs.live.is_empty(), "all came to rest (%d still live)" % gibs.live.size())
+	gibs.clear()
+	await ticks(2)
+	check(lod.batcher.count() == 0, "clear removes resting gibs too")

@@ -10,6 +10,7 @@ const FREEZE_AFTER := 4.0
 
 var live: Array[RigidBody3D] = []
 var frozen_count := 0
+var _rested: Array[int] = []  # batcher ids of gibs at rest
 var _meshes := {}
 var _mats := {}
 var _rng := RandomNumberGenerator.new()
@@ -101,18 +102,27 @@ func spawn(kind: String, p: Vector3, v: Vector3) -> RigidBody3D:
 	b.set_meta("kind", kind)
 	b.set_meta("age", 0.0)
 	b.set_meta("splats", 0)
+	b.set_meta("still", 0.0)
+	b.set_meta("landed", false)
 	add_child(b)
 	b.global_position = p
 	b.linear_velocity = v
 	b.angular_velocity = Vector3(_rng.randf_range(-15, 15), _rng.randf_range(-15, 15), _rng.randf_range(-15, 15))
 	b.body_entered.connect(_on_gib_contact.bind(b))
 	live.append(b)
+	# Over the cap: the oldest goes to rest if it has landed, else it is
+	# removed. (Freezing it in place left gibs hanging in the sky.)
 	while live.size() > MAX_LIVE:
-		_freeze(live.pop_front())
+		var old: RigidBody3D = live.pop_front()
+		if is_instance_valid(old) and bool(old.get_meta("landed")):
+			_freeze(old)
+		elif is_instance_valid(old):
+			old.queue_free()
 	return b
 
 
 func _on_gib_contact(_other: Node, b: RigidBody3D) -> void:
+	b.set_meta("landed", true)
 	var k: String = b.get_meta("kind")
 	if k == "gear" or int(b.get_meta("splats")) > 2:
 		return
@@ -130,20 +140,56 @@ func _physics_process(dt: float) -> void:
 			continue
 		var age := float(b.get_meta("age")) + dt
 		b.set_meta("age", age)
-		if age > FREEZE_AFTER and b.linear_velocity.length() < 0.2:
+		# Rest only once it has touched something and stayed still a moment:
+		# a gib at the top of its arc is slow too.
+		var still := float(b.get_meta("still"))
+		still = still + dt if b.linear_velocity.length() < 0.2 else 0.0
+		b.set_meta("still", still)
+		if bool(b.get_meta("landed")) and still > 0.35 and age > 0.5:
 			_freeze(b)
+		elif age > 30.0 and b.global_position.y < -50.0:
+			b.queue_free()  # fell out of the world
 		else:
 			keep.append(b)
 	live = keep
 
 
+## A gib at rest becomes an instance in the shared MultiMesh batcher (no
+## node, no body: thousands cost a few draws); the oldest go past the cap.
 func _freeze(b: RigidBody3D) -> void:
 	if not is_instance_valid(b):
 		return
-	b.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
-	b.freeze = true
-	b.contact_monitor = false
+	var lod := get_tree().get_first_node_in_group("physics_lod") as PhysicsLod
+	var mi: MeshInstance3D
+	for c in b.get_children():
+		if c is MeshInstance3D:
+			mi = c
+	if lod and mi:
+		_rested.append(lod.batcher.add(mi.mesh, mi.material_override, mi.global_transform, false))
+		while _rested.size() > int(Tuning.number("gore.max_rested_gibs", 4000)):
+			lod.batcher.remove(_rested.pop_front())
+		b.queue_free()
+	else:
+		b.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+		b.freeze = true
+		b.contact_monitor = false
 	frozen_count += 1
+
+
+## Remove every gib, flying or resting.
+func clear() -> void:
+	for b in live:
+		if is_instance_valid(b):
+			b.queue_free()
+	live.clear()
+	var lod := get_tree().get_first_node_in_group("physics_lod") as PhysicsLod
+	if lod:
+		for id in _rested:
+			lod.batcher.remove(id)
+	_rested.clear()
+	for c in get_children():
+		if c is RigidBody3D:
+			c.queue_free()
 
 
 ## A rewind fixes every gib where it lies.

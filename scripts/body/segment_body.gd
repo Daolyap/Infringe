@@ -47,7 +47,9 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		var approach := absf((v_self - v_other).dot(n))
 		if approach > threshold:
 			var excess := approach - threshold
-			ragdoll.on_blunt.call_deferred(segment, 0.5 * mass * excess * excess, p)
+			# Superhuman throws and slams: impacts hit harder than a fall (gore.blunt_k).
+			var e := 0.5 * mass * excess * excess * Tuning.number("gore.blunt_k", 3.0)
+			ragdoll.on_blunt.call_deferred(segment, e, p, n.normalized(), approach)
 			_cooldown = 0.2
 			return
 

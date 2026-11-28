@@ -55,6 +55,13 @@ func _ready() -> void:
 	bench = Bench.new()
 	bench.name = "Bench"
 	add_child(bench)
+	perf.add_line("Gore", func() -> String:
+		var g := get_node_or_null("Gibs") as Gibs
+		var ck := get_node_or_null("CorpseKeeper") as CorpseKeeper
+		var bs := get_node_or_null("BloodSystem") as BloodSystem
+		return "people %d  corpses frozen %d baked %d  gibs flying %d resting %d  drops %d" % [
+			get_tree().get_nodes_in_group("ragdolls").size(), ck.frozen_count() if ck else 0, ck.baked_count() if ck else 0,
+			g.live.size() if g else 0, g.get("_rested").size() if g else 0, bs.drops.size() if bs else 0])
 	var tuning := TuningPanel.new()
 	tuning.name = "TuningPanel"
 	add_child(tuning)

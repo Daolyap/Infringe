@@ -60,11 +60,11 @@ func _ready() -> void:
 			spawn_person(Transform3D(Basis(Vector3.UP, atan2(c.x - at.x, c.z - at.z) + PI), at))
 		return "12 people around you: LMB punch (hold to wind up), RMB grab/throw, slam from a leap")
 	DebugHook.button(self, "Gore pad", "Clear everyone", func() -> String:
-		for r in people:
-			if is_instance_valid(r):
-				r.queue_free()
 		people.clear()
-		return "Cleared")
+		var bench := get_tree().get_first_node_in_group("bench") as Bench
+		if bench:
+			bench.clear()
+		return "Cleared: people, corpses, gibs, guts, blood in flight (blood on surfaces stays)")
 	DebugHook.button(self, "Gore pad", "Tear a limb off the nearest", func() -> String:
 		return tear_random_limb())
 	DebugHook.button(self, "Gore pad", "Burst the nearest (head, chest or limb)", func() -> String:

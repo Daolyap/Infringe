@@ -23,6 +23,10 @@ func _ready() -> void:
 	add_child(_rect)
 
 
+func clear() -> void:
+	_splats.clear()
+
+
 func count() -> int:
 	return _splats.size()
 

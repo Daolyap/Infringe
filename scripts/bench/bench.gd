@@ -67,11 +67,13 @@ func _ready() -> void:
 func clear() -> void:
 	_generation += 1
 	lod.clear()
-	var keeper := get_tree().get_first_node_in_group("corpse_keeper")
-	if keeper:
-		for c in keeper.get_children():
-			c.queue_free()
-		keeper.set("_baked", [] as Array[Node3D])
+	# Everything the carnage left behind, not only what the bench spawned.
+	for g in ["corpse_keeper", "gibs", "viscera", "blood_system", "screen_blood"]:
+		var sys := get_tree().get_first_node_in_group(g)
+		if sys and sys.has_method("clear"):
+			sys.call("clear")
+	for r in get_tree().get_nodes_in_group("ragdolls"):
+		r.queue_free()
 	for n in _spawned:
 		if is_instance_valid(n):
 			n.queue_free()

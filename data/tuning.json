@@ -107,7 +107,11 @@
     "pool_alpha": 0.4,
     "screen_blood_s": 7.0,
     "screen_blood_reach": 3.5,
-    "gut_spill_j": 4500.0
+    "gut_spill_j": 4500.0,
+    "blunt_k": 3.0,
+    "impact_wound_j": 400.0,
+    "impact_blood_min_j": 150.0,
+    "impact_print_max_m": 0.85
   },
   "strength": {
     "jab_j": 2500.0,
@@ -128,6 +132,8 @@
     "land_shock_min": 25.0,
     "slam_radius": 3.0,
     "slam_j_per_mps": 300.0,
-    "slam_throw_mps": 16.0
+    "slam_throw_mps": 16.0,
+    "thrown_ko_s": 3.0,
+    "thrown_impact_k": 6.0
   }
 }

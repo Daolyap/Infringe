@@ -6,10 +6,23 @@ extends Node3D
 ## walls. Bleeders on wounds and stumps spray, pulse (arterial), ooze, and pool
 ## under bodies at rest; bodies dragged while bleeding smear.
 
-const MAX_DROPS := 2500
+const MAX_DROPS := 2000
 const WORLD_MASK := 1
 
-var drops: Array[Dictionary] = []
+## Drops in flight as packed arrays (a Dictionary per drop was ~4 ms a tick
+## for 2,500 drops in GDScript): position, velocity, last ray-checked
+## position, radius, life.
+var _dp := PackedVector3Array()
+var _dv := PackedVector3Array()
+var _dc := PackedVector3Array()
+var _dr := PackedFloat32Array()
+var _dl := PackedFloat32Array()
+var _tick := 0
+var _buf := PackedFloat32Array()
+## Read-only view for tests and counts.
+var drops: PackedVector3Array:
+	get:
+		return _dp
 var bleeders: Array[Dictionary] = []
 var _mm: MultiMeshInstance3D
 var _rng := RandomNumberGenerator.new()
@@ -41,14 +54,25 @@ func _ready() -> void:
 
 ## Shader warm-up (ShaderWarmup): show one drop at `xf` until warm_done().
 func warm(xf: Transform3D) -> void:
-	if drops.is_empty():
+	if _dp.is_empty():
 		_mm.multimesh.set_instance_transform(0, (_mm.global_transform.affine_inverse() * xf).scaled_local(Vector3.ONE * 0.01))
 		_mm.multimesh.visible_instance_count = 1
 
 
 func warm_done() -> void:
-	if drops.is_empty():
+	if _dp.is_empty():
 		_mm.multimesh.visible_instance_count = 0
+
+
+## Drops in flight and bleeding wounds stop (blood already on surfaces stays).
+func clear() -> void:
+	_dp.clear()
+	_dv.clear()
+	_dc.clear()
+	_dr.clear()
+	_dl.clear()
+	bleeders.clear()
+	_mm.multimesh.visible_instance_count = 0
 
 
 func register(r: Ragdoll) -> void:
@@ -56,6 +80,7 @@ func register(r: Ragdoll) -> void:
 	r.severed.connect(_on_sever.bind(r))
 	r.burst.connect(_on_burst.bind(r))
 	r.hit_taken.connect(_on_hit.bind(r))
+	r.impacted.connect(_on_impact.bind(r))
 	r.died.connect(_on_died.bind(r))
 
 
@@ -69,6 +94,32 @@ func _on_hit(seg: String, energy: float, point: Vector3, dir: Vector3, r: Ragdol
 	var d := dir if dir.length() > 0.01 else (point - r.segment_position("torso_lower")).normalized()
 	spray(point, d, n, 2.0, 7.0 + minf(energy / 800.0, 6.0), 0.9, 0.003, 0.014)
 	spray(point, -d, int(n * 0.25), 0.8, 3.0, 0.8, 0.003, 0.01)
+
+
+## A body smashed into a surface leaves a print of blood on it, sized to the
+## impact, smeared along the slide, and sprays off it.
+func _on_impact(seg: String, energy: float, point: Vector3, normal: Vector3, speed: float, r: Ragdoll) -> void:
+	if energy < Tuning.number("gore.impact_blood_min_j", 300.0):
+		return
+	var k := Tuning.number("gore.blood_amount", 2.0)
+	var vel := (r.bodies[seg] as RigidBody3D).linear_velocity if r.bodies.has(seg) else Vector3.ZERO
+	# Find the surface the body met: the canvas whose plane is at the contact.
+	for c: BloodCanvas in get_tree().get_nodes_in_group("blood_canvas"):
+		if c.contains(point, 0.35):
+			var on := point - c.normal * (point - c.origin).dot(c.normal)
+			var size := clampf(0.06 + 0.05 * sqrt(energy / 100.0), 0.06, Tuning.number("gore.impact_print_max_m", 0.55))
+			c.splat(on, size, 0.9)
+			# Satellite spatter around the print: a body hitting a wall bursts
+			# blood out sideways, not just one stamp.
+			for i in clampi(int(energy / 600.0), 2, 10):
+				var off := (c.u * _rng.randf_range(-1, 1) + c.v * _rng.randf_range(-1, 1)) * size * _rng.randf_range(0.8, 2.6)
+				c.splat(on + off, size * _rng.randf_range(0.12, 0.4), 0.85, off, 1.0 + _rng.randf() * 2.0)
+			var tangential := vel - c.normal * vel.dot(c.normal)
+			if tangential.length() > 0.5:
+				c.splat(on + tangential.normalized() * size * 0.8, size * 0.7, 0.7, tangential, 2.5 + tangential.length() * 0.2, 1)
+			break
+	var away := normal if normal.length() > 0.1 else Vector3.UP
+	spray(point, away, int(clampf(energy / 60.0, 6.0, 120.0) * k), 1.0, 2.0 + speed * 0.25, 1.0, 0.003, 0.014)
 
 
 ## The dead keep bleeding: a slow seep from the chest that pools under the
@@ -148,16 +199,29 @@ func spray(p: Vector3, dir: Vector3, count: int, v_min: float, v_max: float, con
 	if GameSettings.gore == GameSettings.GORE_REDUCED:
 		count = ceili(count * 0.5)
 	dir = dir.normalized() if dir.length() > 1e-4 else Vector3.UP
+	# At the cap, new blood replaces the oldest in flight.
+	var over := _dp.size() + count - MAX_DROPS
+	if over > 0:
+		var cut := mini(over, _dp.size())
+		_dp = _dp.slice(cut)
+		_dv = _dv.slice(cut)
+		_dc = _dc.slice(cut)
+		_dr = _dr.slice(cut)
+		_dl = _dl.slice(cut)
+		count = mini(count, MAX_DROPS)
 	for i in count:
-		if drops.size() >= MAX_DROPS:
-			drops.pop_front()
 		var jitter := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * cone
 		var d := (dir + jitter).normalized()
 		# Skewed to slow drops: spatter is dense near the source and thins out
 		# with distance; big drops are rare.
 		var speed := v_min + (v_max - v_min) * pow(_rng.randf(), 1.8)
 		var rad := r_min + (r_max - r_min) * pow(_rng.randf(), 2.2)
-		drops.append({"p": p + d * 0.01, "v": d * speed, "r": rad, "life": 3.0})
+		var at := p + d * 0.01
+		_dp.append(at)
+		_dv.append(d * speed)
+		_dc.append(at)
+		_dr.append(rad)
+		_dl.append(3.0)
 
 
 # --- Simulation ------------------------------------------------------------
@@ -242,45 +306,95 @@ func _smear(p: Vector3, vel: Vector3, dt: float) -> void:
 
 func _update_drops(dt: float) -> void:
 	var space := get_world_3d().direct_space_state
-	var keep: Array[Dictionary] = []
 	var cam := get_viewport().get_camera_3d()
 	var screen := get_tree().get_first_node_in_group("screen_blood") as ScreenBlood
-	for d in drops:
+	var cam_p := cam.global_position if cam else Vector3.INF
+	_tick += 1
+	var n := _dp.size()
+	var np := PackedVector3Array()
+	var nv := PackedVector3Array()
+	var nc := PackedVector3Array()
+	var nr := PackedFloat32Array()
+	var nl := PackedFloat32Array()
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collision_mask = WORLD_MASK
+	var drag := 1.0 - 0.15 * dt
+	var g := 9.81 * dt
+	for i in n:
+		var p := _dp[i]
 		# A drop that reaches the camera lands on your view.
-		if cam and screen and (d["p"] as Vector3).distance_squared_to(cam.global_position) < 0.09:
-			var uv := cam.unproject_position(d["p"]) / get_viewport().get_visible_rect().size
-			screen.splat(uv.clamp(Vector2(0.03, 0.03), Vector2(0.97, 0.95)), 0.008 + float(d["r"]) * 2.5)
+		if screen and p.distance_squared_to(cam_p) < 0.09:
+			var uv := cam.unproject_position(p) / get_viewport().get_visible_rect().size
+			screen.splat(uv.clamp(Vector2(0.03, 0.03), Vector2(0.97, 0.95)), 0.008 + _dr[i] * 2.5)
 			continue
-		d["life"] = float(d["life"]) - dt
-		if float(d["life"]) <= 0.0:
+		var life := _dl[i] - dt
+		if life <= 0.0:
 			continue
-		var v: Vector3 = d["v"]
-		v.y -= 9.81 * dt
-		v *= 1.0 - 0.15 * dt  # air drag
-		var p: Vector3 = d["p"]
+		var v := _dv[i]
+		v.y -= g
+		v *= drag
 		var to := p + v * dt
-		var q := PhysicsRayQueryParameters3D.create(p, to, WORLD_MASK)
-		var hit := space.intersect_ray(q)
-		if hit.is_empty():
-			d["p"] = to
-			d["v"] = v
-			keep.append(d)
-			continue
-		_land(hit["position"], hit["normal"], v, float(d["r"]))
-	drops = keep
+		var checked := _dc[i]
+		# Each drop casts its ray every third tick, over all the travel since
+		# it was last checked, so nothing tunnels through.
+		if (i + _tick) % 3 == 0 or life < dt * 3.0:
+			q.from = checked
+			q.to = to
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty():
+				_land(hit["position"], hit["normal"], v, _dr[i])
+				continue
+			checked = to
+		np.append(to)
+		nv.append(v)
+		nc.append(checked)
+		nr.append(_dr[i])
+		nl.append(life)
+	_dp = np
+	_dv = nv
+	_dc = nc
+	_dr = nr
+	_dl = nl
+	_draw_drops()
+
+
+## All drop transforms in one buffer upload (12 floats each: basis columns'
+## x, y, z rows interleaved with the origin, as MultiMesh expects).
+func _draw_drops() -> void:
 	var mm := _mm.multimesh
-	mm.visible_instance_count = drops.size()
-	for i in drops.size():
-		var d: Dictionary = drops[i]
-		var v: Vector3 = d["v"]
-		var r: float = d["r"]
-		var len := clampf(v.length() * 0.012, 1.0, 4.0)
-		var basis := Basis.IDENTITY
-		if v.length() > 0.1:
-			var y := v.normalized()
-			var x := y.cross(Vector3.UP if absf(y.y) < 0.95 else Vector3.RIGHT).normalized()
-			basis = Basis(x, y, x.cross(y))
-		mm.set_instance_transform(i, Transform3D(basis.scaled(Vector3(r * 2.0, r * 2.0 * len, r * 2.0)), d["p"]))
+	var n := _dp.size()
+	if _buf.size() != MAX_DROPS * 12:
+		_buf.resize(MAX_DROPS * 12)
+	for i in n:
+		var v := _dv[i]
+		var r := _dr[i] * 2.0
+		var sp := v.length()
+		var len := clampf(sp * 0.012, 1.0, 4.0)
+		var x := Vector3(r, 0, 0)
+		var y := Vector3(0, r * len, 0)
+		var z := Vector3(0, 0, r)
+		if sp > 0.1:
+			var yy := v / sp
+			var xx := yy.cross(Vector3.UP if absf(yy.y) < 0.95 else Vector3.RIGHT).normalized()
+			x = xx * r
+			y = yy * (r * len)
+			z = xx.cross(yy) * r
+		var o := _dp[i]
+		var k := i * 12
+		_buf[k] = x.x
+		_buf[k + 1] = y.x
+		_buf[k + 2] = z.x
+		_buf[k + 3] = o.x
+		_buf[k + 4] = x.y
+		_buf[k + 5] = y.y
+		_buf[k + 6] = z.y
+		_buf[k + 7] = o.y
+		_buf[k + 8] = x.z
+		_buf[k + 9] = y.z
+		_buf[k + 10] = z.z
+		_buf[k + 11] = o.z
+	mm.buffer = _buf
+	mm.visible_instance_count = n
 
 
 func _land(p: Vector3, n: Vector3, v: Vector3, r: float) -> void:

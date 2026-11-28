@@ -145,6 +145,7 @@ func grab() -> bool:
 		var r := (rb as SegmentBody).ragdoll
 		r.go_physical()
 		r.wake()
+		_limp(r)
 	_wake(rb.global_position)
 	rb.freeze = false
 	held = rb
@@ -160,6 +161,9 @@ func _hold(dt: float) -> void:
 	var hand: Vector3 = (v[0] as Vector3) + (v[1] as Vector3) * Tuning.number("strength.hold_distance", 2.4) + Vector3.DOWN * 0.3
 	# Whatever the view angle, held things come up to at least chest height.
 	hand.y = maxf(hand.y, (v[0] as Vector3).y - 0.5)
+	# People are held up by what you grabbed, high enough that they dangle.
+	if held is SegmentBody:
+		hand.y = maxf(hand.y, (v[0] as Vector3).y + 0.25)
 	# A stiff critically damped spring: heavy things lag a little, but come.
 	var w := Tuning.number("strength.hold_stiffness", 14.0)
 	var err := hand - held.global_position
@@ -171,9 +175,16 @@ func _hold(dt: float) -> void:
 		# Carry the whole body by the part you hold; the rest hangs from it.
 		var r := (held as SegmentBody).ragdoll
 		r.wake()
+		_limp(r)
 		for b: RigidBody3D in r.bodies.values():
 			if b != held and not b.freeze and b.collision_layer != 0:
 				b.linear_velocity = b.linear_velocity.lerp(want, blend * 0.85)
+
+
+## A living person in your grip goes limp: their standing pose would fight
+## the hold (a stiff body floating in a sitting pose). They can recover after.
+func _limp(r: Ragdoll) -> void:
+	r.knock_out(0.5)
 
 
 func _throw() -> void:
@@ -184,6 +195,8 @@ func _throw() -> void:
 	var speed := Tuning.number("strength.throw_speed", 28.0)
 	held.linear_velocity = dir * speed + Vector3.UP * 1.5
 	if held is SegmentBody:
+		(held as SegmentBody).ragdoll.knock_out(Tuning.number("strength.thrown_ko_s", 3.0))
+		(held as SegmentBody).ragdoll.boost_impacts(Tuning.number("strength.thrown_impact_k", 6.0), 2.0)
 		# The whole body follows the part you hold.
 		for b: RigidBody3D in (held as SegmentBody).ragdoll.bodies.values():
 			if b != held and not b.freeze:
@@ -242,6 +255,7 @@ func shockwave(centre: Vector3, speed: float, scale: float) -> void:
 		r.take_hit(sb.segment, peak * k, false, sb.global_position, dir, dir * peak * k * 0.03)
 		# The blast throws the whole body, not just the part nearest the ground.
 		var throw_v := Tuning.number("strength.slam_throw_mps", 16.0) * k * scale
+		r.boost_impacts(Tuning.number("strength.thrown_impact_k", 6.0) * 0.5, 1.5)
 		for b: RigidBody3D in r.bodies.values():
 			if b.collision_layer != 0:
 				r._pending_impulses.append([b, dir * throw_v * b.mass, Vector3.ZERO])

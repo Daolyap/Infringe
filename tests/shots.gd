@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw"]
 
 
 static func names() -> PackedStringArray:
@@ -38,6 +38,33 @@ static func build(scenario: String, root: Node) -> Callable:
 				it["crouch"] = t >= 0.0 and t < 0.9
 				it["jump"] = t >= 0.88 and t < 0.92
 				it["look"] = Vector2.ZERO if t < 1.2 else Vector2(0, -0.012)
+	if scenario == "wall_throw":
+		# Grab people and hurl them into the pad's north wall.
+		var pad10 := (main.world as TestRange).get_node("GorePad") as GorePad
+		var c10 := TestRange.GORE_PAD + Vector3(0, 0.1, -8.0)
+		var vics: Array[Ragdoll] = []
+		for i in 3:
+			vics.append(pad10.spawn_person(Transform3D(Basis(Vector3.UP, PI), c10 + Vector3(-1.2 + i * 1.2, 0, -1.5))))
+		r.global_position = c10 + Vector3(0, 0, 0.5)
+		var seq := [[0.3, 0], [1.3, 1], [2.3, 2]]
+		return func(t: float) -> void:
+			if t < 0.0:
+				return
+			it["secondary"] = false
+			for st: Array in seq:
+				var t0: float = st[0]
+				var who: Ragdoll = vics[int(st[1])]
+				if t >= t0 and t < t0 + 0.5:
+					var d10 := who.segment_position("torso_upper") - r.camera.global_position
+					if t < t0 + 0.15:
+						r.rotation.y = atan2(-d10.x, -d10.z)
+						r.head.rotation.x = atan2(d10.y, Vector2(d10.x, d10.z).length())
+					else:
+						r.rotation.y = 0.0
+						r.head.rotation.x = deg_to_rad(4.0)
+					it["secondary"] = t < t0 + 0.45
+			if t > 2.9:
+				r.head.rotation.x = deg_to_rad(5.0)
 	if scenario == "crowd80":
 		# 80 living people in front of you; MERGE=0 draws them unmerged.
 		if OS.get_environment("MERGE") == "0":
