@@ -7,6 +7,9 @@ extends Node3D
 ##   collapse  a 6-storey chunked building whose ground floor is blown out
 ##   debris    500 pieces of rubble blasted outward
 ##   all       everything at once (the worst case burst)
+##   massacre  the real thing: 80 real people (skinned, severable) torn apart,
+##             burst and bleeding, with blood, mist, gibs and guts; corpses
+##             freeze and bake under CorpseKeeper
 ##   pileup    100 more ragdolls every 2 s, 1,000 in all: persistent carnage
 ##             piling up over a session, where leaving everything simulating fails
 ##
@@ -17,7 +20,7 @@ extends Node3D
 ## `bench_seconds=N` changes the measured time per scene (default 24). Each
 ## scene reports the "chaos" (first 5 s) and the "aftermath" (last 5 s).
 
-const SCENES := ["heap", "cars", "collapse", "debris", "all", "pileup"]
+const SCENES := ["heap", "cars", "collapse", "debris", "all", "pileup", "massacre"]
 const ORIGIN := Vector3(150, 0, -20)
 
 var lod: PhysicsLod
@@ -64,6 +67,11 @@ func _ready() -> void:
 func clear() -> void:
 	_generation += 1
 	lod.clear()
+	var keeper := get_tree().get_first_node_in_group("corpse_keeper")
+	if keeper:
+		for c in keeper.get_children():
+			c.queue_free()
+		keeper.set("_baked", [] as Array[Node3D])
 	for n in _spawned:
 		if is_instance_valid(n):
 			n.queue_free()
@@ -78,6 +86,7 @@ func spawn(scene: String) -> void:
 		"collapse": _collapse()
 		"debris": _debris(500, ORIGIN + Vector3(0, 2, 0))
 		"pileup": _pileup(10, 100, 2.0)
+		"massacre": _massacre(80)
 		"all":
 			_heap(200)
 			_cars(50)
@@ -104,6 +113,35 @@ func _pileup(waves: int, per_wave: int, every_s: float) -> void:
 			bodies.assign(r.get_meta("bodies"))
 			lod.track("ragdoll", r, bodies)
 		await get_tree().create_timer(every_s).timeout
+
+
+## Real bodies, spawned 8 a frame (instancing a body is not free), then hit
+## the way the powers hit: bursts, severs, gut-punches, a few left whole.
+func _massacre(n: int) -> void:
+	var gen := _generation
+	var people: Array[Ragdoll] = []
+	for i in n:
+		if gen != _generation or not is_inside_tree():
+			return
+		var p := ORIGIN + Vector3(_rng.randf_range(-20, 20), 0.05, _rng.randf_range(-20, 5))
+		var r := Ragdoll.spawn(self, Ragdoll.DEFAULT_VARIANT, Transform3D(Basis(Vector3.UP, _rng.randf_range(-PI, PI)), p))
+		_spawned.append(r)
+		people.append(r)
+		if i % 8 == 7:
+			await get_tree().process_frame
+	await get_tree().create_timer(0.5).timeout
+	var parts := ["head", "torso_upper", "torso_lower", "forearm_l", "thigh_r", "upperarm_r"]
+	for i in people.size():
+		if gen != _generation or not is_instance_valid(people[i]):
+			return
+		var r := people[i]
+		var seg: String = parts[i % parts.size()]
+		var dir := Vector3(_rng.randf_range(-1, 1), 0.3, _rng.randf_range(-1, 1)).normalized()
+		var e := r.damage.burst_threshold(seg) * (2.0 if i % 3 == 0 else 0.7)
+		r.take_hit(seg, e, true, r.segment_position(seg), dir, dir * 200.0)
+		r.kill()
+		if i % 4 == 3:
+			await get_tree().process_frame
 
 
 func _heap(n: int) -> void:

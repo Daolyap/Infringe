@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked"]
 
 
 static func names() -> PackedStringArray:

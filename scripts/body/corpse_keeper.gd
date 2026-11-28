@@ -62,6 +62,7 @@ func bake(r: Ragdoll) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Corpse%d" % _baked.size()
 	add_child(root)
+	var merged := {}  # Material -> SurfaceTool
 	for v: Dictionary in r.visuals:
 		var node: Node3D = v["node"]
 		if not node.visible:
@@ -73,16 +74,25 @@ func bake(r: Ragdoll) -> Node3D:
 			var mesh := skin_pose(mi, skel)
 			if mesh == null:
 				continue
-			var baked := MeshInstance3D.new()
-			baked.mesh = mesh
 			for si in mesh.get_surface_count():
-				var m := mi.get_active_material(si)
-				if m:
-					baked.set_surface_override_material(si, m)
-			if mi.material_override:
-				baked.material_override = mi.material_override
-			root.add_child(baked)
-			baked.global_transform = skel.global_transform
+				var m := mi.material_override if mi.material_override else mi.get_active_material(si)
+				var into: Transform3D = root.global_transform.affine_inverse() * skel.global_transform
+				_merge_surface(merged, mesh.surface_get_arrays(si), m, into)
+	# One mesh for the whole corpse, one surface per material: ~40 skinned
+	# pieces become a handful of static draws.
+	var out := ArrayMesh.new()
+	var mats: Array[Material] = []
+	for m: Material in merged:
+		var st: SurfaceTool = merged[m]
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
+		mats.append(m)
+	if out.get_surface_count() > 0:
+		var mi2 := MeshInstance3D.new()
+		mi2.name = "Mesh"
+		mi2.mesh = out
+		for i in mats.size():
+			mi2.set_surface_override_material(i, mats[i])
+		root.add_child(mi2)
 	var body := StaticBody3D.new()
 	body.collision_layer = 2
 	body.collision_mask = 0
@@ -105,6 +115,17 @@ func bake(r: Ragdoll) -> Node3D:
 	if lod:
 		lod.wake_sphere(root.get_child(0).global_position if root.get_child_count() > 0 else global_position, 0.5)
 	return root
+
+
+func _merge_surface(merged: Dictionary, arrays: Array, m: Material, xf: Transform3D) -> void:
+	if not merged.has(m):
+		var st0 := SurfaceTool.new()
+		st0.begin(Mesh.PRIMITIVE_TRIANGLES)
+		merged[m] = st0
+	var st: SurfaceTool = merged[m]
+	var part := ArrayMesh.new()
+	part.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	st.append_from(part, 0, xf)
 
 
 ## The mesh as it is posed right now, skinned on the CPU, in the skeleton's

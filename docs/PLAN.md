@@ -168,7 +168,9 @@ retire the three risks before the slice.
 ### M2: Body tech (risk 2) (in progress)
 - **Done:** Second-Hand's body stack ported (`townsperson` variant, 15 segments, energy-based sever, wounds, stumps, blood onto a canvas, gibs); tests for standing, death, settling, a super-punch tearing off a forearm, decapitation with blood on the floor; gore pad on the range.
 - **Owner review of the first build:** good start on dismemberment, wants far more gore. Fixed a stretched-limb glitch on repeated severs. Gore order agreed: bursts (done: head/chest/limb bursts with blast, mist, gibs, arterial stumps), then far more blood, wound detail, first-person splatter. Grounded and brutal.
-- **Next:** more blood (volume, pools that spread and merge, wall spatter, trails), wound detail, first-person splatter; modern civilian variants from the MPFB pipeline (Blender install here); crowd of 100 with variety; PhysicsLod owning body freeze/bake (baking skinned corpses needs pose baking); body mesh LODs and shadow budgets; blood for open ground (decals); close-up gore review with the owner.
+- **Overnight (owner asleep):** far more blood (impact sprays, longer stumps, corpse seep, pools on real floors, wall spatter and runs); guts ropes, big chunks and ribs; blood on the view; super strength brought forward from M4 (jab/haymaker/grab/throw/slam shockwave); corpses bake into merged static meshes past a budget; massacre bench scene with 80 real bodies.
+- **Found:** real bodies are ~40 skinned mesh pieces each → ~3,100 draws for 80 people (cloud count). Crowds are render-bound. Needed before M3 crowds: a merged body mesh while intact (split only on a cut), distance LOD/impostors.
+- **Next:** merged living body mesh; modern civilian variants from the MPFB pipeline (Blender install here); crowd of 100 with variety; PhysicsLod owning body freeze/bake (baking skinned corpses needs pose baking); body mesh LODs and shadow budgets; blood for open ground (decals); close-up gore review with the owner.
 - **Player can:** punch, rip and throw realistic skinned people:
   - every major joint severable (head, arms at shoulder/elbow, legs at
     hip/knee, torso split);

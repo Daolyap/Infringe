@@ -3,7 +3,7 @@
 Infringe (codename) is a Godot 4.7.2-stable game (typed GDScript, Jolt physics, Forward+). Primary target: Windows PC.
 Units: metres, kilograms, seconds (a person ~75 kg, a car ~1,400 kg, gravity 9.81). Simulation ticks at a fixed 60 Hz.
 Design: `docs/GAME_BRIEF.md` (the contract). Decisions, architecture, milestones: `docs/PLAN.md`.
-Workflow: the game-forge skill in `skills/game-forge`. Current phase: **3 (Build)**. Plan approved. M0 done (owner played it). M1 done: on the owner's 3070 every bench scene stays above 220 fps; "all" (3,600 bodies spawned in one frame) dips to 24 fps briefly (report file still to come). **Now M2 (body tech):** Second-Hand's severable body stack is ported and working (one variant, `townsperson`); next are modern civilian variants, crowd variety, physics-LOD integration for bodies, and gore quality checks.
+Workflow: the game-forge skill in `skills/game-forge`. Current phase: **3 (Build)**. Plan approved. M0 done (owner played it). M1 done: on the owner's 3070 every bench scene stays above 220 fps; "all" (3,600 bodies spawned in one frame) dips to 24 fps briefly (report file still to come). **Now M2 (body tech) + early strength power:** body stack ported; gore pass done in the owner's order (bursts, more blood, guts/chunks, screen blood); super strength (punch/haymaker/grab/throw/slam) brought forward from M4 so the owner can test gore by hand; old corpses bake. Latest handover: `docs/handovers/m2-gore-and-strength.md`. Next: merged living body mesh (draw calls), modern civilian variants, crowd variety.
 
 ## Sister projects (same owner, reuse freely)
 - **Second-Hand** (`Daolyap/Second-Hand`): Godot 4.7.2 + Jolt first-person gore sandbox. Source of the body/ragdoll/dismemberment code, `body_damage`, the blood system, gibs, hitstop, the Blender MPFB2 body pipeline (`make_body.py`, `cut_body.py`), Mixamo retargeting and the whole `tools/` chain. Its CLAUDE.md "Rules that bite" apply here too; read it when porting.
@@ -23,11 +23,11 @@ Then tell the owner. Don't guess at performance from cloud numbers.
 - Run: `tools/run`
 - Tests (headless, fixed 60 fps, deterministic seed; filter with `TEST=a,b`): `tools/test`
 - Smoke (drives the real game under `xvfb-run -a`, exercises every debug menu row): `tools/smoke`
-- Screenshot a scenario: `tools/shot <scenario> <seconds> out.png [WxH]` (scenarios in `tests/shots.gd`: range, towers, tower_top, leap, perf). `WARP=<s>` simulates first with drawing off; `INF_FAST_RENDER=1` drops SSAO.
+- Screenshot a scenario: `tools/shot <scenario> <seconds> out.png [WxH]` (scenarios in `tests/shots.gd`: range, towers, tower_top, leap, perf, bench_*, gore, gore_multi, burst, wall_burst, rampage, face_burst, guts, baked). `WARP=<s>` simulates first with drawing off; `INF_FAST_RENDER=1` drops SSAO.
 - Record: `tools/record <scenario> <seconds> out.mp4 [fps] [WxH]` → also `out.sheet.png` (contact sheet)
 - Build: `tools/build [windows|linux]` → `build/windows/Infringe.exe`, `build/linux/Infringe.x86_64`, zips in `build/`; boots the Linux build as a check. Exports carry the `dev_menu` feature, so the debug menu ships in milestone builds.
 - CI (`.github/workflows/ci.yml`): test + smoke on every PR and on pushes to main, then a Windows build uploaded as the `Infringe-windows` artifact.
-- Physics bench: `tools/bench [seconds]` (report to `user://infringe_bench.txt`; counts only here). On the owner's PC: `Infringe.console.exe -- bench` writes `infringe_bench.txt` next to the exe. Shots: `tools/shot bench_<heap|cars|collapse|debris|all|pileup> ...` (`LOD=off`, `CLOSE=x,z,yaw` to stand near).
+- Physics bench: `tools/bench [seconds]` (report to `user://infringe_bench.txt`; counts only here). On the owner's PC: `Infringe.console.exe -- bench` writes `infringe_bench.txt` next to the exe. Shots: `tools/shot bench_<heap|cars|collapse|debris|all|pileup|massacre> ...` (`LOD=off`, `CLOSE=x,z,yaw` to stand near).
 - In game: F1 debug menu, F2 tuning panel, F3 perf overlay, Z slow motion, Esc frees the mouse.
 
 ## Layout
@@ -37,7 +37,10 @@ Then tell the owner. Don't guess at performance from cloud numbers.
 - `scripts/bench/`: M1 bench: `bench.gd` (scenes, debug rows, `-- bench` command line), `bench_ragdoll.gd` (11-segment capsule test body; not content), `bench_building.gd` (chunked building with support graph, shattering and progressive collapse).
 - `scripts/body/` (from Second-Hand): `ragdoll.gd` (severable 15-segment body: kinematic on animation while healthy, physical when hit or dead; its own settle/freeze), `segment_body.gd`, `anim_rig.gd`, `body_poser.gd`, `posed_body.gd`, `body_rig.gd`. Rules: `scripts/sim/body_plan.gd`, `body_damage.gd` (energy-based break/sever per segment mass), `ballistics.gd`, `game_settings.gd` (gore level).
 - `scripts/fx/`: `blood_mist.gd` (pooled GPU blood mist for bursts), `blood_system.gd` + `blood_canvas.gd` (+ `blood_grid.gd`), `gibs.gd`, `body_look.gd` (gore materials), `shader_warmup.gd`, `sfx.gd` (placeholder: records sound events until the audio pass). Shaders: `wound_layers`, `stump_cap`, `flesh_shell`, `bone`, `blood_surface`, `gib_flesh`.
-- `scripts/world/gore_pad.gd`: 30 m blood-keeping slab on the range (debug rows: spawn a person, tear a limb off).
+- `scripts/world/gore_pad.gd`: 30 m blood-keeping slab with two blood-keeping walls (debug rows: spawn a person / a crowd of 12, clear, tear a limb off, burst the nearest).
+- `scripts/powers/strength.gd` (`Strength`, child of the Reaper; reads `reaper.intent`): punch/haymaker, grab/throw, slam and landing shockwaves. Numbers in `data/tuning.json` "strength".
+- `scripts/body/corpse_keeper.gd`: bakes old frozen corpses into one static mesh (CPU-skinned pose, one surface per material) + one static body; shadow and count budgets.
+- `scripts/fx/viscera.gd` (guts ropes), `scripts/fx/screen_blood.gd` + `shaders/screen_blood.gdshader` (blood on the view).
 - `assets/bodies/<variant>/` (generated; regenerate, never hand-edit), `assets/anim/mpfb_clips.glb` (Mixamo-derived: private repo only).
 - `scripts/player/reaper.gd`: first-person controller (intent-driven: `intent_source` for scripts and tests).
 - `scripts/world/test_range.gd`: M0 grey-box range (towers of known height, ramps, steps, walls with occluders, viewpoints).
@@ -74,6 +77,11 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - Gore is detailed and physical: never primitives as people, blobs for blood, or flat red smears.
 
 ## Rules that bite
+- Real bodies are ~40 skinned MeshInstances each (segment skin/cap/stub/shell/garment): 80 people ≈ 3,100 draws + 8,400 shadow draws (cloud count). Crowds are render-bound, not physics-bound. Plan: one merged body mesh while intact, split only when cut; impostors far away.
+- `MeshInstance3D.bake_mesh_from_current_skeleton_pose` fails headless (no registered skin): use `CorpseKeeper.skin_pose` (CPU skinning, tangents included).
+- Shot timelines get `t = -1` while `WARP` runs and usually return early: scripted actions don't happen during a warp.
+- Reaper intents now include `primary`/`secondary`; scripted intents must set them (or leave them out = false).
+- Ragdoll registration groups: blood_system, gibs, hitstop, viscera, corpse_keeper. Systems added after a body spawns don't hear from it.
 - Body hits: `Ragdoll.take_hit(seg, joules, hits_bone, point, dir, momentum)`. One hit ≥ `BodyDamage.burst_threshold` (3 kJ × √kg: head ~6.7 kJ, chest ~13 kJ) bursts the segment (`Ragdoll.burst`: children fly off as pieces, neighbours show torn stumps, blood/mist/gibs listen to the signal). A sever piece must only take segments still attached at the cut (else a stretched duplicate limb). Second-Hand's guns put ~100s of J into a limb; superpowers are kJ (4 kJ severs a forearm, 5–6 kJ a head). Sever thresholds scale with sqrt(segment mass).
 - BloodCanvas is a SubViewport per flat surface at up to 128 px/m: fine for rooms and the gore pad, impossible for the endless city. City blood needs decals or a moving canvas window (M3).
 - `Sfx.at` is a placeholder that only records events; don't build on it beyond naming events.
@@ -93,6 +101,7 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - Pillars: replayability, physics, performance, gore, engagement, detail.
 - Feel: gruesome and satisfying, weighty impacts, snappy movement (never floaty), a dense reactive world, persistent consequences, moral weight that shifts with corruption (desensitisation).
 - Controls: jump fires on press, never on release (the owner noticed a delay when the hop waited for release). Leap is charged by holding crouch on the ground, then jump; slam is a crouch *press* in the air.
+- Super strength verbs were brought forward from M4 (overnight, owner asleep and asked for as much progress as possible) so gore can be tested by hand.
 - Gore (owner, after the first M2 build: "a great start to dismemberment, but not gore in general"): wants much more. Priority order: (1) bodies burst on huge hits, (2) far more blood, (3) wound detail, (4) first-person splatter. Style: **grounded and brutal** (The Boys, Dead Island 2), not cartoonish.
 - Pet peeves: repetitive NPCs (clone crowds, recycled barks); mid-sounding audio. Offer sound candidates on review pages.
 - Agent-driven project: never estimate in human time (weeks/months), but don't rush.

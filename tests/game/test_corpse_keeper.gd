@@ -45,6 +45,12 @@ func test_oldest_corpses_bake_past_the_budget() -> void:
 			meshes += 1
 		elif c is StaticBody3D:
 			shapes = c.get_child_count()
-	check(meshes > 10, "visible meshes kept (%d)" % meshes)
+	check(meshes == 1, "one merged mesh (%d)" % meshes)
+	var surf := 0
+	for c in c0.get_children():
+		if c is MeshInstance3D:
+			surf = (c as MeshInstance3D).mesh.get_surface_count()
+	note("surfaces %d" % surf)
+	check(surf > 3 and surf < 40, "a handful of surfaces, one per material")
 	check(shapes >= 14, "collision kept (%d shapes, head burst)" % shapes)
 	Tuning.reload()
