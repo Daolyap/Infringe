@@ -304,6 +304,9 @@ func _grow_pool(b: Dictionary, p: Vector3, dt: float, pressure: float) -> void:
 		return
 	var c := _canvas_at(at, Vector3.UP)
 	if c == null:
+		# City floors: a decal under the body that grows as the pool spreads.
+		if _rng.randf() < dt * 1.5:
+			_decal(at, Vector3.UP, Vector3.ZERO, 0.06)
 		return
 	if (b["pool_at"] as Vector3).distance_to(at) > 0.15:
 		b["pool_at"] = at
@@ -423,6 +426,7 @@ func _draw_drops() -> void:
 func _land(p: Vector3, n: Vector3, v: Vector3, r: float) -> void:
 	var c := _canvas_at(p, n)
 	if c == null:
+		_decal(p, n, v, r)
 		return
 	var speed := v.length()
 	var tangential := v - n * v.dot(n)
@@ -438,6 +442,83 @@ func _land(p: Vector3, n: Vector3, v: Vector3, r: float) -> void:
 			c.splat(p + Vector3.DOWN * size * run * 0.45, size * _rng.randf_range(0.4, 0.7), 0.6, Vector3.DOWN, run, 1)
 	else:
 		c.splat(p, size, 0.85, tangential, 1.0 + graze * 2.5)
+
+
+# --- Decal blood (surfaces without a BloodCanvas: the whole city) ------------
+
+var _decals: Array[Decal] = []
+static var _decal_textures: Array[Texture2D] = []
+
+
+## The canvas splats, with their alpha boosted: on a canvas, alpha builds up
+## over many hits; a single decal has to read as wet blood on its own.
+static func _ensure_decal_textures() -> void:
+	if not _decal_textures.is_empty():
+		return
+	BloodCanvas._ensure_textures()
+	for t: Texture2D in BloodCanvas._splat_textures:
+		var img := t.get_image()
+		img.convert(Image.FORMAT_RGBA8)
+		for y in img.get_height():
+			for x in img.get_width():
+				var c := img.get_pixel(x, y)
+				c.a = clampf(c.a * 2.6, 0.0, 1.0)
+				img.set_pixel(x, y, Color(1, 1, 1, c.a))
+		img.generate_mipmaps()
+		_decal_textures.append(ImageTexture.create_from_image(img))
+var _decal_next := 0
+
+
+## A splat projected onto whatever was hit. Pooled and capped
+## (gore.max_decals); a splat landing on a recent one nearby grows it instead
+## of stacking another (pools build up, the count doesn't).
+func _decal(p: Vector3, n: Vector3, v: Vector3, r: float) -> void:
+	# Decals are bigger and fewer than canvas splats: drops near a recent decal
+	# grow it into a pool instead of adding dots (the cap is for count, and
+	# tiny dark dots on asphalt don't read at all).
+	var size := clampf(r * (6.0 + v.length() * 0.8) * (1.0 + 2.0 * pow(_rng.randf(), 5.0)), 0.12, 1.0)
+	var recent := mini(_decals.size(), 40)
+	for k in recent:
+		var d: Decal = _decals[(_decal_next - 1 - k + _decals.size()) % _decals.size()]
+		var reach := maxf(d.size.x, size) * 0.7
+		if d.visible and d.global_position.distance_squared_to(p) < reach * reach:
+			var grow := minf(d.size.x + size * 0.18, Tuning.number("gore.decal_max_m", 2.2))
+			d.size = Vector3(grow, d.size.y, maxf(d.size.z, grow))
+			return
+	_ensure_decal_textures()
+	var cap := int(Tuning.number("gore.max_decals", 300))
+	var d: Decal
+	if _decals.size() < cap:
+		d = Decal.new()
+		d.cull_mask = 1
+		d.upper_fade = 0.2
+		d.lower_fade = 0.2
+		d.distance_fade_enabled = true
+		d.distance_fade_begin = 60.0
+		d.distance_fade_length = 20.0
+		# Wet blood on dark asphalt: a deep but saturated red, or it vanishes.
+		d.modulate = Color(0.62, 0.03, 0.03, 1.0)
+		d.albedo_mix = 1.0
+		add_child(d)
+		_decals.append(d)
+	else:
+		d = _decals[_decal_next % _decals.size()]
+	_decal_next = (_decal_next + 1) % maxi(_decals.size(), 1)
+	d.visible = true
+	d.texture_albedo = _decal_textures[_rng.randi() % _decal_textures.size()]
+	var tang := v - n * v.dot(n)
+	var stretch := 1.0 + clampf(tang.length() * 0.08, 0.0, 1.5)
+	d.size = Vector3(size, 0.4, size * stretch)
+	# Decals project along their local -Y: point Y out of the surface.
+	var y := n.normalized()
+	var z := tang.normalized() if tang.length() > 0.05 else y.cross(Vector3.RIGHT if absf(y.x) < 0.9 else Vector3.FORWARD).normalized()
+	var x := y.cross(z).normalized()
+	z = x.cross(y)
+	d.global_transform = Transform3D(Basis(x, y, z), p + y * 0.05)
+
+
+func decal_count() -> int:
+	return _decals.size()
 
 
 func _canvas_at(p: Vector3, n: Vector3) -> BloodCanvas:

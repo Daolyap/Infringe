@@ -28,7 +28,7 @@ void fragment() {
 	float rough;
 	if (to_edge < road * 0.5) {
 		// Asphalt with grit; a dashed centre line along each road.
-		col = vec3(0.13, 0.13, 0.14) * (0.8 + 0.4 * noise(wp.xz * 3.0));
+		col = vec3(0.055, 0.055, 0.06) * (0.8 + 0.4 * noise(wp.xz * 3.0));
 		rough = 0.9;
 		float along = e.x < e.y ? wp.z : wp.x;
 		float line = step(min(e.x, e.y), 0.12) * step(0.5, fract(along / 6.0));
@@ -37,7 +37,7 @@ void fragment() {
 		col = mix(col, vec3(0.75, 0.72, 0.6), line);
 	} else {
 		// Pavement slabs (and the lots behind them).
-		col = vec3(0.5, 0.49, 0.47) * (0.88 + 0.2 * noise(wp.xz * 1.5));
+		col = vec3(0.3, 0.29, 0.28) * (0.88 + 0.2 * noise(wp.xz * 1.5));
 		vec2 slab = abs(fract(wp.xz / 1.5) - 0.5);
 		col *= 1.0 - 0.25 * step(0.47, max(slab.x, slab.y));
 		rough = 0.8;

@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood"]
 
 
 static func names() -> PackedStringArray:
@@ -38,6 +38,59 @@ static func build(scenario: String, root: Node) -> Callable:
 				it["crouch"] = t >= 0.0 and t < 0.9
 				it["jump"] = t >= 0.88 and t < 0.92
 				it["look"] = Vector2.ZERO if t < 1.2 else Vector2(0, -0.012)
+	if scenario.begins_with("city"):
+		var cs0 := City.START
+		r.global_transform = Transform3D(Basis(), cs0)
+		r.head.rotation.x = deg_to_rad(4.0)
+		main.city.build_all_now()
+		if scenario == "city_up":
+			r.global_position = cs0 + Vector3(-30, 70, 0)
+			r.head.rotation.x = deg_to_rad(-28.0)
+		if scenario == "city_smash":
+			# Find the building nearest the start, stand off it, and wreck its ground floor.
+			var best: CityBuilding
+			var bd := INF
+			for b in main.get_tree().get_nodes_in_group("city_buildings"):
+				var dd := (b as CityBuilding).global_position.distance_to(cs0)
+				if dd < bd:
+					bd = dd
+					best = b
+			var face := best.global_position + Vector3(0, 0, best.size.z * 0.5 + 0.4)
+			r.global_transform = Transform3D(Basis(), face + Vector3(-4, 0, 22))
+			r.head.rotation.x = deg_to_rad(18.0)
+			var hits := [false, false]
+			var cam_at := best.global_position + Vector3(0, best.size.y + 35.0, best.size.z * 0.5 + 30.0)
+			r.global_transform = Transform3D(Basis(), cam_at)
+			r.head.rotation.x = deg_to_rad(-52.0)
+			return func(t: float) -> void:
+				r.global_position = cam_at
+				r.velocity = Vector3.ZERO
+				if t > 0.3 and not hits[0]:
+					hits[0] = true
+					best.damage(face + Vector3(0, 1.6, 0), 2.5, Vector3(0, 0, -6))
+				if hits[0] and not hits[1] and best.chunked and best.chunked.is_done():
+					hits[1] = true
+					best.chunked.demolish_ground_floor()
+				if OS.get_environment("DBG") != "":
+					var top := 0.0
+					if best.chunked:
+						for pc in best.chunked.pieces:
+							if is_instance_valid(pc):
+								top = maxf(top, pc.global_position.y)
+					printerr("t %.2f pieces %d top %.1f size %s cam %s" % [t, best.chunked.piece_count() if best.chunked else 0, top, str(best.size), str(r.camera.global_position)])
+		if scenario == "city_blood":
+			var ppl: Array[Ragdoll] = []
+			for i in 4:
+				ppl.append(Ragdoll.spawn(main.city, Ragdoll.CIVILIANS[i], Transform3D(Basis(), cs0 + Vector3(-6 + i * 1.5, 0, 4.5))))
+			r.global_transform = Transform3D(Basis(), cs0 + Vector3(-3, 0, 11))
+			r.head.rotation.x = deg_to_rad(-20.0)
+			var done := [false]
+			return func(t: float) -> void:
+				if t > 0.3 and not done[0]:
+					done[0] = true
+					for p in ppl:
+						p.take_hit("torso_upper", 30000.0, true, p.segment_position("torso_upper"), Vector3(0, 0.2, -1), Vector3.ZERO)
+		return Callable()
 	if scenario == "panic":
 		# A loose crowd; one of them is blown apart and the rest flee.
 		var pad11 := (main.world as TestRange).get_node("GorePad") as GorePad

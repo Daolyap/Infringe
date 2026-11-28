@@ -1,0 +1,157 @@
+class_name City
+extends Node3D
+## The endless city (M3). Streams CityGen blocks around the camera: the
+## blocks within `city.radius_chunks` are built (nearest first, at most one
+## per frame), far ones are freed. Keeps ~`city.people` civilians on the
+## pavements near you (spawned out to `city.people_near_m`, calm ones dropped
+## past `city.people_far_m`). The test range's area is left empty.
+
+## The range lives around the origin; the city keeps clear of it.
+const RESERVED := Rect2(-450, -450, 900, 900)
+const START := Vector3(1000.0, 0.2, 50.0)
+
+var gen: CityGen
+var chunks: Dictionary = {}  # Vector2i -> CityChunk
+var _queue: Array[Vector2i] = []
+var _facade: ShaderMaterial
+var _street: ShaderMaterial
+var _t := 0.0
+var _people: Array[Civilian] = []
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	add_to_group("city")
+	gen = CityGen.new(int(Tuning.number("city.seed", 1337)))
+	_rng.seed = gen.seed_value
+	_facade = ShaderMaterial.new()
+	_facade.shader = preload("res://shaders/facade.gdshader")
+	_street = ShaderMaterial.new()
+	_street.shader = preload("res://shaders/street.gdshader")
+	var rubble := Rubble.new()
+	rubble.name = "Rubble"
+	add_child(rubble)
+	var perf := get_tree().get_first_node_in_group("perf_overlay") as PerfOverlay
+	if perf:
+		perf.add_line("City", func() -> String:
+			var broken := 0
+			for b in get_tree().get_nodes_in_group("city_buildings"):
+				if (b as CityBuilding).chunked:
+					broken += 1
+			return "blocks %d (queue %d)  buildings %d broken %d  people %d  blood decals %d" % [chunks.size(), _queue.size(),
+				get_tree().get_nodes_in_group("city_buildings").size(), broken, _people.size(),
+				(get_tree().get_first_node_in_group("blood_system") as BloodSystem).decal_count() if get_tree().get_first_node_in_group("blood_system") else 0])
+
+
+func _eye() -> Vector3:
+	var cam := get_viewport().get_camera_3d()
+	return cam.global_position if cam else START
+
+
+static func reserved(c: Vector2i) -> bool:
+	var centre := Vector2((c.x + 0.5) * CityGen.CHUNK, (c.y + 0.5) * CityGen.CHUNK)
+	return RESERVED.has_point(centre)
+
+
+func _process(dt: float) -> void:
+	_t -= dt
+	if _t <= 0.0:
+		_t = 0.25
+		_plan()
+		_population()
+	# Time-sliced: one block per frame.
+	if not _queue.is_empty():
+		var c: Vector2i = _queue.pop_front()
+		if not chunks.has(c):
+			_build(c)
+
+
+func _plan() -> void:
+	var eye := _eye()
+	var here := CityGen.coord_of(eye)
+	var r := int(Tuning.number("city.radius_chunks", 3))
+	var want: Array[Vector2i] = []
+	for dx in range(-r, r + 1):
+		for dz in range(-r, r + 1):
+			var c := here + Vector2i(dx, dz)
+			if not reserved(c) and not chunks.has(c):
+				want.append(c)
+	want.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - here).length_squared() < (b - here).length_squared())
+	_queue = want
+	for c: Vector2i in chunks.keys():
+		var d := c - here
+		if absi(d.x) > r + 1 or absi(d.y) > r + 1:
+			(chunks[c] as Node).queue_free()
+			chunks.erase(c)
+
+
+func _build(c: Vector2i) -> void:
+	var ch := CityChunk.new()
+	ch.name = "Block_%d_%d" % [c.x, c.y]
+	ch.spec = gen.chunk(c.x, c.y)
+	ch.street_mat = _street
+	ch.facade_mat = _facade
+	add_child(ch)
+	ch.build()
+	chunks[c] = ch
+
+
+## Build everything in range now (tests, and the first frame you arrive).
+func build_all_now() -> void:
+	_plan()
+	while not _queue.is_empty():
+		var c: Vector2i = _queue.pop_front()
+		if not chunks.has(c):
+			_build(c)
+
+
+func _population() -> void:
+	var eye := _eye()
+	# Freed people (cleared, or let go) drop out; a typed lambda chokes on freed objects.
+	var kept: Array[Civilian] = []
+	for p: Variant in _people:
+		if is_instance_valid(p) and is_instance_valid((p as Civilian).ragdoll):
+			kept.append(p)
+	_people = kept
+	# Let calm people far away go (the dead are the corpse keeper's).
+	for p in _people.duplicate():
+		if p.ragdoll.is_alive() and p.state == "calm" and p.ragdoll.home.origin.distance_to(eye) > Tuning.number("city.people_far_m", 120.0):
+			p.ragdoll.queue_free()
+			_people.erase(p)
+	var alive := 0
+	for p in _people:
+		if p.ragdoll.is_alive():
+			alive += 1
+	var want := int(Tuning.number("city.people", 24))
+	var tries := 0
+	while alive < want and tries < 4:
+		tries += 1
+		var spot := _spawn_spot(eye)
+		if spot == Vector3.INF:
+			break
+		var who := Civilian.spawn(self, Ragdoll.random_civilian(_rng), Transform3D(Basis(Vector3.UP, _rng.randf_range(-PI, PI)), spot))
+		_people.append(who)
+		alive += 1
+
+
+func _spawn_spot(eye: Vector3) -> Vector3:
+	var near := Tuning.number("city.people_near_m", 60.0)
+	var cands: Array[Vector3] = []
+	for c: Vector2i in chunks:
+		for s: Vector3 in (chunks[c] as CityChunk).spec["spawns"]:
+			var d := s.distance_to(Vector3(eye.x, 0, eye.z))
+			if d > 6.0 and d < near:
+				cands.append(s)
+	if cands.is_empty():
+		return Vector3.INF
+	var p: Vector3 = cands[_rng.randi() % cands.size()]
+	return p + Vector3(_rng.randf_range(-2, 2), 0.16, _rng.randf_range(-1, 1))
+
+
+## A hit on whatever building contains `at` (punches, throws, slams).
+static func damage_building(tree: SceneTree, collider: Object, at: Vector3, radius: float, push: Vector3) -> bool:
+	var cb := collider as CityBuilding
+	if cb == null:
+		return false
+	cb.damage(at, radius, push)
+	return true

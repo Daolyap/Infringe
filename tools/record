@@ -11,7 +11,7 @@ FRAMES="$(mktemp -d)"
 trap 'rm -rf "$FRAMES"' EXIT
 cd "$ROOT"
 "$GODOT" --headless --path . --import >/dev/null 2>&1
-INF_FIXED_FPS="$FPS" with_display "$GODOT" --path . --audio-driver Dummy --resolution "$SIZE" --fixed-fps "$FPS" \
+INF_RANGE=$([[ "${1:-}" == city* ]] || echo 1) INF_FIXED_FPS="$FPS" with_display "$GODOT" --path . --audio-driver Dummy --resolution "$SIZE" --fixed-fps "$FPS" \
   --script res://tests/shot.gd -- --scenario="$1" --seconds="$2" --warp="${WARP:-0}" --fps="$FPS" --frames-dir="$FRAMES" 2>&1 | grep -vE "^Godot Engine|^Vulkan|^$"
 ffmpeg -loglevel error -y -framerate "$FPS" -i "$FRAMES/frame_%05d.png" -c:v libx264 -pix_fmt yuv420p -crf 18 "$OUT"
 ffmpeg -loglevel error -y -i "$OUT" -vf "fps=1,scale=480:-1,tile=4x3" -frames:v 1 "${OUT%.*}.sheet.png"

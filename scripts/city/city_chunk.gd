@@ -1,0 +1,120 @@
+class_name CityChunk
+extends Node3D
+## One streamed city block (M3), built from a CityGen spec: road and raised
+## pavement (one static body), buildings (CityBuilding: cheap until hit),
+## street lamps (one MultiMesh + one compound collider), parked cars (frozen
+## until something hits them).
+
+var spec: Dictionary
+var street_mat: Material
+var facade_mat: Material
+var buildings: Array[CityBuilding] = []
+
+static var _lamp_mesh: Mesh
+static var _car_mats: Array[StandardMaterial3D] = []
+
+
+func build() -> void:
+	var o: Vector3 = spec["origin"]
+	position = Vector3.ZERO
+	var ground := StaticBody3D.new()
+	ground.name = "Ground"
+	add_child(ground)
+	var c := CityGen.CHUNK
+	var raise := CityGen.ROAD * 0.5
+	_slab(ground, o + Vector3(c * 0.5, -0.25, c * 0.5), Vector3(c, 0.5, c))
+	_slab(ground, o + Vector3(c * 0.5, 0.075, c * 0.5), Vector3(c - raise * 2.0, 0.15, c - raise * 2.0))
+	for b: Dictionary in spec["buildings"]:
+		var cb := CityBuilding.new()
+		cb.size = b["size"]
+		cb.tint = b["tint"]
+		cb.material = facade_mat
+		add_child(cb)
+		cb.global_position = (b["pos"] as Vector3) + Vector3(0, 0.15, 0)
+		buildings.append(cb)
+	_lamps(spec["lamps"])
+	for car: Dictionary in spec["cars"]:
+		_car(car["pos"], car["yaw"])
+
+
+func _slab(body: StaticBody3D, centre: Vector3, size: Vector3) -> void:
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	body.add_child(cs)
+	cs.global_position = centre
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = street_mat
+	body.add_child(mi)
+	mi.global_position = centre
+
+
+func _lamps(points: Array) -> void:
+	if _lamp_mesh == null:
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.07
+		cyl.bottom_radius = 0.1
+		cyl.height = 6.0
+		cyl.radial_segments = 8
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.18, 0.19, 0.2)
+		m.metallic = 0.6
+		m.roughness = 0.5
+		cyl.material = m
+		_lamp_mesh = cyl
+	var mmi := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _lamp_mesh
+	mm.instance_count = points.size()
+	var body := StaticBody3D.new()
+	add_child(body)
+	for i in points.size():
+		var p: Vector3 = points[i]
+		mm.set_instance_transform(i, Transform3D(Basis(), p + Vector3(0, 3.15, 0)))
+		var cs := CollisionShape3D.new()
+		var sh := CylinderShape3D.new()
+		sh.radius = 0.1
+		sh.height = 6.0
+		cs.shape = sh
+		body.add_child(cs)
+		cs.global_position = p + Vector3(0, 3.15, 0)
+	mmi.multimesh = mm
+	mmi.visibility_range_end = 220.0
+	add_child(mmi)
+
+
+func _car(p: Vector3, yaw: float) -> void:
+	if _car_mats.is_empty():
+		for col in [Color(0.5, 0.08, 0.06), Color(0.15, 0.2, 0.32), Color(0.75, 0.75, 0.72), Color(0.1, 0.1, 0.11), Color(0.35, 0.38, 0.4)]:
+			var m := StandardMaterial3D.new()
+			m.albedo_color = col
+			m.metallic = 0.6
+			m.roughness = 0.3
+			_car_mats.append(m)
+	var car := RigidBody3D.new()
+	car.name = "Car"
+	car.mass = 1400.0
+	car.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+	car.freeze = true
+	var mat := _car_mats[absi(hash(p)) % _car_mats.size()]
+	for part in [[Vector3(1.8, 0.8, 4.4), Vector3(0, 0.55, 0)], [Vector3(1.6, 0.65, 2.3), Vector3(0, 1.25, -0.2)]]:
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = part[0]
+		cs.shape = box
+		cs.position = part[1]
+		car.add_child(cs)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = part[0]
+		mi.mesh = bm
+		mi.material_override = mat
+		mi.position = part[1]
+		car.add_child(mi)
+	add_child(car)
+	car.global_transform = Transform3D(Basis(Vector3.UP, yaw), p)

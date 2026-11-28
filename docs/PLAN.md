@@ -193,7 +193,9 @@ The owner chose to have both done before the next check-in (build + handover):
 - **A3** Crowd reactions: panic and flee from violence (existing clips).
 - **B** M3 below: seeded streaming city blocks, roads, chunk-destructible buildings, occlusion culling, decal blood for any surface, crowd in the streets.
 
-### M3: Endless city (risk 3)
+### M3: Endless city (risk 3) (first version built; owner check-in pending)
+- **Built:** seeded 100 m blocks streamed around the camera (7x7, one per frame), roads/pavements/lamps/parked cars, buildings as cheap intact proxies (box collider, shared instanced material, occluder) that break into chunked structure when hit and pancake-collapse, rubble, decal blood, ~24 civilians on the pavements who panic and flee. Placeholder facades (world-space shader) until a modular building kit.
+- **Not yet:** traffic, interiors, a modular art kit, building activation budget, per-chunk navmesh (civilians steer by raycasts), hitch measurement on real hardware.
 - **Player can:** run and leap through a seeded, streamed modern city in any
   direction. Buildings are from a modular kit; there are streets, traffic,
   street furniture, and a crowd with LOD.

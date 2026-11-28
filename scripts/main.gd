@@ -11,6 +11,7 @@ var hitstop: HitStop
 var perf: PerfOverlay
 var lod: PhysicsLod
 var bench: Bench
+var city: City
 
 
 func _ready() -> void:
@@ -48,7 +49,14 @@ func _ready() -> void:
 	player = Reaper.new()
 	player.name = "Reaper"
 	add_child(player)
-	player.global_transform = (world as TestRange).viewpoints["spawn"]
+	city = City.new()
+	city.name = "City"
+	add_child(city)
+	# You start in the city (M3); the test range is a teleport away (F1 > World).
+	var start_in_range := OS.get_environment("INF_RANGE") != "" or "range" in OS.get_cmdline_user_args() or "bench" in OS.get_cmdline_user_args()
+	player.global_transform = (world as TestRange).viewpoints["spawn"] if start_in_range else Transform3D(Basis(), City.START)
+	if not start_in_range:
+		city.build_all_now()  # ground under your feet on the first frame
 	perf = PerfOverlay.new()
 	perf.name = "PerfOverlay"
 	add_child(perf)

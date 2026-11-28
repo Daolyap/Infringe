@@ -120,7 +120,9 @@
     "max_bleeders": 48,
     "lod_near_m": 20.0,
     "lod_far_m": 60.0,
-    "max_gut_ropes": 16
+    "max_gut_ropes": 16,
+    "max_decals": 300,
+    "decal_max_m": 2.2
   },
   "strength": {
     "jab_j": 2500.0,
@@ -155,5 +157,13 @@
     "gore_m": 40.0,
     "punch_m": 20.0,
     "delay_per_m": 0.03
+  },
+  "city": {
+    "radius_chunks": 3,
+    "storeys_per_frame": 4,
+    "people": 24,
+    "people_near_m": 60.0,
+    "people_far_m": 120.0,
+    "seed": 1337
   }
 }

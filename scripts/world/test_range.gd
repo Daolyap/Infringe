@@ -41,6 +41,7 @@ func _ready() -> void:
 		"walls": _vp(Vector3(0, 0, 28), 0.0),
 		"bench": _vp(Bench.ORIGIN + Vector3(0, 0, 30), 0.0),
 		"gore_pad": _vp(GORE_PAD + Vector3(0, 0.1, 8), 0.0),
+		"city": Transform3D(Basis(), City.START),
 	}
 	DebugHook.pick(self, "World", "Teleport to", viewpoints.keys(), func(i: int) -> String:
 		var p := get_tree().get_first_node_in_group("player") as Node3D
@@ -76,7 +77,8 @@ func _environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.ssao_enabled = OS.get_environment("INF_FAST_RENDER") == ""
 	env.fog_enabled = true
-	env.fog_density = 0.0015
+	# Enough haze that the city's streaming edge (~300 m) fades out, not pops.
+	env.fog_density = 0.0045
 	env.fog_light_color = Color(0.66, 0.7, 0.76)
 	var we := WorldEnvironment.new()
 	we.environment = env

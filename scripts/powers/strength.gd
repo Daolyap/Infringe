@@ -77,7 +77,7 @@ func target(reach: float) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir * reach, 1 | 2 | 4 | 64)
 	q.exclude = [reaper.get_rid()]
 	var hit := space.intersect_ray(q)
-	if not hit.is_empty() and hit["collider"] is RigidBody3D:
+	if not hit.is_empty() and (hit["collider"] is RigidBody3D or hit["collider"] is CityBuilding):
 		return hit
 	var sq := PhysicsShapeQueryParameters3D.new()
 	var sphere := SphereShape3D.new()
@@ -105,6 +105,14 @@ func punch(energy: float) -> bool:
 	var col: Object = t["collider"]
 	var at: Vector3 = t["position"]
 	_wake(at)
+	if col is CityBuilding:
+		# An intact building breaks up into structure; the blow smashes through.
+		if energy >= Tuning.number("strength.shatter_j", 6000.0) * 0.5:
+			(col as CityBuilding).damage(at, 1.0 + energy / 8000.0, dir * 8.0)
+		reaper.add_shake(0.02)
+		_hitstop(Tuning.number("strength.punch_hitstop_ms", 45.0) * 0.6)
+		punched.emit(col, energy, at)
+		return true
 	if col is SegmentBody:
 		var sb := col as SegmentBody
 		var r := sb.ragdoll
@@ -115,7 +123,9 @@ func punch(energy: float) -> bool:
 	elif col is RigidBody3D:
 		var rb := col as RigidBody3D
 		var building := rb.get_parent() as BenchBuilding
-		if building and energy >= Tuning.number("strength.shatter_j", 6000.0):
+		if building is ChunkedBuilding and energy >= Tuning.number("strength.shatter_j", 6000.0):
+			(building as ChunkedBuilding).smash_at(at, 0.8 + energy / 10000.0, dir * 8.0)
+		elif building and energy >= Tuning.number("strength.shatter_j", 6000.0):
 			building.shatter(rb, dir * 8.0)
 			building.call("_cascade")
 		else:
@@ -239,6 +249,8 @@ func shockwave(centre: Vector3, speed: float, scale: float) -> void:
 			var d := sb.global_position.distance_to(centre)
 			if not nearest.has(sb.ragdoll) or float(nearest[sb.ragdoll][1]) > d:
 				nearest[sb.ragdoll] = [sb, d]
+		elif col is CityBuilding and scale >= 1.0:
+			(col as CityBuilding).damage(centre, radius * 0.4, Vector3.UP * 3.0)
 		elif col is RigidBody3D and not (col is SegmentBody):
 			var rb := col as RigidBody3D
 			var off := rb.global_position - centre

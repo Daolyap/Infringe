@@ -4,9 +4,8 @@ extends StaticBody3D
 ## mesh (batches across the city), one occluder. Costs almost nothing
 ## standing. The first hard hit `activate`s it: a ChunkedBuilding is built in
 ## its place over a few frames, then this proxy goes and the queued damage
-## lands. A budget (city.max_active_buildings) keeps the number of broken-up
-## buildings in check; past it the oldest stays broken but stops taking new
-## activations... (it is the newest hit that matters).
+## lands. (No cap yet on how many buildings are broken up at once: each is a
+## few hundred frozen bodies until it collapses. Watch this in play.)
 
 static var _mesh: BoxMesh
 
@@ -66,12 +65,11 @@ func damage(at: Vector3, radius: float, push: Vector3) -> void:
 
 func _on_chunked_done() -> void:
 	# The broken-up building takes over: the proxy goes, damage lands.
+	# Free the proxy's parts outright: a hidden OccluderInstance3D still
+	# occludes, and every chunk sits inside its box (the building vanished).
 	collision_layer = 0
 	for c in get_children():
-		if c is Node3D:
-			(c as Node3D).visible = false
-		if c is CollisionShape3D:
-			(c as CollisionShape3D).disabled = true
+		c.queue_free()
 	_flush()
 
 

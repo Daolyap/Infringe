@@ -108,8 +108,24 @@ func _physics_process(_dt: float) -> void:
 			smash.append(p)
 	if smash.is_empty():
 		return
+	# Pancaking: a floor slab that smashes on landing takes the columns and
+	# panels of the storey above it with it (the falling mass crushes them),
+	# so each storey's fall sets up the next.
+	var crushed: Array[RigidBody3D] = []
+	for p in smash:
+		if p.get_meta("kind") == "slab":
+			var s := int(p.get_meta("storey")) + 1
+			var reach: float = ((p.get_child(0) as CollisionShape3D).shape as BoxShape3D).size.x * 0.75
+			for q in pieces:
+				if is_instance_valid(q) and int(q.get_meta("storey")) == s and q.get_meta("kind") != "slab":
+					var dx := Vector2(q.global_position.x - p.global_position.x, q.global_position.z - p.global_position.z)
+					if dx.length() < reach:
+						crushed.append(q)
 	for p in smash:
 		shatter(p, _last_v.get(p, Vector3.ZERO) * 0.3)
+	for q in crushed:
+		if pieces.has(q):
+			shatter(q, Vector3.DOWN * 2.0)
 	_cascade()
 
 

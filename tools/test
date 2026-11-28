@@ -6,7 +6,7 @@ need_godot
 cd "$ROOT"
 "$GODOT" --headless --path . --import >/dev/null 2>&1
 LOG="$(mktemp)"
-INF_FIXED_FPS=60 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 60 --script res://tests/run.gd 2>&1 | tee "$LOG"
+INF_RANGE=1 INF_FIXED_FPS=60 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 60 --script res://tests/run.gd 2>&1 | tee "$LOG"
 code=${PIPESTATUS[0]}
 if grep -qE "SCRIPT ERROR|^ERROR:" "$LOG"; then
   echo "tools/test: engine errors in the log (see above)" >&2; code=1
