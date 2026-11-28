@@ -50,8 +50,8 @@ func test_super_punch_tears_off_an_arm() -> void:
 	await ticks(30)
 	var pieces: Array[String] = []
 	r.severed.connect(func(s: String, _n: Node3D) -> void: pieces.append(s))
-	# ~4 kJ into the forearm: a superhuman blow, far past any weapon in Second-Hand.
-	r.take_hit("forearm_l", 4000.0, true, r.segment_position("forearm_l"), Vector3.LEFT, Vector3.LEFT * 300.0)
+	# ~2.5 kJ into the forearm: past its sever threshold, below its burst (~3.7 kJ).
+	r.take_hit("forearm_l", 2500.0, true, r.segment_position("forearm_l"), Vector3.LEFT, Vector3.LEFT * 300.0)
 	await ticks(60)
 	note("severed %s" % str(pieces))
 	check(not pieces.is_empty(), "something on the arm came off")
@@ -101,3 +101,55 @@ func test_cutting_above_an_earlier_cut_makes_no_duplicate_piece() -> void:
 			var drv: String = (v["drivers"] as PackedStringArray)[i]
 			var d := bone_w.origin.distance_to(r.segment_position(drv))
 			check(d < 1.0, "bone %s is %.2f m from %s" % [skel.get_bone_name(i), d, drv])
+
+
+func test_overwhelming_blow_bursts_the_head() -> void:
+	var w := _world()
+	var blood := BloodSystem.new()
+	w.add_child(blood)
+	var r := Ragdoll.spawn(w, Ragdoll.DEFAULT_VARIANT, Transform3D.IDENTITY)
+	await ticks(20)
+	var got := []
+	r.burst.connect(func(s: String, _p: Vector3, _d: Vector3, _e: float) -> void: got.append(s))
+	r.take_hit("head", 9000.0, true, r.segment_position("head"), Vector3.BACK, Vector3.BACK * 100.0)
+	await ticks(5)
+	check(got == ["head"], "head burst (%s)" % str(got))
+	check(not r.is_alive(), "dead")
+	check(r.damage.destroyed.has("head"), "head destroyed")
+	note("drops in flight %d" % blood.drops.size())
+	check(blood.drops.size() > 60, "a burst of blood")
+	for v in r.visuals:
+		for mi: MeshInstance3D in v["meshes"]:
+			if String(mi.name).begins_with("head_") and mi.visible:
+				check(false, "head mesh still visible: %s" % mi.name)
+	var neck_cap := false
+	for v in r.visuals:
+		for mi: MeshInstance3D in v["meshes"]:
+			if String(mi.name) == "torso_upper_cap_head" and mi.visible:
+				neck_cap = true
+	check(neck_cap, "torn neck stump shows")
+
+
+func test_chest_burst_throws_off_head_and_arms() -> void:
+	var r := Ragdoll.spawn(_world(), Ragdoll.DEFAULT_VARIANT, Transform3D.IDENTITY)
+	await ticks(20)
+	r.take_hit("torso_upper", 30000.0, true, r.segment_position("torso_upper"), Vector3.BACK, Vector3.BACK * 300.0)
+	await ticks(30)
+	check(r.damage.destroyed.has("torso_upper"), "chest destroyed")
+	for s in ["head", "upperarm_l", "upperarm_r"]:
+		check(not r.joints.has(s), "%s came off" % s)
+	var holders := {}
+	for v in r.visuals:
+		for s: String in v["segs"]:
+			holders[s] = holders.get(s, 0) + 1
+	for s: String in holders:
+		check(holders[s] == 1, "%s shown once" % s)
+
+
+func test_ordinary_hits_never_burst() -> void:
+	var r := Ragdoll.spawn(_world(), Ragdoll.DEFAULT_VARIANT, Transform3D.IDENTITY)
+	await ticks(20)
+	for i in 6:
+		r.take_hit("thigh_l", 600.0, true, r.segment_position("thigh_l"), Vector3.BACK, Vector3.ZERO)
+	await ticks(5)
+	check(r.damage.destroyed.is_empty(), "many smaller hits cut, they don't burst")

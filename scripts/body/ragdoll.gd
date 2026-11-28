@@ -15,6 +15,8 @@ extends Node3D
 signal hit_taken(segment: String, energy: float, point: Vector3, dir: Vector3)
 signal bone_broken(segment: String)
 signal severed(segment: String, piece: Node3D)
+## A segment destroyed outright by an overwhelming hit (`point`, `dir` of the blow).
+signal burst(segment: String, point: Vector3, dir: Vector3, energy: float)
 signal died
 signal wounded(segment: String, point: Vector3, dir: Vector3, energy: float, kind: int)
 ## Knocked flat and able to rise: the AI plays a getting-up clip.
@@ -81,6 +83,7 @@ var _bone_order: PackedInt32Array = []
 var _physics_root: Node3D
 ## seg -> Array of {p: local pos, d: local dir, r: radius, k: kind} in the segment body's frame.
 var wounds: Dictionary = {}
+var _last_hit := [Vector3.ZERO, Vector3.ZERO, 0.0]  ## point, dir, J of the latest take_hit
 ## 0 fresh .. 1 dry: darkens with every rewind the body lies through.
 var blood_age := 0.0
 var _shared_mats := {}
@@ -278,7 +281,7 @@ func _apply_visibility(v: Dictionary) -> void:
 		var seg: String = info[0]
 		var kind: String = info[1]
 		var other: String = info[2]
-		var show := segs.has(seg)
+		var show := segs.has(seg) and not damage.destroyed.has(seg)
 		if kind == "cap" or kind == "stub":
 			show = show and not segs.has(other)
 		elif kind == "shell":
@@ -606,7 +609,54 @@ func take_hit(seg: String, energy: float, hits_bone: bool, point: Vector3, dir: 
 	# Stagger: knock strength out, more in the segment that was hit.
 	strength = maxf(0.15, strength - energy / Tuning.number("body.stagger_j", 500.0))
 	seg_strength[seg] = minf(float(seg_strength[seg]), 0.2)
+	_last_hit = [point, dir, energy]
 	_handle(damage.apply(seg, energy, hits_bone))
+
+
+## Destroy `seg` outright: everything attached below it flies off as its own
+## piece, it vanishes (no collision), and the neighbours show torn stumps.
+## The blood, mist and gibs come from the systems listening to `burst`.
+func burst_segment(seg: String, point: Vector3, dir: Vector3, energy: float) -> void:
+	if not bodies.has(seg):
+		return
+	wake()
+	go_physical()
+	damage.destroyed[seg] = true
+	var at := segment_position(seg)
+	if plan.parent_of(seg) != "" and joints.has(seg):
+		sever(seg)
+	for c in plan.order:
+		if plan.parent_of(c) == seg and joints.has(c):
+			sever(c)
+	var b := bodies[seg] as RigidBody3D
+	b.collision_layer = 0
+	b.collision_mask = 0
+	b.freeze = true
+	# The blast throws what's left: nearby parts get a kick away from the
+	# burst and along the blow, falling off with distance. (Deferred: a body
+	# unfrozen this tick drops impulses given in the same tick.)
+	var push := sqrt(maxf(energy, 0.0)) * Tuning.number("gore.burst_push", 0.12)
+	for s: String in bodies:
+		if s == seg or damage.destroyed.has(s):
+			continue
+		var sb := bodies[s] as RigidBody3D
+		var off := sb.global_position - at
+		var fall := clampf(1.0 - off.length() / 1.2, 0.0, 1.0)
+		if fall <= 0.0:
+			continue
+		var v := (off.normalized() + dir * 0.8 + Vector3.UP * 0.3) * push * fall
+		_pending_impulses.append([sb, v * sb.mass, Vector3.ZERO])
+	for v in visuals:
+		_apply_visibility(v)
+	# Torn flesh on what it was joined to.
+	var r := 0.06 + 0.05 * sqrt(plan.segment_mass(seg))
+	for n in plan.order:
+		if n != seg and (plan.parent_of(n) == seg or plan.parent_of(seg) == n):
+			add_wound(n, global_transform * _joint_pos(n if plan.parent_of(n) == seg else seg), Vector3.ZERO, r, TEAR)
+	if seg == "head" or seg.begins_with("torso"):
+		kill()
+	burst.emit(seg, at if point == Vector3.ZERO else point, dir, energy)
+	Sfx.at(self, "burst", at)
 
 
 ## Mark a wound on `seg` at world `point`, travelling along world `dir`.
@@ -651,6 +701,8 @@ func _handle(events: Array[Dictionary]) -> void:
 				Sfx.at(self, "bone_break", segment_position(seg))
 			"sever":
 				sever(e["segment"])
+			"burst":
+				burst_segment(e["segment"], _last_hit[0], _last_hit[1], _last_hit[2])
 			"death":
 				_on_death()
 

@@ -21,6 +21,9 @@ func _ready() -> void:
 	var blood := BloodSystem.new()
 	blood.name = "BloodSystem"
 	add_child(blood)
+	var mist := BloodMist.new()
+	mist.name = "BloodMist"
+	add_child(mist)
 	var gibs := Gibs.new()
 	gibs.name = "Gibs"
 	add_child(gibs)

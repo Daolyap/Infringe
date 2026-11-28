@@ -6,7 +6,7 @@ extends Node3D
 ## walls. Bleeders on wounds and stumps spray, pulse (arterial), ooze, and pool
 ## under bodies at rest; bodies dragged while bleeding smear.
 
-const MAX_DROPS := 900
+const MAX_DROPS := 2500
 const WORLD_MASK := 1
 
 var drops: Array[Dictionary] = []
@@ -54,6 +54,7 @@ func warm_done() -> void:
 func register(r: Ragdoll) -> void:
 	r.wounded.connect(_on_wound.bind(r))
 	r.severed.connect(_on_sever.bind(r))
+	r.burst.connect(_on_burst.bind(r))
 
 
 # --- Sources ---------------------------------------------------------------
@@ -78,6 +79,27 @@ func _on_sever(seg: String, _piece: Node3D, r: Ragdoll) -> void:
 	# Arterial pumping from both stumps: the attached side pulses with the heart.
 	_add_bleeder(r, parent, jp, from_parent, 55.0 * k, 3.2, 1.25, 9.0)
 	_add_bleeder(r, seg, jp, -from_parent, 30.0 * k, 1.6, 0.0, 5.0)
+
+
+## A body part blown apart: a wide burst of blood along the blow, mist, and
+## every stump it leaves pumping hard. Scales with the part's mass.
+func _on_burst(seg: String, at: Vector3, dir: Vector3, _energy: float, r: Ragdoll) -> void:
+	var k := Tuning.number("gore.blood_amount", 1.0)
+	var kg := r.plan.segment_mass(seg)
+	var n := int(clampf(kg * 14.0, 60.0, 400.0) * k)
+	var d := dir if dir.length() > 0.01 else Vector3.UP
+	spray(at, d, n, 3.0, 13.0, 1.1, 0.003, 0.022)
+	spray(at, Vector3.UP, int(n * 0.35), 1.0, 5.0, 1.4, 0.004, 0.015)
+	var mist := get_tree().get_first_node_in_group("blood_mist") as BloodMist
+	if mist:
+		mist.puff(at, d, clampf(kg / 8.0, 0.5, 2.0))
+	for nb in r.plan.order:
+		if nb == seg or r.damage.destroyed.has(nb):
+			continue
+		if r.plan.parent_of(nb) == seg or r.plan.parent_of(seg) == nb:
+			var jp: Vector3 = r.global_transform * r._joint_pos(nb if r.plan.parent_of(nb) == seg else seg)
+			var out := (jp - r.segment_position(nb)).normalized()
+			_add_bleeder(r, nb, jp, out, 80.0 * k, 3.8, 1.3, 12.0)
 
 
 func _add_bleeder(r: Ragdoll, seg: String, p: Vector3, n: Vector3, rate: float, speed: float, pulse_hz: float, life: float) -> void:

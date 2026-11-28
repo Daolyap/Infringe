@@ -22,6 +22,7 @@ func _ready() -> void:
 func register(r: Ragdoll) -> void:
 	r.died.connect(func() -> void: kick(Tuning.number("feel.hitstop_kill_ms", 70.0)))
 	r.severed.connect(func(_s: String, _p: Node3D) -> void: kick(Tuning.number("feel.hitstop_sever_ms", 110.0)))
+	r.burst.connect(func(_s: String, _p: Vector3, _d: Vector3, _e: float) -> void: kick(Tuning.number("feel.hitstop_burst_ms", 160.0)))
 
 
 func kick(ms: float) -> void:

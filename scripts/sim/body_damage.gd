@@ -8,6 +8,9 @@ extends RefCounted
 const BREAK_J_PER_SQRT_KG := 120.0
 ## Accumulated energy (J) to sever the segment from its parent, per sqrt(kg).
 const SEVER_J_PER_SQRT_KG := 420.0
+## A single hit of this many J per sqrt(kg) destroys the segment outright
+## (head ~6.7 kJ, chest ~13 kJ): superpowers burst bodies, they don't only cut.
+const BURST_J_PER_SQRT_KG := 3000.0
 ## Blood volume (litres) and how much each joule of wound bleeds out (vitals lose more).
 const BLOOD_L := 5.0
 const VITAL := {"head": 6.0, "torso_upper": 2.5, "torso_lower": 1.5}
@@ -19,6 +22,7 @@ var plan: BodyPlan
 var taken: Dictionary = {}   ## seg -> J
 var broken: Dictionary = {}  ## seg -> true
 var severed: Dictionary = {} ## seg -> true (cut from its parent)
+var destroyed: Dictionary = {} ## seg -> true (burst: nothing left of it)
 var alive := true
 var total := 0.0
 ## Bosses and brutes: multiplies every threshold (break, sever, lethal).
@@ -39,12 +43,16 @@ func sever_threshold(seg: String) -> float:
 	return SEVER_J_PER_SQRT_KG * sqrt(plan.segment_mass(seg)) * toughness
 
 
+func burst_threshold(seg: String) -> float:
+	return BURST_J_PER_SQRT_KG * sqrt(plan.segment_mass(seg)) * toughness
+
+
 func lethal() -> float:
 	return LETHAL_J * toughness
 
 
 ## Apply `energy` joules to `seg`. Returns a list of events:
-## {"type": "break"|"sever"|"death", "segment": seg}
+## {"type": "break"|"sever"|"burst"|"death", "segment": seg}
 func apply(seg: String, energy: float, hits_bone: bool) -> Array[Dictionary]:
 	var ev: Array[Dictionary] = []
 	if energy <= 0.0 or not taken.has(seg):
@@ -54,12 +62,20 @@ func apply(seg: String, energy: float, hits_bone: bool) -> Array[Dictionary]:
 	if hits_bone and not broken.has(seg) and energy >= break_threshold(seg):
 		broken[seg] = true
 		ev.append({"type": "break", "segment": seg})
+	# One overwhelming blow destroys the segment (it bursts) instead of cutting it.
+	if not destroyed.has(seg) and energy >= burst_threshold(seg):
+		destroyed[seg] = true
+		broken[seg] = true
+		if plan.parent_of(seg) != "":
+			severed[seg] = true
+		ev.append({"type": "burst", "segment": seg})
 	# The torso_lower is the root; it can't be cut from anything.
-	if plan.parent_of(seg) != "" and not severed.has(seg) and float(taken[seg]) >= sever_threshold(seg):
+	elif plan.parent_of(seg) != "" and not severed.has(seg) and float(taken[seg]) >= sever_threshold(seg):
 		severed[seg] = true
 		broken[seg] = true
 		ev.append({"type": "sever", "segment": seg})
-	if alive and (total >= lethal() or (seg == "head" and (float(taken[seg]) >= HEAD_LETHAL_J * toughness or severed.has("head")))):
+	var vital_gone := destroyed.has("head") or destroyed.has("torso_upper") or destroyed.has("torso_lower")
+	if alive and (vital_gone or total >= lethal() or (seg == "head" and (float(taken[seg]) >= HEAD_LETHAL_J * toughness or severed.has("head")))):
 		alive = false
 		ev.append({"type": "death", "segment": seg})
 	return ev

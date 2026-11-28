@@ -5,7 +5,7 @@ extends Node3D
 ## freeze into static pieces after a few seconds. They belong to the dead: they
 ## are never removed on rewind.
 
-const MAX_LIVE := 300
+const MAX_LIVE := 600
 const FREEZE_AFTER := 4.0
 
 var live: Array[RigidBody3D] = []
@@ -24,6 +24,10 @@ func _ready() -> void:
 func register(r: Ragdoll) -> void:
 	r.severed.connect(func(seg: String, _p: Node3D) -> void: _on_sever(r, seg))
 	r.wounded.connect(func(seg: String, p: Vector3, d: Vector3, e: float, k: int) -> void: _on_wound(r, seg, p, d, e, k))
+	r.burst.connect(func(seg: String, p: Vector3, d: Vector3, _e: float) -> void:
+		# Chunks by mass: ~4 per kg, 8 to 70; a head throws teeth and skull.
+		var n := clampi(int(r.plan.segment_mass(seg) * 4.0), 8, 70)
+		burst(p, d if d.length() > 0.01 else Vector3.UP, n, false, seg == "head", 7.0))
 
 
 func _on_sever(r: Ragdoll, seg: String) -> void:

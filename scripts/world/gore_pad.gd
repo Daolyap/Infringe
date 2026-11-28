@@ -47,12 +47,42 @@ func _ready() -> void:
 		return "Spawned (gore pad floor keeps blood)")
 	DebugHook.button(self, "Gore pad", "Tear a limb off the nearest", func() -> String:
 		return tear_random_limb())
+	DebugHook.button(self, "Gore pad", "Burst the nearest (head, chest or limb)", func() -> String:
+		return burst_nearest())
 
 
 func spawn_person(xf: Transform3D) -> Ragdoll:
 	var r := Ragdoll.spawn(self, Ragdoll.DEFAULT_VARIANT, xf)
 	people.append(r)
 	return r
+
+
+func _nearest() -> Ragdoll:
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	var best: Ragdoll
+	var d := INF
+	for r in people:
+		if is_instance_valid(r) and p:
+			var dd := r.segment_position("torso_lower").distance_to(p.global_position)
+			if dd < d:
+				d = dd
+				best = r
+	return best
+
+
+## An overwhelming blow (well past the burst threshold) to one part.
+func burst_nearest() -> String:
+	var r := _nearest()
+	if r == null:
+		return "Nobody to hit"
+	var parts := ["head", "torso_upper", "upperarm_l", "thigh_r", "forearm_r", "shin_l"]
+	var seg: String = parts[int(FxRng.randf_range(0, parts.size() - 0.01))]
+	if r.damage.destroyed.has(seg):
+		return "Already gone: %s" % seg
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	var dir := (r.segment_position(seg) - p.global_position).normalized() if p else Vector3.FORWARD
+	r.take_hit(seg, r.damage.burst_threshold(seg) * 2.5, true, r.segment_position(seg), dir, dir * 300.0)
+	return "Burst %s" % seg
 
 
 ## A superhuman blow to one limb of the nearest living or dead person.

@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore", "gore_multi"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore", "gore_multi", "burst"]
 
 
 static func names() -> PackedStringArray:
@@ -38,6 +38,27 @@ static func build(scenario: String, root: Node) -> Callable:
 				it["crouch"] = t >= 0.0 and t < 0.9
 				it["jump"] = t >= 0.88 and t < 0.92
 				it["look"] = Vector2.ZERO if t < 1.2 else Vector2(0, -0.012)
+	if scenario == "burst":
+		# Two people: a head blown off, then a chest burst. CAM=x,z offsets the eye.
+		var pad3 := (main.world as TestRange).get_node("GorePad") as GorePad
+		var at3 := TestRange.GORE_PAD + Vector3(0, 0.1, 0)
+		var a := pad3.spawn_person(Transform3D(Basis(), at3 + Vector3(-0.8, 0, 0)))
+		var b := pad3.spawn_person(Transform3D(Basis(), at3 + Vector3(0.8, 0, 0)))
+		var done := [false, false]
+		return func(t: float) -> void:
+			r.global_position = at3 + Vector3(0, 0, 3.2)
+			r.velocity = Vector3.ZERO
+			r.head.rotation.x = deg_to_rad(-14.0)
+			if t < 0.0:
+				return
+			if t >= 0.4 and not done[0]:
+				done[0] = true
+				a.take_hit("head", 9000.0, true, a.segment_position("head"), Vector3(0.2, 0.2, -1).normalized(), Vector3(0, 20, -60))
+			if t >= 1.2 and not done[1]:
+				done[1] = true
+				b.take_hit("torso_upper", 30000.0, true, b.segment_position("torso_upper"), Vector3(-0.1, 0.1, -1).normalized(), Vector3(0, 60, -400))
+			if OS.get_environment("DBG") != "" and int(t * 10) % 5 == 0:
+				printerr("cam %s person %s" % [r.camera.global_position, a.segment_position("torso_lower")])
 	if scenario == "gore_multi":
 		# Like pressing "Tear a limb off" again and again on one body.
 		var pad2 := (main.world as TestRange).get_node("GorePad") as GorePad

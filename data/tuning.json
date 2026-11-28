@@ -23,7 +23,8 @@
     "shake_decay": 6.0,
     "curl_sign": 1.0,
     "hitstop_kill_ms": 35.0,
-    "hitstop_sever_ms": 55.0
+    "hitstop_sever_ms": 55.0,
+    "hitstop_burst_ms": 160.0
   },
   "lod": {
     "checks_per_tick": 400,
@@ -84,6 +85,7 @@
   },
   "gore": {
     "blunt_speed_threshold": 7.0,
-    "blood_amount": 1.0
+    "blood_amount": 1.0,
+    "burst_push": 0.12
   }
 }

@@ -36,7 +36,7 @@ Then tell the owner. Don't guess at performance from cloud numbers.
 - `scripts/core/physics_lod.gd` (`PhysicsLod`: active → frozen → baked, budgets in `data/tuning.json` "lod") and `mesh_batcher.gd` (MultiMesh batches for baked things).
 - `scripts/bench/`: M1 bench: `bench.gd` (scenes, debug rows, `-- bench` command line), `bench_ragdoll.gd` (11-segment capsule test body; not content), `bench_building.gd` (chunked building with support graph, shattering and progressive collapse).
 - `scripts/body/` (from Second-Hand): `ragdoll.gd` (severable 15-segment body: kinematic on animation while healthy, physical when hit or dead; its own settle/freeze), `segment_body.gd`, `anim_rig.gd`, `body_poser.gd`, `posed_body.gd`, `body_rig.gd`. Rules: `scripts/sim/body_plan.gd`, `body_damage.gd` (energy-based break/sever per segment mass), `ballistics.gd`, `game_settings.gd` (gore level).
-- `scripts/fx/`: `blood_system.gd` + `blood_canvas.gd` (+ `blood_grid.gd`), `gibs.gd`, `body_look.gd` (gore materials), `shader_warmup.gd`, `sfx.gd` (placeholder: records sound events until the audio pass). Shaders: `wound_layers`, `stump_cap`, `flesh_shell`, `bone`, `blood_surface`, `gib_flesh`.
+- `scripts/fx/`: `blood_mist.gd` (pooled GPU blood mist for bursts), `blood_system.gd` + `blood_canvas.gd` (+ `blood_grid.gd`), `gibs.gd`, `body_look.gd` (gore materials), `shader_warmup.gd`, `sfx.gd` (placeholder: records sound events until the audio pass). Shaders: `wound_layers`, `stump_cap`, `flesh_shell`, `bone`, `blood_surface`, `gib_flesh`.
 - `scripts/world/gore_pad.gd`: 30 m blood-keeping slab on the range (debug rows: spawn a person, tear a limb off).
 - `assets/bodies/<variant>/` (generated; regenerate, never hand-edit), `assets/anim/mpfb_clips.glb` (Mixamo-derived: private repo only).
 - `scripts/player/reaper.gd`: first-person controller (intent-driven: `intent_source` for scripts and tests).
@@ -74,7 +74,7 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - Gore is detailed and physical: never primitives as people, blobs for blood, or flat red smears.
 
 ## Rules that bite
-- Body hits: `Ragdoll.take_hit(seg, joules, hits_bone, point, dir, momentum)`. Second-Hand's guns put ~100s of J into a limb; superpowers are kJ (4 kJ severs a forearm, 5–6 kJ a head). Sever thresholds scale with sqrt(segment mass).
+- Body hits: `Ragdoll.take_hit(seg, joules, hits_bone, point, dir, momentum)`. One hit ≥ `BodyDamage.burst_threshold` (3 kJ × √kg: head ~6.7 kJ, chest ~13 kJ) bursts the segment (`Ragdoll.burst`: children fly off as pieces, neighbours show torn stumps, blood/mist/gibs listen to the signal). A sever piece must only take segments still attached at the cut (else a stretched duplicate limb). Second-Hand's guns put ~100s of J into a limb; superpowers are kJ (4 kJ severs a forearm, 5–6 kJ a head). Sever thresholds scale with sqrt(segment mass).
 - BloodCanvas is a SubViewport per flat surface at up to 128 px/m: fine for rooms and the gore pad, impossible for the endless city. City blood needs decals or a moving canvas window (M3).
 - `Sfx.at` is a placeholder that only records events; don't build on it beyond naming events.
 - Jolt never sleeps a jointed ragdoll whose limbs jitter: without PhysicsLod every corpse simulates forever (M1 bench: 2,200 bodies still active after settling, 22 ms vs 1.8 ms physics).
@@ -93,6 +93,7 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - Pillars: replayability, physics, performance, gore, engagement, detail.
 - Feel: gruesome and satisfying, weighty impacts, snappy movement (never floaty), a dense reactive world, persistent consequences, moral weight that shifts with corruption (desensitisation).
 - Controls: jump fires on press, never on release (the owner noticed a delay when the hop waited for release). Leap is charged by holding crouch on the ground, then jump; slam is a crouch *press* in the air.
+- Gore (owner, after the first M2 build: "a great start to dismemberment, but not gore in general"): wants much more. Priority order: (1) bodies burst on huge hits, (2) far more blood, (3) wound detail, (4) first-person splatter. Style: **grounded and brutal** (The Boys, Dead Island 2), not cartoonish.
 - Pet peeves: repetitive NPCs (clone crowds, recycled barks); mid-sounding audio. Offer sound candidates on review pages.
 - Agent-driven project: never estimate in human time (weeks/months), but don't rush.
 - Feedback: a Windows build at each milestone with concrete "what to try" notes, plus a live tuning panel.

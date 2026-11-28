@@ -167,7 +167,8 @@ retire the three risks before the slice.
 
 ### M2: Body tech (risk 2) (in progress)
 - **Done:** Second-Hand's body stack ported (`townsperson` variant, 15 segments, energy-based sever, wounds, stumps, blood onto a canvas, gibs); tests for standing, death, settling, a super-punch tearing off a forearm, decapitation with blood on the floor; gore pad on the range.
-- **Next:** modern civilian variants from the MPFB pipeline (Blender install here); crowd of 100 with variety; PhysicsLod owning body freeze/bake (baking skinned corpses needs pose baking); body mesh LODs and shadow budgets; blood for open ground (decals); close-up gore review with the owner.
+- **Owner review of the first build:** good start on dismemberment, wants far more gore. Fixed a stretched-limb glitch on repeated severs. Gore order agreed: bursts (done: head/chest/limb bursts with blast, mist, gibs, arterial stumps), then far more blood, wound detail, first-person splatter. Grounded and brutal.
+- **Next:** more blood (volume, pools that spread and merge, wall spatter, trails), wound detail, first-person splatter; modern civilian variants from the MPFB pipeline (Blender install here); crowd of 100 with variety; PhysicsLod owning body freeze/bake (baking skinned corpses needs pose baking); body mesh LODs and shadow budgets; blood for open ground (decals); close-up gore review with the owner.
 - **Player can:** punch, rip and throw realistic skinned people:
   - every major joint severable (head, arms at shoulder/elbow, legs at
     hip/knee, torso split);
