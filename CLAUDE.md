@@ -1,0 +1,63 @@
+# Infringe: agent notes
+
+Infringe (codename) is a Godot 4.7.2-stable game (typed GDScript, Jolt physics, Forward+). Primary target: Windows PC.
+Units: metres, kilograms, seconds (a person ~75 kg, a car ~1,400 kg, gravity 9.81). Simulation ticks at a fixed 60 Hz.
+Design: `docs/GAME_BRIEF.md` (the contract). Decisions, architecture, milestones: `docs/PLAN.md`.
+Workflow: the game-forge skill in `skills/game-forge`. Current phase: **1 (Plan)**, awaiting the owner's approval of PLAN.md.
+
+## Sister projects (same owner, reuse freely)
+- **Second-Hand** (`Daolyap/Second-Hand`): Godot 4.7.2 + Jolt first-person gore sandbox. Source of the body/ragdoll/dismemberment code, `body_damage`, the blood system, gibs, hitstop, the Blender MPFB2 body pipeline (`make_body.py`, `cut_body.py`), Mixamo retargeting and the whole `tools/` chain. Its CLAUDE.md "Rules that bite" apply here too; read it when porting.
+- **Nightshade** (`isaluki/nightshade`): Godot 4.7 3D horror. Source of the dev menu + `DevMenuHook` convention, `CullingSystem` (generated occluders), the perf overlay and benchmark, `SoundOcclusion`, the Poly Haven and Freesound fetch tools, and look-as-data grading.
+
+## Owner's PC and handovers (standing, whole project)
+The owner will run sessions on their own PC: Ryzen 5 5600X, RTX 3070, 32 GB RAM, Windows.
+This container has no GPU: lavapipe gives draw counts, not timings. Whenever something needs real hardware (GPU/frame timings, feel, Windows-build checks, audio), write a **handover** in `docs/handovers/<topic>.md` covering:
+- what to pull and run, with exact commands;
+- what to look at;
+- what to send back.
+
+Then tell the owner. Don't guess at performance from cloud numbers.
+
+## Commands
+Not built yet (M0). They will be ported from Second-Hand: `tools/install_godot`, `tools/run`, `tools/test`, `tools/smoke`, `tools/shot`, `tools/record`, `tools/build`, `tools/bench`. Replace this line with verified commands.
+
+## Efficiency rules (owner requirement, from day one)
+- Physics LOD: animated → active → settling → frozen → baked. Only what is being touched simulates. Every system (active ragdolls, corpses, debris, decals, blood drops) has a budget in `data/tuning.json` and evicts oldest/farthest first.
+- Occlusion culling with generated occluders; visibility ranges, LOD/HLOD/impostors; MultiMesh for repeated things; GPU particles; cached shadows with budgets.
+- Pools for everything spawned in play; shader warm-up for first-drawn materials.
+- Crowd/AI LOD by distance; time-sliced streaming and generation (no frame over budget).
+- Measure before and after any optimisation; real timings come from a handover.
+
+## Conventions
+- Simulation code (`scripts/sim/`) never touches nodes, rendering or audio, so tests run it headless.
+- Gameplay randomness uses `GameRng` (seeded per scenario/chunk); cosmetic effects use `FxRng`.
+- Create or free physics bodies only after the step (deferred), never in callbacks.
+- Tunable numbers live in `data/tuning.json` (the tuning panel reads them live).
+- **Every new piece of content is reachable from the dev menu** (Nightshade convention): spawn as in play and in front of me, remove, and its main tunables; skip any timed wait.
+- Every asset added gets a line in `docs/CREDITS.md` (source, author, licence). Free/CC0 only unless the owner says otherwise.
+- Track work in GitHub issues (daolyap/infringe), one label per milestone.
+
+## Content rules
+- No child characters anywhere. No sexual violence. No real brands or real people.
+- Gore is detailed and physical: never primitives as people, blobs for blood, or flat red smears.
+
+## Rules that bite
+<!-- Add a line the moment you hit a pitfall. Future sessions read this first. -->
+- Screenshots need `xvfb-run -a` and Mesa lavapipe (`apt-get install -y mesa-vulkan-drivers`); without it Godot falls back to OpenGL. A 720p frame takes ~0.7 s here.
+- No audio device here: pass `--audio-driver Dummy`.
+
+## User preferences
+- Pillars: replayability, physics, performance, gore, engagement, detail.
+- Feel: gruesome and satisfying, weighty impacts, snappy movement (never floaty), a dense reactive world, persistent consequences, moral weight that shifts with corruption (desensitisation).
+- Pet peeves: repetitive NPCs (clone crowds, recycled barks); mid-sounding audio. Offer sound candidates on review pages.
+- Agent-driven project: never estimate in human time (weeks/months), but don't rush.
+- Feedback: a Windows build at each milestone with concrete "what to try" notes, plus a live tuning panel.
+- Autonomous within a milestone; check in at milestones and on taste decisions.
+- **Ask the owner about a third-person toggle when flight works (M5).**
+- Ask before anything outward-facing (releases, store pages, posting).
+
+## Workflow
+1. Rules and physics changes get a test first; tests must pass.
+2. The smoke test must pass.
+3. Check visuals with a screenshot and look at the PNG.
+4. Feel and performance need the owner's PC: write a handover and say exactly what to try.
