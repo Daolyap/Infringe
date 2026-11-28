@@ -44,9 +44,12 @@ jobs:
         run: tools/install_godot
       - name: Build (Windows, plus Linux boot check)
         run: tools/build windows linux
+      # The build above is the check; the upload is a convenience. It must not
+      # turn CI red when the account's artifact storage quota is full.
       - name: Upload the Windows build
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: Infringe-windows
           path: build/Infringe-windows-*.zip
-          retention-days: 30
+          retention-days: 7
