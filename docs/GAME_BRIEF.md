@@ -23,7 +23,7 @@ How to answer:
 ### 1.1 Working title `required`
 > A name to use for now. It can change.
 
-Infringe (inferred from repo name)
+Infringe: **codename** for now; the final name is to be decided later.
 
 ### 1.2 One-sentence pitch `required`
 > What is it, for whom, and why is it fun? e.g. "A cosy fishing roguelite where every lake is a hand-made puzzle."
@@ -45,7 +45,9 @@ Open-world superpower action sandbox, first person.
 > Why would someone play this instead of the games above?
 
 - The morality fork is emergent, not a menu: the same powers can rebuild the world or end it, and the world, the tone and your power tree change with what you do.
-- Lore hook (not locked): you're an alien or government agent sent to end the supes, carrying a device that absorbs their powers. Absorbed powers open the branches of your tree.
+- Lore (DOOM-style, minimal): you are a **Reaper** sent to Earth by alien harvesters to cull. What you actually do is up to the player.
+- Your device absorbs supes' powers, and absorbed powers open your tree's branches.
+- As you corrupt you become desensitised: the same act feels different as you change.
 - First-person gore and physics at a scale and detail other superhero games don't reach.
 - Endless seeded scenarios mean high replayability.
 
@@ -107,6 +109,14 @@ DECIDE. The owner already uses Godot (4.7, Forward+) on Nightshade, so Godot is 
 > Target frame rate, lowest machine it should run on, screen resolutions and aspect ratios, offline or online.
 
 60 fps at 1080p on a mid-range GPU (RTX 3060 / RX 6600 class), with scalable quality presets. Physics, ragdolls, debris and corpses run on budgets that degrade gracefully so frame rate holds *in the chaos*. Offline.
+- **Industry-standard efficiency is required from the start:**
+  - occlusion culling (generated occluders, as in Nightshade's CullingSystem), distance/visibility culling, LODs, HLOD/impostors for far buildings;
+  - MultiMesh/instancing for props, crowds and debris; GPU particles;
+  - pooling (no runtime allocation spikes); shader warm-up;
+  - physics LOD: only active things simulate. Animated NPCs aren't ragdolls until hit; ragdolls sleep, then freeze, then bake into static corpses; debris sleeps, then merges/fades;
+  - crowd/AI LOD (tick rate by distance, simplified far crowds);
+  - streaming with time-sliced generation; budgets per system (active ragdolls, corpses, debris, decals) that degrade gracefully.
+- Prove the budgets with a stress test first (see 16.3).
 
 ### 3.6 Your setup
 > What OS do you develop and play-test on? Can you run builds and play them yourself? How should builds reach you (zip, installer, browser link, store beta)?
@@ -237,7 +247,13 @@ A world of supes. Beta: a modern, endless procedural city. Future: other worlds,
 ### 7.2 Story and characters
 > Is there a narrative? How is it told (cutscenes, text, environment, none)?
 
-Light story (to be developed). You're an alien or government agent tasked with ending the supes, armed with a power-absorbing device. Lore is not locked. Told mostly through the world, radio/news chatter and encounters. DECIDE structure later with the owner.
+**Premise (locked, DOOM approach):** an ancient alien order of **harvesters** seeded Earth's supes as a crop and an experiment. You are their **Reaper**, sent to Earth to cull: harvest the supes' powers with your absorber device and prune humanity. What you do with that is the player's choice.
+- **Destroyer path:** fulfil the harvest.
+- **Saviour path:** betray your makers and protect Earth.
+- **Protagonist:** mostly silent. The device's AI handler (the harvesters' voice) speaks to you, and its tone changes as you corrupt (approving and intimate when you're corrupt; cold, then hostile, when you defy it).
+- **Telling:** handler lines, news/radio chatter, NPC reactions, the world's state. Minimal cutscenes.
+- **Redemption gets harder:** corruption decays slowly, and undoing it costs more the further you've gone.
+- **Three endings:** Earth saved (makers betrayed); Earth ended (harvest complete); a twisted middle (you take the harvest for yourself).
 
 ### 7.3 Tone `required`
 > Three adjectives, e.g. "tense, grimy, darkly funny".
@@ -246,6 +262,10 @@ Shifts with morality. The core is grounded and brutal.
 - Saviour path: hopeful, heroic.
 - Destroyer path: chaotic, then bleak. The player should *feel the impact* of a dark path, whether they enjoy it or hate what they've become.
 - Violence against the guilty feels gruesomely satisfying ("corrupt smile"). Atrocity against innocents (e.g. mind-controlling civilians off a roof) should feel wrong: the audio, NPC reactions and the world make it land.
+- **Desensitisation (core mechanic, driven by corruption):**
+  - *Feedback inverts:* early on, killing innocents brings muffled audio, tinnitus, shaky hands and drained colour. Corrupt, the same kills get crunchy hit-stop, rewarding stingers and a warmer grade.
+  - *Body changes:* your first-person arms and suit visibly blacken and mutate.
+  - *World perception:* at high corruption civilians look and sound less human (masked, distorted voices, DOOM-demon-like), so killing them stops feeling wrong. The player should notice that this happened to them.
 - Player-adjustable: gore intensity, humour barks.
 
 ---
@@ -428,3 +448,12 @@ Autonomous within a milestone; check in at milestones and on taste decisions. **
 > Anything not covered above: inspirations, wild ideas, worries, things you've tried before.
 
 Every new content piece should be reachable from a dev menu (a Nightshade convention). Future worlds: dystopias, mixed biomes.
+
+**Prior work to reuse:** [Daolyap/Second-Hand](https://github.com/Daolyap/Second-Hand) (Godot 4.7, Jolt) has OK dismemberment that needs improving: segment rigid-body ragdolls, energy-based break/sever per segment mass (`scripts/sim/body_damage.gd`), and a blood system with splats, runs, arterial spray and pooling. Infringe needs skinned realistic meshes split at joints with cut caps, plus physics LOD at crowd scale.
+
+**Risk tests agreed (run first, then decide):**
+1. Physics/gore stress test (hundreds of ragdolls, cars, a collapsing building). If it fails, apply optimisations (simulate only active objects, freeze dead/static ones, bake corpses).
+2. Skinned dismemberment prototype.
+3. Streamed city plus crowd-variety test.
+
+**Fallback if full 3D models fail:** a high-resolution voxel style (well above WorldBox / Noita / Terraria resolution).
