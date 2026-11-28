@@ -116,7 +116,11 @@
     "blunt_k": 3.0,
     "impact_wound_j": 400.0,
     "impact_blood_min_j": 150.0,
-    "impact_print_max_m": 0.85
+    "impact_print_max_m": 0.85,
+    "max_bleeders": 48,
+    "lod_near_m": 20.0,
+    "lod_far_m": 60.0,
+    "max_gut_ropes": 16
   },
   "strength": {
     "jab_j": 2500.0,

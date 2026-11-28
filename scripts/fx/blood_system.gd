@@ -125,6 +125,8 @@ func _on_impact(seg: String, energy: float, point: Vector3, normal: Vector3, spe
 ## The dead keep bleeding: a slow seep from the chest that pools under the
 ## body once it has settled, for a long time.
 func _on_died(r: Ragdoll) -> void:
+	if _distance_k(r.segment_position("torso_lower")) < 0.5:
+		return  # far corpses don't seep: nobody would see the pool form
 	for seg in ["torso_upper", "torso_lower"]:
 		if r.bodies.has(seg) and not r.damage.destroyed.has(seg):
 			_add_bleeder(r, seg, r.segment_position(seg), Vector3.DOWN, 2.0, 0.2, 0.0,
@@ -186,9 +188,29 @@ func _on_burst(seg: String, at: Vector3, dir: Vector3, _energy: float, r: Ragdol
 func _add_bleeder(r: Ragdoll, seg: String, p: Vector3, n: Vector3, rate: float, speed: float, pulse_hz: float, life: float) -> void:
 	if not r.bodies.has(seg):
 		return
+	# Far from the camera, wounds bleed briefly and lightly: nobody sees it.
+	var k := _distance_k(p)
+	if k < 0.3:
+		life *= 0.3
+	rate *= k
+	# Budget: the oldest bleed stops first.
+	while bleeders.size() >= int(Tuning.number("gore.max_bleeders", 48)):
+		bleeders.pop_front()
 	var inv := (r.bodies[seg] as Node3D).global_transform.affine_inverse()
 	bleeders.append({"r": r, "seg": seg, "p": inv * p, "n": (inv.basis * n).normalized(), "rate": rate,
 		"speed": speed, "hz": pulse_hz, "life": life, "t": 0.0, "acc": 0.0, "pool": 0.0, "pool_at": Vector3.INF})
+
+
+## 1 near the camera, falling to ~0.15 far away: gore nobody can see up
+## close costs less (fewer drops, lighter bleeds).
+func _distance_k(p: Vector3) -> float:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null:
+		return 1.0
+	var d := cam.global_position.distance_to(p)
+	var near := Tuning.number("gore.lod_near_m", 20.0)
+	var far := Tuning.number("gore.lod_far_m", 60.0)
+	return clampf(1.0 - (d - near) / maxf(far - near, 1.0) * 0.85, 0.15, 1.0)
 
 
 ## Emit `count` drops from `p` in a cone around `dir`.
@@ -196,6 +218,7 @@ func spray(p: Vector3, dir: Vector3, count: int, v_min: float, v_max: float, con
 	GameSettings.ensure()
 	if GameSettings.gore == GameSettings.GORE_OFF:
 		return
+	count = maxi(1, int(count * _distance_k(p)))
 	if GameSettings.gore == GameSettings.GORE_REDUCED:
 		count = ceili(count * 0.5)
 	dir = dir.normalized() if dir.length() > 1e-4 else Vector3.UP

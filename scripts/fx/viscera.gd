@@ -45,9 +45,9 @@ func _on_burst(r: Ragdoll, seg: String, p: Vector3, d: Vector3) -> void:
 	# Spill from whatever torso is left, else hurl loose ropes from the blast.
 	for t in ["torso_lower", "torso_upper"]:
 		if t != seg and r.bodies.has(t) and not r.damage.destroyed.has(t):
-			spill(r.bodies[t], p, (d + Vector3.UP * 0.5).normalized(), 2, 12)
+			spill(r.bodies[t], p, (d + Vector3.UP * 0.5).normalized(), 2, 8)
 			return
-	spill(null, p, (d + Vector3.UP * 0.8).normalized(), 2, 9)
+	spill(null, p, (d + Vector3.UP * 0.8).normalized(), 2, 6)
 
 
 func _on_sever(r: Ragdoll, seg: String) -> void:
@@ -56,8 +56,8 @@ func _on_sever(r: Ragdoll, seg: String) -> void:
 		return
 	var jp: Vector3 = r.global_transform * r._joint_pos(seg)
 	if r.bodies.has("torso_lower"):
-		spill(r.bodies["torso_lower"], jp, Vector3.UP, 2, 14)
-	spill(r.bodies["torso_upper"], jp, Vector3.DOWN, 1, 8)
+		spill(r.bodies["torso_lower"], jp, Vector3.UP, 2, 9)
+	spill(r.bodies["torso_upper"], jp, Vector3.DOWN, 1, 6)
 
 
 func _on_hit(r: Ragdoll, seg: String, e: float, p: Vector3, d: Vector3) -> void:
@@ -71,7 +71,7 @@ func _on_hit(r: Ragdoll, seg: String, e: float, p: Vector3, d: Vector3) -> void:
 	r.set_meta("gutted_" + seg, true)
 	# The belly opens on the far side of the blow and the guts come out with it.
 	r.add_wound(seg, p + d * 0.12, d, 0.11, Ragdoll.EXIT, e)
-	spill(r.bodies[seg], p + d * 0.1, d, 1, 11)
+	spill(r.bodies[seg], p + d * 0.1, d, 1, 7)
 
 
 func clear() -> void:
@@ -86,6 +86,15 @@ func spill(anchor: RigidBody3D, at: Vector3, dir: Vector3, ropes: int, links: in
 	if GameSettings.gore != GameSettings.GORE_FULL:
 		return
 	var lod := get_tree().get_first_node_in_group("physics_lod") as PhysicsLod
+	# Budget: past `gore.max_gut_ropes`, the oldest ropes go.
+	var ropes_now: Array[Node] = []
+	for c in get_children():
+		if not c.is_queued_for_deletion():
+			ropes_now.append(c)
+	var over := ropes_now.size() + ropes - int(Tuning.number("gore.max_gut_ropes", 16))
+	for i in maxi(over, 0):
+		if i < ropes_now.size():
+			ropes_now[i].queue_free()
 	for k in ropes:
 		var root := Node3D.new()
 		_count += 1
@@ -100,8 +109,8 @@ func spill(anchor: RigidBody3D, at: Vector3, dir: Vector3, ropes: int, links: in
 			b.mass = 0.12
 			b.collision_layer = 4
 			b.collision_mask = 1 | 2
-			b.linear_damp = 0.6
-			b.angular_damp = 3.0
+			b.linear_damp = 1.2
+			b.angular_damp = 5.0
 			var cs := CollisionShape3D.new()
 			var cap := CapsuleShape3D.new()
 			cap.radius = LINK_R

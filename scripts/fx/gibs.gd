@@ -5,12 +5,15 @@ extends Node3D
 ## freeze into static pieces after a few seconds. They belong to the dead: they
 ## are never removed on rewind.
 
-const MAX_LIVE := 600
+const MAX_LIVE := 300
 const FREEZE_AFTER := 4.0
 
 var live: Array[RigidBody3D] = []
 var frozen_count := 0
 var _rested: Array[int] = []  # batcher ids of gibs at rest
+var _pool: Array[RigidBody3D] = []
+var _bouncy := PhysicsMaterial.new()
+var _dull := PhysicsMaterial.new()
 var _meshes := {}
 var _mats := {}
 var _rng := RandomNumberGenerator.new()
@@ -18,6 +21,10 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	add_to_group("gibs")
+	_bouncy.bounce = 0.25
+	_bouncy.friction = 0.8
+	_dull.bounce = 0.05
+	_dull.friction = 0.8
 	_rng.seed = 451
 	_build_meshes()
 
@@ -27,7 +34,10 @@ func register(r: Ragdoll) -> void:
 	r.wounded.connect(func(seg: String, p: Vector3, d: Vector3, e: float, k: int) -> void: _on_wound(r, seg, p, d, e, k))
 	r.burst.connect(func(seg: String, p: Vector3, d: Vector3, _e: float) -> void:
 		# Chunks by mass: ~4 per kg, 8 to 70; a head throws teeth and skull.
-		var n := clampi(int(r.plan.segment_mass(seg) * 4.0), 8, 70)
+		var n := clampi(int(r.plan.segment_mass(seg) * 2.5), 6, 40)
+		var bs := get_tree().get_first_node_in_group("blood_system") as BloodSystem
+		if bs:
+			n = maxi(3, int(n * bs.call("_distance_k", p)))
 		var dd := d if d.length() > 0.01 else Vector3.UP
 		burst(p, dd, n, false, seg == "head", 7.0)
 		# Big pieces: chunks of flesh, and ribs from a chest.
@@ -56,6 +66,8 @@ func _on_wound(r: Ragdoll, seg: String, p: Vector3, d: Vector3, e: float, kind: 
 ## Throw `count` gibs from `p` roughly along `dir`.
 func burst(p: Vector3, dir: Vector3, count: int, tallyman: bool, head: bool, speed: float) -> void:
 	GameSettings.ensure()
+	if Tuning.number("gore.gibs_off", 0.0) > 0.5:
+		return
 	if GameSettings.gore != GameSettings.GORE_FULL:
 		return
 	for i in count:
@@ -76,39 +88,27 @@ func burst(p: Vector3, dir: Vector3, count: int, tallyman: bool, head: bool, spe
 func spawn(kind: String, p: Vector3, v: Vector3) -> RigidBody3D:
 	var mesh_list: Array = _meshes[kind]
 	var mesh: Mesh = mesh_list[_rng.randi() % mesh_list.size()]
-	var b := RigidBody3D.new()
-	b.collision_layer = 4
-	b.collision_mask = 1 | 2 | 4 | 64
-	var aabb := mesh.get_aabb()
-	var r := maxf(0.004, aabb.size.length() * 0.3)
-	var cs := CollisionShape3D.new()
-	var sh := SphereShape3D.new()
-	sh.radius = r
-	cs.shape = sh
-	b.add_child(cs)
-	var mi := MeshInstance3D.new()
+	# Pooled: creating a body and its nodes per gib was the massacre's spike.
+	var b: RigidBody3D = _pool.pop_back() if not _pool.is_empty() else _new_body()
+	var cs := b.get_child(0) as CollisionShape3D
+	var mi := b.get_child(1) as MeshInstance3D
+	var r := maxf(0.004, mesh.get_aabb().size.length() * 0.3)
+	(cs.shape as SphereShape3D).radius = r
 	mi.mesh = mesh
 	mi.material_override = _mats[kind]
-	b.add_child(mi)
 	b.mass = clampf(r * r * r * 4000.0 * (8.0 if kind == "gear" else 1.0), 0.003, 0.4)
-	b.angular_damp = 1.5
-	b.linear_damp = 0.1
-	var pm := PhysicsMaterial.new()
-	pm.bounce = 0.25 if kind in ["gear", "bone", "tooth"] else 0.05
-	pm.friction = 0.8
-	b.physics_material_override = pm
-	b.contact_monitor = true
-	b.max_contacts_reported = 1
+	b.physics_material_override = _bouncy if kind in ["gear", "bone", "tooth"] else _dull
 	b.set_meta("kind", kind)
 	b.set_meta("age", 0.0)
 	b.set_meta("splats", 0)
 	b.set_meta("still", 0.0)
 	b.set_meta("landed", false)
+	b.freeze = false
+	b.sleeping = false
 	add_child(b)
 	b.global_position = p
 	b.linear_velocity = v
 	b.angular_velocity = Vector3(_rng.randf_range(-15, 15), _rng.randf_range(-15, 15), _rng.randf_range(-15, 15))
-	b.body_entered.connect(_on_gib_contact.bind(b))
 	live.append(b)
 	# Over the cap: the oldest goes to rest if it has landed, else it is
 	# removed. (Freezing it in place left gibs hanging in the sky.)
@@ -117,8 +117,34 @@ func spawn(kind: String, p: Vector3, v: Vector3) -> RigidBody3D:
 		if is_instance_valid(old) and bool(old.get_meta("landed")):
 			_freeze(old)
 		elif is_instance_valid(old):
-			old.queue_free()
+			_recycle(old)
 	return b
+
+
+func _new_body() -> RigidBody3D:
+	var b := RigidBody3D.new()
+	b.collision_layer = 4
+	b.collision_mask = 1 | 2 | 4 | 64
+	var cs := CollisionShape3D.new()
+	cs.shape = SphereShape3D.new()
+	b.add_child(cs)
+	b.add_child(MeshInstance3D.new())
+	b.angular_damp = 1.5
+	b.linear_damp = 0.1
+	b.contact_monitor = true
+	b.max_contacts_reported = 1
+	b.body_entered.connect(_on_gib_contact.bind(b))
+	return b
+
+
+## Back to the pool (out of the tree), or freed if the pool is full.
+func _recycle(b: RigidBody3D) -> void:
+	if b.get_parent() == self:
+		remove_child(b)
+	if _pool.size() < 400:
+		_pool.append(b)
+	else:
+		b.free()
 
 
 func _on_gib_contact(_other: Node, b: RigidBody3D) -> void:
@@ -148,7 +174,7 @@ func _physics_process(dt: float) -> void:
 		if bool(b.get_meta("landed")) and still > 0.35 and age > 0.5:
 			_freeze(b)
 		elif age > 30.0 and b.global_position.y < -50.0:
-			b.queue_free()  # fell out of the world
+			_recycle(b)  # fell out of the world
 		else:
 			keep.append(b)
 	live = keep
@@ -168,7 +194,7 @@ func _freeze(b: RigidBody3D) -> void:
 		_rested.append(lod.batcher.add(mi.mesh, mi.material_override, mi.global_transform, false))
 		while _rested.size() > int(Tuning.number("gore.max_rested_gibs", 4000)):
 			lod.batcher.remove(_rested.pop_front())
-		b.queue_free()
+		_recycle(b)
 	else:
 		b.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 		b.freeze = true
@@ -180,7 +206,7 @@ func _freeze(b: RigidBody3D) -> void:
 func clear() -> void:
 	for b in live:
 		if is_instance_valid(b):
-			b.queue_free()
+			_recycle(b)
 	live.clear()
 	var lod := get_tree().get_first_node_in_group("physics_lod") as PhysicsLod
 	if lod:
@@ -350,3 +376,10 @@ func _rebuild(arr: Array) -> Mesh:
 	st.create_from(m, 0)
 	st.generate_normals()
 	return st.commit()
+
+
+func _exit_tree() -> void:
+	for b in _pool:
+		if is_instance_valid(b):
+			b.free()
+	_pool.clear()

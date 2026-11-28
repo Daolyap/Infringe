@@ -50,6 +50,7 @@ var seg_strength: Dictionary = {} ## seg -> 0..1 muscle in that segment
 var strength := 1.0               ## overall muscle 0..1
 var visuals: Array[Dictionary] = []  ## {node, skeleton, segs: Dictionary, offsets: Array[Transform3D], drivers: PackedStringArray}
 var home := Transform3D.IDENTITY  ## where the body stands (world), yaw only
+var _settle_acc := 0.0
 var _knocked_out := 0.0  ## seconds left fully limp (thrown, held): no muscle, no pull home
 ## While > 0 (seconds), impacts hit `impact_boost` times harder: a body hurled by
 ## a super is carrying the whole of itself into the wall, not one limb's mass.
@@ -608,7 +609,11 @@ func _physics_process(delta: float) -> void:
 		_boost_t -= delta
 	if not damage.alive:
 		_dying = maxf(0.0, _dying - delta)
-		_settle(delta)
+		# Checked every 3rd tick (staggered per body), with the time it covers.
+		_settle_acc += delta
+		if (Engine.get_physics_frames() + get_instance_id()) % 3 == 0:
+			_settle(_settle_acc)
+			_settle_acc = 0.0
 	# Recover from staggers while alive (not while knocked out); the badly hurt bleed out.
 	if damage.alive:
 		if _knocked_out > 0.0:
