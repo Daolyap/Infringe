@@ -99,6 +99,9 @@ func _on_sever(seg: String, _piece: Node3D, r: Ragdoll) -> void:
 	var from_parent := (r.segment_position(seg) - jp).normalized()
 	var k := Tuning.number("gore.blood_amount", 2.0)
 	spray(jp, from_parent, int(70 * k), 2.0, 8.0, 0.8, 0.003, 0.016)
+	var screen := get_tree().get_first_node_in_group("screen_blood") as ScreenBlood
+	if screen:
+		screen.near_event(jp, 1.5)
 	spray(jp, -from_parent, int(25 * k), 1.0, 4.0, 0.9, 0.003, 0.012)
 	# Arterial pumping from both stumps: the attached side pulses with the heart.
 	_add_bleeder(r, parent, jp, from_parent, 70.0 * k, 3.6, 1.25, Tuning.number("gore.stump_bleed_s", 22.0))
@@ -114,6 +117,9 @@ func _on_burst(seg: String, at: Vector3, dir: Vector3, _energy: float, r: Ragdol
 	var d := dir if dir.length() > 0.01 else Vector3.UP
 	spray(at, d, n, 3.0, 13.0, 1.1, 0.003, 0.022)
 	spray(at, Vector3.UP, int(n * 0.3), 0.5, 3.0, 1.4, 0.004, 0.015)
+	var screen := get_tree().get_first_node_in_group("screen_blood") as ScreenBlood
+	if screen:
+		screen.near_event(at, kg)
 	var mist := get_tree().get_first_node_in_group("blood_mist") as BloodMist
 	if mist:
 		mist.puff(at, d, clampf(kg / 8.0, 0.5, 2.0))
@@ -237,7 +243,14 @@ func _smear(p: Vector3, vel: Vector3, dt: float) -> void:
 func _update_drops(dt: float) -> void:
 	var space := get_world_3d().direct_space_state
 	var keep: Array[Dictionary] = []
+	var cam := get_viewport().get_camera_3d()
+	var screen := get_tree().get_first_node_in_group("screen_blood") as ScreenBlood
 	for d in drops:
+		# A drop that reaches the camera lands on your view.
+		if cam and screen and (d["p"] as Vector3).distance_squared_to(cam.global_position) < 0.09:
+			var uv := cam.unproject_position(d["p"]) / get_viewport().get_visible_rect().size
+			screen.splat(uv.clamp(Vector2(0.03, 0.03), Vector2(0.97, 0.95)), 0.008 + float(d["r"]) * 2.5)
+			continue
 		d["life"] = float(d["life"]) - dt
 		if float(d["life"]) <= 0.0:
 			continue

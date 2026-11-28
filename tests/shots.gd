@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore", "gore_multi", "burst", "wall_burst", "rampage"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst"]
 
 
 static func names() -> PackedStringArray:
@@ -38,6 +38,18 @@ static func build(scenario: String, root: Node) -> Callable:
 				it["crouch"] = t >= 0.0 and t < 0.9
 				it["jump"] = t >= 0.88 and t < 0.92
 				it["look"] = Vector2.ZERO if t < 1.2 else Vector2(0, -0.012)
+	if scenario == "face_burst":
+		# A haymaker to a chest at arm's length: the view gets painted.
+		var pad6 := (main.world as TestRange).get_node("GorePad") as GorePad
+		var c6 := TestRange.GORE_PAD + Vector3(0, 0.1, 0)
+		var v6 := pad6.spawn_person(Transform3D(Basis(Vector3.UP, PI), c6))
+		r.global_position = c6 + Vector3(0, 0, 1.6)
+		return func(t: float) -> void:
+			if t < 0.0:
+				return
+			var d6 := v6.segment_position("torso_upper") - r.camera.global_position if t < 0.3 else Vector3(0, -0.2, -1)
+			r.head.rotation.x = atan2(d6.y, Vector2(d6.x, d6.z).length())
+			it["primary"] = t > 0.1 and t < 0.8
 	if scenario == "rampage":
 		# A ring of people; leap up, slam into the middle, then a haymaker.
 		var pad5 := (main.world as TestRange).get_node("GorePad") as GorePad

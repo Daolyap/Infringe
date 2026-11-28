@@ -24,6 +24,9 @@ func _ready() -> void:
 	var mist := BloodMist.new()
 	mist.name = "BloodMist"
 	add_child(mist)
+	var screen_blood := ScreenBlood.new()
+	screen_blood.name = "ScreenBlood"
+	add_child(screen_blood)
 	var gibs := Gibs.new()
 	gibs.name = "Gibs"
 	add_child(gibs)

@@ -92,7 +92,9 @@
     "stump_bleed_s": 22.0,
     "pool_max_m": 0.8,
     "pool_grow_mps": 0.12,
-    "pool_alpha": 0.4
+    "pool_alpha": 0.4,
+    "screen_blood_s": 7.0,
+    "screen_blood_reach": 3.5
   },
   "strength": {
     "jab_j": 2500.0,

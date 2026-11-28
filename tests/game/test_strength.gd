@@ -126,3 +126,19 @@ func test_slam_shockwave_tears_through_a_crowd() -> void:
 			dead += 1
 	note("%d of 6 killed" % dead)
 	check(dead >= 4, "a full slam kills most of the ring")
+
+
+func test_bursting_someone_up_close_bloodies_the_view() -> void:
+	await _setup()
+	var screen := ScreenBlood.new()
+	_w.add_child(screen)
+	var blood := BloodSystem.new()
+	_w.add_child(blood)
+	var p := Ragdoll.spawn(_w, Ragdoll.DEFAULT_VARIANT, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 0)))
+	await ticks(20)
+	_aim(p.segment_position("torso_upper"))
+	_r.camera.make_current()
+	await _press("primary", 45)
+	await ticks(5)
+	note("screen splats %d" % screen.count())
+	check(screen.count() > 0, "blood on the view")
