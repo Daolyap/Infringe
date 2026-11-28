@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all"]
 
 
 static func names() -> PackedStringArray:
@@ -38,4 +38,17 @@ static func build(scenario: String, root: Node) -> Callable:
 				it["crouch"] = t >= 0.0 and t < 0.9
 				it["jump"] = t >= 0.88 and t < 0.92
 				it["look"] = Vector2.ZERO if t < 1.2 else Vector2(0, -0.012)
+	if scenario.begins_with("bench_"):
+		r.global_transform = vps["bench"]
+		r.head.rotation.x = deg_to_rad(-4.0)
+		main.perf.visible = true
+		main.bench.spawn(scenario.trim_prefix("bench_"))
+		var close := OS.get_environment("CLOSE")
+		if close != "":
+			var xyz := close.split(",")
+			r.global_position = Bench.ORIGIN + Vector3(float(xyz[0]), 0, float(xyz[1]))
+			r.rotation.y = deg_to_rad(float(xyz[2]))
+			r.head.rotation.x = deg_to_rad(-25.0)
+		if OS.get_environment("LOD") == "off":
+			main.lod.enabled = false
 	return Callable()

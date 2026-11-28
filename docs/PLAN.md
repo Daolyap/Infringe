@@ -136,7 +136,7 @@ retire the three risks before the slice.
   - Windows zip builds;
   - CREDITS file present.
 
-### M1: Physics stress test (risk 1)
+### M1: Physics stress test (risk 1) (built; waiting on the 3070 report)
 - **Player can:** open bench scenes from the debug menu:
   - 200 ragdolls dropped in a heap;
   - 50 cars thrown;
@@ -151,6 +151,18 @@ retire the three risks before the slice.
 - **Output:** budgets written into `data/tuning.json` and this plan.
 - **Gate:** 60 fps at 1080p High in the worst bench, or a written fallback
   (lower budgets, GDExtension, voxel style) agreed with the owner.
+- **Found so far (cloud, counts and physics only):**
+  - Jolt never sleeps jittering ragdolls, so without the LOD every corpse
+    simulates forever; with it, aftermath physics drops 12× (heap) and 3×
+    (everything at once).
+  - Godot already instances identical meshes, so baking saves nodes and
+    physics more than draw calls.
+  - Building pieces must shatter (be removed), not be pushed. Destruction
+    must wake what rests on it. Over-budget freezing must only take things
+    that have come to rest.
+  - Open for M2: shadows of hundreds of corpses are heavy (3M shadow
+    primitives with capsules; real skinned bodies are heavier). Plan: mesh
+    LODs for bodies, and no shadows from baked/distant corpses.
 
 ### M2: Body tech (risk 2)
 - **Player can:** punch, rip and throw realistic skinned people:

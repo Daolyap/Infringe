@@ -3,7 +3,7 @@
 Infringe (codename) is a Godot 4.7.2-stable game (typed GDScript, Jolt physics, Forward+). Primary target: Windows PC.
 Units: metres, kilograms, seconds (a person ~75 kg, a car ~1,400 kg, gravity 9.81). Simulation ticks at a fixed 60 Hz.
 Design: `docs/GAME_BRIEF.md` (the contract). Decisions, architecture, milestones: `docs/PLAN.md`.
-Workflow: the game-forge skill in `skills/game-forge`. Current phase: **3 (Build)**. Plan approved. M0 (scaffold) is built and verified here, and the owner has a Windows build to try (`docs/handovers/m0.md`). **Next: M1, the physics stress test.**
+Workflow: the game-forge skill in `skills/game-forge`. Current phase: **3 (Build)**. Plan approved. M0 done (owner played it). **M1 (physics stress bench) is built; waiting on the owner's real numbers** (`docs/handovers/m1.md`). Then M2 (body tech).
 
 ## Sister projects (same owner, reuse freely)
 - **Second-Hand** (`Daolyap/Second-Hand`): Godot 4.7.2 + Jolt first-person gore sandbox. Source of the body/ragdoll/dismemberment code, `body_damage`, the blood system, gibs, hitstop, the Blender MPFB2 body pipeline (`make_body.py`, `cut_body.py`), Mixamo retargeting and the whole `tools/` chain. Its CLAUDE.md "Rules that bite" apply here too; read it when porting.
@@ -27,11 +27,14 @@ Then tell the owner. Don't guess at performance from cloud numbers.
 - Record: `tools/record <scenario> <seconds> out.mp4 [fps] [WxH]` → also `out.sheet.png` (contact sheet)
 - Build: `tools/build [windows|linux]` → `build/windows/Infringe.exe`, `build/linux/Infringe.x86_64`, zips in `build/`; boots the Linux build as a check. Exports carry the `dev_menu` feature, so the debug menu ships in milestone builds.
 - CI (`.github/workflows/ci.yml`): test + smoke on every PR and on pushes to main, then a Windows build uploaded as the `Infringe-windows` artifact.
+- Physics bench: `tools/bench [seconds]` (report to `user://infringe_bench.txt`; counts only here). On the owner's PC: `Infringe.console.exe -- bench` writes `infringe_bench.txt` next to the exe. Shots: `tools/shot bench_<heap|cars|collapse|debris|all|pileup> ...` (`LOD=off`, `CLOSE=x,z,yaw` to stand near).
 - In game: F1 debug menu, F2 tuning panel, F3 perf overlay, Z slow motion, Esc frees the mouse.
 
 ## Layout
 - `scripts/sim/`: rules only (RefCounted, no nodes): `tuning.gd`, `game_rng.gd`.
 - `scripts/core/`: `input_setup.gd` (default bindings in code), `hitstop.gd` (the one owner of `Engine.time_scale`), `real_clock.gd`, `fx_rng.gd`.
+- `scripts/core/physics_lod.gd` (`PhysicsLod`: active → frozen → baked, budgets in `data/tuning.json` "lod") and `mesh_batcher.gd` (MultiMesh batches for baked things).
+- `scripts/bench/`: M1 bench: `bench.gd` (scenes, debug rows, `-- bench` command line), `bench_ragdoll.gd` (11-segment capsule test body; not content), `bench_building.gd` (chunked building with support graph, shattering and progressive collapse).
 - `scripts/player/reaper.gd`: first-person controller (intent-driven: `intent_source` for scripts and tests).
 - `scripts/world/test_range.gd`: M0 grey-box range (towers of known height, ramps, steps, walls with occluders, viewpoints).
 - `scripts/dev/`: `debug_menu.gd` (autoload `Debug`) + `debug_hook.gd`, `perf_overlay.gd` (F3, `counts()`, `measure()`).
@@ -51,6 +54,8 @@ Then tell the owner. Don't guess at performance from cloud numbers.
 - Simulation code (`scripts/sim/`) never touches nodes, rendering or audio, so tests run it headless.
 - Gameplay randomness uses `GameRng` (seeded per scenario/chunk); cosmetic effects use `FxRng`.
 - Create or free physics bodies only after the step (deferred), never in callbacks.
+- Destroying or removing anything must wake (`PhysicsLod.wake_sphere`) what rests on or against it, or frozen things hang in mid-air.
+- PhysicsLod evicts over-budget items only once they have simulated a while (`lod.evict_min_active_s`): "slow" is not "resting": they must also have been nearly still for `lod.evict_min_still_s`. Moving items over budget stay active.
 - Tunable numbers live in `data/tuning.json` (the tuning panel reads them live).
 - **Debug menu (F1, autoload `Debug`, `scripts/dev/debug_menu.gd`, our own):** add rows through `DebugHook.button/toggle/pick` from the owning script. **Keep it lean:** only rows actively needed for testing (spawn/trigger something, a bench, a switch you must flip to compare). Feel numbers go in the tuning panel, counts in the perf overlay. Don't add rows "just in case".
 - Every asset added gets a line in `docs/CREDITS.md` (source, author, licence). Free/CC0 only unless the owner says otherwise.
@@ -64,6 +69,10 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - Gore is detailed and physical: never primitives as people, blobs for blood, or flat red smears.
 
 ## Rules that bite
+- Jolt never sleeps a jointed ragdoll whose limbs jitter: without PhysicsLod every corpse simulates forever (M1 bench: 2,200 bodies still active after settling, 22 ms vs 1.8 ms physics).
+- Jolt doesn't fill Godot's `PHYSICS_3D_ACTIVE_OBJECTS` monitor (reads 0): count with `PhysicsLod.active_bodies()`.
+- Godot's Forward+ already instances identical meshes (200 capsule ragdolls = ~10 draw calls), so baking mostly saves nodes and physics, not draws.
+- A building column carries tens of tonnes: you can't push it out, friction pins it. Destruction removes pieces (`shatter`), it doesn't shove them.
 <!-- Add a line the moment you hit a pitfall. Future sessions read this first. -->
 - Screenshots need `xvfb-run -a` and Mesa lavapipe (`apt-get install -y mesa-vulkan-drivers`); without it Godot falls back to OpenGL. A 720p frame takes ~0.7 s here.
 - No audio device here: pass `--audio-driver Dummy`.

@@ -1,7 +1,7 @@
 class_name Main
 extends Node3D
-## Root of the game. M0: builds the grey-box test range, the Reaper, the
-## time owner (HitStop), the perf overlay (F3), the tuning panel (F2) and a
+## Root of the game. Builds the grey-box test range, the Reaper, the
+## time owner (HitStop), physics LOD and the M1 bench, the perf overlay (F3), the tuning panel (F2) and a
 ## crosshair. The debug menu (F1) is the `Debug` autoload. Later milestones swap the
 ## range for the city and add the menus.
 
@@ -9,6 +9,8 @@ var world: Node3D
 var player: Reaper
 var hitstop: HitStop
 var perf: PerfOverlay
+var lod: PhysicsLod
+var bench: Bench
 
 
 func _ready() -> void:
@@ -16,6 +18,9 @@ func _ready() -> void:
 	hitstop = HitStop.new()
 	hitstop.name = "HitStop"
 	add_child(hitstop)
+	lod = PhysicsLod.new()
+	lod.name = "PhysicsLod"
+	add_child(lod)
 	world = TestRange.new()
 	world.name = "World"
 	add_child(world)
@@ -29,6 +34,9 @@ func _ready() -> void:
 	perf.add_line("Player", func() -> String:
 		return "speed %.1f m/s  y %.1f m  leap charge %.0f%%" % [
 			Vector2(player.velocity.x, player.velocity.z).length(), player.global_position.y, player.leap_charge() * 100.0])
+	bench = Bench.new()
+	bench.name = "Bench"
+	add_child(bench)
 	var tuning := TuningPanel.new()
 	tuning.name = "TuningPanel"
 	add_child(tuning)

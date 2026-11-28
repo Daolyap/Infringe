@@ -34,6 +34,7 @@ func _ready() -> void:
 		"towers": _vp(Vector3(0, 0, -20), 0.0),
 		"tower_80m_top": _vp(Vector3(60, 80, -60), 180.0),
 		"walls": _vp(Vector3(0, 0, 28), 0.0),
+		"bench": _vp(Bench.ORIGIN + Vector3(0, 0, 30), 0.0),
 	}
 	DebugHook.pick(self, "World", "Teleport to", viewpoints.keys(), func(i: int) -> String:
 		var p := get_tree().get_first_node_in_group("player") as Node3D

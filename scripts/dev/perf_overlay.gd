@@ -105,7 +105,7 @@ func snapshot_text() -> String:
 		"CPU process %.2f ms   physics %.2f ms" % [c["process_ms"], c["physics_ms"]],
 		"Main  draws %d  objects %d  prims %d" % [c["draw_calls"], c["objects"], c["primitives"]],
 		"Shadow draws %d  prims %d" % [c["shadow_draw_calls"], c["shadow_primitives"]],
-		"Physics active %d  pairs %d  islands %d" % [c["physics_active"], c["physics_pairs"], c["physics_islands"]],
+		"Physics step %.2f ms (simulating bodies: see LOD line)" % c["physics_ms"],
 		"Nodes %d   VRAM %.0f MB   RAM %.0f MB" % [c["nodes"], c["vram_mb"], c["static_mb"]],
 		"Renderer %s (%s)" % [RenderingServer.get_current_rendering_driver_name(), RenderingServer.get_video_adapter_name()],
 	])

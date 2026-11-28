@@ -21,5 +21,41 @@
     "hitstop_scale": 0.05,
     "land_shake_per_mps": 0.0035,
     "shake_decay": 6.0
+  },
+  "lod": {
+    "checks_per_tick": 400,
+    "settle_lin": 0.2,
+    "settle_ang": 0.5,
+    "settle_s": 0.5,
+    "fallback_s": 5.0,
+    "evict_speed": 2.0,
+    "budget": {
+      "ragdoll": {
+        "active": 40,
+        "frozen": 100,
+        "baked": 2000
+      },
+      "car": {
+        "active": 30,
+        "frozen": 60,
+        "baked": 400
+      },
+      "chunk": {
+        "active": 250,
+        "frozen": 400,
+        "baked": 4000
+      },
+      "debris": {
+        "active": 250,
+        "frozen": 150,
+        "baked": 3000
+      }
+    },
+    "evict_min_active_s": 1.0,
+    "evict_min_still_s": 0.15,
+    "transitions_per_tick": 40
+  },
+  "destruction": {
+    "shatter_dv": 6.0
   }
 }
