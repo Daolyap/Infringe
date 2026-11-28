@@ -128,6 +128,9 @@ func punch(energy: float) -> bool:
 		_hitstop(Tuning.number("strength.punch_hitstop_ms", 45.0) * 0.6)
 	Sfx.at(self, "punch_hit", at)
 	punched.emit(col, energy, at)
+	var crowd := get_tree().get_first_node_in_group("crowd") as Crowd
+	if crowd:
+		crowd.alarm(at, Tuning.number("crowd.punch_m", 20.0))
 	return true
 
 

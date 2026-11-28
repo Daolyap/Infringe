@@ -27,6 +27,9 @@ func _ready() -> void:
 	var screen_blood := ScreenBlood.new()
 	screen_blood.name = "ScreenBlood"
 	add_child(screen_blood)
+	var crowd := Crowd.new()
+	crowd.name = "Crowd"
+	add_child(crowd)
 	var corpses := CorpseKeeper.new()
 	corpses.name = "CorpseKeeper"
 	add_child(corpses)

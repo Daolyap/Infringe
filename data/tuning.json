@@ -144,5 +144,16 @@
     "slam_throw_mps": 16.0,
     "thrown_ko_s": 3.0,
     "thrown_impact_k": 6.0
+  },
+  "crowd": {
+    "run_min": 3.8,
+    "run_max": 5.6,
+    "lod_m": 45.0,
+    "safe_m": 40.0,
+    "panic_min_s": 6.0,
+    "death_m": 30.0,
+    "gore_m": 40.0,
+    "punch_m": 20.0,
+    "delay_per_m": 0.03
   }
 }

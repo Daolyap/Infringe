@@ -384,6 +384,19 @@
    "stun": [
     "stunned"
    ]
+  },
+  "civilian": {
+   "set": "plain",
+   "hit": [
+    "hit_head",
+    "hit_stomach"
+   ],
+   "get_up": [
+    "get_up"
+   ],
+   "stun": [
+    "stunned"
+   ]
   }
  }
 }

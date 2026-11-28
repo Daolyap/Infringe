@@ -1,0 +1,142 @@
+class_name Civilian
+extends Node
+## A person in the street (A3). Drives its Ragdoll the way Second-Hand's
+## enemies do: moves `ragdoll.home` and feeds an AnimRig (mocap clips), and
+## the body follows physically, so you can still punch, grab or burst
+## someone mid-stride.
+##
+##   calm    idle clips where they stand
+##   panic   heard violence (Crowd.alarm): after a reaction delay that grows
+##           with distance, run away from it at their own sprint speed,
+##           turning along walls; calm again once far enough and long enough
+##
+## Distant civilians think less often (AI LOD). Dead or limp: hands off.
+
+const WALL_MASK := 1
+
+var ragdoll: Ragdoll
+var anim: AnimRig
+var state := "calm"
+var threat := Vector3.ZERO
+var _react := 0.0          ## seconds until they start running
+var _panic_t := 0.0
+var _speed := 0.0
+var _vel := Vector3.ZERO
+var _think_acc := 0.0
+var _run_speed := 5.0
+var _rng := RandomNumberGenerator.new()
+
+
+static func spawn(parent: Node, variant: String, xf: Transform3D) -> Civilian:
+	var c := Civilian.new()
+	c.name = "Civilian"
+	var r := Ragdoll.spawn(parent, variant, xf)
+	c.ragdoll = r
+	r.add_child(c)
+	return c
+
+
+func _ready() -> void:
+	add_to_group("civilians")
+	_rng.seed = ragdoll.look_seed
+	_run_speed = _rng.randf_range(Tuning.number("crowd.run_min", 3.8), Tuning.number("crowd.run_max", 5.6))
+	ragdoll.follow = 1.0
+	if AnimRig.available():
+		var rig := BodyRig.for_variant(ragdoll.variant)
+		var pelvis_i := 0
+		for i in rig.bone_order:
+			if rig.bone_seg[i] == "torso_lower":
+				pelvis_i = i
+				break
+		anim = AnimRig.new(rig.plan, "civilian", (rig.skel_rest[pelvis_i] as Transform3D).origin.y)
+		ragdoll.hit_taken.connect(func(_s: String, e: float, p: Vector3, _d: Vector3) -> void:
+			if ragdoll.is_alive() and e > 40.0:
+				anim.play("hit", -1.0, "upper", 0.06)
+				alarm(p, 0.0))
+		ragdoll.wants_get_up.connect(func() -> void:
+			if anim:
+				anim.play("get_up", -1.0, "full", 0.05))
+
+
+## Violence at `at`, heard after `delay` seconds.
+func alarm(at: Vector3, delay: float) -> void:
+	if not ragdoll.is_alive():
+		return
+	threat = at
+	_panic_t = 0.0
+	if state != "panic":
+		state = "panic"
+		_react = delay + _rng.randf_range(0.15, 0.6)
+
+
+func _physics_process(dt: float) -> void:
+	if not is_instance_valid(ragdoll) or not ragdoll.is_alive() or anim == null:
+		return
+	# AI LOD: far away, think in coarse steps.
+	var cam := get_viewport().get_camera_3d()
+	var far := cam != null and cam.global_position.distance_to(ragdoll.home.origin) > Tuning.number("crowd.lod_m", 45.0)
+	_think_acc += dt
+	if far and _think_acc < 0.2:
+		_drive(dt)
+		return
+	var step := _think_acc
+	_think_acc = 0.0
+	match state:
+		"calm":
+			_walk(Vector3.ZERO, 0.0, step)
+		"panic":
+			_panic(step)
+	_drive(dt)
+
+
+func _panic(dt: float) -> void:
+	if _react > 0.0:
+		_react -= dt
+		_walk(Vector3.ZERO, 0.0, dt)
+		return
+	_panic_t += dt
+	var me := ragdoll.home.origin
+	var away := me - threat
+	away.y = 0.0
+	if away.length() < 0.1:
+		away = Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1))
+	var dir := away.normalized()
+	# Don't run into walls: feel ahead, and slide along what's there.
+	var space := ragdoll.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(me + Vector3.UP, me + Vector3.UP + dir * 2.5, WALL_MASK)
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty():
+		var n: Vector3 = hit["normal"]
+		n.y = 0.0
+		var along := dir - n * dir.dot(n)
+		dir = (along.normalized() if along.length() > 0.1 else n.cross(Vector3.UP)).normalized()
+	_walk(dir, _run_speed, dt)
+	if away.length() > Tuning.number("crowd.safe_m", 40.0) and _panic_t > Tuning.number("crowd.panic_min_s", 6.0):
+		state = "calm"
+
+
+func _walk(dir: Vector3, spd: float, dt: float) -> void:
+	var home := ragdoll.home
+	var me := ragdoll.segment_position("torso_lower")
+	var step_v := dir * spd * dt
+	var o := home.origin + step_v
+	# Never let the target run away from a body that was knocked back.
+	var lag := (o - me) * Vector3(1, 0, 1)
+	if lag.length() > 0.6:
+		o = me + lag.normalized() * 0.6
+	o.y = home.origin.y
+	var yaw := home.basis.get_euler().y
+	if dir.length() > 0.1:
+		yaw = lerp_angle(yaw, atan2(dir.x, dir.z), 1.0 - exp(-8.0 * dt))
+	ragdoll.home = Transform3D(Basis(Vector3.UP, yaw), o)
+	_speed = lerpf(_speed, step_v.length() / maxf(dt, 1e-4), 0.25)
+	_vel = _vel.lerp(step_v / maxf(dt, 1e-4), 0.25)
+
+
+func _drive(dt: float) -> void:
+	var yaw := ragdoll.home.basis.get_euler().y
+	var fwd := Vector3(sin(yaw), 0, cos(yaw))
+	var right := Vector3(-cos(yaw), 0, sin(yaw))
+	anim.set_move(Vector2(_vel.dot(right), _vel.dot(fwd)), 0.0)
+	anim.step(dt)
+	ragdoll.pose_params = {"anim": anim.r, "anim_root": anim.root}

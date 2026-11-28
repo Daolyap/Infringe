@@ -43,6 +43,7 @@ Then tell the owner. Don't guess at performance from cloud numbers.
 - `scripts/body/corpse_keeper.gd`: bakes old frozen corpses into one static mesh (CPU-skinned pose, one surface per material) + one static body; shadow and count budgets.
 - Per-person look: `Ragdoll.look_seed` → `BodyLook.variation` tints clothes, shoes, skin and hair (every piece of a person shares it). A stopgap against clone crowds until real civilian variants exist.
 - `scripts/fx/viscera.gd` (guts ropes), `scripts/fx/screen_blood.gd` + `shaders/screen_blood.gdshader` (blood on the view).
+- `scripts/npc/`: `civilian.gd` (`Civilian`: drives a Ragdoll via `home` + AnimRig clips, role "civilian"; calm → panic/flee; AI LOD by distance) and `crowd.gd` (`Crowd`: hears deaths, cuts, bursts and punches and alarms civilians in range with a distance delay; "crowd" tuning).
 - `assets/bodies/<variant>/` (generated; regenerate, never hand-edit), `assets/anim/mpfb_clips.glb` (Mixamo-derived: private repo only).
 - `scripts/player/reaper.gd`: first-person controller (intent-driven: `intent_source` for scripts and tests).
 - `scripts/world/test_range.gd`: M0 grey-box range (towers of known height, ramps, steps, walls with occluders, viewpoints).
