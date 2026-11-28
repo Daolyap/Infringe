@@ -1,0 +1,49 @@
+// City ground (M3): asphalt roads along the block edges with dashed centre
+// lines, raised concrete pavements with slab joints. World-space, so chunks join.
+shader_type spatial;
+
+uniform float chunk = 100.0;
+uniform float road = 14.0;
+uniform float pavement = 4.0;
+
+varying vec3 wp;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 c = mod(wp.xz, chunk);
+	vec2 e = min(c, chunk - c);  // distance to the nearest block edge (road centre)
+	float to_edge = min(e.x, e.y);
+	vec3 col;
+	float rough;
+	if (to_edge < road * 0.5) {
+		// Asphalt with grit; a dashed centre line along each road.
+		col = vec3(0.13, 0.13, 0.14) * (0.8 + 0.4 * noise(wp.xz * 3.0));
+		rough = 0.9;
+		float along = e.x < e.y ? wp.z : wp.x;
+		float line = step(min(e.x, e.y), 0.12) * step(0.5, fract(along / 6.0));
+		// No lines inside crossings.
+		line *= step(road * 0.5, max(e.x, e.y));
+		col = mix(col, vec3(0.75, 0.72, 0.6), line);
+	} else {
+		// Pavement slabs (and the lots behind them).
+		col = vec3(0.5, 0.49, 0.47) * (0.88 + 0.2 * noise(wp.xz * 1.5));
+		vec2 slab = abs(fract(wp.xz / 1.5) - 0.5);
+		col *= 1.0 - 0.25 * step(0.47, max(slab.x, slab.y));
+		rough = 0.8;
+		// Kerb edge.
+		col *= 1.0 - 0.35 * step(to_edge, road * 0.5 + 0.2);
+	}
+	ALBEDO = col;
+	ROUGHNESS = rough;
+}
