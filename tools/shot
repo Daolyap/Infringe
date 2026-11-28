@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Render a named scenario to a PNG: tools/shot <scenario> <seconds> <out.png> [WxH]
+# WARP=<s> simulates that many seconds with drawing off first.
+set -uo pipefail
+source "$(dirname "$0")/_env.sh"
+need_godot
+[ $# -ge 3 ] || { echo "usage: tools/shot <scenario> <seconds> <out.png> [WxH]" >&2; exit 2; }
+OUT="$(realpath -m "$3")"; mkdir -p "$(dirname "$OUT")"
+cd "$ROOT"
+"$GODOT" --headless --path . --import >/dev/null 2>&1
+# A script error leaves Godot idling forever: watch the log and stop at the first one.
+LOG="$(mktemp)"
+INF_FIXED_FPS=60 with_display "$GODOT" --path . --audio-driver Dummy --resolution "${4:-1920x1080}" --fixed-fps 60 \
+  --script res://tests/shot.gd -- --scenario="$1" --seconds="$2" --warp="${WARP:-0}" --out="$OUT" >"$LOG" 2>&1 &
+PID=$!
+while kill -0 "$PID" 2>/dev/null; do
+  if grep -qE "SCRIPT ERROR|Failed to load script" "$LOG"; then
+    kill "$PID" 2>/dev/null; pkill -P "$PID" 2>/dev/null; pkill -f -- "--out=$OUT" 2>/dev/null
+    grep -vE "^Godot Engine|^Vulkan|^$" "$LOG"; rm -f "$LOG"; exit 1
+  fi
+  sleep 2
+done
+wait "$PID"
+grep -vE "^Godot Engine|^Vulkan|^$" "$LOG"; rm -f "$LOG"
+test -s "$OUT"

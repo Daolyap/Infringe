@@ -3,7 +3,7 @@
 Infringe (codename) is a Godot 4.7.2-stable game (typed GDScript, Jolt physics, Forward+). Primary target: Windows PC.
 Units: metres, kilograms, seconds (a person ~75 kg, a car ~1,400 kg, gravity 9.81). Simulation ticks at a fixed 60 Hz.
 Design: `docs/GAME_BRIEF.md` (the contract). Decisions, architecture, milestones: `docs/PLAN.md`.
-Workflow: the game-forge skill in `skills/game-forge`. Current phase: **1 (Plan)**, awaiting the owner's approval of PLAN.md.
+Workflow: the game-forge skill in `skills/game-forge`. Current phase: **3 (Build)**. Plan approved. M0 (scaffold) is built and verified here, and the owner has a Windows build to try (`docs/handovers/m0.md`). **Next: M1, the physics stress test.**
 
 ## Sister projects (same owner, reuse freely)
 - **Second-Hand** (`Daolyap/Second-Hand`): Godot 4.7.2 + Jolt first-person gore sandbox. Source of the body/ragdoll/dismemberment code, `body_damage`, the blood system, gibs, hitstop, the Blender MPFB2 body pipeline (`make_body.py`, `cut_body.py`), Mixamo retargeting and the whole `tools/` chain. Its CLAUDE.md "Rules that bite" apply here too; read it when porting.
@@ -18,8 +18,27 @@ This container has no GPU: lavapipe gives draw counts, not timings. Whenever som
 
 Then tell the owner. Don't guess at performance from cloud numbers.
 
-## Commands
-Not built yet (M0). They will be ported from Second-Hand: `tools/install_godot`, `tools/run`, `tools/test`, `tools/smoke`, `tools/shot`, `tools/record`, `tools/build`, `tools/bench`. Replace this line with verified commands.
+## Commands (all verified working here)
+- Install the pinned engine (SHA512-checked) and export templates: `tools/install_godot` (`--no-templates` for test-only machines). Pinned version: `tools/_env.sh` only.
+- Run: `tools/run`
+- Tests (headless, fixed 60 fps, deterministic seed; filter with `TEST=a,b`): `tools/test`
+- Smoke (drives the real game under `xvfb-run -a`, exercises every dev menu entry): `tools/smoke`
+- Screenshot a scenario: `tools/shot <scenario> <seconds> out.png [WxH]` (scenarios in `tests/shots.gd`: range, towers, tower_top, leap, perf). `WARP=<s>` simulates first with drawing off; `INF_FAST_RENDER=1` drops SSAO.
+- Record: `tools/record <scenario> <seconds> out.mp4 [fps] [WxH]` → also `out.sheet.png` (contact sheet)
+- Build: `tools/build [windows|linux]` → `build/windows/Infringe.exe`, `build/linux/Infringe.x86_64`, zips in `build/`; boots the Linux build as a check. Exports carry the `dev_menu` feature, so the dev menu ships in milestone builds.
+- CI (`.github/workflows/ci.yml`): test + smoke on every PR and on pushes to main, then a Windows build uploaded as the `Infringe-windows` artifact.
+- In game: F1 or ` dev menu, F2 tuning panel, F3 perf overlay, Z slow motion, Esc frees the mouse.
+
+## Layout
+- `scripts/sim/`: rules only (RefCounted, no nodes): `tuning.gd`, `game_rng.gd`.
+- `scripts/core/`: `input_setup.gd` (default bindings in code), `hitstop.gd` (the one owner of `Engine.time_scale`), `real_clock.gd`, `fx_rng.gd`.
+- `scripts/player/reaper.gd`: first-person controller (intent-driven: `intent_source` for scripts and tests).
+- `scripts/world/test_range.gd`: M0 grey-box range (towers of known height, ramps, steps, walls with occluders, viewpoints).
+- `scripts/dev/`: `dev_menu.gd` (autoload) + `dev_menu_hook.gd` (from Nightshade), `perf_overlay.gd` (F3, `counts()`, `measure()`).
+- `scripts/ui/tuning_panel.gd` (F2). `scripts/main.gd` + `scenes/main.tscn`: the root.
+- `shaders/grid.gdshader`: grey-box metre grid (placeholder only).
+- `data/tuning.json`: every feel number. `tests/`: `run.gd`, `test_case.gd`, `sim/`, `game/`, `smoke.gd`, `shot.gd`, `shots.gd`.
+- `docs/`: brief, plan, credits, `handovers/`. `skills/`: the game-forge skill (ignored by Godot).
 
 ## Efficiency rules (owner requirement, from day one)
 - Physics LOD: animated → active → settling → frozen → baked. Only what is being touched simulates. Every system (active ragdolls, corpses, debris, decals, blood drops) has a budget in `data/tuning.json` and evicts oldest/farthest first.
@@ -37,6 +56,9 @@ Not built yet (M0). They will be ported from Second-Hand: `tools/install_godot`,
 - Every asset added gets a line in `docs/CREDITS.md` (source, author, licence). Free/CC0 only unless the owner says otherwise.
 - Track work in GitHub issues (daolyap/infringe), one label per milestone.
 
+## Animations
+Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on Second-Hand `main`, on the same MPFB rig) when bodies arrive in M2; the owner does not want to download them again. Clips still needed, to ask the owner for when M2 needs them (not before): cower, panicked flee, filming with a phone, hands up, cheering, falling/flailing.
+
 ## Content rules
 - No child characters anywhere. No sexual violence. No real brands or real people.
 - Gore is detailed and physical: never primitives as people, blobs for blood, or flat red smears.
@@ -45,6 +67,10 @@ Not built yet (M0). They will be ported from Second-Hand: `tools/install_godot`,
 <!-- Add a line the moment you hit a pitfall. Future sessions read this first. -->
 - Screenshots need `xvfb-run -a` and Mesa lavapipe (`apt-get install -y mesa-vulkan-drivers`); without it Godot falls back to OpenGL. A 720p frame takes ~0.7 s here.
 - No audio device here: pass `--audio-driver Dummy`.
+- The `DevMenu` autoload IS loaded under `--script` runs (tests, smoke, shots): look it up at `/root/DevMenu` rather than adding a second one.
+- Release exports drop the dev menu unless the preset has the `dev_menu` custom feature (both presets do).
+- `InputSetup.ensure()` must run before anything reads actions; `Main._ready` and the Reaper tests call it.
+- Spawning the player exactly on a 10 m grid line shows a thick dark stripe in perspective; the spawn is offset to x 2.5.
 
 ## User preferences
 - Pillars: replayability, physics, performance, gore, engagement, detail.

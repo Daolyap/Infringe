@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Film a scenario: tools/record <scenario> <seconds> <out.mp4> [fps] [WxH]
+# Also writes <out>.sheet.png, a contact sheet (one frame per second).
+set -euo pipefail
+source "$(dirname "$0")/_env.sh"
+need_godot
+[ $# -ge 3 ] || { echo "usage: tools/record <scenario> <seconds> <out.mp4> [fps] [WxH]" >&2; exit 2; }
+OUT="$(realpath -m "$3")"; FPS="${4:-30}"; SIZE="${5:-1280x720}"
+mkdir -p "$(dirname "$OUT")"
+FRAMES="$(mktemp -d)"
+trap 'rm -rf "$FRAMES"' EXIT
+cd "$ROOT"
+"$GODOT" --headless --path . --import >/dev/null 2>&1
+INF_FIXED_FPS="$FPS" with_display "$GODOT" --path . --audio-driver Dummy --resolution "$SIZE" --fixed-fps "$FPS" \
+  --script res://tests/shot.gd -- --scenario="$1" --seconds="$2" --warp="${WARP:-0}" --fps="$FPS" --frames-dir="$FRAMES" 2>&1 | grep -vE "^Godot Engine|^Vulkan|^$"
+ffmpeg -loglevel error -y -framerate "$FPS" -i "$FRAMES/frame_%05d.png" -c:v libx264 -pix_fmt yuv420p -crf 18 "$OUT"
+ffmpeg -loglevel error -y -i "$OUT" -vf "fps=1,scale=480:-1,tile=4x3" -frames:v 1 "${OUT%.*}.sheet.png"
+echo "record: $OUT and ${OUT%.*}.sheet.png"

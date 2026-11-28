@@ -64,7 +64,7 @@ above Noita / Teardown resolution), decided with the owner, not alone.
 | D16 | Tracking | GitHub issues in daolyap/infringe, one label per milestone. | Owner can't use Pipeline here; issues already exist, a custom tracker would be extra work. | 16.1 |
 | D17 | Controls (DECIDE) | WASD move; Space jump / super leap (hold to charge); Ctrl slam (in air) / crouch; Shift sprint; LMB primary power, RMB secondary; Q/E absorb device / power-wheel; 1–5 power sets; F grab/throw; Tab spawn menu (sandbox); F1 dev menu; F3 perf overlay; Z slow-mo (sandbox). Gamepad mirrors it. | Standard FPS layout plus a power wheel. | 5.2 |
 | D18 | Numbers (DECIDE) | Corruption −100 (Saviour) to +100 (Destroyer), starting at 0. Heat 0–5. XP per act. Chaos score per scenario. All in `data/tuning.json`. Redemption cost grows with \|corruption\| (brief 7.2). | Simple, tunable, testable. | 5.6 |
-| D19 | Palette and grade (DECIDE) | Neutral grounded daylight. A morality grade (Nightshade's `NightLook` pattern as data): Saviour warmer and cleaner; Destroyer dirtier and sick-tinted, then desaturated, smoky and bleak as the world ends. The desensitisation grade is a separate layer. Animation: mocap clips; procedural IK for powers. | Tone shifts with morality. | 8.3, 7.3 |
+| D19 | Palette and grade (DECIDE) | Neutral grounded daylight. A morality grade (Nightshade's `NightLook` pattern as data): Saviour warmer and cleaner; Destroyer dirtier and sick-tinted, then desaturated, smoky and bleak as the world ends. The desensitisation grade is a separate layer. Animation: Second-Hand's 99 retargeted Mixamo clips (same MPFB rig) reused; extra clips requested from the owner when needed; procedural IK for powers. | Tone shifts with morality. | 8.3, 7.3 |
 | D20 | Music (DECIDE) | Dynamic layers: intensity follows heat; mood/key follows corruption; silence after atrocities on the low-corruption path. CC0 / owner-picked stems. | Consequence and tone. | 9.1 |
 | D21 | Screens/HUD/languages (defaults) | Title, scenario select, sandbox, settings, pause, skill tree. HUD: health, power energy, power wheel, heat stars, a subtle corruption indicator. English only, strings in one table. | Game-forge defaults. | 10.x |
 | D22 | Price (DECIDE) | Deferred until release; no ads, no loot boxes. | Brief 13.1. | 13.1 |
@@ -128,7 +128,7 @@ Each milestone is a playable build. "Done" means its checks pass and the
 owner has played it (real-hardware numbers via handover where noted). M1–M3
 retire the three risks before the slice.
 
-### M0: Scaffold
+### M0: Scaffold (built; waiting for the owner to play it)
 - **Player can:** launch, see a grey-box test range in first person, open the
   dev menu (F1), perf overlay (F3) and tuning panel, and quit.
 - **Checks:**
@@ -244,4 +244,4 @@ SWAT → military → anti-supe special forces with counter-tech.
 - Final title (Infringe is the codename).
 - Third-person toggle: ask at M5.
 - Price and store: decide near release.
-- Handler voice: TTS, owner-recorded or text? Decide at M7.
+- Handler voice: the owner is happy to voice some lines; the rest depends on how good open TTS sounds (e.g. Kokoro or Piper, processed to sound alien). Bake off candidates on a review page at M7.

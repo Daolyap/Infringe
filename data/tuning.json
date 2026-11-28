@@ -1,0 +1,24 @@
+{
+  "player": {
+    "walk_speed": 6.0,
+    "sprint_speed": 14.0,
+    "ground_accel": 90.0,
+    "ground_decel": 70.0,
+    "air_accel": 18.0,
+    "jump_speed": 7.5,
+    "leap_speed_max": 42.0,
+    "leap_charge_s": 0.8,
+    "leap_forward_bias": 0.4,
+    "gravity_scale": 2.2,
+    "fall_gravity_mult": 1.35,
+    "mouse_sensitivity": 0.0022,
+    "fov": 90.0,
+    "sprint_fov_add": 8.0,
+    "slam_speed": 55.0
+  },
+  "feel": {
+    "hitstop_scale": 0.05,
+    "land_shake_per_mps": 0.0035,
+    "shake_decay": 6.0
+  }
+}

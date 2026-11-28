@@ -1,0 +1,202 @@
+class_name Reaper
+extends CharacterBody3D
+## The player: a first-person Reaper. Snappy ground movement (fast accel and
+## decel, never floaty), heavier fall than rise, a charged super leap (hold
+## jump, release) and a ground slam (crouch in the air). Every feel number is in
+## data/tuning.json under "player".
+##
+## Input arrives as an intent each tick, so tests and the smoke run drive the
+## same code as a human: set `intent_source` to a Callable returning an Intent
+## dictionary, or leave it empty to read the real devices.
+
+signal landed(impact_speed: float)
+signal leapt(speed: float)
+signal slammed(impact_speed: float)
+
+const EYE_HEIGHT := 1.65
+const HEIGHT := 1.85
+const RADIUS := 0.35
+## Below this a jump press counts as a hop; above it, a charged leap.
+const TAP_S := 0.16
+
+## Optional scripted input: () -> Dictionary with keys move (Vector2, x right,
+## y forward), look (Vector2, radians this tick), jump (bool, held),
+## sprint (bool), crouch (bool).
+var intent_source: Callable
+var camera: Camera3D
+var head: Node3D
+
+var _jump_held_s := 0.0
+var _jump_was_held := false
+var _slamming := false
+var _fall_speed := 0.0
+var _shake := 0.0
+var _mouse_delta := Vector2.ZERO
+var _leap_charge := 0.0
+
+
+func _ready() -> void:
+	add_to_group("player")
+	var shape := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = RADIUS
+	cap.height = HEIGHT
+	shape.shape = cap
+	shape.position.y = HEIGHT * 0.5
+	add_child(shape)
+	head = Node3D.new()
+	head.name = "Head"
+	head.position.y = EYE_HEIGHT
+	add_child(head)
+	camera = Camera3D.new()
+	camera.name = "Eye"
+	camera.near = 0.05
+	camera.far = 4000.0
+	camera.fov = Tuning.number("player.fov", 90.0)
+	head.add_child(camera)
+	floor_snap_length = 0.4
+	floor_max_angle = deg_to_rad(50.0)
+	DevMenuHook.action(self, "Player", "Super leap now (full charge)", func() -> void: _leap(1.0))
+	DevMenuHook.action(self, "Player", "Teleport to origin", func() -> void:
+		global_position = Vector3(0, 1, 0)
+		velocity = Vector3.ZERO)
+	DevMenuHook.slider(self, "Player", "Walk speed", func() -> float: return Tuning.number("player.walk_speed"),
+			func(v: float) -> void: Tuning.set_value("player.walk_speed", v), 1.0, 20.0, 0.5)
+	DevMenuHook.slider(self, "Player", "Sprint speed", func() -> float: return Tuning.number("player.sprint_speed"),
+			func(v: float) -> void: Tuning.set_value("player.sprint_speed", v), 4.0, 60.0, 0.5)
+	DevMenuHook.slider(self, "Player", "Leap speed max", func() -> float: return Tuning.number("player.leap_speed_max"),
+			func(v: float) -> void: Tuning.set_value("player.leap_speed_max", v), 10.0, 120.0, 1.0)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_mouse_delta += (event as InputEventMouseMotion).relative
+	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED \
+			and not DevMenuHook.is_open(self):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## The current tick's input, from the script or the devices.
+func read_intent() -> Dictionary:
+	if intent_source.is_valid():
+		return intent_source.call()
+	var sens := Tuning.number("player.mouse_sensitivity", 0.0022)
+	var look := -_mouse_delta * sens
+	_mouse_delta = Vector2.ZERO
+	var pad := Input.get_vector("look_left", "look_right", "look_down", "look_up")
+	look += Vector2(-pad.x, pad.y) * 3.0 * get_physics_process_delta_time()
+	var menu_open := DevMenuHook.is_open(self)
+	return {
+		"move": Vector2.ZERO if menu_open else Input.get_vector("move_left", "move_right", "move_back", "move_forward"),
+		"look": Vector2.ZERO if menu_open else look,
+		"jump": not menu_open and Input.is_action_pressed("jump"),
+		"sprint": Input.is_action_pressed("sprint"),
+		"crouch": not menu_open and Input.is_action_pressed("crouch"),
+	}
+
+
+func _physics_process(dt: float) -> void:
+	var it := read_intent()
+	_look(it.get("look", Vector2.ZERO))
+	var on_floor := is_on_floor()
+	_move(dt, it, on_floor)
+	_jump(dt, it, on_floor)
+	if not on_floor and bool(it.get("crouch", false)) and not _slamming and velocity.y < 6.0:
+		_slamming = true
+		velocity = Vector3(velocity.x * 0.3, -Tuning.number("player.slam_speed", 55.0), velocity.z * 0.3)
+	_gravity(dt, on_floor)
+	_fall_speed = maxf(0.0, -velocity.y)
+	move_and_slide()
+	if is_on_floor() and not on_floor:
+		_on_land(_fall_speed)
+	_feel(dt, it)
+
+
+func _look(look: Vector2) -> void:
+	rotate_y(look.x)
+	head.rotation.x = clampf(head.rotation.x + look.y, deg_to_rad(-89.0), deg_to_rad(89.0))
+
+
+func _move(dt: float, it: Dictionary, on_floor: bool) -> void:
+	var mv: Vector2 = it.get("move", Vector2.ZERO)
+	var wish := (global_basis.x * mv.x - global_basis.z * mv.y)
+	wish.y = 0.0
+	if wish.length() > 1.0:
+		wish = wish.normalized()
+	var speed := Tuning.number("player.sprint_speed" if bool(it.get("sprint", false)) else "player.walk_speed", 6.0)
+	var target := wish * speed
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var accel: float
+	if on_floor:
+		accel = Tuning.number("player.ground_accel", 90.0) if wish != Vector3.ZERO else Tuning.number("player.ground_decel", 70.0)
+	else:
+		# In the air, steer but keep leap momentum: only accelerate toward the wish.
+		accel = Tuning.number("player.air_accel", 18.0)
+		if wish == Vector3.ZERO or flat.length() > speed:
+			target = flat
+	flat = flat.move_toward(target, accel * dt)
+	velocity.x = flat.x
+	velocity.z = flat.z
+
+
+func _jump(dt: float, it: Dictionary, on_floor: bool) -> void:
+	var held := bool(it.get("jump", false))
+	if held and on_floor:
+		_jump_held_s += dt
+		_leap_charge = clampf((_jump_held_s - TAP_S) / Tuning.number("player.leap_charge_s", 0.8), 0.0, 1.0)
+	if _jump_was_held and not held and on_floor:
+		if _jump_held_s < TAP_S:
+			velocity.y = Tuning.number("player.jump_speed", 7.5)
+		else:
+			_leap(_leap_charge)
+	if not held:
+		_jump_held_s = 0.0
+		_leap_charge = 0.0
+	_jump_was_held = held
+
+
+## Leap with `charge` 0..1 along the view, biased upward.
+func _leap(charge: float) -> void:
+	var speed := lerpf(Tuning.number("player.jump_speed", 7.5) * 1.6, Tuning.number("player.leap_speed_max", 42.0), charge)
+	var fwd := -camera.global_basis.z
+	var flat := Vector3(fwd.x, 0.0, fwd.z).normalized() if Vector2(fwd.x, fwd.z).length() > 0.01 else Vector3.ZERO
+	var bias := Tuning.number("player.leap_forward_bias", 0.4)
+	var dir := (flat * bias + Vector3.UP * (1.0 - bias)).normalized()
+	# Look up to leap higher: blend the view's pitch in.
+	dir = (dir + fwd * 0.5).normalized()
+	if dir.y < 0.25:
+		dir = (dir + Vector3.UP * 0.4).normalized()
+	velocity = dir * speed
+	_slamming = false
+	leapt.emit(speed)
+
+
+func _gravity(dt: float, on_floor: bool) -> void:
+	if on_floor and velocity.y <= 0.0:
+		return
+	var g := 9.81 * Tuning.number("player.gravity_scale", 2.2)
+	if velocity.y < 0.0:
+		g *= Tuning.number("player.fall_gravity_mult", 1.35)
+	velocity.y -= g * dt
+
+
+func _on_land(speed: float) -> void:
+	_shake = maxf(_shake, speed * Tuning.number("feel.land_shake_per_mps", 0.0035))
+	if _slamming:
+		_slamming = false
+		slammed.emit(speed)
+	landed.emit(speed)
+
+
+func _feel(dt: float, it: Dictionary) -> void:
+	var base := Tuning.number("player.fov", 90.0)
+	var flat_speed := Vector2(velocity.x, velocity.z).length()
+	var sprint_add := Tuning.number("player.sprint_fov_add", 8.0) * clampf(flat_speed / maxf(Tuning.number("player.sprint_speed", 14.0), 0.1), 0.0, 1.5)
+	camera.fov = lerpf(camera.fov, base + sprint_add + _leap_charge * 6.0, 1.0 - exp(-10.0 * dt))
+	_shake = maxf(0.0, _shake - Tuning.number("feel.shake_decay", 6.0) * _shake * dt)
+	camera.h_offset = FxRng.randf_range(-1.0, 1.0) * _shake
+	camera.v_offset = FxRng.randf_range(-1.0, 1.0) * _shake
+
+
+func leap_charge() -> float:
+	return _leap_charge
