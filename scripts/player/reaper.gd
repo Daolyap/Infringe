@@ -27,8 +27,10 @@ const COYOTE_S := 0.1
 
 ## Optional scripted input: () -> Dictionary with keys move (Vector2, x right,
 ## y forward), look (Vector2, radians this tick), jump (bool, held),
-## sprint (bool), crouch (bool).
+## sprint (bool), crouch (bool), primary / secondary (bool, held: the powers).
 var intent_source: Callable
+## This tick's intent, for the powers (children of the Reaper run after it).
+var intent: Dictionary = {}
 var camera: Camera3D
 var head: Node3D
 
@@ -62,6 +64,9 @@ func _ready() -> void:
 	camera.far = 4000.0
 	camera.fov = Tuning.number("player.fov", 90.0)
 	head.add_child(camera)
+	var strength := Strength.new()
+	strength.name = "Strength"
+	add_child(strength)
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(50.0)
 
@@ -90,11 +95,14 @@ func read_intent() -> Dictionary:
 		"jump": not menu_open and Input.is_action_pressed("jump"),
 		"sprint": Input.is_action_pressed("sprint"),
 		"crouch": not menu_open and Input.is_action_pressed("crouch"),
+		"primary": not menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("primary"),
+		"secondary": not menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("secondary"),
 	}
 
 
 func _physics_process(dt: float) -> void:
 	var it := read_intent()
+	intent = it
 	_look(it.get("look", Vector2.ZERO))
 	var on_floor := is_on_floor()
 	_move(dt, it, on_floor)
@@ -163,15 +171,12 @@ func _jump(dt: float, it: Dictionary, on_floor: bool) -> void:
 		_leap_charge = 0.0
 
 
-## Leap with `charge` 0..1 along the view, biased upward.
+## Leap with `charge` 0..1 along the view, lifted by `player.leap_up_bias`:
+## look ahead for a long arc, up for height, straight up to go straight up.
 func _leap(charge: float) -> void:
 	var speed := lerpf(Tuning.number("player.jump_speed", 7.5) * 1.6, Tuning.number("player.leap_speed_max", 42.0), charge)
 	var fwd := -camera.global_basis.z
-	var flat := Vector3(fwd.x, 0.0, fwd.z).normalized() if Vector2(fwd.x, fwd.z).length() > 0.01 else Vector3.ZERO
-	var bias := Tuning.number("player.leap_forward_bias", 0.4)
-	var dir := (flat * bias + Vector3.UP * (1.0 - bias)).normalized()
-	# Look up to leap higher: blend the view's pitch in.
-	dir = (dir + fwd * 0.5).normalized()
+	var dir := (fwd + Vector3.UP * Tuning.number("player.leap_up_bias", 0.65)).normalized()
 	if dir.y < 0.25:
 		dir = (dir + Vector3.UP * 0.4).normalized()
 	velocity = dir * speed
@@ -204,6 +209,11 @@ func _feel(dt: float, it: Dictionary) -> void:
 	_shake = maxf(0.0, _shake - Tuning.number("feel.shake_decay", 6.0) * _shake * dt)
 	camera.h_offset = FxRng.randf_range(-1.0, 1.0) * _shake
 	camera.v_offset = FxRng.randf_range(-1.0, 1.0) * _shake
+
+
+## Camera shake from outside (punch impacts, shockwaves), in metres of offset.
+func add_shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
 
 
 func leap_charge() -> float:

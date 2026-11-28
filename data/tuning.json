@@ -8,14 +8,14 @@
     "jump_speed": 7.5,
     "leap_speed_max": 42.0,
     "leap_charge_s": 0.8,
-    "leap_forward_bias": 0.4,
     "gravity_scale": 2.2,
     "fall_gravity_mult": 1.35,
     "mouse_sensitivity": 0.0022,
     "fov": 90.0,
     "sprint_fov_add": 8.0,
     "slam_speed": 55.0,
-    "charge_move_mult": 0.35
+    "charge_move_mult": 0.35,
+    "leap_up_bias": 0.65
   },
   "feel": {
     "hitstop_scale": 0.05,
@@ -93,5 +93,26 @@
     "pool_max_m": 0.8,
     "pool_grow_mps": 0.12,
     "pool_alpha": 0.4
+  },
+  "strength": {
+    "jab_j": 2500.0,
+    "haymaker_j": 16000.0,
+    "charge_s": 0.6,
+    "cooldown_s": 0.18,
+    "reach": 2.8,
+    "punch_radius": 0.35,
+    "body_push_per_j": 0.04,
+    "prop_push_per_j": 1.3,
+    "shatter_j": 6000.0,
+    "punch_hitstop_ms": 45.0,
+    "grab_reach": 4.0,
+    "grab_max_kg": 2500.0,
+    "hold_distance": 2.4,
+    "hold_stiffness": 14.0,
+    "throw_speed": 28.0,
+    "land_shock_min": 25.0,
+    "slam_radius": 3.0,
+    "slam_j_per_mps": 300.0,
+    "slam_throw_mps": 16.0
   }
 }

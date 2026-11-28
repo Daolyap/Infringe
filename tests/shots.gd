@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore", "gore_multi", "burst", "wall_burst"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore", "gore_multi", "burst", "wall_burst", "rampage"]
 
 
 static func names() -> PackedStringArray:
@@ -38,6 +38,38 @@ static func build(scenario: String, root: Node) -> Callable:
 				it["crouch"] = t >= 0.0 and t < 0.9
 				it["jump"] = t >= 0.88 and t < 0.92
 				it["look"] = Vector2.ZERO if t < 1.2 else Vector2(0, -0.012)
+	if scenario == "rampage":
+		# A ring of people; leap up, slam into the middle, then a haymaker.
+		var pad5 := (main.world as TestRange).get_node("GorePad") as GorePad
+		var c5 := TestRange.GORE_PAD + Vector3(0, 0.1, 0)
+		var ring: Array[Ragdoll] = []
+		for i in 10:
+			var a := TAU * i / 10.0
+			var at5 := c5 + Vector3(cos(a), 0, sin(a)) * 3.2
+			ring.append(pad5.spawn_person(Transform3D(Basis(Vector3.UP, atan2(c5.x - at5.x, c5.z - at5.z) + PI), at5)))
+		r.global_position = c5 + Vector3(0, 0, 2.5)
+		return func(t: float) -> void:
+			if t < 0.0:
+				return
+			it["move"] = Vector2.ZERO
+			it["crouch"] = false
+			it["jump"] = false
+			it["primary"] = false
+			if t < 0.4:
+				it["move"] = Vector2(0, 1)
+				r.head.rotation.x = deg_to_rad(-10.0)
+			elif t < 1.0:
+				it["crouch"] = true
+				r.head.rotation.x = deg_to_rad(88.0)
+			elif t < 1.05:
+				it["jump"] = true
+			elif t > 1.6 and t < 1.65:
+				it["crouch"] = true
+			elif t >= 1.05 and t < 2.4:
+				r.head.rotation.x = lerpf(r.head.rotation.x, deg_to_rad(-55.0), 0.06)
+			elif t > 2.8 and t < 3.45:
+				it["primary"] = true
+				r.head.rotation.x = deg_to_rad(-12.0)
 	if scenario == "wall_burst":
 		# Bodies broken against the pad's north wall: spatter, runs, pools.
 		var pad4 := (main.world as TestRange).get_node("GorePad") as GorePad

@@ -1,0 +1,260 @@
+class_name Strength
+extends Node3D
+## Super strength (PLAN M4, brought forward for testing). A child of the
+## Reaper; reads its intent each tick.
+##
+##   primary    punch: a tap is a jab (strength.jab_j), holding winds up a
+##              haymaker (up to strength.haymaker_j at strength.charge_s).
+##              People take the blow on the part you hit: limbs tear off,
+##              heads and chests burst. Cars and debris fly; building pieces
+##              shatter.
+##   secondary  hold to grab what you're looking at (a body part, a car, a
+##              chunk of building, up to strength.grab_max_kg); let go to
+##              throw it along your view. Thrown bodies hurt what they hit.
+##   slam       (the Reaper's crouch-in-air) lands as a shockwave: people near
+##              the impact take damage falling off with distance.
+##
+## All numbers are in data/tuning.json "strength".
+
+signal punched(target: Object, energy: float, point: Vector3)
+
+var reaper: Reaper
+var held: RigidBody3D
+var _charge := 0.0
+var _primary_was := false
+var _secondary_was := false
+var _cooldown := 0.0
+
+
+func _ready() -> void:
+	reaper = get_parent() as Reaper
+	reaper.slammed.connect(_on_slam)
+	reaper.landed.connect(_on_land)
+
+
+func charge() -> float:
+	return _charge
+
+
+func _physics_process(dt: float) -> void:
+	var it := reaper.intent
+	var primary := bool(it.get("primary", false))
+	var secondary := bool(it.get("secondary", false))
+	_cooldown = maxf(0.0, _cooldown - dt)
+	# Punch: charge while held, strike on release (a tap strikes at once on release).
+	if primary and held == null:
+		_charge = minf(1.0, _charge + dt / maxf(Tuning.number("strength.charge_s", 0.6), 0.05))
+	if _primary_was and not primary:
+		if held:
+			_throw()
+		elif _cooldown <= 0.0:
+			punch(lerpf(Tuning.number("strength.jab_j", 2500.0), Tuning.number("strength.haymaker_j", 16000.0), _charge))
+			_cooldown = Tuning.number("strength.cooldown_s", 0.18)
+		_charge = 0.0
+	# Grab and throw.
+	if secondary and not _secondary_was and held == null:
+		grab()
+	elif not secondary and _secondary_was and held:
+		_throw()
+	if held:
+		_hold(dt)
+	_primary_was = primary
+	_secondary_was = secondary
+
+
+func _view() -> Array:
+	var cam := reaper.camera
+	return [cam.global_position, -cam.global_basis.z]
+
+
+## What the view ray meets within `reach`: {collider, position}. Falls back to
+## a fat sphere along the ray so a near miss on a limb still connects.
+func target(reach: float) -> Dictionary:
+	var v := _view()
+	var from: Vector3 = v[0]
+	var dir: Vector3 = v[1]
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * reach, 1 | 2 | 4 | 64)
+	q.exclude = [reaper.get_rid()]
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty() and hit["collider"] is RigidBody3D:
+		return hit
+	var sq := PhysicsShapeQueryParameters3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = Tuning.number("strength.punch_radius", 0.35)
+	sq.shape = sphere
+	sq.collision_mask = 2 | 4 | 64 | 1
+	sq.exclude = [reaper.get_rid()]
+	var steps := int(reach / 0.4)
+	for i in range(1, steps + 1):
+		sq.transform = Transform3D(Basis(), from + dir * (i * 0.4))
+		for h in space.intersect_shape(sq, 8):
+			if h["collider"] is RigidBody3D:
+				return {"collider": h["collider"], "position": (h["collider"] as Node3D).global_position}
+	return hit
+
+
+func punch(energy: float) -> bool:
+	var reach := Tuning.number("strength.reach", 2.8)
+	var t := target(reach)
+	var dir: Vector3 = _view()[1]
+	reaper.add_shake(0.01 + energy / 400000.0)
+	if t.is_empty():
+		Sfx.at(self, "punch_whiff", reaper.camera.global_position)
+		return false
+	var col: Object = t["collider"]
+	var at: Vector3 = t["position"]
+	_wake(at)
+	if col is SegmentBody:
+		var sb := col as SegmentBody
+		var r := sb.ragdoll
+		if r.damage.destroyed.has(sb.segment):
+			return false
+		r.take_hit(sb.segment, energy, true, at, dir, dir * energy * Tuning.number("strength.body_push_per_j", 0.04))
+		_hitstop(Tuning.number("strength.punch_hitstop_ms", 45.0))
+	elif col is RigidBody3D:
+		var rb := col as RigidBody3D
+		var building := rb.get_parent() as BenchBuilding
+		if building and energy >= Tuning.number("strength.shatter_j", 6000.0):
+			building.shatter(rb, dir * 8.0)
+			building.call("_cascade")
+		else:
+			rb.freeze = false
+			rb.sleeping = false
+			# Punches from eye height angle down into the ground; lift them a little
+			# so heavy things fly instead of grinding along the floor.
+			var pd := Vector3(dir.x, maxf(dir.y, 0.0) + 0.25, dir.z).normalized()
+			rb.apply_impulse(pd * energy * Tuning.number("strength.prop_push_per_j", 1.3), at - rb.global_position)
+		_hitstop(Tuning.number("strength.punch_hitstop_ms", 45.0) * 0.6)
+	Sfx.at(self, "punch_hit", at)
+	punched.emit(col, energy, at)
+	return true
+
+
+func grab() -> bool:
+	var t := target(Tuning.number("strength.grab_reach", 4.0))
+	if t.is_empty() or not (t["collider"] is RigidBody3D):
+		return false
+	var rb := t["collider"] as RigidBody3D
+	if rb.mass > Tuning.number("strength.grab_max_kg", 2500.0):
+		return false
+	var building := rb.get_parent() as BenchBuilding
+	if building and rb.freeze:
+		building.break_loose(rb)
+	if rb is SegmentBody:
+		var r := (rb as SegmentBody).ragdoll
+		r.go_physical()
+		r.wake()
+	_wake(rb.global_position)
+	rb.freeze = false
+	held = rb
+	Sfx.at(self, "grab", rb.global_position)
+	return true
+
+
+func _hold(dt: float) -> void:
+	if not is_instance_valid(held) or held.freeze and held.collision_layer == 0:
+		held = null
+		return
+	var v := _view()
+	var hand: Vector3 = (v[0] as Vector3) + (v[1] as Vector3) * Tuning.number("strength.hold_distance", 2.4) + Vector3.DOWN * 0.3
+	# Whatever the view angle, held things come up to at least chest height.
+	hand.y = maxf(hand.y, (v[0] as Vector3).y - 0.5)
+	# A stiff critically damped spring: heavy things lag a little, but come.
+	var w := Tuning.number("strength.hold_stiffness", 14.0)
+	var err := hand - held.global_position
+	var want := err * w
+	var blend := clampf(dt * 12.0, 0.0, 1.0)
+	held.linear_velocity = held.linear_velocity.lerp(want, blend)
+	held.angular_velocity *= 0.9
+	if held is SegmentBody:
+		# Carry the whole body by the part you hold; the rest hangs from it.
+		var r := (held as SegmentBody).ragdoll
+		r.wake()
+		for b: RigidBody3D in r.bodies.values():
+			if b != held and not b.freeze and b.collision_layer != 0:
+				b.linear_velocity = b.linear_velocity.lerp(want, blend * 0.85)
+
+
+func _throw() -> void:
+	if not is_instance_valid(held):
+		held = null
+		return
+	var dir: Vector3 = _view()[1]
+	var speed := Tuning.number("strength.throw_speed", 28.0)
+	held.linear_velocity = dir * speed + Vector3.UP * 1.5
+	if held is SegmentBody:
+		# The whole body follows the part you hold.
+		for b: RigidBody3D in (held as SegmentBody).ragdoll.bodies.values():
+			if b != held and not b.freeze:
+				b.linear_velocity = dir * speed * 0.8
+	Sfx.at(self, "throw", held.global_position)
+	held = null
+
+
+func _on_slam(speed: float) -> void:
+	shockwave(reaper.global_position, speed, 1.0)
+
+
+func _on_land(speed: float) -> void:
+	if speed > Tuning.number("strength.land_shock_min", 25.0):
+		shockwave(reaper.global_position, speed, 0.35)
+
+
+## People and things around `centre` take a blast that falls off with distance.
+func shockwave(centre: Vector3, speed: float, scale: float) -> void:
+	var radius := (Tuning.number("strength.slam_radius", 3.0) + speed * 0.08) * sqrt(scale)
+	var peak := speed * Tuning.number("strength.slam_j_per_mps", 300.0) * scale
+	reaper.add_shake(0.04 * scale + speed * 0.0015 * scale)
+	_wake(centre, radius)
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = radius
+	q.shape = sphere
+	q.transform = Transform3D(Basis(), centre)
+	q.collision_mask = 1 | 2 | 4 | 64
+	q.exclude = [reaper.get_rid()]
+	var nearest := {}  # ragdoll -> [segment body, distance]
+	for h in space.intersect_shape(q, 256):
+		var col: Object = h["collider"]
+		if col is SegmentBody:
+			var sb := col as SegmentBody
+			var d := sb.global_position.distance_to(centre)
+			if not nearest.has(sb.ragdoll) or float(nearest[sb.ragdoll][1]) > d:
+				nearest[sb.ragdoll] = [sb, d]
+		elif col is RigidBody3D and not (col is SegmentBody):
+			var rb := col as RigidBody3D
+			var off := rb.global_position - centre
+			var k := pow(clampf(1.0 - off.length() / radius, 0.0, 1.0), 2.0)
+			rb.freeze = false
+			rb.sleeping = false
+			rb.apply_central_impulse((off.normalized() + Vector3.UP * 0.6).normalized() * peak * k * 0.25)
+	for r: Ragdoll in nearest:
+		var sb: SegmentBody = nearest[r][0]
+		var d: float = nearest[r][1]
+		var k := pow(clampf(1.0 - d / radius, 0.0, 1.0), 2.0)
+		if k <= 0.0 or r.damage.destroyed.has(sb.segment):
+			continue
+		var out := (sb.global_position - centre)
+		out.y = 0.0
+		var dir := (out.normalized() + Vector3.UP * 0.7).normalized()
+		r.take_hit(sb.segment, peak * k, false, sb.global_position, dir, dir * peak * k * 0.03)
+		# The blast throws the whole body, not just the part nearest the ground.
+		var throw_v := Tuning.number("strength.slam_throw_mps", 16.0) * k * scale
+		for b: RigidBody3D in r.bodies.values():
+			if b.collision_layer != 0:
+				r._pending_impulses.append([b, dir * throw_v * b.mass, Vector3.ZERO])
+	Sfx.at(self, "slam", centre)
+
+
+func _wake(at: Vector3, radius := 1.5) -> void:
+	var lod := get_tree().get_first_node_in_group("physics_lod") as PhysicsLod
+	if lod:
+		lod.wake_sphere(at, radius)
+
+
+func _hitstop(ms: float) -> void:
+	var hs := get_tree().get_first_node_in_group("hitstop") as HitStop
+	if hs:
+		hs.kick(ms)

@@ -563,6 +563,8 @@ func wake() -> void:
 	frozen = false
 	for seg: String in bodies:
 		var b: RigidBody3D = bodies[seg]
+		if damage.destroyed.has(seg):
+			continue  # burst: stays inert and invisible
 		b.freeze = false
 		b.angular_damp = Tuning.number("body.angular_damp", 2.5)
 		b.linear_damp = Tuning.number("body.linear_damp", 0.05)

@@ -1,0 +1,128 @@
+extends TestCase
+## Super strength driven through the Reaper's intents, like a player.
+
+var _it := {}
+var _r: Reaper
+var _w: Node3D
+
+
+func _setup() -> void:
+	Tuning.reload()
+	InputSetup.ensure()
+	_it = {"move": Vector2.ZERO, "look": Vector2.ZERO, "jump": false, "sprint": false, "crouch": false, "primary": false, "secondary": false}
+	_w = world()
+	var ground := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(200, 1, 200)
+	cs.shape = box
+	ground.add_child(cs)
+	ground.position.y = -0.5
+	_w.add_child(ground)
+	var lod := PhysicsLod.new()
+	_w.add_child(lod)
+	_r = Reaper.new()
+	_r.intent_source = func() -> Dictionary: return _it
+	_w.add_child(_r)
+	_r.global_position = Vector3(0, 0.05, 2.0)
+	await ticks(5)
+
+
+func _aim(p: Vector3) -> void:
+	var eye := _r.camera.global_position
+	var d := p - eye
+	_r.rotation.y = atan2(-d.x, -d.z)
+	_r.head.rotation.x = atan2(d.y, Vector2(d.x, d.z).length())
+
+
+func _press(key: String, hold_ticks: int) -> void:
+	_it[key] = true
+	await ticks(hold_ticks)
+	_it[key] = false
+	await ticks(2)
+
+
+func test_jab_tears_off_a_forearm() -> void:
+	await _setup()
+	var p := Ragdoll.spawn(_w, Ragdoll.DEFAULT_VARIANT, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 0)))
+	await ticks(20)
+	_aim(p.segment_position("forearm_l"))
+	await _press("primary", 2)
+	await ticks(10)
+	note("severed %s destroyed %s" % [str(p.damage.severed.keys()), str(p.damage.destroyed.keys())])
+	check(not p.damage.severed.is_empty() or not p.damage.broken.is_empty(), "the jab broke or tore something")
+
+
+func test_haymaker_bursts_a_chest() -> void:
+	await _setup()
+	var p := Ragdoll.spawn(_w, Ragdoll.DEFAULT_VARIANT, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 0)))
+	await ticks(20)
+	_aim(p.segment_position("torso_upper"))
+	await _press("primary", 45)  # past the full 0.6 s charge
+	await ticks(5)
+	check(p.damage.destroyed.has("torso_upper"), "chest burst (destroyed: %s)" % str(p.damage.destroyed.keys()))
+	check(not p.is_alive(), "dead")
+
+
+func test_punch_sends_a_car_flying() -> void:
+	await _setup()
+	var car := RigidBody3D.new()
+	car.mass = 1400.0
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.8, 1.4, 4.4)
+	cs.shape = box
+	car.add_child(cs)
+	_w.add_child(car)
+	car.global_position = Vector3(0, 0.71, -0.8)
+	await ticks(20)
+	_aim(car.global_position)
+	await _press("primary", 45)
+	await ticks(10)
+	note("car speed %.1f m/s" % car.linear_velocity.length())
+	check(car.linear_velocity.length() > 8.0, "a haymaker throws a 1.4 t car")
+
+
+func test_grab_and_throw_a_body() -> void:
+	await _setup()
+	var p := Ragdoll.spawn(_w, Ragdoll.DEFAULT_VARIANT, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 0)))
+	await ticks(20)
+	p.kill()
+	await ticks(120)
+	_aim(p.segment_position("torso_upper"))
+	_it["secondary"] = true
+	await ticks(40)
+	var s := _r.get_node("Strength") as Strength
+	check(s.held != null, "grabbed something")
+	var lifted := p.segment_position("torso_upper").y
+	note("held at %.2f m" % lifted)
+	check(lifted > 0.8, "lifted off the floor")
+	_r.head.rotation.x = deg_to_rad(10.0)
+	_it["secondary"] = false
+	await ticks(30)
+	var flown := Vector2(p.segment_position("torso_upper").x, p.segment_position("torso_upper").z).distance_to(Vector2(0, 2))
+	note("thrown %.1f m in 0.5 s" % flown)
+	check(flown > 8.0, "thrown far")
+
+
+func test_slam_shockwave_tears_through_a_crowd() -> void:
+	await _setup()
+	var people: Array[Ragdoll] = []
+	for i in 6:
+		var a := TAU * i / 6.0
+		people.append(Ragdoll.spawn(_w, Ragdoll.DEFAULT_VARIANT, Transform3D(Basis(), Vector3(cos(a), 0, sin(a)) * 2.5 + Vector3(0, 0, 2))))
+	await ticks(20)
+	_r.global_position = Vector3(0, 30, 2)
+	await ticks(15)
+	await _press("crouch", 2)
+	for i in 120:
+		await ticks(1)
+		if _r.is_on_floor():
+			break
+	await ticks(10)
+	var dead := 0
+	for p in people:
+		if not p.is_alive():
+			dead += 1
+	note("%d of 6 killed" % dead)
+	check(dead >= 4, "a full slam kills most of the ring")

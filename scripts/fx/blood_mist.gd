@@ -31,8 +31,8 @@ func _ready() -> void:
 	gc.curve = grow
 	mat.scale_curve = gc
 	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.16, 0.0, 0.0, 0.95))
-	ramp.set_color(1, Color(0.09, 0.0, 0.0, 0.0))
+	ramp.set_color(0, Color(0.2, 0.0, 0.0, 0.9))
+	ramp.set_color(1, Color(0.12, 0.0, 0.0, 0.0))
 	var gt := GradientTexture1D.new()
 	gt.gradient = ramp
 	mat.color_ramp = gt
@@ -43,8 +43,8 @@ func _ready() -> void:
 	dm.vertex_color_use_as_albedo = true
 	dm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	dm.albedo_texture = _soft_dot()
-	dm.roughness = 0.35
-	dm.metallic_specular = 0.6
+	# Unshaded: lit by the sky, thin red over grey reads as pink, not blood.
+	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dm.disable_receive_shadows = true
 	quad.material = dm
 	for i in POOL:

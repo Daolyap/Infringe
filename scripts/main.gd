@@ -54,6 +54,12 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+func _process(_dt: float) -> void:
+	var ch := get_node_or_null("Crosshair")
+	if ch and ch.has_meta("canvas"):
+		(ch.get_meta("canvas") as Control).queue_redraw()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -70,7 +76,17 @@ func _crosshair() -> CanvasLayer:
 	c.draw.connect(func() -> void:
 		var m := c.size * 0.5
 		c.draw_circle(m, 2.5, Color(1, 1, 1, 0.85))
-		c.draw_arc(m, 5.0, 0.0, TAU, 24, Color(0, 0, 0, 0.5), 1.0))
+		c.draw_arc(m, 5.0, 0.0, TAU, 24, Color(0, 0, 0, 0.5), 1.0)
+		# Punch wind-up: a ring that fills as the haymaker charges.
+		var st := player.get_node_or_null("Strength") as Strength if player else null
+		if st and st.charge() > 0.02:
+			var full := st.charge() >= 0.999
+			c.draw_arc(m, 14.0, -PI * 0.5, -PI * 0.5 + TAU * st.charge(), 40,
+					Color(0.85, 0.1, 0.08, 0.95) if full else Color(1, 1, 1, 0.8), 3.0 if full else 2.0)
+		if st and st.held:
+			c.draw_arc(m, 10.0, 0.0, TAU, 24, Color(0.9, 0.8, 0.3, 0.9), 2.0))
 	c.resized.connect(c.queue_redraw)
+	c.set_process(true)
+	layer.set_meta("canvas", c)
 	layer.add_child(c)
 	return layer

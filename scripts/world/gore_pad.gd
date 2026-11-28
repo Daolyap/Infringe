@@ -49,6 +49,22 @@ func _ready() -> void:
 			at = p.global_position - p.global_basis.z * 3.0
 		spawn_person(Transform3D(Basis(Vector3.UP, (p.rotation.y if p else 0.0)), at))
 		return "Spawned (gore pad floor keeps blood)")
+	DebugHook.button(self, "Gore pad", "Spawn a crowd around me (12)", func() -> String:
+		var p := get_tree().get_first_node_in_group("player") as Node3D
+		var c := p.global_position if p else global_position
+		for i in 12:
+			var a := TAU * i / 12.0 + FxRng.randf_range(-0.2, 0.2)
+			var d := FxRng.randf_range(3.0, 7.0)
+			var at := c + Vector3(cos(a), 0, sin(a)) * d
+			at.y = global_position.y + 0.1
+			spawn_person(Transform3D(Basis(Vector3.UP, atan2(c.x - at.x, c.z - at.z) + PI), at))
+		return "12 people around you: LMB punch (hold to wind up), RMB grab/throw, slam from a leap")
+	DebugHook.button(self, "Gore pad", "Clear everyone", func() -> String:
+		for r in people:
+			if is_instance_valid(r):
+				r.queue_free()
+		people.clear()
+		return "Cleared")
 	DebugHook.button(self, "Gore pad", "Tear a limb off the nearest", func() -> String:
 		return tear_random_limb())
 	DebugHook.button(self, "Gore pad", "Burst the nearest (head, chest or limb)", func() -> String:

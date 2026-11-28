@@ -122,3 +122,24 @@ func test_slam_from_the_air() -> void:
 	if not hits.is_empty():
 		note("slam %.1f m/s" % hits[0])
 		check(hits[0] >= Tuning.number("player.slam_speed") * 0.9, "slam is fast")
+
+
+func test_leap_looking_straight_up_goes_straight_up() -> void:
+	await _setup()
+	_r.head.rotation.x = deg_to_rad(89.0)
+	_it["crouch"] = true
+	await ticks(54)
+	_it["jump"] = true
+	await ticks(1)
+	_it["jump"] = false
+	_it["crouch"] = false
+	var top := 0.0
+	for i in 300:
+		await ticks(1)
+		top = maxf(top, _r.global_position.y)
+		if i > 20 and _r.is_on_floor():
+			break
+	var drift := Vector2(_r.global_position.x, _r.global_position.z).length()
+	note("apex %.1f m, drift %.1f m" % [top, drift])
+	check(top > 25.0, "straight up, high")
+	check(drift < 3.0, "lands near where it took off")
