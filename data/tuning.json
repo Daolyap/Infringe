@@ -53,6 +53,11 @@
         "active": 250,
         "frozen": 150,
         "baked": 3000
+      },
+      "viscera": {
+        "active": 10,
+        "frozen": 30,
+        "baked": 300
       }
     },
     "evict_min_active_s": 1.0,
@@ -94,7 +99,8 @@
     "pool_grow_mps": 0.12,
     "pool_alpha": 0.4,
     "screen_blood_s": 7.0,
-    "screen_blood_reach": 3.5
+    "screen_blood_reach": 3.5,
+    "gut_spill_j": 4500.0
   },
   "strength": {
     "jab_j": 2500.0,

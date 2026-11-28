@@ -27,7 +27,16 @@ func register(r: Ragdoll) -> void:
 	r.burst.connect(func(seg: String, p: Vector3, d: Vector3, _e: float) -> void:
 		# Chunks by mass: ~4 per kg, 8 to 70; a head throws teeth and skull.
 		var n := clampi(int(r.plan.segment_mass(seg) * 4.0), 8, 70)
-		burst(p, d if d.length() > 0.01 else Vector3.UP, n, false, seg == "head", 7.0))
+		var dd := d if d.length() > 0.01 else Vector3.UP
+		burst(p, dd, n, false, seg == "head", 7.0)
+		# Big pieces: chunks of flesh, and ribs from a chest.
+		if GameSettings.gore != GameSettings.GORE_FULL:
+			return
+		for i in clampi(int(r.plan.segment_mass(seg) / 4.0), 1, 6):
+			spawn("chunk", p, (dd + Vector3(_rng.randf_range(-0.7, 0.7), _rng.randf_range(0.1, 0.8), _rng.randf_range(-0.7, 0.7))).normalized() * _rng.randf_range(3.0, 8.0))
+		if seg == "torso_upper":
+			for i in 5:
+				spawn("rib", p, (dd + Vector3(_rng.randf_range(-0.8, 0.8), _rng.randf_range(0.0, 0.9), _rng.randf_range(-0.8, 0.8))).normalized() * _rng.randf_range(3.0, 9.0)))
 
 
 func _on_sever(r: Ragdoll, seg: String) -> void:
@@ -165,11 +174,13 @@ func _build_meshes() -> void:
 	brass.albedo_color = Color(0.82, 0.6, 0.3)
 	brass.metallic = 1.0
 	brass.roughness = 0.32
-	_mats = {"meat": flesh, "organ": organ, "bone": bone, "tooth": tooth, "gear": brass, "spring": brass}
+	_mats = {"meat": flesh, "organ": organ, "bone": bone, "tooth": tooth, "gear": brass, "spring": brass, "chunk": flesh, "rib": bone}
 	_meshes = {
 		"meat": [_lump(0.025, 1), _lump(0.035, 2), _lump(0.02, 3), _lump(0.03, 4)],
 		"organ": [_lump(0.045, 5, Vector3(1.4, 0.6, 1.0)), _lump(0.04, 6, Vector3(1.0, 0.7, 1.6))],
 		"bone": [_shard(0.035, 7), _shard(0.025, 8), _shard(0.045, 9)],
+		"chunk": [_lump(0.07, 11, Vector3(1.3, 0.8, 1.0)), _lump(0.09, 12, Vector3(1.0, 0.7, 1.4)), _lump(0.06, 13)],
+		"rib": [_shard(0.16, 14), _shard(0.2, 15), _shard(0.13, 16)],
 		"tooth": [_lump(0.006, 10, Vector3(0.8, 1.3, 0.8))],
 		"gear": [_gear(0.022, 12), _gear(0.016, 10), _gear(0.03, 16)],
 		"spring": [_spring(0.008, 0.04, 6)],

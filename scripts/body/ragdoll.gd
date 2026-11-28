@@ -137,7 +137,7 @@ func build() -> void:
 	_collision_exceptions()
 	_ignore_corpses_underfoot()
 	if is_inside_tree():
-		for group in ["blood_system", "gibs", "hitstop"]:
+		for group in ["blood_system", "gibs", "hitstop", "viscera"]:
 			var sys := get_tree().get_first_node_in_group(group)
 			if sys:
 				sys.register(self)

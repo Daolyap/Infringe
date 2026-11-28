@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts"]
 
 
 static func names() -> PackedStringArray:
@@ -38,6 +38,25 @@ static func build(scenario: String, root: Node) -> Callable:
 				it["crouch"] = t >= 0.0 and t < 0.9
 				it["jump"] = t >= 0.88 and t < 0.92
 				it["look"] = Vector2.ZERO if t < 1.2 else Vector2(0, -0.012)
+	if scenario == "guts":
+		# Torn in half at the waist, and a gut-punch: guts hanging and spilling.
+		var pad7 := (main.world as TestRange).get_node("GorePad") as GorePad
+		var c7 := TestRange.GORE_PAD + Vector3(0, 0.1, 0)
+		var g1 := pad7.spawn_person(Transform3D(Basis(Vector3.UP, PI), c7 + Vector3(-0.7, 0, 0)))
+		var g2 := pad7.spawn_person(Transform3D(Basis(Vector3.UP, PI), c7 + Vector3(0.7, 0, 0)))
+		var acts := [false, false]
+		return func(t: float) -> void:
+			r.global_position = c7 + Vector3(0, 0, 2.6)
+			r.velocity = Vector3.ZERO
+			r.head.rotation.x = deg_to_rad(-24.0)
+			if t < 0.0:
+				return
+			if t > 0.3 and not acts[0]:
+				acts[0] = true
+				g1.sever("torso_upper")
+			if t > 0.6 and not acts[1]:
+				acts[1] = true
+				g2.take_hit("torso_lower", 6000.0, true, g2.segment_position("torso_lower"), Vector3(0, 0, 1), Vector3(0, 0, 40))
 	if scenario == "face_burst":
 		# A haymaker to a chest at arm's length: the view gets painted.
 		var pad6 := (main.world as TestRange).get_node("GorePad") as GorePad
