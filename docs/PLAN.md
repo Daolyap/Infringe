@@ -51,20 +51,20 @@ above Noita / Teardown resolution), decided with the owner, not alone.
 | D3 | Rendering | 3D first person; 1080p reference. Quality presets Low/Medium/High/Ultra. Scaling: FSR 2 / TAA. Vulkan Forward+. | Mid-GPU 60 fps target, grounded PBR look. | 3.4, 3.5, 8.1 |
 | D4 | Physics | **Jolt** (Godot built-in); metres, kg, s; gravity 9.81; fixed 60 Hz simulation. Superhuman forces are just large real numbers (a punch in kJ, a car is 1,400 kg). | Jolt is the fastest and most stable option in Godot; Second-Hand already tuned it for ragdolls. | 5.3 |
 | D5 | Physics LOD (efficiency rule) | Every body is in one of five states: **animated** (kinematic, no simulation) → **active** (simulated) → **settling** → **frozen** → **baked**. Baked corpses and debris become static meshes or MultiMesh, with no collision beyond a cheap proxy. Per-system budgets with oldest/farthest-first eviction. | Only what you're touching moves. This is how the target fits 60 fps. | 3.5, risk test 1 |
-| D6 | Rendering efficiency (efficiency rule) | Generated occluders (OccluderInstance3D, as in Nightshade's CullingSystem). Visibility ranges and LODs (auto mesh LOD plus authored HLOD/impostors for far blocks). MultiMesh for props, debris, crowds-at-distance and blood drops. GPU particles. Shadow budgets with cached shadows (light distance/cascade limits). Shader warm-up. Object pools (no spawn-time allocation). Time-sliced streaming. | Owner requires industry-standard efficiency from day one. | 3.5 |
+| D6 | Rendering efficiency (efficiency rule) | Generated occluders (OccluderInstance3D, generated from geometry; own implementation). Visibility ranges and LODs (auto mesh LOD plus authored HLOD/impostors for far blocks). MultiMesh for props, debris, crowds-at-distance and blood drops. GPU particles. Shadow budgets with cached shadows (light distance/cascade limits). Shader warm-up. Object pools (no spawn-time allocation). Time-sliced streaming. | Owner requires industry-standard efficiency from day one. | 3.5 |
 | D7 | AI efficiency | Crowd LOD: full AI within ~40 m; reduced tick rate to ~120 m; beyond that, vertex-animated or impostor crowds with no AI. Navigation from a baked navmesh per city chunk. | A dense, reactive world without CPU collapse. | 5.4 |
 | D8 | Input | Godot InputMap, remappable, saved to user settings. KB+M primary, gamepad optional. Layout in D17. | Brief 3.2, 10.3. | 3.2 |
-| D9 | Audio | Godot audio buses (Master/SFX/Voice/Music/Ambience); positional AudioStreamPlayer3D with occlusion (Nightshade's SoundOcclusion pattern); voice pooling and priority. | "No mid audio" is a pet peeve, so the audio needs a real mixer and pooling. | 9.x |
-| D10 | UI | Godot Control nodes; one UI kit; dev menu (F1) and perf overlay (F3) from day one; tuning panel reading `data/tuning.json` live. | Nightshade/Second-Hand conventions; the owner tunes feel themselves. | 10.x, 15.3 |
+| D9 | Audio | Godot audio buses (Master/SFX/Voice/Music/Ambience); positional AudioStreamPlayer3D with occlusion by walls (own implementation); voice pooling and priority. | "No mid audio" is a pet peeve, so the audio needs a real mixer and pooling. | 9.x |
+| D10 | UI | Godot Control nodes; one UI kit; our own lean debug menu (F1), perf overlay (F3) and tuning panel (F2) reading `data/tuning.json` live. | The owner tunes feel themselves; debug rows only where testing needs them. | 10.x, 15.3 |
 | D11 | Save format | Versioned JSON in `user://`: profile (unlocks, corruption, absorbed powers, stats), settings separately. Autosave at scenario end and on quit. Migration function per version bump. | Brief 12.1 DECIDE; simple and diffable. | 12.1 |
 | D12 | Art pipeline | Bodies: Blender 4.5 + MPFB2, scripted, cut at the joints (port Second-Hand `make_body.py` / `cut_body.py`). Crowd variety from body/face/clothing/hair variants. Animation: Mixamo clips the owner downloads, retargeted by script. Environment: Poly Haven / ambientCG (CC0), plus a scripted modular building kit in Blender. Credits written automatically. No primitives standing in for people. | Same free-asset pipeline the owner already uses; avoids clone crowds and programmer art. | 8.2, 15.2 |
 | D13 | Audio pipeline | Freesound (proxy-authenticated here) + OpenGameArt CC0, processed by a script. Review pages with play buttons for every important sound; the owner picks. | "Mid audio" pet peeve. | 9.2, 9.4 |
 | D14 | Tooling | Port Second-Hand's `tools/` (`install_godot`, `run`, `test`, `smoke`, `shot`, `record`, `build`) and test harness. CI on GitHub Actions runs test + smoke. | Proven, verified here today. | 3.6 |
 | D15 | Build delivery | `tools/build windows` → zip; CI uploads it as a workflow artifact on milestone PRs. GitHub release only when the owner says so. | Owner plays on Windows. Outward-facing releases need the owner's OK. | 3.6 |
 | D16 | Tracking | GitHub issues in daolyap/infringe, one label per milestone. | Owner can't use Pipeline here; issues already exist, a custom tracker would be extra work. | 16.1 |
-| D17 | Controls (DECIDE) | WASD move; Space jump / super leap (hold to charge); Ctrl slam (in air) / crouch; Shift sprint; LMB primary power, RMB secondary; Q/E absorb device / power-wheel; 1–5 power sets; F grab/throw; Tab spawn menu (sandbox); F1 dev menu; F3 perf overlay; Z slow-mo (sandbox). Gamepad mirrors it. | Standard FPS layout plus a power wheel. | 5.2 |
+| D17 | Controls (DECIDE; revised after M0 play) | WASD move; Space jump (instant on press, 0.1 s buffer and coyote time); hold Ctrl on the ground to charge a super leap, Space launches it; Ctrl pressed in the air slams; Shift sprint; LMB primary power, RMB secondary; Q/E absorb device / power-wheel; 1–5 power sets; F grab/throw; Tab spawn menu (sandbox); F1 debug menu; F2 tuning panel; F3 perf overlay; Z slow-mo (sandbox). Gamepad mirrors it. | Standard FPS layout plus a power wheel. | 5.2 |
 | D18 | Numbers (DECIDE) | Corruption −100 (Saviour) to +100 (Destroyer), starting at 0. Heat 0–5. XP per act. Chaos score per scenario. All in `data/tuning.json`. Redemption cost grows with \|corruption\| (brief 7.2). | Simple, tunable, testable. | 5.6 |
-| D19 | Palette and grade (DECIDE) | Neutral grounded daylight. A morality grade (Nightshade's `NightLook` pattern as data): Saviour warmer and cleaner; Destroyer dirtier and sick-tinted, then desaturated, smoky and bleak as the world ends. The desensitisation grade is a separate layer. Animation: Second-Hand's 99 retargeted Mixamo clips (same MPFB rig) reused; extra clips requested from the owner when needed; procedural IK for powers. | Tone shifts with morality. | 8.3, 7.3 |
+| D19 | Palette and grade (DECIDE) | Neutral grounded daylight. A morality grade (look defined as data): Saviour warmer and cleaner; Destroyer dirtier and sick-tinted, then desaturated, smoky and bleak as the world ends. The desensitisation grade is a separate layer. Animation: Second-Hand's 99 retargeted Mixamo clips (same MPFB rig) reused; extra clips requested from the owner when needed; procedural IK for powers. | Tone shifts with morality. | 8.3, 7.3 |
 | D20 | Music (DECIDE) | Dynamic layers: intensity follows heat; mood/key follows corruption; silence after atrocities on the low-corruption path. CC0 / owner-picked stems. | Consequence and tone. | 9.1 |
 | D21 | Screens/HUD/languages (defaults) | Title, scenario select, sandbox, settings, pause, skill tree. HUD: health, power energy, power wheel, heat stars, a subtle corruption indicator. English only, strings in one table. | Game-forge defaults. | 10.x |
 | D22 | Price (DECIDE) | Deferred until release; no ads, no loot boxes. | Brief 13.1. | 13.1 |
@@ -88,7 +88,7 @@ scripts/
   powers/              power base + strength, leap, telekinesis, (later) flight, energy, mind
   fx/                  blood_system, gibs, hitstop, decals, morality grade, desensitisation layer
   ui/                  hud, dev_menu, perf_overlay, tuning_panel, menus
-  dev/                 DevMenuHook (Nightshade convention)
+  dev/                 debug menu (F1), perf overlay (F3)
 pipeline/              Blender (bodies, building kit, fracture), audio processing
 assets/                generated bodies, buildings, sfx, textures (all credited)
 tests/                 sim/ and game/ tests, smoke.gd, shots.gd, bench scenes
@@ -113,8 +113,7 @@ docs/                  GAME_BRIEF, PLAN, CREDITS, handovers/
   owns their state transitions and enforces budgets. Every entity has a
   stable id. Physics bodies are created and freed only after the step.
 - **Data**: powers, NPC archetypes, scenarios and city rules are JSON;
-  tunables live in `data/tuning.json`. Every new thing registers dev-menu
-  entries (spawn here, spawn as in play, remove, tunables).
+  tunables live in `data/tuning.json`. Things that need testing on demand get a debug-menu row (lean: only what testing needs).
 - **Randomness**: `GameRng` (seeded per scenario/chunk: same seed, same
   city) for gameplay; `FxRng` for cosmetics.
 - **Saving**: D11.
@@ -128,9 +127,9 @@ Each milestone is a playable build. "Done" means its checks pass and the
 owner has played it (real-hardware numbers via handover where noted). M1–M3
 retire the three risks before the slice.
 
-### M0: Scaffold (built; waiting for the owner to play it)
+### M0: Scaffold (done: played on the 3070, 165 fps capped / ~580 uncapped at 1440p)
 - **Player can:** launch, see a grey-box test range in first person, open the
-  dev menu (F1), perf overlay (F3) and tuning panel, and quit.
+  debug menu (F1), tuning panel (F2) and perf overlay (F3), and quit.
 - **Checks:**
   - test, smoke, shot, record and build all run here;
   - CI green;
@@ -138,7 +137,7 @@ retire the three risks before the slice.
   - CREDITS file present.
 
 ### M1: Physics stress test (risk 1)
-- **Player can:** open bench scenes from the dev menu:
+- **Player can:** open bench scenes from the debug menu:
   - 200 ragdolls dropped in a heap;
   - 50 cars thrown;
   - a 6-storey chunked building collapsing;

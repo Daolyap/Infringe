@@ -7,7 +7,7 @@ Workflow: the game-forge skill in `skills/game-forge`. Current phase: **3 (Build
 
 ## Sister projects (same owner, reuse freely)
 - **Second-Hand** (`Daolyap/Second-Hand`): Godot 4.7.2 + Jolt first-person gore sandbox. Source of the body/ragdoll/dismemberment code, `body_damage`, the blood system, gibs, hitstop, the Blender MPFB2 body pipeline (`make_body.py`, `cut_body.py`), Mixamo retargeting and the whole `tools/` chain. Its CLAUDE.md "Rules that bite" apply here too; read it when porting.
-- **Nightshade** (`isaluki/nightshade`): Godot 4.7 3D horror. Source of the dev menu + `DevMenuHook` convention, `CullingSystem` (generated occluders), the perf overlay and benchmark, `SoundOcclusion`, the Poly Haven and Freesound fetch tools, and look-as-data grading.
+- **Nightshade** (`isaluki/nightshade`): Godot 4.7 3D horror. Reference only for ideas (generated occluders, perf benchmarking, sound occlusion, look-as-data grading). **Don't copy its code or UI** (the owner's wish, out of respect): write our own.
 
 ## Owner's PC and handovers (standing, whole project)
 The owner will run sessions on their own PC: Ryzen 5 5600X, RTX 3070, 32 GB RAM, Windows.
@@ -22,19 +22,19 @@ Then tell the owner. Don't guess at performance from cloud numbers.
 - Install the pinned engine (SHA512-checked) and export templates: `tools/install_godot` (`--no-templates` for test-only machines). Pinned version: `tools/_env.sh` only.
 - Run: `tools/run`
 - Tests (headless, fixed 60 fps, deterministic seed; filter with `TEST=a,b`): `tools/test`
-- Smoke (drives the real game under `xvfb-run -a`, exercises every dev menu entry): `tools/smoke`
+- Smoke (drives the real game under `xvfb-run -a`, exercises every debug menu row): `tools/smoke`
 - Screenshot a scenario: `tools/shot <scenario> <seconds> out.png [WxH]` (scenarios in `tests/shots.gd`: range, towers, tower_top, leap, perf). `WARP=<s>` simulates first with drawing off; `INF_FAST_RENDER=1` drops SSAO.
 - Record: `tools/record <scenario> <seconds> out.mp4 [fps] [WxH]` → also `out.sheet.png` (contact sheet)
-- Build: `tools/build [windows|linux]` → `build/windows/Infringe.exe`, `build/linux/Infringe.x86_64`, zips in `build/`; boots the Linux build as a check. Exports carry the `dev_menu` feature, so the dev menu ships in milestone builds.
+- Build: `tools/build [windows|linux]` → `build/windows/Infringe.exe`, `build/linux/Infringe.x86_64`, zips in `build/`; boots the Linux build as a check. Exports carry the `dev_menu` feature, so the debug menu ships in milestone builds.
 - CI (`.github/workflows/ci.yml`): test + smoke on every PR and on pushes to main, then a Windows build uploaded as the `Infringe-windows` artifact.
-- In game: F1 or ` dev menu, F2 tuning panel, F3 perf overlay, Z slow motion, Esc frees the mouse.
+- In game: F1 debug menu, F2 tuning panel, F3 perf overlay, Z slow motion, Esc frees the mouse.
 
 ## Layout
 - `scripts/sim/`: rules only (RefCounted, no nodes): `tuning.gd`, `game_rng.gd`.
 - `scripts/core/`: `input_setup.gd` (default bindings in code), `hitstop.gd` (the one owner of `Engine.time_scale`), `real_clock.gd`, `fx_rng.gd`.
 - `scripts/player/reaper.gd`: first-person controller (intent-driven: `intent_source` for scripts and tests).
 - `scripts/world/test_range.gd`: M0 grey-box range (towers of known height, ramps, steps, walls with occluders, viewpoints).
-- `scripts/dev/`: `dev_menu.gd` (autoload) + `dev_menu_hook.gd` (from Nightshade), `perf_overlay.gd` (F3, `counts()`, `measure()`).
+- `scripts/dev/`: `debug_menu.gd` (autoload `Debug`) + `debug_hook.gd`, `perf_overlay.gd` (F3, `counts()`, `measure()`).
 - `scripts/ui/tuning_panel.gd` (F2). `scripts/main.gd` + `scenes/main.tscn`: the root.
 - `shaders/grid.gdshader`: grey-box metre grid (placeholder only).
 - `data/tuning.json`: every feel number. `tests/`: `run.gd`, `test_case.gd`, `sim/`, `game/`, `smoke.gd`, `shot.gd`, `shots.gd`.
@@ -52,7 +52,7 @@ Then tell the owner. Don't guess at performance from cloud numbers.
 - Gameplay randomness uses `GameRng` (seeded per scenario/chunk); cosmetic effects use `FxRng`.
 - Create or free physics bodies only after the step (deferred), never in callbacks.
 - Tunable numbers live in `data/tuning.json` (the tuning panel reads them live).
-- **Every new piece of content is reachable from the dev menu** (Nightshade convention): spawn as in play and in front of me, remove, and its main tunables; skip any timed wait.
+- **Debug menu (F1, autoload `Debug`, `scripts/dev/debug_menu.gd`, our own):** add rows through `DebugHook.button/toggle/pick` from the owning script. **Keep it lean:** only rows actively needed for testing (spawn/trigger something, a bench, a switch you must flip to compare). Feel numbers go in the tuning panel, counts in the perf overlay. Don't add rows "just in case".
 - Every asset added gets a line in `docs/CREDITS.md` (source, author, licence). Free/CC0 only unless the owner says otherwise.
 - Track work in GitHub issues (daolyap/infringe), one label per milestone.
 
@@ -67,14 +67,15 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 <!-- Add a line the moment you hit a pitfall. Future sessions read this first. -->
 - Screenshots need `xvfb-run -a` and Mesa lavapipe (`apt-get install -y mesa-vulkan-drivers`); without it Godot falls back to OpenGL. A 720p frame takes ~0.7 s here.
 - No audio device here: pass `--audio-driver Dummy`.
-- The `DevMenu` autoload IS loaded under `--script` runs (tests, smoke, shots): look it up at `/root/DevMenu` rather than adding a second one.
-- Release exports drop the dev menu unless the preset has the `dev_menu` custom feature (both presets do).
+- The `Debug` autoload IS loaded under `--script` runs (tests, smoke, shots): look it up at `/root/Debug` rather than adding a second one.
+- Release exports drop the debug menu unless the preset has the `dev_menu` custom feature (both presets do).
 - `InputSetup.ensure()` must run before anything reads actions; `Main._ready` and the Reaper tests call it.
 - Spawning the player exactly on a 10 m grid line shows a thick dark stripe in perspective; the spawn is offset to x 2.5.
 
 ## User preferences
 - Pillars: replayability, physics, performance, gore, engagement, detail.
 - Feel: gruesome and satisfying, weighty impacts, snappy movement (never floaty), a dense reactive world, persistent consequences, moral weight that shifts with corruption (desensitisation).
+- Controls: jump fires on press, never on release (the owner noticed a delay when the hop waited for release). Leap is charged by holding crouch on the ground, then jump; slam is a crouch *press* in the air.
 - Pet peeves: repetitive NPCs (clone crowds, recycled barks); mid-sounding audio. Offer sound candidates on review pages.
 - Agent-driven project: never estimate in human time (weeks/months), but don't rush.
 - Feedback: a Windows build at each milestone with concrete "what to try" notes, plus a live tuning panel.

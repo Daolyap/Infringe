@@ -35,6 +35,7 @@ static func build(scenario: String, root: Node) -> Callable:
 			r.global_transform = vps["spawn"]
 			r.head.rotation.x = deg_to_rad(20.0)
 			return func(t: float) -> void:
-				it["jump"] = t >= 0.0 and t < 1.1
+				it["crouch"] = t >= 0.0 and t < 0.9
+				it["jump"] = t >= 0.88 and t < 0.92
 				it["look"] = Vector2.ZERO if t < 1.2 else Vector2(0, -0.012)
 	return Callable()

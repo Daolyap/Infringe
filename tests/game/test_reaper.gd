@@ -48,6 +48,29 @@ func test_sprint_is_faster() -> void:
 	near(Vector2(_r.velocity.x, _r.velocity.z).length(), Tuning.number("player.sprint_speed"), 0.3, "sprint")
 
 
+func test_jump_is_instant() -> void:
+	await _setup()
+	_it["jump"] = true
+	await ticks(1)
+	check(_r.velocity.y > 5.0, "upward on the very tick jump is pressed (vy %.2f)" % _r.velocity.y)
+
+
+func test_jump_buffered_before_landing() -> void:
+	await _setup()
+	_r.global_position.y = 1.0
+	await ticks(1)
+	var fired := false
+	for i in 60:
+		# Press 3 ticks (50 ms) before touching down.
+		if not _it["jump"] and _r.global_position.y < 0.35 and _r.velocity.y < 0.0:
+			_it["jump"] = true
+		await ticks(1)
+		if _it["jump"] and _r.velocity.y > 5.0:
+			fired = true
+			break
+	check(fired, "a press just before landing still jumps")
+
+
 func test_hop_height() -> void:
 	await _setup()
 	_it["jump"] = true
@@ -66,9 +89,11 @@ func test_hop_height() -> void:
 func test_charged_leap_goes_high_and_far() -> void:
 	await _setup()
 	_r.head.rotation.x = deg_to_rad(30.0)
-	_it["jump"] = true
-	await ticks(int(60 * (Reaper.TAP_S + Tuning.number("player.leap_charge_s"))) + 4)
+	_it["crouch"] = true
+	await ticks(int(60 * Tuning.number("player.leap_charge_s")) + 4)
 	check(_r.leap_charge() > 0.99, "fully charged")
+	_it["jump"] = true
+	await ticks(1)
 	_it["jump"] = false
 	var top := 0.0
 	for i in 400:
@@ -87,7 +112,7 @@ func test_slam_from_the_air() -> void:
 	var hits: Array[float] = []
 	_r.slammed.connect(func(s: float) -> void: hits.append(s))
 	_r.global_position.y = 30.0
-	await ticks(2)
+	await ticks(15)
 	_it["crouch"] = true
 	for i in 120:
 		await ticks(1)

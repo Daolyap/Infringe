@@ -2,7 +2,7 @@ class_name Main
 extends Node3D
 ## Root of the game. M0: builds the grey-box test range, the Reaper, the
 ## time owner (HitStop), the perf overlay (F3), the tuning panel (F2) and a
-## crosshair. The dev menu (F1 / `) is an autoload. Later milestones swap the
+## crosshair. The debug menu (F1) is the `Debug` autoload. Later milestones swap the
 ## range for the city and add the menus.
 
 var world: Node3D
@@ -33,8 +33,6 @@ func _ready() -> void:
 	tuning.name = "TuningPanel"
 	add_child(tuning)
 	add_child(_crosshair())
-	DevMenuHook.toggle(self, "Game", "Slow motion (Z)", func() -> bool: return hitstop.held_scale < 1.0,
-			func(v: bool) -> void: hitstop.hold(0.25 if v else 1.0))
 	if DisplayServer.get_name() != "headless" and not OS.has_environment("INF_FIXED_FPS"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

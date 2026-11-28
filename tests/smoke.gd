@@ -24,11 +24,11 @@ func _frames(n: int) -> void:
 
 func _run() -> void:
 	print("renderer=%s adapter=%s" % [RenderingServer.get_current_rendering_driver_name(), RenderingServer.get_video_adapter_name()])
-	# The DevMenu autoload is loaded under --script too; add one only if it isn't.
-	var dm: Node = root.get_node_or_null(^"DevMenu")
+	# The Debug autoload is loaded under --script too; add one only if it isn't.
+	var dm := root.get_node_or_null(^"Debug") as DebugMenu
 	if dm == null:
-		dm = load("res://scripts/dev/dev_menu.gd").new()
-		dm.name = "DevMenu"
+		dm = DebugMenu.new()
+		dm.name = "Debug"
 		root.add_child(dm)
 	var main: Main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
@@ -51,9 +51,12 @@ func _run() -> void:
 	await _frames(5)
 	_check(not r.is_on_floor(), "hops")
 	await _frames(60)
+	it["crouch"] = true
+	await _frames(55)
 	it["jump"] = true
-	await _frames(70)
+	await _frames(1)
 	it["jump"] = false
+	it["crouch"] = false
 	var top := 0.0
 	for i in 240:
 		await _frames(1)
@@ -62,7 +65,7 @@ func _run() -> void:
 	var slams := [0]
 	r.slammed.connect(func(_s: float) -> void: slams[0] += 1)
 	r.global_position.y = 25.0
-	await _frames(2)
+	await _frames(15)
 	it["crouch"] = true
 	await _frames(90)
 	it["crouch"] = false
@@ -74,41 +77,31 @@ func _run() -> void:
 	await _frames(15)
 	var c := main.perf.counts()
 	_check(int(c["draw_calls"]) > 0, "perf overlay counts draws (%d)" % int(c["draw_calls"]))
-	# Every dev menu entry, like the in-game dev_smoke.
+	# Every debug menu row (lean by design: each is needed for testing).
 	var n := 0
-	for e: Dictionary in dm.get("_entries").duplicate():
-		if not dm.call("_alive", e):
-			continue
-		var label: String = e["label"]
-		if label.contains("Reload") or label.contains("Quit"):
-			continue
-		match e["kind"]:
-			"action":
-				(e["fn"] as Callable).call()
+	for row: Dictionary in dm.rows():
+		print("debug row: %s > %s" % [row["section"], row["label"]])
+		match row["kind"]:
+			"button":
+				(row["fn"] as Callable).call()
 			"toggle":
-				var v := bool((e["get"] as Callable).call())
-				(e["set"] as Callable).call(not v)
+				var v := bool((row["get"] as Callable).call())
+				(row["set"] as Callable).call(not v)
 				await process_frame
-				(e["set"] as Callable).call(v)
-			"slider":
-				var v := float((e["get"] as Callable).call())
-				(e["set"] as Callable).call(float(e["min"]))
-				(e["set"] as Callable).call(float(e["max"]))
-				await process_frame
-				(e["set"] as Callable).call(v)
-			"choice":
-				var opts: Variant = e["options"]
+				(row["set"] as Callable).call(v)
+			"pick":
+				var opts: Variant = row["options"]
 				if opts is Callable:
 					opts = (opts as Callable).call()
 				for i in (opts as Array).size():
-					(e["fn"] as Callable).call(i)
+					(row["fn"] as Callable).call(i)
 		n += 1
-		await process_frame
-	_check(n >= 10, "dev menu entries exercised (%d)" % n)
-	dm.call("open")
+		await _frames(2)
+	_check(n >= 2, "debug menu rows exercised (%d)" % n)
+	dm.set_open(true)
 	await _frames(5)
-	_check(dm.call("is_open"), "dev menu opens")
-	dm.call("close")
+	_check(dm.is_open(), "debug menu opens")
+	dm.set_open(false)
 	Engine.time_scale = 1.0
 	await _frames(5)
 	print("\nsmoke: %s" % ("PASSED" if _fails.is_empty() else "FAILED: " + ", ".join(_fails)))

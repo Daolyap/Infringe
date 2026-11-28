@@ -8,7 +8,6 @@ when you add an asset, not at the end.
 | What | From | Licence |
 |---|---|---|
 | Test runner, test base, shot/record/build/test/smoke tools, Tuning, GameRng, FxRng, RealClock, HitStop, tuning panel | Daolyap/Second-Hand | Owner's own code |
-| Dev menu and DevMenuHook | isaluki/nightshade | Used with the owner's permission |
 
 ## Art
 

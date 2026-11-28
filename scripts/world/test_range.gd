@@ -4,7 +4,7 @@ extends Node3D
 ## (5, 10, 20, 40, 80 m) for leap tests, ramps, steps and a wall line. Built
 ## in code so it needs no assets. Tall solid shapes get occluders, so the
 ## culling path is exercised from the first build. Every spot worth visiting
-## is a Viewpoint, listed in the dev menu's World > Teleport to.
+## is a viewpoint, listed in the debug menu's World > Teleport to.
 
 const GROUND_SIZE := 600.0
 
@@ -35,7 +35,7 @@ func _ready() -> void:
 		"tower_80m_top": _vp(Vector3(60, 80, -60), 180.0),
 		"walls": _vp(Vector3(0, 0, 28), 0.0),
 	}
-	DevMenuHook.choice(self, "World", "Teleport to", viewpoints.keys(), func(i: int) -> String:
+	DebugHook.pick(self, "World", "Teleport to", viewpoints.keys(), func(i: int) -> String:
 		var p := get_tree().get_first_node_in_group("player") as Node3D
 		var key: String = viewpoints.keys()[i]
 		if p:

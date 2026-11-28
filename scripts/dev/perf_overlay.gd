@@ -31,16 +31,10 @@ func _ready() -> void:
 	_label.add_theme_color_override("font_color", Color(0.85, 0.95, 0.8))
 	panel.add_child(_label)
 	visible = false
-	DevMenuHook.toggle(self, "Performance", "Overlay (F3)", func() -> bool: return visible,
-			func(v: bool) -> void: visible = v)
-	DevMenuHook.toggle(self, "Performance", "V-Sync", func() -> bool:
+	DebugHook.toggle(self, "Performance", "V-Sync (off for benchmarks)", func() -> bool:
 		return DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED,
 		func(v: bool) -> void: DisplayServer.window_set_vsync_mode(
 			DisplayServer.VSYNC_ENABLED if v else DisplayServer.VSYNC_DISABLED))
-	DevMenuHook.action(self, "Performance", "Print snapshot", func() -> String:
-		var t := snapshot_text()
-		print(t)
-		return "Snapshot printed to the log")
 
 
 func add_line(label: String, fn: Callable) -> void:

@@ -1,8 +1,10 @@
 class_name Reaper
 extends CharacterBody3D
 ## The player: a first-person Reaper. Snappy ground movement (fast accel and
-## decel, never floaty), heavier fall than rise, a charged super leap (hold
-## jump, release) and a ground slam (crouch in the air). Every feel number is in
+## decel, never floaty), heavier fall than rise, an instant jump on press
+## (with a short buffer and coyote time), a charged super leap (hold crouch
+## on the ground to charge, press jump to launch) and a ground slam (press
+## crouch in the air). Every feel number is in
 ## data/tuning.json under "player".
 ##
 ## Input arrives as an intent each tick, so tests and the smoke run drive the
@@ -16,8 +18,12 @@ signal slammed(impact_speed: float)
 const EYE_HEIGHT := 1.65
 const HEIGHT := 1.85
 const RADIUS := 0.35
-## Below this a jump press counts as a hop; above it, a charged leap.
-const TAP_S := 0.16
+## A charge below this launches an ordinary jump instead of a leap.
+const MIN_LEAP_CHARGE := 0.08
+## Jump pressed this long before landing still fires; and for this long
+## after walking off a ledge you can still jump (coyote time).
+const JUMP_BUFFER_S := 0.1
+const COYOTE_S := 0.1
 
 ## Optional scripted input: () -> Dictionary with keys move (Vector2, x right,
 ## y forward), look (Vector2, radians this tick), jump (bool, held),
@@ -26,8 +32,10 @@ var intent_source: Callable
 var camera: Camera3D
 var head: Node3D
 
-var _jump_held_s := 0.0
 var _jump_was_held := false
+var _crouch_was_held := false
+var _jump_buffer := 0.0
+var _since_floor := 0.0
 var _slamming := false
 var _fall_speed := 0.0
 var _shake := 0.0
@@ -56,23 +64,13 @@ func _ready() -> void:
 	head.add_child(camera)
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(50.0)
-	DevMenuHook.action(self, "Player", "Super leap now (full charge)", func() -> void: _leap(1.0))
-	DevMenuHook.action(self, "Player", "Teleport to origin", func() -> void:
-		global_position = Vector3(0, 1, 0)
-		velocity = Vector3.ZERO)
-	DevMenuHook.slider(self, "Player", "Walk speed", func() -> float: return Tuning.number("player.walk_speed"),
-			func(v: float) -> void: Tuning.set_value("player.walk_speed", v), 1.0, 20.0, 0.5)
-	DevMenuHook.slider(self, "Player", "Sprint speed", func() -> float: return Tuning.number("player.sprint_speed"),
-			func(v: float) -> void: Tuning.set_value("player.sprint_speed", v), 4.0, 60.0, 0.5)
-	DevMenuHook.slider(self, "Player", "Leap speed max", func() -> float: return Tuning.number("player.leap_speed_max"),
-			func(v: float) -> void: Tuning.set_value("player.leap_speed_max", v), 10.0, 120.0, 1.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_mouse_delta += (event as InputEventMouseMotion).relative
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED \
-			and not DevMenuHook.is_open(self):
+			and not DebugHook.is_open(self):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -85,7 +83,7 @@ func read_intent() -> Dictionary:
 	_mouse_delta = Vector2.ZERO
 	var pad := Input.get_vector("look_left", "look_right", "look_down", "look_up")
 	look += Vector2(-pad.x, pad.y) * 3.0 * get_physics_process_delta_time()
-	var menu_open := DevMenuHook.is_open(self)
+	var menu_open := DebugHook.is_open(self)
 	return {
 		"move": Vector2.ZERO if menu_open else Input.get_vector("move_left", "move_right", "move_back", "move_forward"),
 		"look": Vector2.ZERO if menu_open else look,
@@ -101,9 +99,11 @@ func _physics_process(dt: float) -> void:
 	var on_floor := is_on_floor()
 	_move(dt, it, on_floor)
 	_jump(dt, it, on_floor)
-	if not on_floor and bool(it.get("crouch", false)) and not _slamming and velocity.y < 6.0:
+	var crouch := bool(it.get("crouch", false))
+	if not on_floor and crouch and not _crouch_was_held and not _slamming and _since_floor > 0.15:
 		_slamming = true
 		velocity = Vector3(velocity.x * 0.3, -Tuning.number("player.slam_speed", 55.0), velocity.z * 0.3)
+	_crouch_was_held = crouch
 	_gravity(dt, on_floor)
 	_fall_speed = maxf(0.0, -velocity.y)
 	move_and_slide()
@@ -124,6 +124,8 @@ func _move(dt: float, it: Dictionary, on_floor: bool) -> void:
 	if wish.length() > 1.0:
 		wish = wish.normalized()
 	var speed := Tuning.number("player.sprint_speed" if bool(it.get("sprint", false)) else "player.walk_speed", 6.0)
+	if on_floor and bool(it.get("crouch", false)):
+		speed *= Tuning.number("player.charge_move_mult", 0.35)
 	var target := wish * speed
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
 	var accel: float
@@ -141,18 +143,24 @@ func _move(dt: float, it: Dictionary, on_floor: bool) -> void:
 
 func _jump(dt: float, it: Dictionary, on_floor: bool) -> void:
 	var held := bool(it.get("jump", false))
-	if held and on_floor:
-		_jump_held_s += dt
-		_leap_charge = clampf((_jump_held_s - TAP_S) / Tuning.number("player.leap_charge_s", 0.8), 0.0, 1.0)
-	if _jump_was_held and not held and on_floor:
-		if _jump_held_s < TAP_S:
-			velocity.y = Tuning.number("player.jump_speed", 7.5)
-		else:
-			_leap(_leap_charge)
-	if not held:
-		_jump_held_s = 0.0
-		_leap_charge = 0.0
+	var pressed := held and not _jump_was_held
 	_jump_was_held = held
+	_since_floor = 0.0 if on_floor else _since_floor + dt
+	_jump_buffer = JUMP_BUFFER_S if pressed else maxf(0.0, _jump_buffer - dt)
+	var grounded := on_floor or _since_floor < COYOTE_S
+	# Charge the leap by holding crouch on the ground; let go to cancel.
+	if on_floor and bool(it.get("crouch", false)):
+		_leap_charge = minf(1.0, _leap_charge + dt / maxf(Tuning.number("player.leap_charge_s", 0.8), 0.05))
+	elif on_floor:
+		_leap_charge = maxf(0.0, _leap_charge - dt * 4.0)
+	if _jump_buffer > 0.0 and grounded and velocity.y <= 0.5:
+		_jump_buffer = 0.0
+		_since_floor = COYOTE_S
+		if _leap_charge >= MIN_LEAP_CHARGE:
+			_leap(_leap_charge)
+		else:
+			velocity.y = Tuning.number("player.jump_speed", 7.5)
+		_leap_charge = 0.0
 
 
 ## Leap with `charge` 0..1 along the view, biased upward.

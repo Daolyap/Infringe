@@ -14,7 +14,8 @@
     "mouse_sensitivity": 0.0022,
     "fov": 90.0,
     "sprint_fov_add": 8.0,
-    "slam_speed": 55.0
+    "slam_speed": 55.0,
+    "charge_move_mult": 0.35
   },
   "feel": {
     "hitstop_scale": 0.05,
