@@ -86,7 +86,7 @@ func spawn_near() -> Police:
 			continue
 		var ground: Vector3 = hit["position"]
 		# Street level only: not on a roof.
-		if ground.y > 1.0:
+		if ground.y > 0.5 or not Civilian.spot_is_clear(space, ground):
 			continue
 		var seen := cam != null and (-cam.global_basis.z).dot((ground - cam.global_position).normalized()) > 0.4
 		best = ground

@@ -12,6 +12,13 @@ extends Civilian
 ## Police never panic. Shots alarm nearby civilians. Numbers: "police".
 
 const UNIFORM := {"cloth": Color(0.22, 0.27, 0.42), "shoes": Color(0.25, 0.25, 0.25)}
+## A gang's colours (scenario targets, role "guilty").
+const GANG := {"cloth": Color(0.42, 0.14, 0.12), "shoes": Color(0.2, 0.2, 0.2)}
+
+## Waits where it stands until it sees you (within `police.engage_m`), is
+## hurt, or hears violence nearby (a gang holding a street).
+var passive := false
+var _contact := false
 
 var target: Node3D
 var _aim := 0.0
@@ -24,11 +31,12 @@ var _gun: Node3D
 var _gun_dir := Vector3.FORWARD  ## barrel direction in the hand's frame
 
 
-static func spawn_officer(parent: Node, xf: Transform3D, rng: RandomNumberGenerator) -> Police:
+static func spawn_officer(parent: Node, xf: Transform3D, rng: RandomNumberGenerator, role := "police", look: Dictionary = UNIFORM) -> Police:
 	var p := Police.new()
-	p.name = "Police"
+	p.name = "Police" if role == "police" else "Gang"
 	p.anim_role = "police"
-	var r := Ragdoll.spawn(parent, Ragdoll.random_civilian(rng), xf, {"role": "police", "look": UNIFORM})
+	p.passive = role != "police"
+	var r := Ragdoll.spawn(parent, Ragdoll.random_civilian(rng), xf, {"role": role, "look": look})
 	p.ragdoll = r
 	r.add_child(p)
 	return p
@@ -46,6 +54,8 @@ func _ready() -> void:
 func alarm(at: Vector3, _delay: float) -> void:
 	if state == "calm":
 		_last_seen = at
+	if passive and is_instance_valid(ragdoll) and ragdoll.home.origin.distance_to(at) < 30.0:
+		_contact = true
 
 
 func _physics_process(dt: float) -> void:
@@ -61,7 +71,11 @@ func _physics_process(dt: float) -> void:
 		return
 	var step := _think_acc
 	_think_acc = 0.0
-	if state == "leave" or target == null or bool(target.get("down")):
+	if passive and not _contact and target != null:
+		if ragdoll.home.origin.distance_to(target.global_position) < Tuning.number("police.engage_m", 32.0) and _line_of_sight():
+			_contact = true
+		_walk(Vector3.ZERO, 0.0, step)
+	elif state == "leave" or target == null or bool(target.get("down")):
 		state = "leave"
 		_leave(step)
 	else:
@@ -180,6 +194,8 @@ func fire(dist: float) -> bool:
 	var muzzle := muzzle_point()
 	var aim_at := _target_point() + Vector3.UP * _rng.randf_range(-0.4, 0.4)
 	var spread := lerpf(Tuning.number("police.spread_near_deg", 0.9), Tuning.number("police.spread_far_deg", 1.8), clampf(dist / 40.0, 0.0, 1.0))
+	if passive:
+		spread *= Tuning.number("police.gang_spread_mult", 1.6)  # thugs, not trained shots
 	var tv: Variant = target.get("velocity")
 	if tv is Vector3:
 		spread += (tv as Vector3).length() * 0.35

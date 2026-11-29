@@ -3,7 +3,7 @@
 Infringe (codename) is a Godot 4.7.2-stable game (typed GDScript, Jolt physics, Forward+). Primary target: Windows PC.
 Units: metres, kilograms, seconds (a person ~75 kg, a car ~1,400 kg, gravity 9.81). Simulation ticks at a fixed 60 Hz.
 Design: `docs/GAME_BRIEF.md` (the contract). Decisions, architecture, milestones: `docs/PLAN.md`.
-Workflow: the game-forge skill in `skills/game-forge`. Current phase: **3 (Build)**. Plan approved. M0 done (owner played it). M1 done: on the owner's 3070 every bench scene stays above 220 fps; "all" (3,600 bodies spawned in one frame) dips to 24 fps briefly (report file still to come). **Now M2 (body tech) + early strength power:** body stack ported; gore pass done in the owner's order (bursts, more blood, guts/chunks, screen blood); super strength (punch/haymaker/grab/throw/slam) brought forward from M4 so the owner can test gore by hand; old corpses bake. Latest handover: `docs/handovers/m2-gore-and-strength.md`. A1–A3 and B (M3 first city) are built; **waiting on the owner's check-in** (`docs/handovers/m3-city.md`).
+Workflow: the game-forge skill in `skills/game-forge`. Current phase: **3 (Build)**. Plan approved. M0 done (owner played it). M1 done: on the owner's 3070 every bench scene stays above 220 fps; "all" (3,600 bodies spawned in one frame) dips to 24 fps briefly (report file still to come). **Now M2 (body tech) + early strength power:** body stack ported; gore pass done in the owner's order (bursts, more blood, guts/chunks, screen blood); super strength (punch/haymaker/grab/throw/slam) brought forward from M4 so the owner can test gore by hand; old corpses bake. Latest handover: `docs/handovers/m2-gore-and-strength.md`. A1–A3 and B (M3 first city) are built (owner check-in `docs/handovers/m3-city.md` still unanswered). **M4 first loop built overnight** (corruption/heat/desensitisation cues, police + player health, Rampage/Takedown scenarios with ranks): waiting on the owner (`docs/handovers/m4-first-loop.md`).
 
 ## Sister projects (same owner, reuse freely)
 - **Second-Hand** (`Daolyap/Second-Hand`): Godot 4.7.2 + Jolt first-person gore sandbox. Source of the body/ragdoll/dismemberment code, `body_damage`, the blood system, gibs, hitstop, the Blender MPFB2 body pipeline (`make_body.py`, `cut_body.py`), Mixamo retargeting and the whole `tools/` chain. Its CLAUDE.md "Rules that bite" apply here too; read it when porting.
@@ -24,7 +24,7 @@ Then tell the owner. Don't guess at performance from cloud numbers.
 - Run: `tools/run`
 - Tests (headless, fixed 60 fps, deterministic seed; filter with `TEST=a,b`): `tools/test`
 - Smoke (drives the real game under `xvfb-run -a`, exercises every debug menu row): `tools/smoke`
-- Screenshot a scenario: `tools/shot <scenario> <seconds> out.png [WxH]` (scenarios in `tests/shots.gd`: range, towers, tower_top, leap, perf, bench_*, gore, gore_multi, burst, wall_burst, rampage, face_burst, guts, baked). `WARP=<s>` simulates first with drawing off; `INF_FAST_RENDER=1` drops SSAO.
+- Screenshot a scenario: `tools/shot <scenario> <seconds> out.png [WxH]` (scenarios in `tests/shots.gd`: range, towers, tower_top, leap, perf, bench_*, gore, gore_multi, burst, wall_burst, rampage, face_burst, guts, baked, conscience (CORRUPTION=-100..100), city_police, city_takedown (SEED=n)). `WARP=<s>` simulates first with drawing off; `INF_FAST_RENDER=1` drops SSAO.
 - Record: `tools/record <scenario> <seconds> out.mp4 [fps] [WxH]` → also `out.sheet.png` (contact sheet)
 - Build: `tools/build [windows|linux]` → `build/windows/Infringe.exe`, `build/linux/Infringe.x86_64`, zips in `build/`; boots the Linux build as a check. Exports carry the `dev_menu` feature, so the debug menu ships in milestone builds.
 - CI (`.github/workflows/ci.yml`): test + smoke on every PR and on pushes to main, then a Windows build uploaded as the `Infringe-windows` artifact.
@@ -45,6 +45,7 @@ Then tell the owner. Don't guess at performance from cloud numbers.
 - `scripts/fx/viscera.gd` (guts ropes), `scripts/fx/screen_blood.gd` + `shaders/screen_blood.gdshader` (blood on the view).
 - `scripts/city/` (M3): `city.gd` (`City`: streams `CityGen` blocks around the camera, one build per frame, unloads far ones, keeps ~24 civilians on nearby pavements; skips the range area `RESERVED`; `START`), `city_chunk.gd` (ground + raised pavement, buildings, lamp MultiMesh, frozen parked cars), `city_building.gd` (intact proxy: box collider + shared-material box + occluder; `damage()` swaps in a `ChunkedBuilding`), `chunked_building.gd` (extends BenchBuilding: columns/slabs/facade panels built a few storeys per frame), `rubble.gd`. Rules: `scripts/sim/city_gen.gd`. Shaders `facade.gdshader` (world-space storeys/windows, instance tint), `street.gdshader`.
 - `scripts/npc/`: `civilian.gd` (`Civilian`: drives a Ragdoll via `home` + AnimRig clips, role "civilian"; calm → panic/flee; AI LOD by distance) and `crowd.gd` (`Crowd`: hears deaths, cuts, bursts and punches and alarms civilians in range with a distance delay; "crowd" tuning).
+- M4 loop: `scripts/sim/morality.gd` (corruption −100..+100, redemption cost, `innocent_feel`), `heat.gd` (0–5 stars, cools after a quiet spell), `scenario_state.gd` (+ `data/scenarios/*.json`: rampage, takedown). `scripts/game/conscience.gd` (`Conscience`: binds deaths by role, desecration and building damage to the rules; emits `acted`, `innocent_died`), `scripts/game/scenario.gd` (`Scenario`: runs one, F1 > Scenario; best scores in `user://infringe_profile.json`). `scripts/fx/desensitisation.gd` + `shaders/grade.gdshader` (morality grade, drain/warm cues, master-bus low-pass, tremor), `scripts/fx/tracers.gd` (one MultiMesh), `scripts/ui/hud.gd` (health, heat stars, corruption mark, objective line, marker, toasts). `scripts/npc/police.gd` (`Police` extends Civilian: pistol clip set, hitscan bursts; `passive` = gang waiting for contact), `scripts/npc/dispatch.gd` (officers per heat star). Reaper: `health`, `take_damage`, `down`, `revive`.
 - `assets/bodies/<variant>/` (generated; regenerate, never hand-edit), `assets/anim/mpfb_clips.glb` (Mixamo-derived: private repo only).
 - `scripts/player/reaper.gd`: first-person controller (intent-driven: `intent_source` for scripts and tests).
 - `scripts/world/test_range.gd`: M0 grey-box range (towers of known height, ramps, steps, walls with occluders, viewpoints).
@@ -115,6 +116,12 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - Release exports drop the debug menu unless the preset has the `dev_menu` custom feature (both presets do).
 - `InputSetup.ensure()` must run before anything reads actions; `Main._ready` and the Reaper tests call it.
 - Spawning the player exactly on a 10 m grid line shows a thick dark stripe in perspective; the spawn is offset to x 2.5.
+
+- Roles: `Ragdoll.spawn(parent, variant, xf, {"role": ..., "look": ...})` sets meta "role" (civilian, police, guilty) and `look_override` BEFORE build, so registered systems see them; capture/restore keep both. Untagged bodies (bench) never count for morality or heat.
+- Morality numbers follow PLAN D18: +100 is Destroyer. `innocent_feel` is judged before the kill is added.
+- Police shots raycast mask 1 only (world + the Reaper's capsule): bodies don't block or take police rounds.
+- Spawns (city people, police, gang) check `Civilian.spot_is_clear` (sphere at chest height vs world+bodies) and street level (< 0.5 m): bodies spawned inside a car or a person explode into the scenery.
+- `Crowd.alarm` reaches the "police" group too (it tells them where you are; gangs wake on it).
 
 ## User preferences
 - Pillars: replayability, physics, performance, gore, engagement, detail.

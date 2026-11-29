@@ -14,6 +14,7 @@ var bench: Bench
 var city: City
 var conscience: Conscience
 var hud: Hud
+var scenario: Scenario
 
 
 func _ready() -> void:
@@ -94,6 +95,9 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.name = "Hud"
 	add_child(hud)
+	scenario = Scenario.new()
+	scenario.name = "Scenario"
+	add_child(scenario)
 	player.downed.connect(_on_player_down)
 	perf.add_line("Police", func() -> String:
 		return "officers %d (want %d)  health %.0f/%.0f%s" % [dispatch.alive(), dispatch.wanted(), player.health, player.max_health, "  DOWN" if player.down else ""])
@@ -108,7 +112,8 @@ func _ready() -> void:
 ## Down: the authorities lose interest, you get back up (sandbox rules; a
 ## running scenario fails first, see Scenario).
 func _on_player_down() -> void:
-	hud.toast("Put down", Tuning.number("player.respawn_s", 3.0))
+	if not scenario.running():
+		hud.toast("Put down", Tuning.number("player.respawn_s", 3.0))
 	get_tree().create_timer(Tuning.number("player.respawn_s", 3.0), false).timeout.connect(func() -> void:
 		conscience.heat.clear()
 		player.revive())

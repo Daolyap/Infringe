@@ -206,7 +206,7 @@
     "engage_m": 32.0,
     "keep_m": 12.0,
     "run_speed": 4.6,
-    "shot_damage": 9.0,
+    "shot_damage": 7.0,
     "burst": 3,
     "burst_gap_s": 0.14,
     "rest_min_s": 0.8,
@@ -215,6 +215,7 @@
     "spread_far_deg": 1.8,
     "spread_near_deg": 0.9,
     "lod_m": 70.0,
-    "despawn_m": 180.0
+    "despawn_m": 180.0,
+    "gang_spread_mult": 1.6
   }
 }

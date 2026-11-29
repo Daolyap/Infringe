@@ -144,8 +144,13 @@ func _spawn_spot(eye: Vector3) -> Vector3:
 				cands.append(s)
 	if cands.is_empty():
 		return Vector3.INF
-	var p: Vector3 = cands[_rng.randi() % cands.size()]
-	return p + Vector3(_rng.randf_range(-2, 2), 0.16, _rng.randf_range(-1, 1))
+	var space := get_world_3d().direct_space_state
+	for i in 4:
+		var p: Vector3 = cands[_rng.randi() % cands.size()]
+		p += Vector3(_rng.randf_range(-2, 2), 0.16, _rng.randf_range(-1, 1))
+		if Civilian.spot_is_clear(space, p):
+			return p
+	return Vector3.INF
 
 
 ## A hit on whatever building contains `at` (punches, throws, slams).

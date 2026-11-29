@@ -61,6 +61,18 @@ func _ready() -> void:
 				anim.play("get_up", -1.0, "full", 0.05))
 
 
+## True if a person can stand at `p` (feet) without being inside a body, a
+## car or a wall: a 0.45 m sphere at chest height against world and bodies.
+static func spot_is_clear(space: PhysicsDirectSpaceState3D, p: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var sph := SphereShape3D.new()
+	sph.radius = 0.45
+	q.shape = sph
+	q.transform = Transform3D(Basis(), p + Vector3.UP * 1.1)
+	q.collision_mask = 1 | 2
+	return space.intersect_shape(q, 1).is_empty()
+
+
 ## Violence at `at`, heard after `delay` seconds.
 func alarm(at: Vector3, delay: float) -> void:
 	if not ragdoll.is_alive():

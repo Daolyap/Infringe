@@ -9,6 +9,7 @@ var conscience: Conscience
 var player: Node
 var objective := ""      ## top-centre line (Scenario sets it)
 var objective_sub := ""  ## second line: timer, score
+var marker := Vector3.INF  ## a world point to point at (scenario target), INF = none
 var _c: Control
 var _flash := 0.0        ## damage flash 0..1
 var _last_health := -1.0
@@ -17,6 +18,7 @@ var _toast_t := 0.0
 
 
 func _ready() -> void:
+	add_to_group("hud")
 	layer = 8
 	_c = Control.new()
 	_c.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -78,6 +80,8 @@ func _draw_hud() -> void:
 	if conscience:
 		_draw_heat(s)
 		_draw_corruption(s)
+	if marker != Vector3.INF:
+		_draw_marker(s, font)
 	if objective != "":
 		_text(font, objective, Vector2(s.x * 0.5, 40), 22, Color(1, 1, 1, 0.95))
 		if objective_sub != "":
@@ -117,6 +121,31 @@ func _draw_corruption(s: Vector2) -> void:
 	if t > 0.5:
 		col = Color(0.6, 0.6, 0.6).lerp(Color(0.75, 0.12, 0.08), (t - 0.5) * 2.0)
 	_c.draw_rect(Rect2(x0 + w * t - 2.0, y - 6.0, 4.0, 12.0), Color(col, 0.85))
+
+
+## A diamond over the target, or at the screen edge pointing to it, with the distance.
+func _draw_marker(s: Vector2, font: Font) -> void:
+	var cam := _c.get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var behind := cam.is_position_behind(marker)
+	var p := cam.unproject_position(marker)
+	var m := 40.0
+	var inside := not behind and p.x > m and p.x < s.x - m and p.y > m and p.y < s.y - m
+	if not inside:
+		var c := s * 0.5
+		var d := p - c
+		if behind:
+			d = -d
+		if d.length() < 1.0:
+			d = Vector2(0, 1)
+		var k := minf((s.x * 0.5 - m) / maxf(absf(d.x), 1e-3), (s.y * 0.5 - m) / maxf(absf(d.y), 1e-3))
+		p = c + d * k
+	var col := Color(0.95, 0.35, 0.25, 0.9)
+	var r := 9.0
+	_c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), col)
+	var dist := cam.global_position.distance_to(marker)
+	_text(font, "%d m" % int(dist), p + Vector2(0, 26), 14, Color(1, 1, 1, 0.85))
 
 
 func _star(c: Vector2, r: float, col: Color) -> void:

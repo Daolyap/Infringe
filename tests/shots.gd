@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown"]
 
 
 static func names() -> PackedStringArray:
@@ -90,6 +90,25 @@ static func build(scenario: String, root: Node) -> Callable:
 					done[0] = true
 					for p in ppl:
 						p.take_hit("torso_upper", 30000.0, true, p.segment_position("torso_upper"), Vector3(0, 0.2, -1), Vector3.ZERO)
+		if scenario == "city_takedown":
+			# A takedown: stand 18 m from the gang, facing them, HUD up.
+			var sc := main.scenario.start("takedown", int(OS.get_environment("SEED")) if OS.has_environment("SEED") else 31337)
+			var at := main.scenario.site
+			var from := at + (cs0 - at).normalized() * 18.0
+			from.y = cs0.y
+			r.global_transform = Transform3D(Basis(Vector3.UP, atan2(from.x - at.x, from.z - at.z)), from)
+			r.head.rotation.x = deg_to_rad(-3.0)
+			if OS.get_environment("DBG") != "":
+				main.conscience.acted.connect(func(a: String, p: Vector3) -> void: printerr("ACT %s at %s" % [a, p]))
+				for c in main.get_tree().get_nodes_in_group("ragdolls"):
+					var cr: Ragdoll = c
+					cr.impacted.connect(func(sg: String, e: float, p: Vector3, _n: Vector3, sp: float) -> void:
+						if e > 200: printerr("impact %s %s %.0f J at %s speed %.1f" % [cr.get_meta("role", ""), sg, e, p, sp]))
+					cr.hit_taken.connect(func(sg: String, e: float, p: Vector3, _d: Vector3) -> void:
+						if e > 200: printerr("hit %s %s %.0f J at %s" % [cr.get_meta("role", ""), sg, e, p]))
+			return func(_t: float) -> void:
+				r.health = maxf(r.health, 150.0)
+				sc.time_left = maxf(sc.time_left, 100.0)
 		if scenario == "city_police":
 			# Two stars: officers down the street open fire.
 			main.conscience.heat.add(2.2)
