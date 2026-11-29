@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park"]
 
 
 static func names() -> PackedStringArray:
@@ -140,6 +140,30 @@ static func build(scenario: String, root: Node) -> Callable:
 					done[0] = true
 					for p in ppl:
 						p.take_hit("torso_upper", 30000.0, true, p.segment_position("torso_upper"), Vector3(0, 0.2, -1), Vector3.ZERO)
+		if scenario == "city_park":
+			# The nearest park: stand at its edge looking in.
+			var best_c := Vector2i(0, 0)
+			var bd := INF
+			for dx in range(-6, 7):
+				for dz in range(-6, 7):
+					var cc := CityGen.coord_of(cs0) + Vector2i(dx, dz)
+					if City.reserved(cc):
+						continue
+					if main.city.gen.chunk(cc.x, cc.y)["kind"] == "park" and Vector2(dx, dz).length() < bd:
+						bd = Vector2(dx, dz).length()
+						best_c = cc
+			var o := Vector3(best_c.x * CityGen.CHUNK, 0, best_c.y * CityGen.CHUNK)
+			r.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(-135.0)), o + Vector3(9, 0.3, 9))
+			r.head.rotation.x = deg_to_rad(-4.0)
+			if OS.get_environment("VIEW") == "top":
+				r.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(180.0)), o + Vector3(50, 70, 0))
+				r.head.rotation.x = deg_to_rad(-60.0)
+			main.city.build_all_now()
+			var hold := r.global_position
+			return func(_t: float) -> void:
+				main.city.build_all_now()
+				r.global_position = hold
+				r.velocity = Vector3.ZERO
 		if scenario == "city_fly":
 			# Boosting low down a street.
 			r.global_position = cs0 + Vector3(0, 9, 30)

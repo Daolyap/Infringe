@@ -22,19 +22,48 @@ func _init(p_seed: int = 1) -> void:
 	seed_value = p_seed
 
 
-## {coord, origin (chunk corner, world), buildings: [{pos (centre on ground), size, floors, tint}],
-##  lamps: [Vector3], cars: [{pos, yaw}], spawns: [Vector3] (pavement points for people)}
+## {coord, origin (chunk corner, world), kind (downtown, residential,
+##  industrial, park, plaza), buildings: [{pos (centre on ground), size,
+##  floors, tint, style}], lamps: [Vector3], cars: [{pos, yaw}],
+##  spawns: [Vector3] (pavement and path points for people),
+##  trees: [{pos, h (height m), r (canopy radius), kind ("leafy"|"conifer"), seed}],
+##  props: [{type, pos, yaw}] (bench, bin, hydrant, shelter, light, planter, path, pond, monument, container, fence)}
 func chunk(cx: int, cz: int) -> Dictionary:
 	var rng := GameRng.new(seed_value).fork("chunk:%d,%d" % [cx, cz])
 	var origin := Vector3(cx * CHUNK, 0.0, cz * CHUNK)
 	var inner := ROAD * 0.5 + PAVEMENT  # lot starts here from the chunk edge
 	var lot := CHUNK - inner * 2.0
-	var out := {"coord": Vector2i(cx, cz), "origin": origin, "buildings": [], "lamps": [], "cars": [], "spawns": []}
+	var out := {"coord": Vector2i(cx, cz), "origin": origin, "buildings": [], "lamps": [], "cars": [], "spawns": [],
+		"trees": [], "props": [], "kind": "downtown"}
 	# Downtown is taller near the city's centre, lower further out (varied skyline).
 	var dist_k := clampf(1.0 - Vector2(cx, cz).length() / 25.0, 0.25, 1.0)
+	# District (its own random stream, so the rest of the block's layout is
+	# unchanged by adding kinds): parks and plazas anywhere, homes and
+	# industry further out, towers downtown (owner: "build out the world").
+	var kr := GameRng.new(seed_value).fork("kind:%d,%d" % [cx, cz])
+	var roll := kr.randf()
+	var kind := "downtown"
+	if roll < 0.1:
+		kind = "park"
+	elif roll < 0.16:
+		kind = "plaza"
+	elif dist_k < 0.5 and roll > 0.75:
+		kind = "industrial"
+	elif dist_k < 0.8 and roll > 0.4:
+		kind = "residential"
+	out["kind"] = kind
+	var deco := GameRng.new(seed_value).fork("deco:%d,%d" % [cx, cz])
+	if kind == "park" or kind == "plaza":
+		_open_space(out, origin, inner, lot, kind, deco)
+
 	# Split the lot into a grid of 1-3 x 1-3 parcels, each a building (or a gap).
 	var nx := rng.randi_range(1, 3)
 	var nz := rng.randi_range(1, 3)
+	if kind == "industrial":
+		nx = mini(nx, 2)
+		nz = mini(nz, 2)
+	if kind == "park" or kind == "plaza":
+		nx = 0
 	var gap := 2.0
 	var pw := (lot - gap * (nx - 1)) / nx
 	var pd := (lot - gap * (nz - 1)) / nz
@@ -46,6 +75,13 @@ func chunk(cx: int, cz: int) -> Dictionary:
 			var d := pd * rng.randf_range(0.75, 1.0)
 			var floors := int(round(lerpf(2.0, 24.0, pow(rng.randf(), 1.6) * dist_k)))
 			floors = maxi(floors, 2)
+			var style := -1  # the building picks
+			if kind == "residential":
+				floors = clampi(floors, 2, 7)
+				style = 3 if deco.randf() < 0.6 else 0
+			elif kind == "industrial":
+				floors = clampi(floors / 4, 1, 3)
+				style = 0
 			var px := inner + ix * (pw + gap) + pw * 0.5
 			var pz := inner + iz * (pd + gap) + pd * 0.5
 			out["buildings"].append({
@@ -53,6 +89,7 @@ func chunk(cx: int, cz: int) -> Dictionary:
 				"size": Vector3(w, floors * FLOOR_H, d),
 				"floors": floors,
 				"tint": TINTS[rng.randi_range(0, TINTS.size() - 1)],
+				"style": style,
 			})
 	# Street lamps along the pavement, every ~25 m on two sides of the block.
 	for i in 4:
@@ -66,6 +103,7 @@ func chunk(cx: int, cz: int) -> Dictionary:
 			out["cars"].append({"pos": origin + Vector3(t, 0.0, ROAD * 0.5 - 1.4), "yaw": PI * 0.5})
 		else:
 			out["cars"].append({"pos": origin + Vector3(ROAD * 0.5 - 1.4, 0.0, t), "yaw": 0.0})
+	_street_life(out, origin, kind, deco)
 	# Where people stand: on the pavement.
 	for i in 6:
 		var t := rng.randf_range(6.0, CHUNK - 6.0)
@@ -73,6 +111,85 @@ func chunk(cx: int, cz: int) -> Dictionary:
 		var off := ROAD * 0.5 + PAVEMENT * 0.5
 		out["spawns"].append(origin + (Vector3(t, 0.0, off) if along_x else Vector3(off, 0.0, t)))
 	return out
+
+
+## A park (grass, paths, trees, benches, maybe a pond) or a paved plaza
+## (planted trees, benches, a monument) filling the lot.
+func _open_space(out: Dictionary, origin: Vector3, inner: float, lot: float, kind: String, r: GameRng) -> void:
+	var c := origin + Vector3(CHUNK * 0.5, 0.0, CHUNK * 0.5)
+	var half := lot * 0.5
+	if kind == "park":
+		# Two paths crossing the park, a pond off to one side.
+		out["props"].append({"type": "path", "pos": c, "yaw": 0.0, "size": Vector3(3.0, 0.04, lot)})
+		out["props"].append({"type": "path", "pos": c, "yaw": 0.0, "size": Vector3(lot, 0.04, 3.0)})
+		var pond := Vector3.INF
+		if r.chance(0.5):
+			pond = c + Vector3(r.randf_range(-1, 1) * half * 0.5, 0.0, r.randf_range(-1, 1) * half * 0.5)
+			pond.x += signf(pond.x - c.x) * 8.0 if absf(pond.x - c.x) < 8.0 else 0.0
+			pond.z += signf(pond.z - c.z) * 8.0 if absf(pond.z - c.z) < 8.0 else 0.0
+			out["props"].append({"type": "pond", "pos": pond, "yaw": 0.0, "size": Vector3(r.randf_range(10, 16), 0.05, r.randf_range(8, 13))})
+		for i in r.randi_range(16, 28):
+			var p := c + Vector3(r.randf_range(-half + 2.0, half - 2.0), 0.0, r.randf_range(-half + 2.0, half - 2.0))
+			if absf(p.x - c.x) < 3.5 or absf(p.z - c.z) < 3.5:
+				continue  # off the paths
+			if pond != Vector3.INF and Vector2(p.x - pond.x, p.z - pond.z).length() < 9.0:
+				continue
+			out["trees"].append(_tree(p, r, 0.75))
+		for i in 6:
+			var along := r.randf_range(-half + 4.0, half - 4.0)
+			var on_x := i % 2 == 0
+			var p := c + (Vector3(along, 0, 2.4) if on_x else Vector3(2.4, 0, along))
+			out["props"].append({"type": "bench", "pos": p, "yaw": (PI if on_x else -PI * 0.5)})
+			out["spawns"].append(c + (Vector3(along, 0, 0) if on_x else Vector3(0, 0, along)))
+	else:
+		# A plaza: paving, planted trees in a ring, benches, a monument.
+		out["props"].append({"type": "monument", "pos": c, "yaw": r.randf() * TAU})
+		var n := r.randi_range(6, 10)
+		for i in n:
+			var a := TAU * i / n
+			var p := c + Vector3(cos(a), 0, sin(a)) * half * 0.62
+			out["props"].append({"type": "planter", "pos": p, "yaw": a})
+			out["trees"].append(_tree(p + Vector3(0, 0.45, 0), r, 0.6, "leafy"))
+			var bp := c + Vector3(cos(a + PI / n), 0, sin(a + PI / n)) * half * 0.45
+			out["props"].append({"type": "bench", "pos": bp, "yaw": -a - PI * 0.5})
+			out["spawns"].append(c + Vector3(cos(a), 0, sin(a)) * half * 0.3)
+
+
+func _tree(p: Vector3, r: GameRng, size_k := 1.0, kind := "") -> Dictionary:
+	var k := kind if kind != "" else ("conifer" if r.chance(0.25) else "leafy")
+	return {"pos": p, "h": r.randf_range(6.0, 11.0) * size_k, "r": r.randf_range(2.2, 3.6) * size_k, "kind": k, "seed": r.randi_range(0, 1 << 30)}
+
+
+## Pavement life: street trees (more in homes and parks, few downtown),
+## benches, bins, hydrants, a bus shelter, traffic lights at the corner.
+func _street_life(out: Dictionary, origin: Vector3, kind: String, r: GameRng) -> void:
+	var kerb := ROAD * 0.5 + 1.1
+	var back := ROAD * 0.5 + PAVEMENT - 0.7
+	var tree_gap := {"downtown": 22.0, "residential": 12.0, "industrial": 0.0, "park": 11.0, "plaza": 14.0}[kind] as float
+	for along_x in [true, false]:
+		var t := 9.0
+		while tree_gap > 0.0 and t < CHUNK - 9.0:
+			# Not on a lamp (they stand at 12.5, 37.5, ...).
+			if absf(fposmod(t - 12.5, 25.0)) > 3.0 and absf(fposmod(t - 12.5, 25.0)) < 22.0:
+				var p := origin + (Vector3(t, 0.0, kerb) if along_x else Vector3(kerb, 0.0, t))
+				out["trees"].append(_tree(p, r, 0.8 if kind == "downtown" else 0.9, "leafy"))
+			t += tree_gap * r.randf_range(0.85, 1.15)
+		for i in r.randi_range(1, 3):
+			var u := r.randf_range(8.0, CHUNK - 8.0)
+			var typ: String = ["bench", "bin", "bin", "hydrant"][r.randi_range(0, 3)]
+			var off := back if typ == "bench" else kerb + 0.3
+			var p := origin + (Vector3(u, 0.0, off) if along_x else Vector3(off, 0.0, u))
+			var yaw := PI if along_x else -PI * 0.5
+			out["props"].append({"type": typ, "pos": p, "yaw": yaw})
+	if r.chance(0.4) and kind != "industrial":
+		var u := r.randf_range(20.0, CHUNK - 20.0)
+		out["props"].append({"type": "shelter", "pos": origin + Vector3(u, 0.0, back - 0.3), "yaw": PI})
+	if kind == "industrial":
+		for i in r.randi_range(2, 6):
+			var p := origin + Vector3(r.randf_range(22.0, CHUNK - 22.0), 0.0, r.randf_range(22.0, CHUNK - 22.0))
+			out["props"].append({"type": "container", "pos": p, "yaw": r.randf() * PI})
+	# Traffic lights on this block's corner of the junction.
+	out["props"].append({"type": "light", "pos": origin + Vector3(ROAD * 0.5 + 0.5, 0.0, ROAD * 0.5 + 0.5), "yaw": PI * 0.25})
 
 
 ## Chunk coordinate containing world point `p`.

@@ -38,3 +38,31 @@ func test_skyline_varies() -> void:
 	note("%d buildings, %d different heights" % [n, heights.size()])
 	check(n > 60, "a city's worth of buildings")
 	check(heights.size() > 8, "a varied skyline")
+
+
+func test_districts_parks_and_greenery() -> void:
+	var g := CityGen.new(11)
+	var kinds := {}
+	var trees := 0
+	var props := 0
+	for cx in range(-6, 7):
+		for cz in range(-6, 7):
+			var c := g.chunk(cx, cz)
+			kinds[c["kind"]] = int(kinds.get(c["kind"], 0)) + 1
+			trees += c["trees"].size()
+			props += c["props"].size()
+			if c["kind"] == "park" or c["kind"] == "plaza":
+				check(c["buildings"].is_empty(), "%s %d,%d has no buildings" % [c["kind"], cx, cz])
+			# Trees are never in the road.
+			var o: Vector3 = c["origin"]
+			for t: Dictionary in c["trees"]:
+				var p: Vector3 = (t["pos"] as Vector3) - o
+				check(p.x > CityGen.ROAD * 0.5 and p.z > CityGen.ROAD * 0.5 and p.x < CityGen.CHUNK - CityGen.ROAD * 0.5 and p.z < CityGen.CHUNK - CityGen.ROAD * 0.5,
+					"tree off the road in %d,%d" % [cx, cz])
+	note("kinds %s, trees %d, props %d over 169 blocks" % [str(kinds), trees, props])
+	for k in ["downtown", "residential", "park", "plaza"]:
+		check(kinds.has(k), "has %s blocks" % k)
+	check(trees > 169 * 6, "a green city")
+	var a := g.chunk(2, 3)
+	var b := CityGen.new(11).chunk(2, 3)
+	check(a["trees"].size() == b["trees"].size() and a["kind"] == b["kind"], "deterministic")

@@ -19,6 +19,8 @@ var _pending: Array = []  # [at, radius, push] to apply once chunked
 var trim: Array = []
 ## Facade style for the shader: 0 punched windows, 1 tall, 2 ribbon, 3 brick.
 var style := 0
+## The district's choice of facade (-1: the building picks from its seed).
+var spec_style := -1
 
 
 func _ready() -> void:
@@ -61,7 +63,10 @@ func _exit_tree() -> void:
 ## Build the trim once the building is placed (deterministic from where it stands).
 func make_trim() -> void:
 	var sd := absi(hash(Vector2i(roundi(global_position.x), roundi(global_position.z))))
-	style = sd % 4
+	if spec_style < 0:
+		style = sd % 4
+	else:
+		style = spec_style
 	var mi := get_node_or_null("Mesh") as MeshInstance3D
 	if mi:
 		mi.set_instance_shader_parameter("style", float(style))

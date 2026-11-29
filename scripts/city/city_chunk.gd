@@ -25,11 +25,14 @@ func build() -> void:
 	var c := CityGen.CHUNK
 	var raise := CityGen.ROAD * 0.5
 	_slab(ground, o + Vector3(c * 0.5, -0.25, c * 0.5), Vector3(c, 0.5, c))
-	_slab(ground, o + Vector3(c * 0.5, 0.075, c * 0.5), Vector3(c - raise * 2.0, 0.15, c - raise * 2.0))
+	var lot_slab := _slab(ground, o + Vector3(c * 0.5, 0.075, c * 0.5), Vector3(c - raise * 2.0, 0.15, c - raise * 2.0))
+	if spec.get("kind", "") == "park":
+		lot_slab.material_override = _grass()
 	for b: Dictionary in spec["buildings"]:
 		var cb := CityBuilding.new()
 		cb.size = b["size"]
 		cb.tint = b["tint"]
+		cb.spec_style = int(b.get("style", -1))
 		cb.material = facade_mat
 		add_child(cb)
 		cb.global_position = (b["pos"] as Vector3) + Vector3(0, 0.15, 0)
@@ -37,6 +40,7 @@ func build() -> void:
 		buildings.append(cb)
 	rebuild_trim()
 	_lamps(spec["lamps"])
+	StreetProps.build(self, spec)
 	for car: Dictionary in spec["cars"]:
 		_car(car["pos"], car["yaw"])
 
@@ -64,7 +68,29 @@ func rebuild_trim() -> void:
 	_trim.mesh = st.commit() if any else null
 
 
-func _slab(body: StaticBody3D, centre: Vector3, size: Vector3) -> void:
+static var _grass_mat: ShaderMaterial
+
+
+static func _grass() -> ShaderMaterial:
+	if _grass_mat == null:
+		var sh := Shader.new()
+		sh.code = """shader_type spatial;
+varying vec3 wp;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float k = n(wp.xz * 0.35) * 0.6 + n(wp.xz * 2.1) * 0.3 + h(floor(wp.xz * 9.0)) * 0.1;
+	ALBEDO = mix(vec3(0.16, 0.25, 0.09), vec3(0.3, 0.36, 0.14), k);
+	ROUGHNESS = 0.95;
+}"""
+		_grass_mat = ShaderMaterial.new()
+		_grass_mat.shader = sh
+	return _grass_mat
+
+
+func _slab(body: StaticBody3D, centre: Vector3, size: Vector3) -> MeshInstance3D:
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size
@@ -78,6 +104,7 @@ func _slab(body: StaticBody3D, centre: Vector3, size: Vector3) -> void:
 	mi.material_override = street_mat
 	body.add_child(mi)
 	mi.global_position = centre
+	return mi
 
 
 func _lamps(points: Array) -> void:

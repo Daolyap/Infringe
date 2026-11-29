@@ -140,6 +140,8 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - CPU profiling: `Prof` (scripts/core/prof.gd; off by default) wraps the per-frame callbacks of ragdoll, civilian, police, blood, gibs, lod, corpse_keeper, traffic, city, conscience; `PERF_CITY=1 TEST=perf_city tools/test` prints ms/frame per system. Total physics/process times on this cloud CPU swing by 10x (medians of 15 vs 100 ms in back-to-back runs): attribute with Prof, never with totals.
 - Animation LOD (`Ragdoll.lod_every`, `lod.anim_near_m`/`anim_mid_m`): healthy bodies far or out of view pose/drive/animate every 2-8 ticks; their skeletons redraw only when posed. Halved ragdoll+civilian script time (2.4+2.3 -> 1.1+1.1 ms with 24 walking).
 - Rubble: box colliders on lumpy meshes, at most `destruction.rubble_max` per piece (1 far away), spawned `rubble_per_frame` at a time from a queue; debris/chunk active budgets 120/160 (owner: debris lag).
+- Districts and greenery: `CityGen.chunk` has `kind` (downtown, residential, industrial, park, plaza; own random streams "kind:"/"deco:" so building layouts didn't change), `trees` and `props`; `scripts/city/street_props.gd` builds them per block as ONE vertex-coloured mesh (+ water surface) and ONE static body. Parks use a grass shader on the lot slab. Residential favours brick (`style` in the building spec).
+- Owner directive (round 2): keep building out the world and core systems; do NOT pause or ask him to test until he says so. Third-person: not now.
 - `Crowd.alarm` reaches the "police" group too (it tells them where you are; gangs wake on it).
 
 ## User preferences
