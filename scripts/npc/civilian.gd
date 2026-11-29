@@ -110,6 +110,12 @@ func alarm(at: Vector3, delay: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	var _pt := Prof.t0()
+	_prof_physics_process(dt)
+	Prof.add("civilian", _pt)
+
+
+func _prof_physics_process(dt: float) -> void:
 	if not is_instance_valid(ragdoll) or not ragdoll.is_alive() or anim == null:
 		return
 	# AI LOD: far away, think in coarse steps.
@@ -196,7 +202,16 @@ func _walk(dir: Vector3, spd: float, dt: float, face := Vector3.ZERO) -> void:
 	_vel = _vel.lerp(step_v / maxf(dt, 1e-4), 0.25)
 
 
+var _anim_acc := 0.0
+
+
 func _drive(dt: float) -> void:
+	# Animation LOD: sample the clips only on ticks the body is driven.
+	_anim_acc += dt
+	if not ragdoll.lod_due():
+		return
+	dt = _anim_acc
+	_anim_acc = 0.0
 	var yaw := ragdoll.home.basis.get_euler().y
 	var fwd := Vector3(sin(yaw), 0, cos(yaw))
 	var right := Vector3(-cos(yaw), 0, sin(yaw))

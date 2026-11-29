@@ -160,6 +160,12 @@ func _on_gib_contact(_other: Node, b: RigidBody3D) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	var _pt := Prof.t0()
+	_prof_physics_process(dt)
+	Prof.add("gibs", _pt)
+
+
+func _prof_physics_process(dt: float) -> void:
 	var keep: Array[RigidBody3D] = []
 	for b in live:
 		if not is_instance_valid(b):

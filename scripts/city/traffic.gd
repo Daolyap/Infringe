@@ -46,6 +46,12 @@ func _eye() -> Vector3:
 
 
 func _physics_process(dt: float) -> void:
+	var _pt := Prof.t0()
+	_prof_physics_process(dt)
+	Prof.add("traffic", _pt)
+
+
+func _prof_physics_process(dt: float) -> void:
 	_t -= dt
 	if _t <= 0.0:
 		_t = 0.5

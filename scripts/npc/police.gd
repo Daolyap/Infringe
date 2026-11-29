@@ -68,6 +68,12 @@ func alarm(at: Vector3, _delay: float) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	var _pt := Prof.t0()
+	_prof_physics_process(dt)
+	Prof.add("police", _pt)
+
+
+func _prof_physics_process(dt: float) -> void:
 	if not is_instance_valid(ragdoll) or not ragdoll.is_alive() or anim == null:
 		return
 	if target == null or not is_instance_valid(target):

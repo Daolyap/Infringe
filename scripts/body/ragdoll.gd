@@ -92,6 +92,15 @@ var _kin_blend := 1.0
 var _phys_t := 0.0
 var _down_t := 0.0
 var _kin_vel: Dictionary = {}
+## Animation LOD (owner: lag with a city full of people): a healthy body
+## far away or behind you is posed and driven every `lod_every` ticks, not
+## every tick (1 near, 2 mid, 4 far, doubled out of view). Its AI animates
+## at the same rate (Civilian). Re-judged every ~20 ticks.
+var lod_every := 1
+var _lod_phase := 0
+var _lod_dt := 0.0
+var _lod_judge := 0
+var _vis_dirty := true
 ## Collision exceptions with corpses this body spawned inside; dropped after a
 ## second, once it has stood clear (corpses are cover, never ghosts).
 var _spawn_exceptions: Array = []
@@ -620,6 +629,44 @@ func is_alive() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	var _pt := Prof.t0()
+	_prof_physics_process(delta)
+	Prof.add("ragdoll.physics", _pt)
+
+
+## Is this a tick on which this body is posed and driven (animation LOD)?
+func lod_due() -> bool:
+	return lod_every <= 1 or (Engine.get_physics_frames() + _lod_phase) % lod_every == 0
+
+
+func _judge_lod() -> void:
+	_lod_judge -= 1
+	if _lod_judge > 0:
+		return
+	_lod_judge = 20
+	_lod_phase = get_instance_id() % 8
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null or not damage.alive or not kinematic:
+		lod_every = 1
+		return
+	var to := home.origin - cam.global_position
+	var d := to.length()
+	var near := Tuning.number("lod.anim_near_m", 22.0)
+	var mid := Tuning.number("lod.anim_mid_m", 55.0)
+	var n := 1 if d < near else (2 if d < mid else 4)
+	if d > 8.0 and (-cam.global_basis.z).dot(to / maxf(d, 0.01)) < 0.2:
+		n *= 2  # out of view
+	lod_every = mini(n, 8)
+
+
+func _prof_physics_process(delta: float) -> void:
+	_judge_lod()
+	if lod_every > 1 and kinematic and damage.alive and _pending_impulses.is_empty():
+		if not lod_due():
+			_lod_dt += delta
+			return
+		delta += _lod_dt
+		_lod_dt = 0.0
 	if not _spawn_exceptions.is_empty():
 		_drop_spawn_exceptions(delta)
 	if not _pending_impulses.is_empty():
@@ -742,7 +789,7 @@ func _settle(delta: float) -> void:
 		frozen = true
 		for seg: String in bodies:
 			var b: RigidBody3D = bodies[seg]
-			b.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+			b.freeze_mode = _corpse_freeze_mode()
 			b.freeze = true
 
 
@@ -841,6 +888,12 @@ func _destroy_quietly(seg: String) -> void:
 
 ## Freeze a corpse where it lies right now (a rewind does this to every corpse:
 ## the dead are part of the room's record, and the living must not shove them).
+## A settled corpse is static scenery to the physics engine (cheap: Jolt's
+## static layer), not kinematic (which kept 30 corpses costing ~7 ms a step).
+static func _corpse_freeze_mode() -> RigidBody3D.FreezeMode:
+	return RigidBody3D.FREEZE_MODE_STATIC if Tuning.number("lod.corpse_static", 1.0) > 0.5 else RigidBody3D.FREEZE_MODE_KINEMATIC
+
+
 func settle_now() -> void:
 	if damage.alive or frozen or hooked:
 		return
@@ -848,7 +901,7 @@ func settle_now() -> void:
 	frozen = true
 	for seg: String in bodies:
 		var b: RigidBody3D = bodies[seg]
-		b.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		b.freeze_mode = _corpse_freeze_mode()
 		b.freeze = true
 
 
@@ -1125,6 +1178,7 @@ func _drive_kinematic(delta: float) -> void:
 		var nx := want if _kin_blend >= 1.0 else cur.interpolate_with(want, clampf(_kin_blend * 1.5, 0.0, 1.0))
 		_kin_vel[seg] = (nx.origin - cur.origin) / maxf(delta, 1e-4)
 		sb.global_transform = nx
+	_vis_dirty = true
 
 
 ## A staggered body may rejoin the animation once it is upright, steady and
@@ -1222,7 +1276,17 @@ func sever(seg: String) -> Node3D:
 # --- Presentation ----------------------------------------------------------
 
 func _process(_delta: float) -> void:
+	var _pt := Prof.t0()
+	_prof_process(_delta)
+	Prof.add("ragdoll.visual", _pt)
+
+
+func _prof_process(_delta: float) -> void:
 	var moving := not frozen or _wounds_dirty
+	# Animation LOD: a far body's skeleton follows only when its pose changed.
+	if moving and lod_every > 1 and kinematic and not _wounds_dirty and not _vis_dirty:
+		return
+	_vis_dirty = false
 	for v in visuals:
 		if moving:
 			_drive(v)

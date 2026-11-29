@@ -49,13 +49,13 @@
         "baked": 400
       },
       "chunk": {
-        "active": 250,
+        "active": 160,
         "frozen": 400,
         "baked": 4000
       },
       "debris": {
-        "active": 250,
-        "frozen": 150,
+        "active": 120,
+        "frozen": 120,
         "baked": 3000
       },
       "viscera": {
@@ -79,14 +79,21 @@
     "corpse_restores_per_check": 2,
     "corpse_hard_cap_min": 40,
     "stills_per_check": 2,
-    "still_shadow_m": 20.0
+    "still_shadow_m": 20.0,
+    "corpse_static": 1.0,
+    "anim_near_m": 22.0,
+    "anim_mid_m": 55.0
   },
   "destruction": {
     "shatter_dv": 6.0,
     "dust_merge_m": 6.0,
     "dust_merge_ms": 900.0,
     "panel_crumble": 0.55,
-    "dust_reuse_ms": 3500.0
+    "dust_reuse_ms": 3500.0,
+    "rubble_per_m3": 0.8,
+    "rubble_max": 5,
+    "rubble_far_m": 45.0,
+    "rubble_per_frame": 12
   },
   "body": {
     "kinematic": 1.0,

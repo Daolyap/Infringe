@@ -21,7 +21,11 @@ func _ready() -> void:
 		var size := Vector3(0.22 + i * 0.1, 0.14 + i * 0.06, 0.26 + i * 0.09) * _rng.randf_range(0.85, 1.25)
 		var m := _lump(size)
 		_meshes.append(m)
-		_shapes.append(m.create_convex_shape(true, true))
+		# A box collider: lumps only need to tumble and pile; convex hulls on
+		# hundreds of them were a big part of collapse lag (owner).
+		var bx := BoxShape3D.new()
+		bx.size = m.get_aabb().size * 0.85
+		_shapes.append(bx)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.5, 0.48, 0.45)
 	mat.roughness = 0.95
@@ -59,13 +63,38 @@ func _lump(size: Vector3) -> ArrayMesh:
 
 ## Smash a piece `size` at `at` into chunks thrown along `push`. With a
 ## `facade` material (the city's), half the chunks wear the building's look.
+var _queue: Array = []  # bursts waiting for this frame's spawn budget
+
+
 func burst(at: Vector3, size: Vector3, push: Vector3, tint := Color(0.6, 0.58, 0.54), facade: Material = null, style := 0) -> void:
-	var lod := get_tree().get_first_node_in_group("physics_lod") as PhysicsLod
-	var n := clampi(int(size.x * size.y * size.z * 2.0), 2, 10)
+	var n := clampi(int(size.x * size.y * size.z * Tuning.number("destruction.rubble_per_m3", 0.8)), 1, int(Tuning.number("destruction.rubble_max", 5)))
 	var cam := get_viewport().get_camera_3d()
-	if cam and cam.global_position.distance_to(at) > 60.0:
-		n = maxi(1, n / 3)
+	if cam and cam.global_position.distance_to(at) > Tuning.number("destruction.rubble_far_m", 45.0):
+		n = 1
 	for i in n:
+		_queue.append([at, size, push, tint, facade, style])
+
+
+## A collapse shatters hundreds of pieces in a few frames: spawn the rubble a
+## few lumps per frame (destruction.rubble_per_frame), not all at once.
+func _physics_process(_dt: float) -> void:
+	var budget := int(Tuning.number("destruction.rubble_per_frame", 12))
+	while budget > 0 and not _queue.is_empty():
+		var q: Array = _queue.pop_front()
+		_spawn(q[0], q[1], q[2], q[3], q[4], q[5])
+		budget -= 1
+	# A huge backlog is stale by now: drop the oldest.
+	if _queue.size() > 400:
+		_queue = _queue.slice(_queue.size() - 400)
+
+
+func clear() -> void:
+	_queue.clear()
+
+
+func _spawn(at: Vector3, size: Vector3, push: Vector3, tint: Color, facade: Material, style: int) -> void:
+	var lod := get_tree().get_first_node_in_group("physics_lod") as PhysicsLod
+	for i in 1:
 		var d := RigidBody3D.new()
 		var k := _rng.randi() % _meshes.size()
 		var m := _meshes[k]

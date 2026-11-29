@@ -250,6 +250,12 @@ func spray(p: Vector3, dir: Vector3, count: int, v_min: float, v_max: float, con
 # --- Simulation ------------------------------------------------------------
 
 func _physics_process(dt: float) -> void:
+	var _pt := Prof.t0()
+	_prof_physics_process(dt)
+	Prof.add("blood", _pt)
+
+
+func _prof_physics_process(dt: float) -> void:
 	_update_bleeders(dt)
 	_update_drops(dt)
 

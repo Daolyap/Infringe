@@ -148,6 +148,12 @@ func clear() -> void:
 
 
 func _physics_process(dt: float) -> void:
+	var _pt := Prof.t0()
+	_prof_physics_process(dt)
+	Prof.add("lod", _pt)
+
+
+func _prof_physics_process(dt: float) -> void:
 	if _order.is_empty():
 		return
 	var n := mini(_order.size(), int(Tuning.number("lod.checks_per_tick", 400)))

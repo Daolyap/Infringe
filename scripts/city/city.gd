@@ -78,6 +78,12 @@ static func reserved(c: Vector2i) -> bool:
 
 
 func _process(dt: float) -> void:
+	var _pt := Prof.t0()
+	_prof_process(dt)
+	Prof.add("city", _pt)
+
+
+func _prof_process(dt: float) -> void:
 	_t -= dt
 	if _t <= 0.0:
 		_t = 0.25
