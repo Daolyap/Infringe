@@ -36,6 +36,12 @@ func _ready() -> void:
 	var desens := Desensitisation.new()
 	desens.name = "Desensitisation"
 	add_child(desens)
+	var tracers := Tracers.new()
+	tracers.name = "Tracers"
+	add_child(tracers)
+	var dispatch := Dispatch.new()
+	dispatch.name = "Dispatch"
+	add_child(dispatch)
 	var crowd := Crowd.new()
 	crowd.name = "Crowd"
 	add_child(crowd)
@@ -88,12 +94,24 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.name = "Hud"
 	add_child(hud)
+	player.downed.connect(_on_player_down)
+	perf.add_line("Police", func() -> String:
+		return "officers %d (want %d)  health %.0f/%.0f%s" % [dispatch.alive(), dispatch.wanted(), player.health, player.max_health, "  DOWN" if player.down else ""])
 	var tuning := TuningPanel.new()
 	tuning.name = "TuningPanel"
 	add_child(tuning)
 	add_child(_crosshair())
 	if DisplayServer.get_name() != "headless" and not OS.has_environment("INF_FIXED_FPS"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Down: the authorities lose interest, you get back up (sandbox rules; a
+## running scenario fails first, see Scenario).
+func _on_player_down() -> void:
+	hud.toast("Put down", Tuning.number("player.respawn_s", 3.0))
+	get_tree().create_timer(Tuning.number("player.respawn_s", 3.0), false).timeout.connect(func() -> void:
+		conscience.heat.clear()
+		player.revive())
 
 
 func _process(_dt: float) -> void:

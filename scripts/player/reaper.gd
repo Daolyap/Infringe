@@ -14,6 +14,10 @@ extends CharacterBody3D
 signal landed(impact_speed: float)
 signal leapt(speed: float)
 signal slammed(impact_speed: float)
+## Health changed by `amount` (negative: hurt) from `from` (world, the source).
+signal hurt(amount: float, from: Vector3)
+## Health ran out: the Reaper is down until `revive()`.
+signal downed
 
 const EYE_HEIGHT := 1.65
 const HEIGHT := 1.85
@@ -43,6 +47,12 @@ var _fall_speed := 0.0
 var _shake := 0.0
 var _mouse_delta := Vector2.ZERO
 var _leap_charge := 0.0
+## Health (M4): tough, not invulnerable. Regenerates after a quiet spell
+## ("player.max_health", "regen_delay_s", "regen_per_s").
+var max_health := 400.0
+var health := 400.0
+var down := false
+var _regen_wait := 0.0
 
 
 func _ready() -> void:
@@ -64,6 +74,8 @@ func _ready() -> void:
 	camera.far = 4000.0
 	camera.fov = Tuning.number("player.fov", 90.0)
 	head.add_child(camera)
+	max_health = Tuning.number("player.max_health", 400.0)
+	health = max_health
 	var strength := Strength.new()
 	strength.name = "Strength"
 	add_child(strength)
@@ -102,7 +114,10 @@ func read_intent() -> Dictionary:
 
 func _physics_process(dt: float) -> void:
 	var it := read_intent()
+	if down:
+		it = {"look": it.get("look", Vector2.ZERO)}
 	intent = it
+	_regen(dt)
 	_look(it.get("look", Vector2.ZERO))
 	var on_floor := is_on_floor()
 	_move(dt, it, on_floor)
@@ -209,6 +224,40 @@ func _feel(dt: float, it: Dictionary) -> void:
 	_shake = maxf(0.0, _shake - Tuning.number("feel.shake_decay", 6.0) * _shake * dt)
 	camera.h_offset = FxRng.randf_range(-1.0, 1.0) * _shake
 	camera.v_offset = FxRng.randf_range(-1.0, 1.0) * _shake
+
+
+## Take `amount` damage from `from` (a gunshot, a blast).
+func take_damage(amount: float, from: Vector3) -> void:
+	if down or amount <= 0.0:
+		return
+	health = maxf(0.0, health - amount)
+	_regen_wait = Tuning.number("player.regen_delay_s", 4.0)
+	add_shake(minf(0.02 + amount / 2000.0, 0.06))
+	Sfx.at(self, "player_hurt", global_position)
+	hurt.emit(-amount, from)
+	if health <= 0.0:
+		down = true
+		Sfx.at(self, "player_down", global_position)
+		downed.emit()
+
+
+## Back on your feet with full health.
+func revive() -> void:
+	down = false
+	health = max_health
+	_regen_wait = 0.0
+	head.rotation.z = 0.0
+
+
+func _regen(dt: float) -> void:
+	if down:
+		# Slump: the view tips over while you're down.
+		head.rotation.z = lerpf(head.rotation.z, deg_to_rad(70.0), 1.0 - exp(-3.0 * dt))
+		return
+	if _regen_wait > 0.0:
+		_regen_wait -= dt
+	elif health < max_health:
+		health = minf(max_health, health + Tuning.number("player.regen_per_s", 40.0) * dt)
 
 
 ## Camera shake from outside (punch impacts, shockwaves), in metres of offset.

@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police"]
 
 
 static func names() -> PackedStringArray:
@@ -90,6 +90,18 @@ static func build(scenario: String, root: Node) -> Callable:
 					done[0] = true
 					for p in ppl:
 						p.take_hit("torso_upper", 30000.0, true, p.segment_position("torso_upper"), Vector3(0, 0.2, -1), Vector3.ZERO)
+		if scenario == "city_police":
+			# Two stars: officers down the street open fire.
+			main.conscience.heat.add(2.2)
+			var prng := RandomNumberGenerator.new()
+			prng.seed = 11
+			for i in 3:
+				var cop := Police.spawn_officer(main.city, Transform3D(Basis(), cs0 + Vector3(-3 + i * 3, 0, -1 - i * 2)), prng)
+				main.get_node("Dispatch").officers.append(cop)
+			r.global_transform = Transform3D(Basis(), cs0 + Vector3(0, 0, 9))
+			r.head.rotation.x = deg_to_rad(-4.0)
+			return func(_t: float) -> void:
+				r.health = maxf(r.health, 200.0)
 		return Callable()
 	if scenario == "conscience":
 		# An innocent killed in front of you; CORRUPTION=<-100..100> sets how it lands.

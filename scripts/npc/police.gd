@@ -1,0 +1,245 @@
+class_name Police
+extends Civilian
+## A police officer (heat 1, M4). Same body and motion as a civilian (the
+## pistol clip set, a navy uniform tint), different head:
+##
+##   respond  run toward the Reaper (or where they were last seen)
+##   engage   in range with a clear line: stop, face, aim, fire in bursts
+##            (hitscan from the gun with spread: tighter close up, looser
+##            the faster you move), take a breath, repeat
+##   leave    heat dropped to 0: walk off and get despawned by Dispatch
+##
+## Police never panic. Shots alarm nearby civilians. Numbers: "police".
+
+const UNIFORM := {"cloth": Color(0.22, 0.27, 0.42), "shoes": Color(0.25, 0.25, 0.25)}
+
+var target: Node3D
+var _aim := 0.0
+var _burst_left := 0
+var _shot_t := 0.0
+var _rest := 0.0
+var _last_seen := Vector3.INF
+var _sees := false
+var _gun: Node3D
+var _gun_dir := Vector3.FORWARD  ## barrel direction in the hand's frame
+
+
+static func spawn_officer(parent: Node, xf: Transform3D, rng: RandomNumberGenerator) -> Police:
+	var p := Police.new()
+	p.name = "Police"
+	p.anim_role = "police"
+	var r := Ragdoll.spawn(parent, Ragdoll.random_civilian(rng), xf, {"role": "police", "look": UNIFORM})
+	p.ragdoll = r
+	r.add_child(p)
+	return p
+
+
+func _ready() -> void:
+	super._ready()
+	add_to_group("police")
+	_run_speed = Tuning.number("police.run_speed", 4.6) * _rng.randf_range(0.9, 1.1)
+	_rest = _rng.randf_range(0.2, 1.0)
+	_make_gun()
+
+
+## Police don't panic; violence only tells them where you are.
+func alarm(at: Vector3, _delay: float) -> void:
+	if state == "calm":
+		_last_seen = at
+
+
+func _physics_process(dt: float) -> void:
+	if not is_instance_valid(ragdoll) or not ragdoll.is_alive() or anim == null:
+		return
+	if target == null or not is_instance_valid(target):
+		target = get_tree().get_first_node_in_group("player") as Node3D
+	var cam := get_viewport().get_camera_3d()
+	var far := cam != null and cam.global_position.distance_to(ragdoll.home.origin) > Tuning.number("police.lod_m", 70.0)
+	_think_acc += dt
+	if far and _think_acc < 0.2:
+		_drive(dt)
+		return
+	var step := _think_acc
+	_think_acc = 0.0
+	if state == "leave" or target == null or bool(target.get("down")):
+		state = "leave"
+		_leave(step)
+	else:
+		_hunt(step)
+	_drive(dt)
+
+
+func give_up() -> void:
+	state = "leave"
+
+
+func _eye() -> Vector3:
+	return ragdoll.segment_position("head") if ragdoll.bodies.has("head") else ragdoll.home.origin + Vector3.UP * 1.6
+
+
+func _target_point() -> Vector3:
+	return target.global_position + Vector3.UP * 1.2
+
+
+func _line_of_sight() -> bool:
+	var q := PhysicsRayQueryParameters3D.create(_eye(), _target_point(), 1)
+	var hit := ragdoll.get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.is_empty() or hit["collider"] == target
+
+
+func _hunt(dt: float) -> void:
+	state = "respond"
+	var me := ragdoll.home.origin
+	var to := _target_point() - me
+	to.y = 0.0
+	var d := to.length()
+	_sees = d < Tuning.number("police.engage_m", 32.0) * 1.5 and _line_of_sight()
+	if _sees:
+		_last_seen = target.global_position
+	var can_fight := ragdoll.bodies.has("hand_r") and not ragdoll.damage.severed.has("hand_r") \
+			and not ragdoll.damage.severed.has("forearm_r") and not ragdoll.damage.severed.has("upperarm_r") \
+			and not ragdoll.damage.destroyed.has("hand_r")
+	if _sees and d < Tuning.number("police.engage_m", 32.0) and can_fight:
+		state = "engage"
+		# Close the gap a little if you're far, back off if you're on top of them.
+		var keep := Tuning.number("police.keep_m", 12.0)
+		var dir := Vector3.ZERO
+		var spd := 0.0
+		if d < keep * 0.5:
+			dir = -to.normalized()
+			spd = 1.4
+		_walk(dir, spd, dt)
+		_face(to, dt)
+		_shoot(dt, d)
+		return
+	_aim = 0.0
+	var goal := _last_seen if _last_seen != Vector3.INF else target.global_position
+	var go := goal - me
+	go.y = 0.0
+	if go.length() < 2.0:
+		_walk(Vector3.ZERO, 0.0, dt)
+		_last_seen = target.global_position  # lost them: head for where they really are
+		return
+	var dir := _steer(go.normalized())
+	_walk(dir, _run_speed, dt)
+
+
+func _leave(dt: float) -> void:
+	_aim = 0.0
+	if target == null:
+		_walk(Vector3.ZERO, 0.0, dt)
+		return
+	var away := ragdoll.home.origin - target.global_position
+	away.y = 0.0
+	if away.length() < 0.1:
+		away = Vector3.FORWARD
+	_walk(_steer(away.normalized()), 1.4, dt)
+
+
+## Feel ahead for walls and slide along them (same as a fleeing civilian).
+func _steer(dir: Vector3) -> Vector3:
+	var me := ragdoll.home.origin
+	var q := PhysicsRayQueryParameters3D.create(me + Vector3.UP, me + Vector3.UP + dir * 2.5, WALL_MASK)
+	var hit := ragdoll.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or hit["collider"] == target:
+		return dir
+	var n: Vector3 = hit["normal"]
+	n.y = 0.0
+	var along := dir - n * dir.dot(n)
+	return (along.normalized() if along.length() > 0.1 else n.cross(Vector3.UP)).normalized()
+
+
+func _face(to: Vector3, dt: float) -> void:
+	var home := ragdoll.home
+	var yaw := lerp_angle(home.basis.get_euler().y, atan2(to.x, to.z), 1.0 - exp(-10.0 * dt))
+	ragdoll.home = Transform3D(Basis(Vector3.UP, yaw), home.origin)
+
+
+func _shoot(dt: float, dist: float) -> void:
+	_aim += dt
+	if _aim < Tuning.number("police.aim_s", 0.7):
+		return
+	if _burst_left <= 0:
+		_rest -= dt
+		if _rest > 0.0:
+			return
+		_burst_left = int(Tuning.number("police.burst", 3)) - _rng.randi_range(0, 1)
+		_shot_t = 0.0
+	_shot_t -= dt
+	if _shot_t > 0.0:
+		return
+	_shot_t = Tuning.number("police.burst_gap_s", 0.14) * _rng.randf_range(0.8, 1.3)
+	_burst_left -= 1
+	if _burst_left <= 0:
+		_rest = _rng.randf_range(Tuning.number("police.rest_min_s", 0.8), Tuning.number("police.rest_max_s", 1.8))
+	fire(dist)
+
+
+## One round at the Reaper. Returns true on a hit.
+func fire(dist: float) -> bool:
+	var muzzle := muzzle_point()
+	var aim_at := _target_point() + Vector3.UP * _rng.randf_range(-0.4, 0.4)
+	var spread := lerpf(Tuning.number("police.spread_near_deg", 0.9), Tuning.number("police.spread_far_deg", 1.8), clampf(dist / 40.0, 0.0, 1.0))
+	var tv: Variant = target.get("velocity")
+	if tv is Vector3:
+		spread += (tv as Vector3).length() * 0.35
+	var dir := (aim_at - muzzle).normalized()
+	var side := dir.cross(Vector3.UP).normalized()
+	var up := side.cross(dir).normalized()
+	var r := deg_to_rad(spread) * sqrt(_rng.randf())
+	var a := _rng.randf() * TAU
+	dir = (dir + (side * cos(a) + up * sin(a)) * tan(r)).normalized()
+	var end := muzzle + dir * 150.0
+	var q := PhysicsRayQueryParameters3D.create(muzzle, end, 1)
+	var hit := ragdoll.get_world_3d().direct_space_state.intersect_ray(q)
+	var struck := false
+	if not hit.is_empty():
+		end = hit["position"]
+		if hit["collider"] == target and target.has_method("take_damage"):
+			target.call("take_damage", Tuning.number("police.shot_damage", 9.0), muzzle)
+			struck = true
+	var tr := get_tree().get_first_node_in_group("tracers") as Tracers
+	if tr:
+		tr.shot(muzzle, end)
+	Sfx.at(ragdoll, "police_shot", muzzle)
+	var crowd := get_tree().get_first_node_in_group("crowd") as Crowd
+	if crowd and _rng.randf() < 0.3:
+		crowd.alarm(muzzle, 25.0)
+	return struck
+
+
+func muzzle_point() -> Vector3:
+	if _gun and is_instance_valid(_gun):
+		return _gun.global_transform * Vector3(0, 0, -0.2)
+	return _eye()
+
+
+func sees_target() -> bool:
+	return _sees
+
+
+## A plain black service pistol in the right hand, along the forearm line.
+func _make_gun() -> void:
+	if not ragdoll.bodies.has("hand_r"):
+		return
+	var hand := ragdoll.bodies["hand_r"] as Node3D
+	var along := ragdoll.segment_position("hand_r") - ragdoll.segment_position("forearm_r")
+	_gun_dir = (hand.global_basis.inverse() * along).normalized()
+	_gun = Node3D.new()
+	_gun.name = "Pistol"
+	hand.add_child(_gun)
+	_gun.position = _gun_dir * 0.07
+	_gun.basis = Basis.looking_at(_gun_dir, Vector3.UP if absf(_gun_dir.y) < 0.95 else Vector3.RIGHT)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.06, 0.06, 0.065)
+	mat.roughness = 0.45
+	mat.metallic = 0.6
+	for part: Array in [[Vector3(0.03, 0.032, 0.19), Vector3(0, 0.02, -0.07)], [Vector3(0.028, 0.1, 0.045), Vector3(0, -0.035, 0.0)]]:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = part[0]
+		bm.material = mat
+		mi.mesh = bm
+		mi.position = part[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_gun.add_child(mi)

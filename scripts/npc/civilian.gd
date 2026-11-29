@@ -25,20 +25,22 @@ var _vel := Vector3.ZERO
 var _think_acc := 0.0
 var _run_speed := 5.0
 var _rng := RandomNumberGenerator.new()
+## The AnimRig role (data/animations.json): which clip set the body moves with.
+var anim_role := "civilian"
 
 
 static func spawn(parent: Node, variant: String, xf: Transform3D) -> Civilian:
 	var c := Civilian.new()
 	c.name = "Civilian"
-	var r := Ragdoll.spawn(parent, variant, xf)
-	r.set_meta("role", "civilian")
+	var r := Ragdoll.spawn(parent, variant, xf, {"role": "civilian"})
 	c.ragdoll = r
 	r.add_child(c)
 	return c
 
 
 func _ready() -> void:
-	add_to_group("civilians")
+	if anim_role == "civilian":
+		add_to_group("civilians")
 	_rng.seed = ragdoll.look_seed
 	_run_speed = _rng.randf_range(Tuning.number("crowd.run_min", 3.8), Tuning.number("crowd.run_max", 5.6))
 	ragdoll.follow = 1.0
@@ -49,7 +51,7 @@ func _ready() -> void:
 			if rig.bone_seg[i] == "torso_lower":
 				pelvis_i = i
 				break
-		anim = AnimRig.new(rig.plan, "civilian", (rig.skel_rest[pelvis_i] as Transform3D).origin.y)
+		anim = AnimRig.new(rig.plan, anim_role, (rig.skel_rest[pelvis_i] as Transform3D).origin.y)
 		ragdoll.hit_taken.connect(func(_s: String, e: float, p: Vector3, _d: Vector3) -> void:
 			if ragdoll.is_alive() and e > 40.0:
 				anim.play("hit", -1.0, "upper", 0.06)

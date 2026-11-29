@@ -397,6 +397,19 @@
    "stun": [
     "stunned"
    ]
+  },
+  "police": {
+   "set": "pistol",
+   "hit": [
+    "hit_pistol",
+    "hit_shoot"
+   ],
+   "get_up": [
+    "get_up"
+   ],
+   "stun": [
+    "stunned"
+   ]
   }
  }
 }

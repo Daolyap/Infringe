@@ -15,7 +15,11 @@
     "sprint_fov_add": 8.0,
     "slam_speed": 55.0,
     "charge_move_mult": 0.35,
-    "leap_up_bias": 0.65
+    "leap_up_bias": 0.65,
+    "max_health": 400.0,
+    "regen_delay_s": 4.0,
+    "regen_per_s": 40.0,
+    "respawn_s": 3.0
   },
   "feel": {
     "hitstop_scale": 0.05,
@@ -191,5 +195,26 @@
     "collapse": 1.0,
     "cool_after_s": 20.0,
     "cool_per_s": 0.06
+  },
+  "police": {
+    "variants_per_star": 3,
+    "max_per_star": 4,
+    "max_total": 14,
+    "spawn_min_m": 55.0,
+    "spawn_max_m": 95.0,
+    "spawn_every_s": 2.5,
+    "engage_m": 32.0,
+    "keep_m": 12.0,
+    "run_speed": 4.6,
+    "shot_damage": 9.0,
+    "burst": 3,
+    "burst_gap_s": 0.14,
+    "rest_min_s": 0.8,
+    "rest_max_s": 1.8,
+    "aim_s": 0.7,
+    "spread_far_deg": 1.8,
+    "spread_near_deg": 0.9,
+    "lod_m": 70.0,
+    "despawn_m": 180.0
   }
 }

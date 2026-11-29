@@ -1,0 +1,12 @@
+{
+	"_doc": "Saviour scenario: an armed gang has taken a street; put every one of them down. Innocents killed cost points; time left earns them. Ranks are minimum scores.",
+	"title": "Takedown",
+	"brief": "An armed gang holds the street. Stop them. Spare the innocent.",
+	"kind": "targets",
+	"time_s": 180,
+	"targets_min": 5,
+	"targets_max": 8,
+	"points": {"guilty_kill": 300, "innocent_kill": -400, "police_kill": -250, "mutilate": -20, "collapse": -300, "time_left_s": 10},
+	"ranks": {"S": 3200, "A": 2500, "B": 1800, "C": 1000, "D": -100000},
+	"heat_start": 0.0
+}

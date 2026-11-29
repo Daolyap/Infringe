@@ -108,14 +108,22 @@ var blood_age := 0.0
 var _shared_mats := {}
 ## This person's look (clothing, skin, hair tints): every piece of them uses it.
 var look_seed := 0
+## Tints that replace the random ones (a uniform: police wear navy).
+var look_override := {}
 var _wounds_dirty := false
 
 static var _scenes: Dictionary = {}
 
 
-static func spawn(parent: Node, p_variant: String, xf: Transform3D) -> Ragdoll:
+## `setup`: "role" (meta, read by Conscience and Crowd) and "look" (look_override),
+## applied before the body is built and registered.
+static func spawn(parent: Node, p_variant: String, xf: Transform3D, setup := {}) -> Ragdoll:
 	var r := Ragdoll.new()
 	r.variant = p_variant
+	if setup.has("role"):
+		r.set_meta("role", setup["role"])
+	if setup.has("look"):
+		r.look_override = setup["look"]
 	r.name = "Ragdoll_%s" % p_variant
 	parent.add_child(r)
 	r.global_transform = xf
@@ -313,6 +321,7 @@ func _add_visual(segs: PackedStringArray) -> Dictionary:
 	var look := BodyLook.variation(look_seed)
 	if variant.begins_with("civ_"):
 		look["skin"] = Color(1, 1, 1)  # civilians have real skin tones; vary clothes and hair only
+	look.merge(look_override, true)
 	v["wound_mats"] = BodyLook.apply(meshes, BodyPlan.load_variant(variant).tallyman, _shared_mats, look)
 	v["by_seg"] = {}  # seg -> Array[ShaderMaterial] taking that segment's wounds
 	for mi: MeshInstance3D in meshes:
@@ -766,7 +775,7 @@ func capture() -> Dictionary:
 	var xf := {}
 	for seg: String in bodies:
 		xf[seg] = (bodies[seg] as Node3D).global_transform
-	return {"variant": variant, "look_seed": look_seed, "role": get_meta("role", ""), "xform": global_transform, "bodies": xf,
+	return {"variant": variant, "look_seed": look_seed, "role": get_meta("role", ""), "look": look_override, "xform": global_transform, "bodies": xf,
 		"severed": damage.severed.keys(), "destroyed": damage.destroyed.keys(),
 		"broken": damage.broken.keys(), "wounds": wounds.duplicate(true), "taken": damage.taken.duplicate()}
 
@@ -779,6 +788,7 @@ static func restore(parent: Node, state: Dictionary) -> Ragdoll:
 	r.look_seed = int(state["look_seed"])
 	if str(state.get("role", "")) != "":
 		r.set_meta("role", state["role"])
+	r.look_override = state.get("look", {})
 	r.name = "Ragdoll_%s" % r.variant
 	parent.add_child(r)
 	r.global_transform = state["xform"]

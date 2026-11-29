@@ -1,0 +1,10 @@
+{
+	"_doc": "Destroyer scenario: as much chaos as you can in the time. Points per act (Conscience acts); ranks are minimum scores.",
+	"title": "Rampage",
+	"brief": "Cull. Leave nothing standing.",
+	"kind": "score",
+	"time_s": 150,
+	"points": {"innocent_kill": 100, "police_kill": 150, "guilty_kill": 100, "mutilate": 25, "property": 40, "collapse": 600},
+	"ranks": {"S": 9000, "A": 6000, "B": 3500, "C": 1500, "D": 0},
+	"heat_start": 1.0
+}

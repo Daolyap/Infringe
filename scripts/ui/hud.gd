@@ -58,10 +58,15 @@ func _draw_hud() -> void:
 	var font := ThemeDB.fallback_font
 	# Damage: red at the edges.
 	if _flash > 0.01:
-		var col := Color(0.6, 0.0, 0.0, 0.35 * _flash)
-		var w := s.x * 0.12
-		_c.draw_rect(Rect2(0, 0, w, s.y), col)
-		_c.draw_rect(Rect2(s.x - w, 0, w, s.y), col)
+		# Soft: full at the screen edge, gone a sixth of the way in.
+		var col := Color(0.55, 0.0, 0.0, 0.45 * _flash)
+		var clear := Color(col, 0.0)
+		var w := s.x * 0.16
+		var hh := s.y * 0.14
+		_c.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, s.y), Vector2(0, s.y)]), PackedColorArray([col, clear, clear, col]))
+		_c.draw_polygon(PackedVector2Array([Vector2(s.x - w, 0), Vector2(s.x, 0), Vector2(s.x, s.y), Vector2(s.x - w, s.y)]), PackedColorArray([clear, col, col, clear]))
+		_c.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(s.x, 0), Vector2(s.x, hh), Vector2(0, hh)]), PackedColorArray([col, col, clear, clear]))
+		_c.draw_polygon(PackedVector2Array([Vector2(0, s.y - hh), Vector2(s.x, s.y - hh), Vector2(s.x, s.y), Vector2(0, s.y)]), PackedColorArray([clear, clear, col, col]))
 	# Health.
 	var h := _health()
 	if h >= 0.0:
