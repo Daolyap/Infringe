@@ -108,6 +108,9 @@ func _ready() -> void:
 	scenario = Scenario.new()
 	scenario.name = "Scenario"
 	add_child(scenario)
+	var handler := Handler.new()
+	handler.name = "Handler"
+	add_child(handler)
 	var events := EventDirector.new()
 	events.name = "EventDirector"
 	add_child(events)
@@ -167,6 +170,10 @@ func _process(_dt: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed:
+		var h := get_node_or_null("Handler") as Handler
+		if h:
+			h.skip_intro()
 	if event.is_action_pressed("pause"):
 		pause_menu.open()
 	elif event.is_action_pressed("slow_motion"):

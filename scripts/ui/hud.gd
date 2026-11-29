@@ -15,6 +15,10 @@ var _flash := 0.0        ## damage flash 0..1
 var _last_health := -1.0
 var _toast := ""
 var _toast_t := 0.0
+## The handler's words (Handler): typed on, then fading.
+var _sub := ""
+var _sub_t := 0.0
+var _sub_age := 0.0
 
 
 func _ready() -> void:
@@ -33,6 +37,13 @@ func _bind() -> void:
 	player = get_tree().get_first_node_in_group("player")
 
 
+## The handler speaks (bottom centre, typed on). Empty text clears it.
+func subtitle(text: String, seconds: float) -> void:
+	_sub = text
+	_sub_t = seconds
+	_sub_age = 0.0
+
+
 ## A short message in the middle of the screen (scenario start, rank).
 func toast(text: String, seconds := 2.5) -> void:
 	_toast = text
@@ -41,6 +52,8 @@ func toast(text: String, seconds := 2.5) -> void:
 
 func _process(dt: float) -> void:
 	_toast_t = maxf(0.0, _toast_t - dt)
+	_sub_t = maxf(0.0, _sub_t - dt)
+	_sub_age += dt
 	var h := _health()
 	if _last_health >= 0.0 and h < _last_health - 0.5:
 		_flash = minf(1.0, _flash + (_last_health - h) / 40.0 + 0.2)
@@ -87,6 +100,12 @@ func _draw_hud() -> void:
 		_text(font, objective, Vector2(s.x * 0.5, 40), 22, Color(1, 1, 1, 0.95))
 		if objective_sub != "":
 			_text(font, objective_sub, Vector2(s.x * 0.5, 66), 17, Color(0.85, 0.85, 0.85, 0.9))
+	if _sub_t > 0.0 and _sub != "":
+		var shown := _sub.substr(0, mini(_sub.length(), int(_sub_age * 38.0)))
+		var a := clampf(_sub_t * 1.5, 0.0, 1.0)
+		var y := s.y - 120.0
+		_text(font, "HANDLER", Vector2(s.x * 0.5, y - 24.0), 12, Color(0.75, 0.25, 0.2, 0.8 * a))
+		_text(font, shown, Vector2(s.x * 0.5, y), 21, Color(0.92, 0.9, 0.86, a))
 	if _toast_t > 0.0 and _toast != "":
 		var a := clampf(_toast_t * 2.0, 0.0, 1.0)
 		var lines := _toast.split("\n")

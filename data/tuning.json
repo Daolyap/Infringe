@@ -313,5 +313,11 @@
     "mugging_patience_s": 22.0,
     "fight_max_s": 75.0,
     "crash_s": 40.0
+  },
+  "handler": {
+    "min_gap_s": 14.0,
+    "cooldown_s": 25.0,
+    "kill_chance": 0.45,
+    "quiet_s": 100.0
   }
 }

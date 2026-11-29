@@ -144,6 +144,7 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - Owner directive (round 2): keep building out the world and core systems; do NOT pause or ask him to test until he says so. Third-person: not now.
 - Events: `scripts/game/event_director.gd` (`EventDirector`: mugging, shootout, police_raid, crash every 45-90 s, 50-120 m away, one at a time, not during scenarios; "events" tuning; F1 > Events > Start now). NPCs fight NPCs through `Police.foe`/`foes`/`hostile_to_player` (rounds then hit any body in the line: `police.round_j`); hitting one with a power `provoke()`s it onto you. Stopping a mugging is a `Conscience.saved`.
 - A `for side: Array[Police] in _sides` loop over an untyped Array of typed arrays silently miscounted (the shootout "ended" at 1.5 s): iterate untyped and cast.
+- Story: `scripts/game/handler.gd` (`Handler`: first-launch intro, lines from `data/handler.json` by trigger and tone (corrupt/neutral/cold/hostile from corruption), no repeat of the last 12, `handler` tuning gaps/cooldowns; harvest tally in the profile "story"); `Hud.subtitle` types it on. Any key skips the intro. Text only (voice later). Tools never see the intro (Profile disabled; `INF_NO_INTRO=1` for a real build).
 - `Crowd.alarm` reaches the "police" group too (it tells them where you are; gangs wake on it).
 
 ## User preferences

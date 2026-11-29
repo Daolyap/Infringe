@@ -9,6 +9,7 @@ var _seed: LineEdit
 var _list: VBoxContainer
 var _abandon: Button
 var _scenario: Scenario
+var _standing: Label
 
 
 func _ready() -> void:
@@ -77,6 +78,8 @@ func _build() -> void:
 	col.add_theme_constant_override("separation", 10)
 	panel.add_child(col)
 	col.add_child(_label("PAUSED", 30, Color(0.95, 0.92, 0.88)))
+	_standing = _label("", 15, Color(0.75, 0.4, 0.35))
+	col.add_child(_standing)
 	col.add_child(_button("Resume", close))
 	col.add_child(_label("Scenarios", 20, Color(0.8, 0.35, 0.3)))
 	var seed_row := HBoxContainer.new()
@@ -115,6 +118,10 @@ func _refresh() -> void:
 		var sid: String = id
 		_list.add_child(_button(t, func() -> void: start(sid)))
 	_abandon.visible = _scenario != null and _scenario.running()
+	var h := get_tree().get_first_node_in_group("handler") as Handler
+	var cs := get_tree().get_first_node_in_group("conscience") as Conscience
+	if h and cs:
+		_standing.text = "Harvested %d   Spared %d   Corruption %+.0f (%s)" % [h.harvested, h.spared, cs.morality.value, cs.morality.stage()]
 
 
 ## Start `id` with the typed seed (or a new one) and close the menu.
