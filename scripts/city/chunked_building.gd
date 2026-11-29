@@ -12,6 +12,7 @@ signal done
 var size := Vector3(20, 35, 20)
 var tint := Color(0.6, 0.58, 0.54)
 var material: Material
+var style := 0
 var _bay := Vector2(5, 5)
 var _built := 0
 var _cols := {}
@@ -108,10 +109,22 @@ func _piece(kind: String, storey: int, pos: Vector3, psize: Vector3) -> RigidBod
 	var mi := b.get_child(1) as MeshInstance3D
 	mi.material_override = material
 	mi.set_instance_shader_parameter("tint", tint)
+	mi.set_instance_shader_parameter("style", float(style))
 	# Interior structure never shows its own facade: only the skin wears windows.
 	if kind != "wall":
 		mi.set_instance_shader_parameter("tint", tint * 0.7)
 	return b
+
+
+## Facade panels that come loose mostly crumble where they are (rubble and
+## dust) instead of falling as whole flat slabs, the look of a real facade
+## giving way rather than a stack of boxes (destruction.panel_crumble).
+func _release(p: RigidBody3D, vel: Vector3) -> void:
+	if p.get_meta("kind") == "wall" and _rng.randf() < Tuning.number("destruction.panel_crumble", 0.55):
+		_loose[p] = true  # out of the support graph now; shattered after this pass
+		shatter.call_deferred(p, vel + Vector3(_rng.randf_range(-1, 1), -1.0, _rng.randf_range(-1, 1)))
+		return
+	super._release(p, vel)
 
 
 ## Smash the pieces within `radius` of `at` (a punch, a thrown car, a slam).

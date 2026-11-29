@@ -22,6 +22,12 @@ static func build(scenario: String, root: Node) -> Callable:
 		"range":
 			r.global_transform = vps["spawn"]
 			r.head.rotation.x = deg_to_rad(-6.0)
+			if OS.get_environment("DUST") != "":
+				var dd := [false]
+				return func(t: float) -> void:
+					if t > 0.2 and not dd[0]:
+						dd[0] = true
+						(main.get_node("Dust") as Dust).plume(r.global_position + Vector3(0, 1, -float(OS.get_environment("DUST"))), 21.8)
 		"towers":
 			r.global_transform = vps["towers"]
 			r.head.rotation.x = deg_to_rad(8.0)
@@ -43,6 +49,12 @@ static func build(scenario: String, root: Node) -> Callable:
 		r.global_transform = Transform3D(Basis(), cs0)
 		r.head.rotation.x = deg_to_rad(4.0)
 		main.city.build_all_now()
+		if scenario == "city" and OS.get_environment("DUST") != "":
+			var dd2 := [false]
+			return func(t: float) -> void:
+				if t > 0.2 and not dd2[0]:
+					dd2[0] = true
+					(main.get_node("Dust") as Dust).plume(r.camera.global_position - r.camera.global_basis.z * 20.0, 20.0)
 		if scenario == "city_up":
 			r.global_position = cs0 + Vector3(-30, 70, 0)
 			r.head.rotation.x = deg_to_rad(-28.0)
@@ -59,9 +71,42 @@ static func build(scenario: String, root: Node) -> Callable:
 			r.global_transform = Transform3D(Basis(), face + Vector3(-4, 0, 22))
 			r.head.rotation.x = deg_to_rad(18.0)
 			var hits := [false, false]
-			var cam_at := best.global_position + Vector3(0, best.size.y + 35.0, best.size.z * 0.5 + 30.0)
-			r.global_transform = Transform3D(Basis(), cam_at)
-			r.head.rotation.x = deg_to_rad(-52.0)
+			var street := OS.get_environment("VIEW") == "street"
+			var cam_at := best.global_position + (Vector3(0, 10.0, best.size.z * 0.5 + 42.0) if street else Vector3(0, best.size.y + 35.0, best.size.z * 0.5 + 30.0))
+			var look_yaw := 0.0
+			if street:
+				# Find a direction with a clear line to the building's middle.
+				var mid := best.global_position + Vector3(0, best.size.y * 0.5, 0)
+				var space := main.get_world_3d().direct_space_state
+				var found := false
+				for dist: float in [34.0, 28.0, 22.0, 17.0]:
+					for k in 16:
+						var a := TAU * k / 16.0
+						var c := mid + Vector3(sin(a), 0, cos(a)) * (maxf(best.size.x, best.size.z) * 0.5 + dist)
+						c.y = 3.0
+						var q := PhysicsRayQueryParameters3D.create(c, mid, 1)
+						var hit := space.intersect_ray(q)
+						if not hit.is_empty() and hit["collider"] == best:
+							cam_at = c
+							look_yaw = a
+							found = true
+							break
+					if found:
+						break
+				if not found:
+					# Dense blocks: for this shot only, clear the buildings in between.
+					var target := Vector2(best.global_position.x, best.global_position.z)
+					var eye := Vector2(cam_at.x, cam_at.z)
+					for b in main.get_tree().get_nodes_in_group("city_buildings"):
+						if b == best:
+							continue
+						var bp := Vector2((b as Node3D).global_position.x, (b as Node3D).global_position.z)
+						var seg := Geometry2D.get_closest_point_to_segment(bp, eye, target)
+						if bp.distance_to(seg) < maxf((b as CityBuilding).size.x, (b as CityBuilding).size.z) * 0.75:
+							(b as Node).queue_free()
+					cam_at.y = 3.0
+			r.global_transform = Transform3D(Basis(Vector3.UP, look_yaw), cam_at)
+			r.head.rotation.x = deg_to_rad(22.0 if street else -52.0)
 			return func(t: float) -> void:
 				r.global_position = cam_at
 				r.velocity = Vector3.ZERO
@@ -71,6 +116,11 @@ static func build(scenario: String, root: Node) -> Callable:
 				if hits[0] and not hits[1] and best.chunked and best.chunked.is_done():
 					hits[1] = true
 					best.chunked.demolish_ground_floor()
+				if OS.get_environment("DBG_DUST") != "" and absf(t - 1.0) < 0.01:
+					(main.get_node("Dust") as Dust).plume(r.camera.global_position - r.camera.global_basis.z * 15.0, 20.0)
+				if OS.get_environment("DBG_DUST") != "" and absf(t - 2.0) < 0.01:
+					for e: GPUParticles3D in (main.get_node("Dust") as Dust)._emitters:
+						printerr("emitter emitting %s at %s ratio %.2f visible %s" % [e.emitting, e.global_position, e.amount_ratio, e.is_visible_in_tree()])
 				if OS.get_environment("DBG") != "":
 					var top := 0.0
 					if best.chunked:

@@ -11,6 +11,8 @@ var facade_mat: Material
 var buildings: Array[CityBuilding] = []
 
 static var _lamp_mesh: Mesh
+static var _trim_mat: StandardMaterial3D
+var _trim: MeshInstance3D
 static var _car_mats: Array[StandardMaterial3D] = []
 
 
@@ -31,10 +33,35 @@ func build() -> void:
 		cb.material = facade_mat
 		add_child(cb)
 		cb.global_position = (b["pos"] as Vector3) + Vector3(0, 0.15, 0)
+		cb.make_trim()
 		buildings.append(cb)
+	rebuild_trim()
 	_lamps(spec["lamps"])
 	for car: Dictionary in spec["cars"]:
 		_car(car["pos"], car["yaw"])
+
+
+## Every intact building's trim (BuildingTrim) as ONE mesh for the block.
+## Rebuilt when a building breaks up (its trim goes with it).
+func rebuild_trim() -> void:
+	if _trim_mat == null:
+		_trim_mat = StandardMaterial3D.new()
+		_trim_mat.vertex_color_use_as_albedo = true
+		_trim_mat.roughness = 0.88
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any := false
+	for cb in buildings:
+		if is_instance_valid(cb) and not cb.trim.is_empty():
+			BuildingTrim.emit(st, cb.trim, Vector3.ZERO)
+			any = true
+	if _trim == null:
+		_trim = MeshInstance3D.new()
+		_trim.name = "Trim"
+		_trim.material_override = _trim_mat
+		_trim.visibility_range_end = 320.0
+		add_child(_trim)
+	_trim.mesh = st.commit() if any else null
 
 
 func _slab(body: StaticBody3D, centre: Vector3, size: Vector3) -> void:

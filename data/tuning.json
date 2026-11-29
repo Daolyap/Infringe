@@ -82,7 +82,11 @@
     "still_shadow_m": 20.0
   },
   "destruction": {
-    "shatter_dv": 6.0
+    "shatter_dv": 6.0,
+    "dust_merge_m": 6.0,
+    "dust_merge_ms": 900.0,
+    "panel_crumble": 0.55,
+    "dust_reuse_ms": 3500.0
   },
   "body": {
     "kinematic": 1.0,

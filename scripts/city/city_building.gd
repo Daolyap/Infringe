@@ -14,6 +14,11 @@ var tint := Color(0.6, 0.58, 0.54)
 var material: Material
 var chunked: ChunkedBuilding
 var _pending: Array = []  # [at, radius, push] to apply once chunked
+## Cornice, parapet, ledges, shopfront, rooftop plant (BuildingTrim boxes);
+## drawn by the block's merged trim mesh, the solid ones collide here.
+var trim: Array = []
+## Facade style for the shader: 0 punched windows, 1 tall, 2 ribbon, 3 brick.
+var style := 0
 
 
 func _ready() -> void:
@@ -34,6 +39,7 @@ func _ready() -> void:
 	mi.position.y = size.y * 0.5
 	mi.material_override = material
 	mi.set_instance_shader_parameter("tint", tint)
+	mi.set_instance_shader_parameter("style", float(style))
 	add_child(mi)
 	var oc := OccluderInstance3D.new()
 	var bo := BoxOccluder3D.new()
@@ -41,6 +47,34 @@ func _ready() -> void:
 	oc.occluder = bo
 	oc.position.y = size.y * 0.5
 	add_child(oc)
+
+
+## Gone for any reason (a test, a script): the block stops drawing its trim.
+func _exit_tree() -> void:
+	if not trim.is_empty():
+		trim.clear()
+		var chunk := get_parent()
+		if chunk and chunk.has_method("rebuild_trim") and not chunk.is_queued_for_deletion():
+			chunk.call_deferred("rebuild_trim")
+
+
+## Build the trim once the building is placed (deterministic from where it stands).
+func make_trim() -> void:
+	var sd := absi(hash(Vector2i(roundi(global_position.x), roundi(global_position.z))))
+	style = sd % 4
+	var mi := get_node_or_null("Mesh") as MeshInstance3D
+	if mi:
+		mi.set_instance_shader_parameter("style", float(style))
+	trim = BuildingTrim.boxes(global_position, size, tint, sd)
+	for b: Dictionary in trim:
+		if not b["solid"]:
+			continue
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = b["s"]
+		cs.shape = box
+		add_child(cs)
+		cs.global_position = b["c"]
 
 
 ## Break it up and smash around `at`. Safe to call repeatedly while it builds.
@@ -52,13 +86,17 @@ func damage(at: Vector3, radius: float, push: Vector3) -> void:
 		chunked.size = size
 		chunked.tint = tint
 		chunked.material = material
+		chunked.style = style
 		chunked.name = "Chunked"
 		get_parent().add_child(chunked)
 		chunked.global_position = global_position
 		chunked.shattered.connect(func(p: Vector3, s: Vector3, pu: Vector3) -> void:
 			var rubble := get_tree().get_first_node_in_group("rubble") as Rubble
 			if rubble:
-				rubble.burst(p, s, pu))
+				rubble.burst(p, s, pu, tint, material, style)
+			var dust := get_tree().get_first_node_in_group("dust") as Dust
+			if dust:
+				dust.plume(p, s.length()))
 		chunked.done.connect(_on_chunked_done)
 	elif chunked.is_done():
 		_flush()
@@ -71,6 +109,14 @@ func _on_chunked_done() -> void:
 	collision_layer = 0
 	for c in get_children():
 		c.queue_free()
+	# Its cornice, awnings and rooftop plant go with it (the block redraws its trim).
+	trim.clear()
+	var chunk := get_parent()
+	if chunk and chunk.has_method("rebuild_trim"):
+		chunk.call("rebuild_trim")
+	var dust := get_tree().get_first_node_in_group("dust") as Dust
+	if dust:
+		dust.plume(global_position + Vector3(0, size.y * 0.5, 0), size.length() * 0.5)
 	_flush()
 
 

@@ -26,6 +26,9 @@ func _ready() -> void:
 	var sfx := Sfx.new()
 	sfx.name = "Sfx"
 	add_child(sfx)
+	var dust := Dust.new()
+	dust.name = "Dust"
+	add_child(dust)
 	var voices := Voices.new()
 	voices.name = "Voices"
 	add_child(voices)

@@ -49,9 +49,14 @@ func _build(room: Node) -> void:
 	var tr := room.get_tree().get_first_node_in_group("tracers") as Tracers
 	if tr:
 		tr.shot(global_position, global_position + Vector3(0.0, 0.0, -0.05))
+	# Particle effects: tiny private copies of their emitters (a real puff
+	# showed as red clouds in the sky at boot).
 	var mist := room.get_tree().get_first_node_in_group("blood_mist")
-	if mist and mist.has_method("puff"):
-		mist.call_deferred("puff", global_position + Vector3(0, 0, -0.2), Vector3.FORWARD, 0.05)
+	if mist and not (mist.get("_emitters") as Array).is_empty():
+		_copy_emitter((mist.get("_emitters") as Array)[0])
+	var dust := room.get_tree().get_first_node_in_group("dust") as Dust
+	if dust and not dust._emitters.is_empty():
+		_copy_emitter(dust._emitters[0])
 	var grade := room.get_tree().get_first_node_in_group("desensitisation") as Desensitisation
 	if grade:
 		grade.warm(FRAMES + 2)
@@ -65,6 +70,17 @@ func _build(room: Node) -> void:
 	var blood := room.get_tree().get_first_node_in_group("blood_system") as BloodSystem
 	if blood:
 		blood.warm(global_transform if is_inside_tree() else Transform3D.IDENTITY)
+
+
+func _copy_emitter(src: GPUParticles3D) -> void:
+	var e := GPUParticles3D.new()
+	e.process_material = src.process_material
+	e.draw_pass_1 = src.draw_pass_1
+	e.amount = 1
+	e.lifetime = 0.2
+	e.local_coords = true
+	add_child(e)
+	e.emitting = true
 
 
 func _process(_dt: float) -> void:
