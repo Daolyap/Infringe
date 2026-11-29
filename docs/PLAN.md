@@ -225,7 +225,7 @@ The owner chose to have both done before the next check-in (build + handover):
   - Windows build to the owner with "what to try";
   - tuning panel exposes the feel numbers.
 
-### M5: Flight, then the camera decision
+### M5: Flight, then the camera decision (first flight built early, with the M4 round-2 fixes; camera decision asked)
 Flight and speed-based impacts. **Ask the owner: keep first-person only, or
 add a third-person toggle?**
 

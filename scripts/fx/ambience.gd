@@ -59,9 +59,12 @@ func _process(dt: float) -> void:
 				_panic_n += 1
 	var in_city := not City.RESERVED.has_point(Vector2(eye.x, eye.z))
 	var height := clampf(eye.y / 60.0, 0.0, 1.0)
+	# Speed roars: flying fast fills the wind bed.
+	var pl := get_tree().get_first_node_in_group("player") as CharacterBody3D
+	var rush := clampf(pl.velocity.length() / 70.0, 0.0, 1.0) if pl else 0.0
 	var want := {
 		"amb_traffic": (1.0 - height * 0.8) if in_city else 0.0,
-		"amb_wind": 0.25 + height * 0.75,
+		"amb_wind": maxf(0.25 + height * 0.75, rush * 1.6),
 		"amb_panic": clampf(_panic_n / 6.0, 0.0, 1.0),
 	}
 	var k := 1.0 - exp(-dt * 1.5)

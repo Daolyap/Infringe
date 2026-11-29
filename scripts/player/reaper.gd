@@ -53,6 +53,16 @@ var max_health := 400.0
 var health := 400.0
 var down := false
 var _regen_wait := 0.0
+## Flight (M5, brought forward): double-tap jump to take off; fly where you
+## look (Space up, Ctrl down, Shift boost); double-tap jump again or touch
+## down to land. At boost speed you ram through people and buildings;
+## Ctrl tapped at speed dives into a slam. Numbers: "flight".
+var flying := false
+signal flight_changed(on: bool)
+signal rammed(target: Object, energy: float, at: Vector3)
+var _last_jump_press := -10.0
+var _clock := 0.0
+var _rammed: Dictionary = {}  # target id -> clock when last rammed (no double hits)
 ## The power on the mouse buttons: "strength" (1) or "telekinesis" (2).
 var power := "strength"
 const POWERS := ["strength", "telekinesis"]
@@ -130,7 +140,14 @@ func _physics_process(dt: float) -> void:
 		Sfx.at(self, "power_switch", global_position)
 	_regen(dt)
 	_look(it.get("look", Vector2.ZERO))
+	_clock += dt
 	var on_floor := is_on_floor()
+	if _flight_toggle(it, on_floor):
+		pass
+	if flying:
+		_fly(dt, it)
+		_feel(dt, it)
+		return
 	_move(dt, it, on_floor)
 	_jump(dt, it, on_floor)
 	var crouch := bool(it.get("crouch", false))
@@ -144,6 +161,146 @@ func _physics_process(dt: float) -> void:
 	if is_on_floor() and not on_floor:
 		_on_land(_fall_speed)
 	_feel(dt, it)
+
+
+## A second jump press soon after the first (in the air, or while flying)
+## toggles flight. Returns true when it toggled.
+func _flight_toggle(it: Dictionary, on_floor: bool) -> bool:
+	var held := bool(it.get("jump", false))
+	var pressed := held and not _jump_was_held
+	if not pressed:
+		return false
+	var dbl := _clock - _last_jump_press < Tuning.number("flight.double_tap_s", 0.32)
+	_last_jump_press = _clock
+	if not dbl:
+		return false
+	if flying:
+		set_flying(false)
+		_jump_was_held = held
+		return true
+	if not on_floor and Tuning.number("flight.enabled", 1.0) > 0.5:
+		set_flying(true)
+		_jump_was_held = held
+		return true
+	return false
+
+
+func set_flying(on: bool) -> void:
+	if on == flying:
+		return
+	flying = on
+	_slamming = false
+	_leap_charge = 0.0
+	if on:
+		velocity.y = maxf(velocity.y, 2.0)
+		Sfx.at(self, "tk_push", global_position, {"volume_db": -6.0, "pitch": 0.7})
+	flight_changed.emit(on)
+
+
+func _fly(dt: float, it: Dictionary) -> void:
+	var mv: Vector2 = it.get("move", Vector2.ZERO)
+	var fwd := -camera.global_basis.z
+	var right := camera.global_basis.x
+	var wish := fwd * mv.y + right * mv.x
+	if bool(it.get("jump", false)):
+		wish += Vector3.UP
+	var crouch := bool(it.get("crouch", false))
+	var boost := bool(it.get("sprint", false))
+	# Ctrl tapped while boosting: a dive, straight into a slam.
+	if crouch and not _crouch_was_held and boost and velocity.length() > Tuning.number("flight.ram_min", 35.0) * 0.8:
+		_crouch_was_held = crouch
+		set_flying(false)
+		_slamming = true
+		_since_floor = 1.0
+		var d := (fwd + Vector3.DOWN * 1.2).normalized()
+		velocity = d * maxf(velocity.length(), Tuning.number("player.slam_speed", 55.0))
+		return
+	if crouch:
+		wish += Vector3.DOWN
+	_crouch_was_held = crouch
+	_jump_was_held = bool(it.get("jump", false))
+	if wish.length() > 1.0:
+		wish = wish.normalized()
+	var top := Tuning.number("flight.boost_speed", 72.0) if boost else Tuning.number("flight.speed", 24.0)
+	var accel := Tuning.number("flight.boost_accel", 70.0) if boost else Tuning.number("flight.accel", 45.0)
+	if wish == Vector3.ZERO:
+		accel = Tuning.number("flight.decel", 35.0)
+	velocity = velocity.move_toward(wish * top, accel * dt)
+	# A slow hover bob when still.
+	if velocity.length() < 1.0:
+		velocity.y += sin(_clock * 2.0) * 0.15
+	var before := velocity
+	move_and_slide()
+	_ram(before)
+	# Touch down: landing while going down ends flight.
+	if is_on_floor() and before.y <= 0.5 and not boost:
+		set_flying(false)
+
+
+## At speed, what's in front of you takes the hit: people burst, cars fly,
+## buildings break. Each thing once per pass.
+func _ram(v: Vector3) -> void:
+	var speed := v.length()
+	if speed < Tuning.number("flight.ram_min", 35.0):
+		return
+	var dir := v / speed
+	var q := PhysicsShapeQueryParameters3D.new()
+	var sph := SphereShape3D.new()
+	sph.radius = Tuning.number("flight.ram_radius", 1.1)
+	q.shape = sph
+	q.transform = Transform3D(Basis(), global_position + Vector3.UP * 1.0 + dir * 1.2)
+	q.collision_mask = 1 | 2 | 4 | 64
+	q.exclude = [get_rid()]
+	var e := 0.5 * Tuning.number("flight.ram_mass", 80.0) * speed * speed * Tuning.number("flight.ram_k", 1.0)
+	var cs := get_tree().get_first_node_in_group("conscience") as Conscience
+	var hit_any := false
+	for h in get_world_3d().direct_space_state.intersect_shape(q, 32):
+		var col: Object = h["collider"]
+		var key: int = col.get_instance_id()
+		if col is SegmentBody:
+			var r := (col as SegmentBody).ragdoll
+			key = r.get_instance_id()
+			if _clock - float(_rammed.get(key, -9.0)) < 0.5:
+				continue
+			_rammed[key] = _clock
+			Conscience.blame(r)
+			var sb := col as SegmentBody
+			r.take_hit(sb.segment, e, true, sb.global_position, dir, dir * minf(e * 0.02, 900.0))
+			r.knock_out(2.0)
+			rammed.emit(r, e, sb.global_position)
+			hit_any = true
+		elif col is CityBuilding:
+			if _clock - float(_rammed.get(key, -9.0)) < 0.5:
+				continue
+			_rammed[key] = _clock
+			(col as CityBuilding).damage(global_position + dir * 1.5, 1.5 + speed / 25.0, dir * 8.0)
+			velocity *= 0.55
+			rammed.emit(col, e, global_position)
+			hit_any = true
+		elif col is RigidBody3D:
+			var rb := col as RigidBody3D
+			if _clock - float(_rammed.get(key, -9.0)) < 0.5:
+				continue
+			_rammed[key] = _clock
+			var building := rb.get_parent() as BenchBuilding
+			if building is ChunkedBuilding:
+				(building as ChunkedBuilding).smash_at(rb.global_position, 1.5, dir * 8.0)
+				velocity *= 0.8
+			else:
+				rb.freeze = false
+				rb.sleeping = false
+				rb.apply_central_impulse(dir * minf(e * 0.25, rb.mass * speed * 0.8))
+				Sfx.at(self, "car_hit", rb.global_position)
+			rammed.emit(rb, e, rb.global_position)
+			hit_any = true
+	if hit_any:
+		add_shake(0.03)
+		if cs:
+			cs.violence(global_position, 6.0, 3.0)
+		var hs := get_tree().get_first_node_in_group("hitstop") as HitStop
+		if hs:
+			hs.kick(30.0)
+		Sfx.at(self, "impact_heavy", global_position)
 
 
 func _look(look: Vector2) -> void:
@@ -231,6 +388,9 @@ func _feel(dt: float, it: Dictionary) -> void:
 	var base := Tuning.number("player.fov", 90.0)
 	var flat_speed := Vector2(velocity.x, velocity.z).length()
 	var sprint_add := Tuning.number("player.sprint_fov_add", 8.0) * clampf(flat_speed / maxf(Tuning.number("player.sprint_speed", 14.0), 0.1), 0.0, 1.5)
+	if flying:
+		# Speed reads as a wider view (up to flight.fov_add at full boost).
+		sprint_add = Tuning.number("flight.fov_add", 20.0) * clampf(velocity.length() / Tuning.number("flight.boost_speed", 72.0), 0.0, 1.0)
 	camera.fov = lerpf(camera.fov, base + sprint_add + _leap_charge * 6.0, 1.0 - exp(-10.0 * dt))
 	_shake = maxf(0.0, _shake - Tuning.number("feel.shake_decay", 6.0) * _shake * dt)
 	camera.h_offset = FxRng.randf_range(-1.0, 1.0) * _shake

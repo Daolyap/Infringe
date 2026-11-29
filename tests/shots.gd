@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly"]
 
 
 static func names() -> PackedStringArray:
@@ -140,6 +140,14 @@ static func build(scenario: String, root: Node) -> Callable:
 					done[0] = true
 					for p in ppl:
 						p.take_hit("torso_upper", 30000.0, true, p.segment_position("torso_upper"), Vector3(0, 0.2, -1), Vector3.ZERO)
+		if scenario == "city_fly":
+			# Boosting low down a street.
+			r.global_position = cs0 + Vector3(0, 9, 30)
+			r.set_flying(true)
+			r.head.rotation.x = deg_to_rad(-6.0)
+			it["move"] = Vector2(0, 1)
+			it["sprint"] = true
+			return Callable()
 		if scenario == "city_slaughter":
 			# 16 people cut up and killed in front of you; prints render counts each second
 			# (STILLS=0 turns off settled corpses drawing as one mesh, to compare).
