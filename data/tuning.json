@@ -116,7 +116,12 @@
     "settle_freeze_after": 2.5,
     "settle_force_after": 6.0,
     "bleed_out_j_per_s": 90.0,
-    "merge_intact": 1.0
+    "merge_intact": 1.0,
+    "cripple_k": 0.4,
+    "bleed_min_s": 8.0,
+    "bleed_max_s": 30.0,
+    "writhe_spin": 6.0,
+    "crawl_speed": 0.9
   },
   "gore": {
     "blunt_speed_threshold": 7.0,

@@ -76,6 +76,9 @@ func _physics_process(dt: float) -> void:
 func _prof_physics_process(dt: float) -> void:
 	if not is_instance_valid(ragdoll) or not ragdoll.is_alive() or anim == null:
 		return
+	if ragdoll.dying:
+		_dying(dt)
+		return
 	if target == null or not is_instance_valid(target):
 		target = get_tree().get_first_node_in_group("player") as Node3D
 	var cam := get_viewport().get_camera_3d()

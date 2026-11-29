@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying"]
 
 
 static func names() -> PackedStringArray:
@@ -220,6 +220,24 @@ static func build(scenario: String, root: Node) -> Callable:
 			return func(_t: float) -> void:
 				r.health = maxf(r.health, 200.0)
 		return Callable()
+	if scenario == "dying":
+		# Four people lose a leg or an arm and go down, struggling.
+		var pad15 := (main.world as TestRange).get_node("GorePad") as GorePad
+		var c15 := TestRange.GORE_PAD + Vector3(0, 0.1, -3)
+		var ppl15: Array[Ragdoll] = []
+		for i in 4:
+			ppl15.append(pad15.spawn_person(Transform3D(Basis(Vector3.UP, PI), c15 + Vector3(-2.4 + i * 1.6, 0, 0))))
+		r.global_position = c15 + Vector3(0, 0, 5.0)
+		r.head.rotation.x = deg_to_rad(-22.0)
+		var segs15 := ["thigh_l", "upperarm_r", "shin_r", "forearm_l"]
+		var done15 := [false]
+		return func(t: float) -> void:
+			if t > 0.4 and not done15[0]:
+				done15[0] = true
+				for i in ppl15.size():
+					var p := ppl15[i]
+					Conscience.blame(p)
+					p.take_hit(segs15[i], 6000.0, true, p.segment_position(segs15[i]), Vector3(0.3, 0.1, -1).normalized(), Vector3.ZERO)
 	if scenario == "gun_hold":
 		# An officer and a heavy unit aiming at you from close by (UNIT=swat for one).
 		var c14 := TestRange.GORE_PAD + Vector3(0, 0.1, 0)

@@ -118,6 +118,9 @@ func _physics_process(dt: float) -> void:
 func _prof_physics_process(dt: float) -> void:
 	if not is_instance_valid(ragdoll) or not ragdoll.is_alive() or anim == null:
 		return
+	if ragdoll.dying:
+		_dying(dt)
+		return
 	# AI LOD: far away, think in coarse steps.
 	var cam := get_viewport().get_camera_3d()
 	var far := cam != null and cam.global_position.distance_to(ragdoll.home.origin) > Tuning.number("crowd.lod_m", 45.0)
@@ -137,6 +140,22 @@ func _prof_physics_process(dt: float) -> void:
 
 var _moan_t := 0.0
 var _screamed := false
+
+
+## Down and bleeding out (Ragdoll.dying): no more AI, just pain: cries that
+## grow weaker and further apart. The body writhes and crawls by itself.
+func _dying(dt: float) -> void:
+	state = "dying"
+	var pl := get_tree().get_first_node_in_group("player") as Node3D
+	if pl:
+		ragdoll.crawl_from = pl.global_position
+	_moan_t -= dt
+	if _moan_t <= 0.0:
+		_moan_t = _rng.randf_range(1.6, 4.0)
+		Sfx.at(ragdoll, "pain_" + Voices.gender(ragdoll), ragdoll.segment_position("head") if Voices.has_head(ragdoll) else ragdoll.segment_position("torso_upper"),
+			{"volume_db": -2.0, "pitch": _rng.randf_range(0.85, 1.0)})
+		if not Voices.has_head(ragdoll):
+			_moan_t = 999.0
 
 
 func _panic(dt: float) -> void:

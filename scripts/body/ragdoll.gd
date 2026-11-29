@@ -25,6 +25,9 @@ signal died
 signal wounded(segment: String, point: Vector3, dir: Vector3, energy: float, kind: int)
 ## Knocked flat and able to rise: the AI plays a getting-up clip.
 signal wants_get_up
+## Hurt too badly to stand (a leg or arm gone, legs broken, or heavy damage)
+## but not dead yet: down for good, writhing and crawling while bleeding out.
+signal crippled
 
 ## Wound kinds (match shaders/wound_layers.gdshader).
 const ENTRY := 0
@@ -92,6 +95,15 @@ var _kin_blend := 1.0
 var _phys_t := 0.0
 var _down_t := 0.0
 var _kin_vel: Dictionary = {}
+## Dying (owner: "people are either dead or alive, no struggling on the
+## floor"): see `crippled`. Bleeds out over `_bleed_life` seconds.
+var dying := false
+var _bleed_life := 0.0
+var _writhe_t := 0.0
+var _crawl_t := 0.0
+var _cripple_check := 0
+## Where the danger is (the crawl goes away from it).
+var crawl_from := Vector3.INF
 ## Animation LOD (owner: lag with a city full of people): a healthy body
 ## far away or behind you is posed and driven every `lod_every` ticks, not
 ## every tick (1 near, 2 mid, 4 far, doubled out of view). Its AI animates
@@ -639,6 +651,86 @@ func lod_due() -> bool:
 	return lod_every <= 1 or (Engine.get_physics_frames() + _lod_phase) % lod_every == 0
 
 
+func _limb_lost(prefixes: Array) -> bool:
+	for side in ["_l", "_r"]:
+		for part: String in prefixes:
+			var seg: String = part + side
+			if damage.severed.has(seg) or damage.destroyed.has(seg):
+				return true
+	return false
+
+
+func _check_cripple() -> void:
+	if dying or not damage.alive:
+		return
+	var legs := _limb_lost(["thigh", "shin"]) or damage.broken.has("thigh_l") or damage.broken.has("thigh_r") \
+			or (damage.broken.has("shin_l") and damage.broken.has("shin_r"))
+	var arms := _limb_lost(["upperarm", "forearm"])
+	var heavy := damage.total > damage.lethal() * Tuning.number("body.cripple_k", 0.4)
+	if legs or arms or heavy:
+		become_dying()
+
+
+## Down for good: limp, writhing, crawling, bleeding out (8-30 s).
+func become_dying() -> void:
+	if dying or not damage.alive:
+		return
+	dying = true
+	go_physical()
+	wake()
+	strength = 0.0
+	pose_params = {}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = get_instance_id()
+	_bleed_life = rng.randf_range(Tuning.number("body.bleed_min_s", 8.0), Tuning.number("body.bleed_max_s", 30.0))
+	crippled.emit()
+
+
+func _dying_step(delta: float) -> void:
+	_bleed_life -= delta
+	if _bleed_life <= 0.0:
+		damage.kill()
+		_on_death()
+		return
+	strength = 0.0
+	# Vigor fades as they bleed out: big thrashing at first, twitches at the end.
+	var vigor := clampf(_bleed_life / 12.0, 0.15, 1.0)
+	_writhe_t -= delta
+	if _writhe_t <= 0.0:
+		_writhe_t = randf_range(0.18, 0.55) / vigor
+		var limbs: Array[String] = []
+		for seg in ["upperarm_l", "forearm_l", "upperarm_r", "forearm_r", "thigh_l", "shin_l", "thigh_r", "shin_r", "head"]:
+			if bodies.has(seg) and not damage.destroyed.has(seg) and (visuals[0]["segs"] as Dictionary).has(seg):
+				limbs.append(seg)
+		if not limbs.is_empty():
+			var b := bodies[limbs[randi() % limbs.size()]] as RigidBody3D
+			var kick := Vector3(randf_range(-1, 1), randf_range(-0.5, 1), randf_range(-1, 1)).normalized()
+			b.angular_velocity += kick * Tuning.number("body.writhe_spin", 6.0) * vigor
+			b.linear_velocity += Vector3(randf_range(-1, 1), randf_range(0.2, 1.0), randf_range(-1, 1)) * 0.8 * vigor
+	# Crawl: an arm that's still attached reaches and drags the body away.
+	_crawl_t -= delta
+	if _crawl_t <= 0.0 and bodies.has("torso_upper") and not damage.destroyed.has("torso_upper"):
+		_crawl_t = randf_range(0.9, 1.6)
+		var arm := ""
+		for side in ["_r", "_l"]:
+			var ok := true
+			for part in ["upperarm", "forearm"]:
+				if damage.severed.has(part + side) or damage.destroyed.has(part + side):
+					ok = false
+			if ok:
+				arm = "forearm" + side
+				break
+		if arm != "" and bodies.has(arm) and vigor > 0.25:
+			var chest := bodies["torso_upper"] as RigidBody3D
+			var away := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+			if crawl_from != Vector3.INF:
+				away = chest.global_position - crawl_from
+			away.y = 0.0
+			away = away.normalized() if away.length() > 0.01 else Vector3.FORWARD
+			(bodies[arm] as RigidBody3D).linear_velocity += (away + Vector3.UP * 0.6) * 2.5 * vigor
+			chest.linear_velocity += (away * 0.9 + Vector3.UP * 0.15) * Tuning.number("body.crawl_speed", 0.9) * vigor
+
+
 func _judge_lod() -> void:
 	_lod_judge -= 1
 	if _lod_judge > 0:
@@ -682,6 +774,14 @@ func _prof_physics_process(delta: float) -> void:
 		if (Engine.get_physics_frames() + get_instance_id()) % 3 == 0:
 			_settle(_settle_acc)
 			_settle_acc = 0.0
+	if damage.alive and dying:
+		_dying_step(delta)
+		return
+	if damage.alive:
+		_cripple_check -= 1
+		if _cripple_check <= 0:
+			_cripple_check = 6
+			_check_cripple()
 	# Recover from staggers while alive (not while knocked out); the badly hurt bleed out.
 	if damage.alive:
 		if _knocked_out > 0.0:
@@ -707,7 +807,7 @@ func _prof_physics_process(delta: float) -> void:
 		var posed := poser.pose(pose_params)
 		for s2 in plan.order:
 			target_body[s2] = (posed[s2] as Transform3D) * (rest_body[s2] as Transform3D)
-	if damage.alive and pose_params.has("anim") and Tuning.number("body.kinematic", 1.0) > 0.5:
+	if damage.alive and not dying and pose_params.has("anim") and Tuning.number("body.kinematic", 1.0) > 0.5:
 		if kinematic:
 			_drive_kinematic(delta)
 			return

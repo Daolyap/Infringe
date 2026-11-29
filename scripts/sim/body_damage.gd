@@ -17,6 +17,10 @@ const VITAL := {"head": 6.0, "torso_upper": 2.5, "torso_lower": 1.5}
 ## Body dies when total damage passes this (J), or the head is destroyed or severed.
 const LETHAL_J := 900.0
 const HEAD_LETHAL_J := 260.0
+## One hit on a limb counts at most this share of lethal: losing an arm or a
+## leg leaves someone down and dying (Ragdoll.dying), not dead on the spot
+## (owner: "people are either dead or alive"). Vitals count in full.
+const LIMB_LETHAL_CAP := 0.6
 
 var plan: BodyPlan
 var taken: Dictionary = {}   ## seg -> J
@@ -58,7 +62,10 @@ func apply(seg: String, energy: float, hits_bone: bool) -> Array[Dictionary]:
 	if energy <= 0.0 or not taken.has(seg):
 		return ev
 	taken[seg] = float(taken[seg]) + energy
-	total += energy * float(VITAL.get(seg, 1.0))
+	if VITAL.has(seg):
+		total += energy * float(VITAL[seg])
+	else:
+		total += minf(energy, lethal() * LIMB_LETHAL_CAP)
 	if hits_bone and not broken.has(seg) and energy >= break_threshold(seg):
 		broken[seg] = true
 		ev.append({"type": "break", "segment": seg})

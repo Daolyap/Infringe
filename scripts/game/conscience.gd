@@ -59,6 +59,9 @@ func violence(at: Vector3, radius: float, seconds: float) -> void:
 
 ## Is what happens to `r` (now) the Reaper's doing?
 func culpable(r: Ragdoll) -> bool:
+	# Bled out from wounds the Reaper gave them (however long it took).
+	if r.has_meta("hurt_by_reaper"):
+		return true
 	var f := Engine.get_physics_frames()
 	if r.has_meta("blame_frame") and f - int(r.get_meta("blame_frame")) <= int(Tuning.number("conscience.blame_s", 15.0) * 60.0):
 		return true
@@ -87,6 +90,8 @@ func register(r: Ragdoll) -> void:
 	r.hit_taken.connect(func(_s: String, e: float, _p: Vector3, _d: Vector3) -> void:
 		if not is_instance_valid(r) or e < 40.0 or not culpable(r):
 			return
+		if e > 400.0:
+			r.set_meta("hurt_by_reaper", true)
 		if r.is_alive():
 			if _clock - float(_hurt_t.get(id, -9.0)) > 1.0:
 				_hurt_t[id] = _clock
