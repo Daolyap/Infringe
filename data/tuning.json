@@ -195,11 +195,12 @@
     "decay_per_min": 1.0,
     "desens_start": 10.0,
     "desens_full": 70.0,
-    "cue_wrong_s": 2.6,
+    "cue_wrong_s": 3.2,
     "cue_reward_s": 1.4,
     "reward_hitstop_ms": 90.0,
-    "cue_attack_s": 0.35,
-    "cue_hold_s": 0.6
+    "cue_attack_s": 0.18,
+    "cue_hold_s": 1.2,
+    "stinger": 0.0
   },
   "heat": {
     "innocent_kill": 0.35,

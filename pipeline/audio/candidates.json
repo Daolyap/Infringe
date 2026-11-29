@@ -1,37 +1,6 @@
 {
  "_doc": "Sound candidates cut by prepare.py from the CC0 OpenGameArt packs in sources.json (fetch them first). loop: crossfades the tail into the head for a seamless bed.",
  "events": {
-  "scream_f": {
-   "candidates": [
-    {
-     "id": "high_a",
-     "src": "female-high-pitched-scream-sfx/screams_0.ogg",
-     "max_s": 2.4
-    },
-    {
-     "id": "high_b",
-     "src": "female-high-pitched-scream-sfx/screams_0.ogg",
-     "start_s": 3.4,
-     "max_s": 2.6
-    },
-    {
-     "id": "short",
-     "src": "female-scream-1/female_scream_1.ogg",
-     "max_s": 1.4
-    },
-    {
-     "id": "pitched",
-     "src": "high-pitch-scream-sounds2/high_pitch_scream.mp3",
-     "max_s": 2.4
-    },
-    {
-     "id": "horror",
-     "src": "horror-scream1/scream_horror1_0.mp3",
-     "start_s": 0.3,
-     "max_s": 3.0
-    }
-   ]
-  },
   "scream_m": {
    "candidates": [
     {
@@ -335,16 +304,6 @@
     }
    ]
   },
-  "amb_panic": {
-   "candidates": [
-    {
-     "id": "shouting",
-     "src": "crowd-shoutingspeaking-ambience/crowd_shouting_0.ogg",
-     "max_s": 24.0,
-     "loop": true
-    }
-   ]
-  },
   "rumble": {
    "candidates": [
     {
@@ -452,5 +411,21 @@
     }
    ]
   }
+ },
+ "_rejected": {
+  "note": "Owner rejected these by ear (round 2); never regenerate them",
+  "list": [
+   "punch_hit/crunch01",
+   "punch_hit/squish01",
+   "bone_break/crunch03",
+   "sever/rip_a",
+   "sever/rip_b",
+   "burst/rip_b",
+   "body_fall/*",
+   "grab/*",
+   "slam/*",
+   "scream_f/*",
+   "amb_panic/*"
+  ]
  }
 }

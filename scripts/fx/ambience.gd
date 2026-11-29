@@ -4,8 +4,10 @@ extends Node
 ## blended by where you are and what's happening:
 ##   traffic  street level, fading as you climb; silent on the range
 ##   wind     grows with height (rooftops, leaps)
-##   panic    crowd shouting, from how many people near you are fleeing
-##   siren    from the direction of the police, louder with each heat star
+##   siren    from the police themselves (the nearest responding officer), in
+##            the scene: it stays where they are, it doesn't follow you
+## (A flat crowd-panic bed was removed: unplaced voices read as voices in
+## your head. Panic is heard from the people panicking.)
 ## Smoothly faded (no snapping). Volumes in data/sfx.json, blend in "ambience".
 
 var _beds := {}    # event -> AudioStreamPlayer
@@ -13,7 +15,6 @@ var _gain := {}    # event -> current linear gain
 var _siren: AudioStreamPlayer3D
 var _siren_gain := 0.0
 var _t := 0.0
-var _panic_n := 0
 
 
 func _ready() -> void:
@@ -22,7 +23,7 @@ func _ready() -> void:
 	var sfx := get_tree().get_first_node_in_group("sfx") as Sfx
 	if sfx == null:
 		return
-	for ev: String in ["amb_traffic", "amb_wind", "amb_panic"]:
+	for ev: String in ["amb_traffic", "amb_wind"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = sfx.stream_for(ev, Sfx.pick(ev))
 		p.bus = "Sfx"
@@ -50,13 +51,6 @@ func _process(dt: float) -> void:
 	if cam == null or _beds.is_empty():
 		return
 	var eye := cam.global_position
-	_t -= dt
-	if _t <= 0.0:
-		_t = 0.25
-		_panic_n = 0
-		for c: Civilian in get_tree().get_nodes_in_group("civilians"):
-			if c.state == "panic" and is_instance_valid(c.ragdoll) and c.ragdoll.home.origin.distance_to(eye) < 45.0:
-				_panic_n += 1
 	var in_city := not City.RESERVED.has_point(Vector2(eye.x, eye.z))
 	var height := clampf(eye.y / 60.0, 0.0, 1.0)
 	# Speed roars: flying fast fills the wind bed.
@@ -65,7 +59,6 @@ func _process(dt: float) -> void:
 	var want := {
 		"amb_traffic": (1.0 - height * 0.8) if in_city else 0.0,
 		"amb_wind": maxf(0.25 + height * 0.75, rush * 1.6),
-		"amb_panic": clampf(_panic_n / 6.0, 0.0, 1.0),
 	}
 	var k := 1.0 - exp(-dt * 1.5)
 	for ev: String in _beds:
@@ -78,23 +71,24 @@ func _process(dt: float) -> void:
 func _update_siren(eye: Vector3, dt: float) -> void:
 	var cs := get_tree().get_first_node_in_group("conscience") as Conscience
 	var stars := cs.heat.stars() if cs else 0
-	# From where the police are (their centre), held 60 m out so it reads as distant.
-	var sum := Vector3.ZERO
-	var n := 0
+	# The nearest responding officer carries the siren (a world position that
+	# moves with them, never with you).
+	var best: Police = null
+	var bd := INF
 	for p: Police in get_tree().get_nodes_in_group("police"):
 		if p.unit != "gang" and is_instance_valid(p.ragdoll) and p.ragdoll.is_alive():
-			sum += p.ragdoll.home.origin
-			n += 1
-	var want := clampf(stars / 3.0, 0.0, 1.0) if stars > 0 else 0.0
+			var d := p.ragdoll.home.origin.distance_to(eye)
+			if d < bd:
+				bd = d
+				best = p
+	var want := clampf(stars / 3.0, 0.0, 1.0) if stars > 0 and best != null else 0.0
 	_siren_gain = lerpf(_siren_gain, want, 1.0 - exp(-dt * 0.8))
-	if _siren_gain > 0.01 and _siren.stream:
-		var dir := (sum / n - eye) if n > 0 else Vector3(1, 0, 0.4)
-		dir.y = 0.0
-		_siren.global_position = eye + dir.normalized() * 60.0 + Vector3.UP * 4.0
+	if _siren_gain > 0.01 and _siren.stream and best:
+		_siren.global_position = best.ragdoll.home.origin + Vector3.UP * 2.0
 		_siren.volume_db = float(Sfx.def_of("siren").get("volume_db", -8.0)) + linear_to_db(_siren_gain)
 		if not _siren.playing:
 			_siren.play()
-	elif _siren.playing:
+	elif _siren.playing and _siren_gain <= 0.01:
 		_siren.stop()
 
 

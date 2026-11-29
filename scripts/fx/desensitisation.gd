@@ -77,7 +77,9 @@ func cue(feel: float, at: Vector3) -> void:
 		var hs := get_tree().get_first_node_in_group("hitstop") as HitStop
 		if hs:
 			hs.kick(Tuning.number("morality.reward_hitstop_ms", 90.0) * right)
-		Sfx.at(self, "stinger_corrupt", at)
+		# A flat stinger read as non-diegetic noise in your ear (owner): off unless tuned on.
+		if Tuning.number("morality.stinger", 0.0) > 0.5:
+			Sfx.at(self, "stinger_corrupt", at)
 
 
 ## Draw the grade, neutral, for `frames` frames (ShaderWarmup).
@@ -124,8 +126,8 @@ func _process(dt: float) -> void:
 	if on:
 		_mat.set_shader_parameter("sick", sick)
 		_mat.set_shader_parameter("clean", clean)
-		# Smooth both ends of the curve (no snap on, no snap off).
-		_mat.set_shader_parameter("drain", _drain * _drain * (3.0 - 2.0 * _drain))
+		# The ramp in and the fade out already ease it; full strength at the peak.
+		_mat.set_shader_parameter("drain", _drain)
 		_mat.set_shader_parameter("warmth", _warmth * _warmth * (3.0 - 2.0 * _warmth))
 		_mat.set_shader_parameter("time_s", _time)
 	# Shaky hands: a low trembling of the view.

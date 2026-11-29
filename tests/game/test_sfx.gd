@@ -35,5 +35,5 @@ func test_loops_loop_and_pools_vary() -> void:
 	check(amb.get_length() > 10.0, "a long bed (%.1f s)" % amb.get_length())
 	var seen := {}
 	for i in 30:
-		seen[s._stream("scream_f")] = true
+		seen[s._stream("scream_m")] = true
 	check(seen.size() >= 3, "screams vary (%d different in 30)" % seen.size())
