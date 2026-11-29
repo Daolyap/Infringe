@@ -53,6 +53,9 @@ var max_health := 400.0
 var health := 400.0
 var down := false
 var _regen_wait := 0.0
+## The power on the mouse buttons: "strength" (1) or "telekinesis" (2).
+var power := "strength"
+const POWERS := ["strength", "telekinesis"]
 
 
 func _ready() -> void:
@@ -79,6 +82,9 @@ func _ready() -> void:
 	var strength := Strength.new()
 	strength.name = "Strength"
 	add_child(strength)
+	var tk := Telekinesis.new()
+	tk.name = "Telekinesis"
+	add_child(tk)
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(50.0)
 
@@ -109,6 +115,7 @@ func read_intent() -> Dictionary:
 		"crouch": not menu_open and Input.is_action_pressed("crouch"),
 		"primary": not menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("primary"),
 		"secondary": not menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("secondary"),
+		"power": 1 if Input.is_action_just_pressed("power_1") else (2 if Input.is_action_just_pressed("power_2") else 0),
 	}
 
 
@@ -117,6 +124,10 @@ func _physics_process(dt: float) -> void:
 	if down:
 		it = {"look": it.get("look", Vector2.ZERO)}
 	intent = it
+	var pw := int(it.get("power", 0))
+	if pw > 0 and pw <= POWERS.size() and POWERS[pw - 1] != power:
+		power = POWERS[pw - 1]
+		Sfx.at(self, "power_switch", global_position)
 	_regen(dt)
 	_look(it.get("look", Vector2.ZERO))
 	var on_floor := is_on_floor()

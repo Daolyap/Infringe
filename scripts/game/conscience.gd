@@ -18,6 +18,9 @@ var _hurt_t := {}        # ragdoll id -> last innocent_hurt time (s)
 var _mutilate_t := {}    # ragdoll id -> last mutilate time
 var _buildings := {}     # building id -> {t: last property time, collapsed: bool}
 var _clock := 0.0
+## Recent violence by the Reaper: [{at, r2, until (physics frame)}]. A death
+## inside one, or of a body the Reaper touched (`blame`), is the Reaper's.
+var _zones: Array = []
 
 
 func _ready() -> void:
@@ -32,6 +35,33 @@ func _ready() -> void:
 		return "Heat %d" % heat.stars())
 
 
+## The Reaper laid hands (or power) on `r`: its death in the next
+## `conscience.blame_s` seconds is on you.
+static func blame(r: Ragdoll) -> void:
+	if is_instance_valid(r):
+		r.set_meta("blame_frame", Engine.get_physics_frames())
+
+
+## The Reaper did something violent at `at`: deaths within `radius` over the
+## next `seconds` count as theirs (debris, thrown bodies, shockwaves).
+func violence(at: Vector3, radius: float, seconds: float) -> void:
+	_zones.append({"at": at, "r2": radius * radius, "until": Engine.get_physics_frames() + int(seconds * 60.0)})
+	if _zones.size() > 64:
+		_zones.pop_front()
+
+
+## Is what happens to `r` (now) the Reaper's doing?
+func culpable(r: Ragdoll) -> bool:
+	var f := Engine.get_physics_frames()
+	if r.has_meta("blame_frame") and f - int(r.get_meta("blame_frame")) <= int(Tuning.number("conscience.blame_s", 15.0) * 60.0):
+		return true
+	var p := r.segment_position("torso_lower") if r.bodies.has("torso_lower") else r.global_position
+	for z: Dictionary in _zones:
+		if f <= int(z["until"]) and p.distance_squared_to(z["at"]) <= float(z["r2"]):
+			return true
+	return false
+
+
 static func role_of(r: Ragdoll) -> String:
 	return str(r.get_meta("role", ""))
 
@@ -41,17 +71,21 @@ static func role_of(r: Ragdoll) -> String:
 func register(r: Ragdoll) -> void:
 	var id := r.get_instance_id()
 	r.died.connect(func() -> void:
-		if is_instance_valid(r):
+		if is_instance_valid(r) and culpable(r):
 			_on_death(r))
+	# A body the Reaper threw spreads the blame where it lands.
+	r.impacted.connect(func(_s: String, e: float, p: Vector3, _n: Vector3, _sp: float) -> void:
+		if e > 300.0 and is_instance_valid(r) and r.impact_boost > 1.0 and culpable(r):
+			violence(p, 3.0, 2.0))
 	r.hit_taken.connect(func(_s: String, e: float, _p: Vector3, _d: Vector3) -> void:
-		if not is_instance_valid(r) or e < 40.0:
+		if not is_instance_valid(r) or e < 40.0 or not culpable(r):
 			return
 		if r.is_alive():
 			if _clock - float(_hurt_t.get(id, -9.0)) > 1.0:
 				_hurt_t[id] = _clock
 				_act("innocent_hurt" if role_of(r) == "civilian" else ("police_hurt" if role_of(r) == "police" else ""), r))
 	var desecrate := func() -> void:
-		if is_instance_valid(r) and not r.is_alive() and role_of(r) == "civilian":
+		if is_instance_valid(r) and not r.is_alive() and role_of(r) == "civilian" and culpable(r):
 			if _clock - float(_mutilate_t.get(id, -9.0)) > 1.5:
 				_mutilate_t[id] = _clock
 				_act("mutilate", r)
@@ -92,6 +126,7 @@ func saved(at: Vector3) -> void:
 ## loses most of itself counts as a collapse once.
 func on_shattered(b: BenchBuilding, at: Vector3) -> void:
 	var id := b.get_instance_id()
+	violence(at, 12.0, 20.0)  # falling structure: whoever it crushes is on you
 	var st: Dictionary = _buildings.get(id, {"t": -9.0, "collapsed": false})
 	if _clock - float(st["t"]) > 2.0:
 		st["t"] = _clock
@@ -104,6 +139,8 @@ func on_shattered(b: BenchBuilding, at: Vector3) -> void:
 
 func _physics_process(dt: float) -> void:
 	_clock += dt
+	if not _zones.is_empty() and int(_zones[0]["until"]) < Engine.get_physics_frames():
+		_zones.pop_front()
 	morality.tick(dt)
 	heat.tick(dt)
 

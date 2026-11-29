@@ -217,5 +217,26 @@
     "lod_m": 70.0,
     "despawn_m": 180.0,
     "gang_spread_mult": 1.6
+  },
+  "tk": {
+    "reach": 45.0,
+    "cluster_m": 2.5,
+    "max_items": 6,
+    "max_kg": 3000.0,
+    "hold_m": 5.5,
+    "hold_stiffness": 9.0,
+    "fling_speed": 42.0,
+    "squeeze_after_s": 0.3,
+    "squeeze_s": 1.2,
+    "rip_speed": 9.0,
+    "burst_j": 30000.0,
+    "push_m": 14.0,
+    "push_cone_deg": 28.0,
+    "push_speed": 22.0,
+    "push_j": 900.0,
+    "push_cooldown_s": 0.5
+  },
+  "conscience": {
+    "blame_s": 15.0
   }
 }

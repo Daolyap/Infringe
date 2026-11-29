@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause"]
 
 
 static func names() -> PackedStringArray:
@@ -122,6 +122,30 @@ static func build(scenario: String, root: Node) -> Callable:
 			return func(_t: float) -> void:
 				r.health = maxf(r.health, 200.0)
 		return Callable()
+	if scenario == "pause":
+		r.global_transform = Transform3D(Basis(), City.START)
+		main.city.build_all_now()
+		main.pause_menu.open()
+		return Callable()
+	if scenario == "tk_lift" or scenario == "tk_squeeze":
+		# Telekinesis on the gore pad: lift a group; tk_squeeze then pulls them apart.
+		var pad13 := (main.world as TestRange).get_node("GorePad") as GorePad
+		var c13 := TestRange.GORE_PAD + Vector3(0, 0.1, -4)
+		for i in 4:
+			pad13.spawn_person(Transform3D(Basis(Vector3.UP, PI), c13 + Vector3(-1.2 + i * 0.8, 0, (i % 2) * 0.6)))
+		r.global_position = c13 + Vector3(0, 0, 9.0)
+		r.head.rotation.x = deg_to_rad(-8.0)
+		r.power = "telekinesis"
+		it["primary"] = false
+		it["secondary"] = false
+		var squeeze := scenario == "tk_squeeze"
+		return func(t: float) -> void:
+			if t < 0.0:
+				return
+			it["secondary"] = t > 0.3
+			if t > 0.9:
+				r.head.rotation.x = deg_to_rad(4.0)
+			it["primary"] = squeeze and t > 1.4 and t < 3.2
 	if scenario == "conscience":
 		# An innocent killed in front of you; CORRUPTION=<-100..100> sets how it lands.
 		main.conscience.morality.value = float(OS.get_environment("CORRUPTION")) if OS.has_environment("CORRUPTION") else 0.0
@@ -138,6 +162,7 @@ static func build(scenario: String, root: Node) -> Callable:
 			if t > 0.4 and not done12[0]:
 				done12[0] = true
 				var v12 := ppl12[2]
+				Conscience.blame(v12)
 				v12.take_hit("torso_upper", 30000.0, true, v12.segment_position("torso_upper"), Vector3(0, 0.2, -1), Vector3.ZERO)
 	if scenario == "panic":
 		# A loose crowd; one of them is blown apart and the rest flee.

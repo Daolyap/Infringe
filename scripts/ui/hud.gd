@@ -77,6 +77,7 @@ func _draw_hud() -> void:
 		_c.draw_rect(r.grow(2), Color(0, 0, 0, 0.55))
 		var f := clampf(h / maxf(maxh, 1.0), 0.0, 1.0)
 		_c.draw_rect(Rect2(r.position, Vector2(r.size.x * f, r.size.y)), Color(0.85, 0.85, 0.82) if f > 0.35 else Color(0.9, 0.2, 0.15))
+	_draw_powers(s, font)
 	if conscience:
 		_draw_heat(s)
 		_draw_corruption(s)
@@ -91,6 +92,25 @@ func _draw_hud() -> void:
 		var lines := _toast.split("\n")
 		for i in lines.size():
 			_text(font, lines[i], Vector2(s.x * 0.5, s.y * 0.32 + i * 38), 30 if i == 0 else 20, Color(1, 1, 1, a))
+
+
+## Bottom right: the power on the mouse buttons (1 / 2 to switch).
+func _draw_powers(s: Vector2, font: Font) -> void:
+	if player == null or not ("power" in player):
+		return
+	var names := {"strength": "1  STRENGTH", "telekinesis": "2  TELEKINESIS"}
+	var cols := {"strength": Color(0.95, 0.85, 0.7), "telekinesis": Color(0.7, 0.55, 1.0)}
+	var y := s.y - 40.0
+	var i := 0
+	for k: String in ["telekinesis", "strength"]:
+		var on := str(player.get("power")) == k
+		var t: String = names[k]
+		var size := 18 if on else 14
+		var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		var col: Color = cols[k] if on else Color(1, 1, 1, 0.35)
+		_c.draw_string(font, Vector2(s.x - 30 - w + 1, y - i * 26 + 1), t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.6))
+		_c.draw_string(font, Vector2(s.x - 30 - w, y - i * 26), t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+		i += 1
 
 
 func _draw_heat(s: Vector2) -> void:

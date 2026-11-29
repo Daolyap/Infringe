@@ -37,6 +37,13 @@ func charge() -> float:
 
 
 func _physics_process(dt: float) -> void:
+	if reaper.power != "strength":
+		if held:
+			held = null
+		_charge = 0.0
+		_primary_was = false
+		_secondary_was = false
+		return
 	var it := reaper.intent
 	var primary := bool(it.get("primary", false))
 	var secondary := bool(it.get("secondary", false))
@@ -118,6 +125,7 @@ func punch(energy: float) -> bool:
 		var r := sb.ragdoll
 		if r.damage.destroyed.has(sb.segment):
 			return false
+		Conscience.blame(r)
 		r.take_hit(sb.segment, energy, true, at, dir, dir * energy * Tuning.number("strength.body_push_per_j", 0.04))
 		_hitstop(Tuning.number("strength.punch_hitstop_ms", 45.0))
 	elif col is RigidBody3D:
@@ -136,6 +144,9 @@ func punch(energy: float) -> bool:
 			var pd := Vector3(dir.x, maxf(dir.y, 0.0) + 0.25, dir.z).normalized()
 			rb.apply_impulse(pd * energy * Tuning.number("strength.prop_push_per_j", 1.3), at - rb.global_position)
 		_hitstop(Tuning.number("strength.punch_hitstop_ms", 45.0) * 0.6)
+	var cs := get_tree().get_first_node_in_group("conscience") as Conscience
+	if cs:
+		cs.violence(at, 4.0, 3.0)
 	Sfx.at(self, "punch_hit", at)
 	punched.emit(col, energy, at)
 	var crowd := get_tree().get_first_node_in_group("crowd") as Crowd
@@ -156,6 +167,7 @@ func grab() -> bool:
 		building.break_loose(rb)
 	if rb is SegmentBody:
 		var r := (rb as SegmentBody).ragdoll
+		Conscience.blame(r)
 		r.go_physical()
 		r.wake()
 		_limp(r)
@@ -264,6 +276,7 @@ func shockwave(centre: Vector3, speed: float, scale: float) -> void:
 		var k := pow(clampf(1.0 - d / radius, 0.0, 1.0), 2.0)
 		if k <= 0.0 or r.damage.destroyed.has(sb.segment):
 			continue
+		Conscience.blame(r)
 		var out := (sb.global_position - centre)
 		out.y = 0.0
 		var dir := (out.normalized() + Vector3.UP * 0.7).normalized()
@@ -274,6 +287,9 @@ func shockwave(centre: Vector3, speed: float, scale: float) -> void:
 		for b: RigidBody3D in r.bodies.values():
 			if b.collision_layer != 0:
 				r._pending_impulses.append([b, dir * throw_v * b.mass, Vector3.ZERO])
+	var cs := get_tree().get_first_node_in_group("conscience") as Conscience
+	if cs:
+		cs.violence(centre, radius + 3.0, 4.0)
 	Sfx.at(self, "slam", centre)
 
 

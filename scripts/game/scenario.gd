@@ -12,6 +12,8 @@ extends Node
 signal finished(state: ScenarioState)
 
 const PROFILE := "user://infringe_profile.json"
+## Tests turn this off so they never write the player's profile.
+static var save_profile := true
 
 var current: ScenarioState
 var gang: Array[Police] = []
@@ -179,6 +181,20 @@ func _finish() -> void:
 	finished.emit(s)
 
 
+## Stop the running one without a result (pause menu).
+func abandon() -> void:
+	if current and current.running():
+		current.state = "over"
+		_shown = true
+	_end_cleanup()
+	current = null
+	if _hud:
+		_hud.objective = ""
+		_hud.objective_sub = ""
+		_hud.marker = Vector3.INF
+		_hud.toast("Scenario abandoned", 2.0)
+
+
 func result_text() -> String:
 	return _last_result
 
@@ -192,7 +208,7 @@ func _end_cleanup() -> void:
 
 ## Best score per scenario in the profile (PLAN D11, versioned JSON). True on a new best.
 func _save_best(s: ScenarioState) -> bool:
-	if s.state == "failed":
+	if s.state == "failed" or not save_profile:
 		return false
 	var prof: Dictionary = {"version": 1, "best": {}}
 	if FileAccess.file_exists(PROFILE):

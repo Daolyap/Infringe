@@ -15,6 +15,7 @@ var city: City
 var conscience: Conscience
 var hud: Hud
 var scenario: Scenario
+var pause_menu: PauseMenu
 
 
 func _ready() -> void:
@@ -98,6 +99,9 @@ func _ready() -> void:
 	scenario = Scenario.new()
 	scenario.name = "Scenario"
 	add_child(scenario)
+	pause_menu = PauseMenu.new()
+	pause_menu.name = "PauseMenu"
+	add_child(pause_menu)
 	player.downed.connect(_on_player_down)
 	perf.add_line("Police", func() -> String:
 		return "officers %d (want %d)  health %.0f/%.0f%s" % [dispatch.alive(), dispatch.wanted(), player.health, player.max_health, "  DOWN" if player.down else ""])
@@ -127,7 +131,7 @@ func _process(_dt: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		pause_menu.open()
 	elif event.is_action_pressed("slow_motion"):
 		hitstop.hold(1.0 if hitstop.held_scale < 1.0 else 0.25)
 
@@ -149,7 +153,13 @@ func _crosshair() -> CanvasLayer:
 			c.draw_arc(m, 14.0, -PI * 0.5, -PI * 0.5 + TAU * st.charge(), 40,
 					Color(0.85, 0.1, 0.08, 0.95) if full else Color(1, 1, 1, 0.8), 3.0 if full else 2.0)
 		if st and st.held:
-			c.draw_arc(m, 10.0, 0.0, TAU, 24, Color(0.9, 0.8, 0.3, 0.9), 2.0))
+			c.draw_arc(m, 10.0, 0.0, TAU, 24, Color(0.9, 0.8, 0.3, 0.9), 2.0)
+		# Telekinesis: a violet ring while holding; the squeeze fills it red.
+		var tk := player.get_node_or_null("Telekinesis") as Telekinesis if player else null
+		if tk and tk.active():
+			c.draw_arc(m, 18.0, 0.0, TAU, 32, Color(0.62, 0.45, 1.0, 0.9 if tk.holding() else 0.35), 2.0 if tk.holding() else 1.0)
+			if tk.squeeze() > 0.0:
+				c.draw_arc(m, 18.0, -PI * 0.5, -PI * 0.5 + TAU * tk.squeeze(), 40, Color(0.9, 0.1, 0.1, 0.95), 3.5))
 	c.resized.connect(c.queue_redraw)
 	c.set_process(true)
 	layer.set_meta("canvas", c)
