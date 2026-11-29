@@ -1,0 +1,105 @@
+class_name Ambience
+extends Node
+## The city's sound beds (owner: "ambience, sirens" missing). Looping beds,
+## blended by where you are and what's happening:
+##   traffic  street level, fading as you climb; silent on the range
+##   wind     grows with height (rooftops, leaps)
+##   panic    crowd shouting, from how many people near you are fleeing
+##   siren    from the direction of the police, louder with each heat star
+## Smoothly faded (no snapping). Volumes in data/sfx.json, blend in "ambience".
+
+var _beds := {}    # event -> AudioStreamPlayer
+var _gain := {}    # event -> current linear gain
+var _siren: AudioStreamPlayer3D
+var _siren_gain := 0.0
+var _t := 0.0
+var _panic_n := 0
+
+
+func _ready() -> void:
+	add_to_group("ambience")
+	Sfx.load_defs()
+	var sfx := get_tree().get_first_node_in_group("sfx") as Sfx
+	if sfx == null:
+		return
+	for ev: String in ["amb_traffic", "amb_wind", "amb_panic"]:
+		var p := AudioStreamPlayer.new()
+		p.stream = sfx.stream_for(ev, Sfx.pick(ev))
+		p.bus = "Sfx"
+		p.volume_db = -80.0
+		add_child(p)
+		if p.stream:
+			p.play(FxRng.randf() * maxf(p.stream.get_length() - 1.0, 0.0))
+		_beds[ev] = p
+		_gain[ev] = 0.0
+	_siren = AudioStreamPlayer3D.new()
+	_siren.stream = sfx.stream_for("siren", Sfx.pick("siren"))
+	_siren.bus = "Sfx"
+	_siren.unit_size = float(Sfx.def_of("siren").get("unit_size", 30.0))
+	_siren.max_distance = 400.0
+	_siren.volume_db = -80.0
+	add_child(_siren)
+
+
+func gain(ev: String) -> float:
+	return float(_gain.get(ev, 0.0)) if ev != "siren" else _siren_gain
+
+
+func _process(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or _beds.is_empty():
+		return
+	var eye := cam.global_position
+	_t -= dt
+	if _t <= 0.0:
+		_t = 0.25
+		_panic_n = 0
+		for c: Civilian in get_tree().get_nodes_in_group("civilians"):
+			if c.state == "panic" and is_instance_valid(c.ragdoll) and c.ragdoll.home.origin.distance_to(eye) < 45.0:
+				_panic_n += 1
+	var in_city := not City.RESERVED.has_point(Vector2(eye.x, eye.z))
+	var height := clampf(eye.y / 60.0, 0.0, 1.0)
+	var want := {
+		"amb_traffic": (1.0 - height * 0.8) if in_city else 0.0,
+		"amb_wind": 0.25 + height * 0.75,
+		"amb_panic": clampf(_panic_n / 6.0, 0.0, 1.0),
+	}
+	var k := 1.0 - exp(-dt * 1.5)
+	for ev: String in _beds:
+		_gain[ev] = lerpf(float(_gain[ev]), float(want[ev]), k)
+		var g: float = _gain[ev]
+		(_beds[ev] as AudioStreamPlayer).volume_db = float(Sfx.def_of(ev).get("volume_db", -12.0)) + linear_to_db(maxf(g, 0.0001))
+	_update_siren(eye, dt)
+
+
+func _update_siren(eye: Vector3, dt: float) -> void:
+	var cs := get_tree().get_first_node_in_group("conscience") as Conscience
+	var stars := cs.heat.stars() if cs else 0
+	# From where the police are (their centre), held 60 m out so it reads as distant.
+	var sum := Vector3.ZERO
+	var n := 0
+	for p: Police in get_tree().get_nodes_in_group("police"):
+		if p.unit != "gang" and is_instance_valid(p.ragdoll) and p.ragdoll.is_alive():
+			sum += p.ragdoll.home.origin
+			n += 1
+	var want := clampf(stars / 3.0, 0.0, 1.0) if stars > 0 else 0.0
+	_siren_gain = lerpf(_siren_gain, want, 1.0 - exp(-dt * 0.8))
+	if _siren_gain > 0.01 and _siren.stream:
+		var dir := (sum / n - eye) if n > 0 else Vector3(1, 0, 0.4)
+		dir.y = 0.0
+		_siren.global_position = eye + dir.normalized() * 60.0 + Vector3.UP * 4.0
+		_siren.volume_db = float(Sfx.def_of("siren").get("volume_db", -8.0)) + linear_to_db(_siren_gain)
+		if not _siren.playing:
+			_siren.play()
+	elif _siren.playing:
+		_siren.stop()
+
+
+## Stop the loops before the tree goes: a stream still playing at exit leaks.
+func _exit_tree() -> void:
+	for p: AudioStreamPlayer in _beds.values():
+		p.stop()
+		p.stream = null
+	if _siren:
+		_siren.stop()
+		_siren.stream = null

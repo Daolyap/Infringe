@@ -176,7 +176,7 @@ func build(register := true) -> void:
 
 func register_systems() -> void:
 	if is_inside_tree():
-		for group in ["blood_system", "gibs", "hitstop", "viscera", "corpse_keeper", "crowd", "conscience"]:
+		for group in ["blood_system", "gibs", "hitstop", "viscera", "corpse_keeper", "crowd", "conscience", "voices"]:
 			var sys := get_tree().get_first_node_in_group(group)
 			if sys:
 				sys.register(self)

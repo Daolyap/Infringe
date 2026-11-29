@@ -46,3 +46,27 @@ Godot Engine 4.7.2, MIT licence, (c) Godot Engine contributors; Jolt Physics, MI
 | Sounds: Swishes Sound Pack (Second-Hand cut) | opengameart.org/content/swishes-sound-pack | artisticdude | CC0 1.0 |
 | Sounds: The Free Firearm Sound Library (Second-Hand cut) | opengameart.org/content/the-free-firearm-sound-library | bart | CC0 1.0 |
 | Sound: tinnitus ring | made in code (`Sfx._synth`) | Infringe | n/a |
+
+## Sounds cut by `pipeline/audio/prepare.py` (candidates in `pipeline/audio/candidates.json`)
+
+| Asset | Source | Author | Licence |
+|---|---|---|---|
+| Sounds: Female high-pitched scream SFX (`assets/sfx/{scream_f}/*`) | opengameart.org/content/female-high-pitched-scream-sfx | WuxiaScrub | CC0 1.0 |
+| Sounds: Female Scream 1 (`assets/sfx/{death_f,scream_f}/*`) | opengameart.org/content/female-scream-1 | Nocturnal_Vanguard | CC0 1.0 |
+| Sounds: Horror scream1 (`assets/sfx/{scream_f}/*`) | opengameart.org/content/horror-scream1 | Vinrax | CC0 1.0 |
+| Sounds: High pitch scream sounds(2) (`assets/sfx/{scream_f}/*`) | opengameart.org/content/high-pitch-scream-sounds2 | pauliuw | CC0 1.0 |
+| Sounds: 15 vocal male strain/hurt/pain/jump sounds (`assets/sfx/{pain_m}/*`) | opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds | qubodup | CC0 1.0 |
+| Sounds: Death sounds (`assets/sfx/{death_m}/*`) | opengameart.org/content/death-sounds-0 | Exewin | CC0 1.0 |
+| Sounds: Female Hurt Grunts & Groans (`assets/sfx/{death_f,pain_f}/*`) | opengameart.org/content/female-hurt-grunts-groans | Nocturnal_Vanguard | CC0 1.0 |
+| Sounds: grunts of male death and pain (`assets/sfx/{death_m}/*`) | opengameart.org/content/grunts-male-death-and-pain | thebardofblasphemy | CC0 1.0 |
+| Sounds: Hurt Sound Effects (`assets/sfx/{pain_m}/*`) | opengameart.org/content/hurt-sound-effects | EZduzziteh | CC0 1.0 |
+| Sounds: Male Grunt/Yelling sounds (`assets/sfx/{scream_m}/*`) | opengameart.org/content/male-gruntyelling-sounds | HaelDB | CC0 1.0 |
+| Sounds: Pain sounds by EmoPreben (`assets/sfx/{pain_m}/*`) | opengameart.org/content/pain-sounds-by-emopreben | EmoPreben | CC0 1.0 |
+| Sounds: Sirens and Alarm Noise (`assets/sfx/{siren}/*`) | opengameart.org/content/sirens-and-alarm-noise | aquinn | CC0 1.0 |
+| Sounds: Storm & Siren (`assets/sfx/{siren}/*`) | opengameart.org/content/storm-siren | TinyWorlds | CC0 1.0 |
+| Sounds: High traffic road sounds (`assets/sfx/{amb_traffic}/*`) | opengameart.org/content/high-traffic-road-sounds | IgnasD | CC0 1.0 |
+| Sounds: Crowd Shouting/Speaking Ambience (`assets/sfx/{amb_panic}/*`) | opengameart.org/content/crowd-shoutingspeaking-ambience | StarNinjas | CC0 1.0 |
+| Sounds: Mild Wind Background Noise (`assets/sfx/{amb_wind}/*`) | opengameart.org/content/mild-wind-background-noise | Bashar3A | CC0 1.0 |
+| Sounds: Park ambiences (`assets/sfx/{amb_wind}/*`) | opengameart.org/content/park-ambiences | Thimras | CC0 1.0 |
+| Sounds: 100 CC0 SFX #2 (`assets/sfx/{amb_traffic,car_hit,glass,impact_heavy,rumble}/*`) | opengameart.org/content/100-cc0-sfx-2 | rubberduck | CC0 1.0 |
+| Sounds: Low Rumbling (`assets/sfx/{rumble}/*`) | opengameart.org/content/low-rumbling | Musheran | CC0 1.0 |

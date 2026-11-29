@@ -86,6 +86,12 @@ static func candidates(event: String) -> PackedStringArray:
 	return out
 
 
+static func def_of(event: String) -> Dictionary:
+	if _defs.is_empty():
+		load_defs()
+	return _defs.get(event, {})
+
+
 static func pick(event: String) -> String:
 	if _user_picks.has(event):
 		return String(_user_picks[event])
@@ -102,13 +108,30 @@ static func set_pick(event: String, id: String) -> void:
 
 func _stream(event: String) -> AudioStream:
 	var def: Dictionary = _defs.get(event, {})
-	var key := event + "/" + pick(event)
+	var id := pick(event)
+	# Pools (voices, impacts): a different candidate each time, unless the
+	# player chose one in F2 (owner pet peeve: recycled barks).
+	if bool(def.get("pool", false)) and not _user_picks.has(event):
+		var cands := candidates(event)
+		if not cands.is_empty():
+			id = cands[int(FxRng.randf() * cands.size()) % cands.size()]
+	return stream_for(event, id)
+
+
+## One candidate's stream (cached); loop events loop.
+func stream_for(event: String, id: String) -> AudioStream:
+	var def: Dictionary = _defs.get(event, {})
+	var key := event + "/" + id
 	if not _streams.has(key):
 		if def.has("synth"):
 			_streams[key] = _synth(str(def["synth"]))
 		else:
-			var path := "res://assets/sfx/%s/%s.ogg" % [dir_of(event), pick(event)]
-			_streams[key] = load(path) if ResourceLoader.exists(path) else null
+			var path := "res://assets/sfx/%s/%s.ogg" % [dir_of(event), id]
+			var st: AudioStream = load(path) if ResourceLoader.exists(path) else null
+			if st is AudioStreamOggVorbis and bool(def.get("loop", false)):
+				st = st.duplicate()
+				(st as AudioStreamOggVorbis).loop = true
+			_streams[key] = st
 	return _streams[key]
 
 
@@ -135,6 +158,7 @@ func play(event: String, at := Vector3.INF, opts := {}) -> void:
 		p.volume_db = vol
 		p.pitch_scale = maxf(pitch, 0.05)
 		p.global_position = at
+		p.unit_size = float(def.get("unit_size", 8.0))
 		p.play()
 	else:
 		var p := _p2[_next2]

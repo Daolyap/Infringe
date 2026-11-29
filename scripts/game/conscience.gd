@@ -141,6 +141,7 @@ func on_shattered(b: BenchBuilding, at: Vector3) -> void:
 	if not st["collapsed"] and b.piece_count() > 0 and float(b.loose_count()) / float(b.piece_count() + b.loose_count()) > 0.35:
 		st["collapsed"] = true
 		_act("collapse", null, at)
+		Sfx.at(self, "rumble", at)
 	_buildings[id] = st
 
 

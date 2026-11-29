@@ -45,6 +45,7 @@ func _ready() -> void:
 
 ## Break it up and smash around `at`. Safe to call repeatedly while it builds.
 func damage(at: Vector3, radius: float, push: Vector3) -> void:
+	Sfx.at(self, "glass", at)
 	_pending.append([at, radius, push])
 	if chunked == null:
 		chunked = ChunkedBuilding.new()

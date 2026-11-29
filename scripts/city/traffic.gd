@@ -238,6 +238,7 @@ func _run_down(c: Car, fwd: Vector3) -> void:
 		var push := (fwd + Vector3.UP * 0.35).normalized()
 		r.take_hit(sb.segment, e, true, sb.global_position, push, push * 75.0 * c.speed * 0.5)
 		r.knock_out(2.0)
+		Sfx.at(self, "car_hit", sb.global_position)
 		Sfx.at(self, "body_fall", sb.global_position, {"volume_db": 6.0})
 		c.speed *= 0.6
 

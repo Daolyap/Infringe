@@ -100,6 +100,7 @@ func alarm(at: Vector3, delay: float) -> void:
 	_panic_t = 0.0
 	if state != "panic":
 		state = "panic"
+		_screamed = false
 		_react = delay + _rng.randf_range(0.15, 0.6)
 		# Some freeze: crouched, hands to their head, before they find their legs.
 		var close := ragdoll.home.origin.distance_to(at) < Tuning.number("crowd.cower_near_m", 8.0)
@@ -128,7 +129,20 @@ func _physics_process(dt: float) -> void:
 	_drive(dt)
 
 
+var _moan_t := 0.0
+var _screamed := false
+
+
 func _panic(dt: float) -> void:
+	if not _screamed and anim_role == "civilian" and (cowering > 0.0 or _react <= 0.0):
+		_screamed = true
+		if _rng.randf() < Tuning.number("crowd.scream_chance", 0.6):
+			Voices.scream(ragdoll)
+	if injured:
+		_moan_t -= dt
+		if _moan_t <= 0.0:
+			_moan_t = _rng.randf_range(3.0, 7.0)
+			Voices.moan(ragdoll)
 	if cowering > 0.0:
 		cowering -= dt
 		_walk(Vector3.ZERO, 0.0, dt)

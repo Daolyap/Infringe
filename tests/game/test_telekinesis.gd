@@ -53,7 +53,10 @@ func test_lift_and_fling_a_group() -> void:
 	await ticks(1)
 	check(tk.held.is_empty(), "flung")
 	await ticks(20)
-	var d1 := people[0].ragdoll.segment_position("torso_upper").distance_to(r.global_position)
+	# Three bodies flung together can collide; judge the group by its furthest.
+	var d1 := 0.0
+	for pp in people:
+		d1 = maxf(d1, pp.ragdoll.segment_position("torso_upper").distance_to(r.global_position))
 	note("distance after fling %.1f m" % d1)
 	check(d1 > d0 + 8.0, "thrown away along the view")
 	it["secondary"] = false

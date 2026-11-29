@@ -130,6 +130,9 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - Wound shader (`wound_layers`) works in model (skeleton) space: any static copy of a body must sit at the skeleton's transform and get wounds in that space (`Ragdoll.wound_arrays`).
 - `ShaderMaterial.get_shader_parameter` returns null for a uniform never set: identify materials by `shader`, not by reading a parameter.
 - City blood decals carry colour, gloss (ORM) and relief (normal) from the splat thickness (`BloodSystem._ensure_decal_textures`); modulate stays white.
+- Sounds: `pipeline/audio/` (prepare.py from Second-Hand + "loop" beds; sources.json = 19 CC0 OpenGameArt packs; candidates.json). Fetch the packs into a scratch dir (untrusted), unpack, then `python3 -I pipeline/audio/prepare.py <dir>`. Voices (`scripts/fx/voices.gd`, group "voices": pain/death by body gender, heavy impacts), panic screams from Civilian, `scripts/fx/ambience.gd` (traffic/wind/panic beds, siren toward the police by heat). "pool" events play a random candidate each time unless the player picked one in F2. Freesound's API is not reachable from the cloud container (no key passes the proxy).
+- ffmpeg: `asplit` into `amix` came out empty here; feed the same file twice as two inputs. `atrim=a:b` positional args are not start:end; name them.
+- Looping players still playing at exit leak their playback ("resources still in use"): stop them in `_exit_tree`.
 - `Crowd.alarm` reaches the "police" group too (it tells them where you are; gangs wake on it).
 
 ## User preferences

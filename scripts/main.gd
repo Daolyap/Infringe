@@ -26,6 +26,9 @@ func _ready() -> void:
 	var sfx := Sfx.new()
 	sfx.name = "Sfx"
 	add_child(sfx)
+	var voices := Voices.new()
+	voices.name = "Voices"
+	add_child(voices)
 	var blood := BloodSystem.new()
 	blood.name = "BloodSystem"
 	add_child(blood)
@@ -102,6 +105,9 @@ func _ready() -> void:
 	scenario = Scenario.new()
 	scenario.name = "Scenario"
 	add_child(scenario)
+	var amb := Ambience.new()
+	amb.name = "Ambience"
+	add_child(amb)
 	pause_menu = PauseMenu.new()
 	pause_menu.name = "PauseMenu"
 	add_child(pause_menu)

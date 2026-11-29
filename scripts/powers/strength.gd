@@ -137,6 +137,8 @@ func punch(energy: float) -> bool:
 			building.shatter(rb, dir * 8.0)
 			building.call("_cascade")
 		else:
+			if rb.mass >= 800.0:
+				Sfx.at(self, "car_hit", at)
 			rb.freeze = false
 			rb.sleeping = false
 			# Punches from eye height angle down into the ground; lift them a little
