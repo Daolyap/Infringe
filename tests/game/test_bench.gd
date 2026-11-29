@@ -78,3 +78,39 @@ func test_partial_damage_keeps_the_rest_standing() -> void:
 	b.break_loose(target)
 	note("loose %d of %d" % [b.loose_count(), b.piece_count()])
 	check(b.loose_count() < 10, "local damage stays local")
+
+
+func test_no_floating_on_hidden_interior_columns() -> void:
+	# The owner smashed a building's whole visible ground floor (walls and
+	# outer columns) and it floated on the interior columns he couldn't see.
+	var w := world()
+	_ground(w)
+	var lod := PhysicsLod.new()
+	w.add_child(lod)
+	var b := BenchBuilding.new()
+	w.add_child(b)
+	await ticks(30)
+	var outer: Array[RigidBody3D] = []
+	for p in b.pieces:
+		if int(p.get_meta("storey")) != 0 or p.get_meta("kind") == "slab":
+			continue
+		var lp := p.position
+		var edge := lp.x < 0.3 or lp.z < 0.3 or lp.x > b.bays.x * BenchBuilding.BAY - 0.3 or lp.z > b.bays.y * BenchBuilding.BAY - 0.3
+		if p.get_meta("kind") == "wall" or edge:
+			outer.append(p)
+	for p in outer:
+		b.shatter(p)
+	b.call("_cascade")
+	note("smashed %d outer ground-floor pieces; loose now %d of %d" % [outer.size(), b.loose_count(), b.piece_count()])
+	check(b.loose_count() > b.piece_count() * 0.8, "the storey gives way and what's above falls")
+	# A small hole in one wall does not bring it down.
+	var b2 := BenchBuilding.new()
+	w.add_child(b2)
+	b2.position = Vector3(60, 0, 0)
+	await ticks(30)
+	for p in b2.pieces:
+		if int(p.get_meta("storey")) == 0 and p.get_meta("kind") == "wall":
+			b2.shatter(p)
+			break
+	b2.call("_cascade")
+	check(b2.loose_count() < 10, "one panel gone: it stands (%d loose)" % b2.loose_count())

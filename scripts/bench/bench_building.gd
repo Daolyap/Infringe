@@ -31,6 +31,11 @@ var _last_v: Dictionary = {}     # loose piece -> velocity last tick
 var _mat: StandardMaterial3D
 var _lod: PhysicsLod
 var _rng := RandomNumberGenerator.new()
+## Bearing capacity per storey as built (column 1, wall panel 0.5): a storey
+## left with less than `destruction.storey_fail` of it gives way (owner:
+## "buildings float when you destroy all supports": hidden interior columns
+## held up a building whose whole visible ground floor was gone).
+var _capacity: Dictionary = {}
 
 
 func _ready() -> void:
@@ -141,8 +146,37 @@ func _release(p: RigidBody3D, vel: Vector3) -> void:
 		_lod.track("chunk", p, one, true)
 
 
+func _bearing(kind: String) -> float:
+	return 1.0 if kind == "column" else (0.5 if kind == "wall" else 0.0)
+
+
+## Storeys that lost too much of their bearing capacity fail outright: all
+## their columns and walls come loose (and the cascade brings down what
+## stood on them). Returns true if any failed.
+func _fail_weak_storeys() -> bool:
+	var left := {}
+	for p in pieces:
+		if is_instance_valid(p) and not _loose.has(p):
+			var st := int(p.get_meta("storey"))
+			left[st] = float(left.get(st, 0.0)) + _bearing(str(p.get_meta("kind")))
+	var ratio := Tuning.number("destruction.storey_fail", 0.55)
+	var failed := false
+	for st: int in _capacity:
+		var cap: float = _capacity[st]
+		if cap <= 0.0 or float(left.get(st, 0.0)) >= cap * ratio:
+			continue
+		if float(left.get(st, 0.0)) <= 0.0:
+			continue  # already all gone
+		failed = true
+		for p in pieces.duplicate():
+			if is_instance_valid(p) and not _loose.has(p) and int(p.get_meta("storey")) == st and p.get_meta("kind") != "slab":
+				_release(p, Vector3(_rng.randf_range(-0.5, 0.5), -0.5, _rng.randf_range(-0.5, 0.5)))
+	return failed
+
+
 ## Breadth-first from the ground: anything not reached is unsupported.
 func _cascade() -> void:
+	_fail_weak_storeys()
 	var held := {}
 	var changed := true
 	while changed:
@@ -229,6 +263,7 @@ func _piece(kind: String, storey: int, pos: Vector3, size: Vector3) -> RigidBody
 	b.set_meta("kind", kind)
 	b.set_meta("storey", storey)
 	b.set_meta("grounded", storey == 0 and kind != "slab")
+	_capacity[storey] = float(_capacity.get(storey, 0.0)) + _bearing(kind)
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size

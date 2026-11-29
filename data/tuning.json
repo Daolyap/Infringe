@@ -93,7 +93,8 @@
     "rubble_per_m3": 0.8,
     "rubble_max": 5,
     "rubble_far_m": 45.0,
-    "rubble_per_frame": 12
+    "rubble_per_frame": 12,
+    "storey_fail": 0.55
   },
   "body": {
     "kinematic": 1.0,
