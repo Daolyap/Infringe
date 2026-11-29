@@ -697,20 +697,20 @@ func _dying_step(delta: float) -> void:
 	var vigor := clampf(_bleed_life / 12.0, 0.15, 1.0)
 	_writhe_t -= delta
 	if _writhe_t <= 0.0:
-		_writhe_t = randf_range(0.18, 0.55) / vigor
+		_writhe_t = FxRng.randf_range(0.18, 0.55) / vigor
 		var limbs: Array[String] = []
 		for seg in ["upperarm_l", "forearm_l", "upperarm_r", "forearm_r", "thigh_l", "shin_l", "thigh_r", "shin_r", "head"]:
 			if bodies.has(seg) and not damage.destroyed.has(seg) and (visuals[0]["segs"] as Dictionary).has(seg):
 				limbs.append(seg)
 		if not limbs.is_empty():
-			var b := bodies[limbs[randi() % limbs.size()]] as RigidBody3D
-			var kick := Vector3(randf_range(-1, 1), randf_range(-0.5, 1), randf_range(-1, 1)).normalized()
+			var b := bodies[limbs[int(FxRng.randf() * limbs.size()) % limbs.size()]] as RigidBody3D
+			var kick := Vector3(FxRng.randf_range(-1, 1), FxRng.randf_range(-0.5, 1), FxRng.randf_range(-1, 1)).normalized()
 			b.angular_velocity += kick * Tuning.number("body.writhe_spin", 6.0) * vigor
-			b.linear_velocity += Vector3(randf_range(-1, 1), randf_range(0.2, 1.0), randf_range(-1, 1)) * 0.8 * vigor
+			b.linear_velocity += Vector3(FxRng.randf_range(-1, 1), FxRng.randf_range(0.2, 1.0), FxRng.randf_range(-1, 1)) * 0.8 * vigor
 	# Crawl: an arm that's still attached reaches and drags the body away.
 	_crawl_t -= delta
 	if _crawl_t <= 0.0 and bodies.has("torso_upper") and not damage.destroyed.has("torso_upper"):
-		_crawl_t = randf_range(0.9, 1.6)
+		_crawl_t = FxRng.randf_range(0.9, 1.6)
 		var arm := ""
 		for side in ["_r", "_l"]:
 			var ok := true
@@ -722,7 +722,7 @@ func _dying_step(delta: float) -> void:
 				break
 		if arm != "" and bodies.has(arm) and vigor > 0.25:
 			var chest := bodies["torso_upper"] as RigidBody3D
-			var away := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))
+			var away := Vector3(FxRng.randf_range(-1, 1), 0, FxRng.randf_range(-1, 1))
 			if crawl_from != Vector3.INF:
 				away = chest.global_position - crawl_from
 			away.y = 0.0

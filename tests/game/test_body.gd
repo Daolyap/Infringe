@@ -78,6 +78,7 @@ func test_head_off_kills_and_bleeds_on_the_floor() -> void:
 func test_cutting_above_an_earlier_cut_makes_no_duplicate_piece() -> void:
 	var r := Ragdoll.spawn(_world(), Ragdoll.DEFAULT_VARIANT, Transform3D.IDENTITY)
 	await ticks(20)
+	r.kill()  # about cut visuals: a living one would be dying and writhing (thrashing limbs)
 	r.sever("forearm_l")
 	await ticks(20)
 	r.sever("upperarm_l")
@@ -100,7 +101,7 @@ func test_cutting_above_an_earlier_cut_makes_no_duplicate_piece() -> void:
 			var bone_w := skel.global_transform * skel.get_bone_global_pose(i)
 			var drv: String = (v["drivers"] as PackedStringArray)[i]
 			var d := bone_w.origin.distance_to(r.segment_position(drv))
-			check(d < 1.0, "bone %s is %.2f m from %s" % [skel.get_bone_name(i), d, drv])
+			check(d < 1.0, "bone %s is %.2f m from %s (dying %s, v %.1f)" % [skel.get_bone_name(i), d, drv, r.dying, (r.bodies[drv] as RigidBody3D).linear_velocity.length()])
 
 
 func test_overwhelming_blow_bursts_the_head() -> void:
