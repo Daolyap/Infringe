@@ -8,6 +8,14 @@ Everything since the city, in one build:
 
 Your M3 questions are still open (at the bottom).
 
+**Test page:** https://claude.ai/artifact/1Govz6tN3YNUnT4tMRHJYK (source: `docs/handovers/m4-test-run.html`). It holds every check in one list; mark each one there and add notes, and the results save for the agent to read.
+
+## Third pass: also new
+
+- **Traffic:** cars drive the streets. They keep to their lanes, turn at junctions, brake for you, people and other cars, and run over anyone in the road (not counted against you). Touch one with any power and it becomes a wreck.
+- **Heavy units:** from three stars, near-black units with rifles join the police. They hit harder and engage from further away.
+- **Civilians:** some cower in a crouch before running, and the hurt limp away.
+
 ## Second pass: also new
 
 - **Telekinesis (press 2; press 1 for strength).** The HUD bottom right shows which is active. The crosshair gets a violet ring.
