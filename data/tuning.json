@@ -251,7 +251,8 @@
     "swat_damage_mult": 1.6,
     "swat_spread_mult": 0.7,
     "swat_burst": 5,
-    "swat_engage_m": 45.0
+    "swat_engage_m": 45.0,
+    "round_j": 700.0
   },
   "tk": {
     "reach": 45.0,
@@ -300,5 +301,17 @@
     "idle_damp": 1.6,
     "ram_hit_max_j": 2200.0,
     "ram_throw_k": 0.75
+  },
+  "events": {
+    "first_s": 40.0,
+    "every_min_s": 45.0,
+    "every_max_s": 90.0,
+    "min_m": 50.0,
+    "max_m": 120.0,
+    "abandon_m": 260.0,
+    "mugger_spooked_m": 12.0,
+    "mugging_patience_s": 22.0,
+    "fight_max_s": 75.0,
+    "crash_s": 40.0
   }
 }

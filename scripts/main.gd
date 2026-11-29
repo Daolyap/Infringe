@@ -108,6 +108,9 @@ func _ready() -> void:
 	scenario = Scenario.new()
 	scenario.name = "Scenario"
 	add_child(scenario)
+	var events := EventDirector.new()
+	events.name = "EventDirector"
+	add_child(events)
 	var amb := Ambience.new()
 	amb.name = "Ambience"
 	add_child(amb)

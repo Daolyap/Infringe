@@ -25,6 +25,12 @@ var unit := "police"
 var _contact := false
 
 var target: Node3D
+## Fighting someone other than you (a rival gang, the police vs a gang:
+## EventDirector). While `foe` lives it is the target; then the next of
+## `foes`; with none left, back to you only if `hostile_to_player`.
+var foe: Ragdoll
+var foes: Array[Ragdoll] = []
+var hostile_to_player := true
 var _aim := 0.0
 var _burst_left := 0
 var _shot_t := 0.0
@@ -57,6 +63,10 @@ func _ready() -> void:
 	_run_speed = Tuning.number("police.run_speed", 4.6) * _rng.randf_range(0.9, 1.1)
 	_rest = _rng.randf_range(0.2, 1.0)
 	_make_gun()
+	# Hit by the Reaper: whatever they were doing, now they fight you.
+	ragdoll.hit_taken.connect(func(_s: String, e: float, _p: Vector3, _d: Vector3) -> void:
+		if e > 40.0 and ragdoll.has_meta("blame_frame") and Engine.get_physics_frames() - int(ragdoll.get_meta("blame_frame")) < 30:
+			provoke())
 
 
 ## Police don't panic; violence only tells them where you are.
@@ -79,8 +89,13 @@ func _prof_physics_process(dt: float) -> void:
 	if ragdoll.dying:
 		_dying(dt)
 		return
-	if target == null or not is_instance_valid(target):
+	_pick_foe()
+	if foe == null and (target == null or not is_instance_valid(target)):
 		target = get_tree().get_first_node_in_group("player") as Node3D
+	if foe == null and not hostile_to_player:
+		_walk(Vector3.ZERO, 0.0, dt)
+		_drive(dt)
+		return
 	var cam := get_viewport().get_camera_3d()
 	var far := cam != null and cam.global_position.distance_to(ragdoll.home.origin) > Tuning.number("police.lod_m", 70.0)
 	_think_acc += dt
@@ -89,11 +104,11 @@ func _prof_physics_process(dt: float) -> void:
 		return
 	var step := _think_acc
 	_think_acc = 0.0
-	if passive and not _contact and target != null:
-		if ragdoll.home.origin.distance_to(target.global_position) < Tuning.number("police.engage_m", 32.0) and _line_of_sight():
+	if passive and not _contact and target != null and foe == null:
+		if ragdoll.home.origin.distance_to(_tpos()) < Tuning.number("police.engage_m", 32.0) and _line_of_sight():
 			_contact = true
 		_walk(Vector3.ZERO, 0.0, step)
-	elif state == "leave" or target == null or bool(target.get("down")):
+	elif state == "leave" or target == null or (foe == null and bool(target.get("down"))):
 		state = "leave"
 		_leave(step)
 	else:
@@ -113,7 +128,37 @@ func _engage_m() -> float:
 	return Tuning.number("police.swat_engage_m", 45.0) if unit == "swat" else Tuning.number("police.engage_m", 32.0)
 
 
+func _pick_foe() -> void:
+	if foe != null and (not is_instance_valid(foe) or not foe.is_alive() or foe.dying):
+		foe = null
+	while foe == null and not foes.is_empty():
+		var f: Ragdoll = foes.pop_front()
+		if is_instance_valid(f) and f.is_alive() and not f.dying:
+			foe = f
+	if foe:
+		target = foe
+
+
+## Turn on the Reaper (they hit you, or you hit them).
+func provoke() -> void:
+	foe = null
+	foes.clear()
+	hostile_to_player = true
+	_contact = true
+	target = get_tree().get_first_node_in_group("player") as Node3D
+
+
+## Where the target stands (feet).
+func _tpos() -> Vector3:
+	if foe:
+		var p := foe.segment_position("torso_lower")
+		return Vector3(p.x, foe.home.origin.y, p.z)
+	return target.global_position
+
+
 func _target_point() -> Vector3:
+	if foe:
+		return foe.segment_position("torso_upper")
 	return target.global_position + Vector3.UP * 1.2
 
 
@@ -131,7 +176,7 @@ func _hunt(dt: float) -> void:
 	var d := to.length()
 	_sees = d < _engage_m() * 1.5 and _line_of_sight()
 	if _sees:
-		_last_seen = target.global_position
+		_last_seen = _tpos()
 	var can_fight := ragdoll.bodies.has("hand_r") and not ragdoll.damage.severed.has("hand_r") \
 			and not ragdoll.damage.severed.has("forearm_r") and not ragdoll.damage.severed.has("upperarm_r") \
 			and not ragdoll.damage.destroyed.has("hand_r")
@@ -149,12 +194,12 @@ func _hunt(dt: float) -> void:
 		_shoot(dt, d)
 		return
 	_aim = 0.0
-	var goal := _last_seen if _last_seen != Vector3.INF else target.global_position
+	var goal := _last_seen if _last_seen != Vector3.INF else _tpos()
 	var go := goal - me
 	go.y = 0.0
 	if go.length() < 2.0:
 		_walk(Vector3.ZERO, 0.0, dt)
-		_last_seen = target.global_position  # lost them: head for where they really are
+		_last_seen = _tpos()  # lost them: head for where they really are
 		return
 	var dir := _steer(go.normalized())
 	_walk(dir, _run_speed, dt)
@@ -165,7 +210,7 @@ func _leave(dt: float) -> void:
 	if target == null:
 		_walk(Vector3.ZERO, 0.0, dt)
 		return
-	var away := ragdoll.home.origin - target.global_position
+	var away := ragdoll.home.origin - _tpos()
 	away.y = 0.0
 	if away.length() < 0.1:
 		away = Vector3.FORWARD
@@ -211,7 +256,7 @@ func _shoot(dt: float, dist: float) -> void:
 	fire(dist)
 
 
-## One round at the Reaper. Returns true on a hit.
+## One round at the target (the Reaper or a foe). Returns true on a hit.
 func fire(dist: float) -> bool:
 	var muzzle := muzzle_point()
 	var aim_at := _target_point() + Vector3.UP * _rng.randf_range(-0.4, 0.4)
@@ -220,7 +265,7 @@ func fire(dist: float) -> bool:
 		spread *= Tuning.number("police.gang_spread_mult", 1.6)  # thugs, not trained shots
 	elif unit == "swat":
 		spread *= Tuning.number("police.swat_spread_mult", 0.7)
-	var tv: Variant = target.get("velocity")
+	var tv: Variant = target.get("velocity") if foe == null else null
 	if tv is Vector3:
 		spread += (tv as Vector3).length() * 0.35
 	var dir := (aim_at - muzzle).normalized()
@@ -230,12 +275,22 @@ func fire(dist: float) -> bool:
 	var a := _rng.randf() * TAU
 	dir = (dir + (side * cos(a) + up * sin(a)) * tan(r)).normalized()
 	var end := muzzle + dir * 150.0
-	var q := PhysicsRayQueryParameters3D.create(muzzle, end, 1)
+	# At the Reaper, rounds only meet the world and you; at another person
+	# they hit whoever is in the way (bystanders included).
+	var q := PhysicsRayQueryParameters3D.create(muzzle, end, 1 if foe == null else 1 | 2)
+	var own: Array[RID] = []
+	for b: RigidBody3D in ragdoll.bodies.values():
+		own.append(b.get_rid())
+	q.exclude = own
 	var hit := ragdoll.get_world_3d().direct_space_state.intersect_ray(q)
 	var struck := false
 	if not hit.is_empty():
 		end = hit["position"]
-		if hit["collider"] == target and target.has_method("take_damage"):
+		if hit["collider"] is SegmentBody:
+			var sb := hit["collider"] as SegmentBody
+			sb.ragdoll.take_hit(sb.segment, Tuning.number("police.round_j", 700.0), true, end, dir, dir * 25.0)
+			struck = sb.ragdoll == foe
+		elif hit["collider"] == target and target.has_method("take_damage"):
 			target.call("take_damage", Tuning.number("police.shot_damage", 7.0) * (Tuning.number("police.swat_damage_mult", 1.6) if unit == "swat" else 1.0), muzzle)
 			struck = true
 	var tr := get_tree().get_first_node_in_group("tracers") as Tracers
