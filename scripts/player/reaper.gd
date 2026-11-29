@@ -61,6 +61,7 @@ var flying := false
 signal flight_changed(on: bool)
 signal rammed(target: Object, energy: float, at: Vector3)
 var _last_jump_press := -10.0
+var _last_yaw := 0.0
 var _clock := 0.0
 var _rammed: Dictionary = {}  # target id -> clock when last rammed (no double hits)
 ## The power on the mouse buttons: "strength" (1) or "telekinesis" (2).
@@ -191,44 +192,79 @@ func set_flying(on: bool) -> void:
 	flying = on
 	_slamming = false
 	_leap_charge = 0.0
+	if not on:
+		head.rotation.z = 0.0
 	if on:
+		_last_yaw = rotation.y
 		velocity.y = maxf(velocity.y, 2.0)
 		Sfx.at(self, "tk_push", global_position, {"volume_db": -6.0, "pitch": 0.7})
 	flight_changed.emit(on)
 
 
 func _fly(dt: float, it: Dictionary) -> void:
+	# Weighty flight (owner: the first version was "Minecraft creative"):
+	# thrust, not set speeds. Air drag sets the top speed; at speed you carve
+	# arcs toward where you look instead of snapping; diving trades height for
+	# speed and climbing costs it; S brakes hard; let go and you ease into a
+	# hover. The view banks into turns.
 	var mv: Vector2 = it.get("move", Vector2.ZERO)
 	var fwd := -camera.global_basis.z
 	var right := camera.global_basis.x
-	var wish := fwd * mv.y + right * mv.x
-	if bool(it.get("jump", false)):
-		wish += Vector3.UP
 	var crouch := bool(it.get("crouch", false))
 	var boost := bool(it.get("sprint", false))
+	var speed := velocity.length()
 	# Ctrl tapped while boosting: a dive, straight into a slam.
-	if crouch and not _crouch_was_held and boost and velocity.length() > Tuning.number("flight.ram_min", 35.0) * 0.8:
+	if crouch and not _crouch_was_held and boost and speed > Tuning.number("flight.ram_min", 35.0) * 0.8:
 		_crouch_was_held = crouch
 		set_flying(false)
 		_slamming = true
 		_since_floor = 1.0
 		var d := (fwd + Vector3.DOWN * 1.2).normalized()
-		velocity = d * maxf(velocity.length(), Tuning.number("player.slam_speed", 55.0))
+		velocity = d * maxf(speed, Tuning.number("player.slam_speed", 55.0))
 		return
-	if crouch:
-		wish += Vector3.DOWN
 	_crouch_was_held = crouch
 	_jump_was_held = bool(it.get("jump", false))
-	if wish.length() > 1.0:
-		wish = wish.normalized()
+	var thrust := fwd * maxf(mv.y, 0.0) + right * mv.x
+	if bool(it.get("jump", false)):
+		thrust += Vector3.UP
+	if crouch:
+		thrust += Vector3.DOWN
 	var top := Tuning.number("flight.boost_speed", 72.0) if boost else Tuning.number("flight.speed", 24.0)
 	var accel := Tuning.number("flight.boost_accel", 70.0) if boost else Tuning.number("flight.accel", 45.0)
-	if wish == Vector3.ZERO:
-		accel = Tuning.number("flight.decel", 35.0)
-	velocity = velocity.move_toward(wish * top, accel * dt)
-	# A slow hover bob when still.
-	if velocity.length() < 1.0:
-		velocity.y += sin(_clock * 2.0) * 0.15
+	if thrust.length() > 0.01:
+		velocity += thrust.normalized() * accel * dt
+	# S: brake (backwards only when nearly still).
+	if mv.y < -0.1:
+		if speed > 4.0:
+			velocity = velocity.move_toward(Vector3.ZERO, Tuning.number("flight.brake", 90.0) * dt)
+		else:
+			velocity += -fwd * accel * 0.5 * dt
+	# Carving: pushing forward turns the velocity toward the view, slower at speed.
+	if mv.y > 0.1 and speed > 4.0:
+		var turn := deg_to_rad(lerpf(Tuning.number("flight.turn_slow_dps", 220.0), Tuning.number("flight.turn_fast_dps", 75.0), clampf(speed / top, 0.0, 1.0)))
+		var cur := velocity / maxf(speed, 0.01)
+		var ang := cur.angle_to(fwd)
+		if ang > 0.001:
+			var k := minf(1.0, turn * dt / ang)
+			velocity = cur.slerp(fwd, k) * velocity.length()
+	# Gravity trade at speed: dives gain, climbs lose.
+	if speed > 12.0:
+		velocity += Vector3.DOWN * 9.81 * Tuning.number("flight.gravity_k", 0.6) * dt * clampf(absf(velocity.normalized().y) * 1.5, 0.0, 1.0)
+	# Air drag sets the top speed (quadratic: accel = c * top^2).
+	var c := accel / maxf(top * top, 1.0)
+	velocity -= velocity * velocity.length() * c * dt
+	# Let go: ease into a hover (quicker vertically, so you don't drift up).
+	if thrust.length() < 0.01 and mv.y >= -0.1:
+		velocity.x = move_toward(velocity.x, 0.0, absf(velocity.x) * Tuning.number("flight.idle_damp", 1.6) * dt)
+		velocity.z = move_toward(velocity.z, 0.0, absf(velocity.z) * Tuning.number("flight.idle_damp", 1.6) * dt)
+		velocity.y = move_toward(velocity.y, 0.0, maxf(absf(velocity.y) * 6.0, 12.0) * dt)
+		if velocity.length() < 1.0:
+			velocity.y += sin(_clock * 2.0) * 0.15
+	# Bank into turns.
+	var yaw_rate := wrapf(rotation.y - _last_yaw, -PI, PI) / maxf(dt, 1e-4)
+	_last_yaw = rotation.y
+	var bank := clampf(-yaw_rate * 0.06 * clampf(speed / 30.0, 0.0, 1.5), -0.4, 0.4)
+	head.rotation.z = lerpf(head.rotation.z, bank, 1.0 - exp(-6.0 * dt))
 	var before := velocity
 	move_and_slide()
 	_ram(before)
@@ -265,8 +301,15 @@ func _ram(v: Vector3) -> void:
 			_rammed[key] = _clock
 			Conscience.blame(r)
 			var sb := col as SegmentBody
-			r.take_hit(sb.segment, e, true, sb.global_position, dir, dir * minf(e * 0.02, 900.0))
-			r.knock_out(2.0)
+			# Knocked flying, not burst (owner): bones may break, the gore
+			# comes from where they land (boosted impacts).
+			r.take_hit(sb.segment, minf(e, Tuning.number("flight.ram_hit_max_j", 2200.0)), true, sb.global_position, dir, Vector3.ZERO)
+			r.knock_out(3.0)
+			r.boost_impacts(Tuning.number("strength.thrown_impact_k", 6.0), 2.5)
+			var throw_v := dir * speed * Tuning.number("flight.ram_throw_k", 0.75) + Vector3.UP * 4.0
+			for b: RigidBody3D in r.bodies.values():
+				if b.collision_layer != 0:
+					r._pending_impulses.append([b, throw_v * b.mass, Vector3.ZERO])
 			rammed.emit(r, e, sb.global_position)
 			hit_any = true
 		elif col is CityBuilding:
