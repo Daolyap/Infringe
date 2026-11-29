@@ -160,7 +160,13 @@
     "death_m": 30.0,
     "gore_m": 40.0,
     "punch_m": 20.0,
-    "delay_per_m": 0.03
+    "delay_per_m": 0.03,
+    "injure_j": 250.0,
+    "injured_speed": 2.3,
+    "cower_near_m": 8.0,
+    "cower_chance": 0.25,
+    "cower_min_s": 2.0,
+    "cower_max_s": 5.0
   },
   "city": {
     "radius_chunks": 3,
@@ -216,7 +222,12 @@
     "spread_near_deg": 0.9,
     "lod_m": 70.0,
     "despawn_m": 180.0,
-    "gang_spread_mult": 1.6
+    "gang_spread_mult": 1.6,
+    "swat_from_stars": 3,
+    "swat_damage_mult": 1.6,
+    "swat_spread_mult": 0.7,
+    "swat_burst": 5,
+    "swat_engage_m": 45.0
   },
   "tk": {
     "reach": 45.0,
@@ -238,5 +249,12 @@
   },
   "conscience": {
     "blame_s": 15.0
+  },
+  "traffic": {
+    "cars": 14,
+    "speed": 11.0,
+    "lane_m": 3.5,
+    "drop_m": 190.0,
+    "hit_k": 0.6
   }
 }

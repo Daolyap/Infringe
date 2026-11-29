@@ -410,6 +410,19 @@
    "stun": [
     "stunned"
    ]
+  },
+  "swat": {
+   "set": "rifle",
+   "hit": [
+    "hit_rifle",
+    "hit_shoot"
+   ],
+   "get_up": [
+    "get_up"
+   ],
+   "stun": [
+    "stunned"
+   ]
   }
  }
 }

@@ -17,6 +17,7 @@ var _facade: ShaderMaterial
 var _street: ShaderMaterial
 var _t := 0.0
 var _people: Array[Civilian] = []
+var traffic: Traffic
 var _rng := RandomNumberGenerator.new()
 
 
@@ -31,6 +32,9 @@ func _ready() -> void:
 	var rubble := Rubble.new()
 	rubble.name = "Rubble"
 	add_child(rubble)
+	traffic = Traffic.new()
+	traffic.name = "Traffic"
+	add_child(traffic)
 	var perf := get_tree().get_first_node_in_group("perf_overlay") as PerfOverlay
 	if perf:
 		perf.add_line("City", func() -> String:
@@ -38,14 +42,19 @@ func _ready() -> void:
 			for b in get_tree().get_nodes_in_group("city_buildings"):
 				if (b as CityBuilding).chunked:
 					broken += 1
-			return "blocks %d (queue %d)  buildings %d broken %d  people %d  blood decals %d" % [chunks.size(), _queue.size(),
-				get_tree().get_nodes_in_group("city_buildings").size(), broken, _people.size(),
+			return "blocks %d (queue %d)  buildings %d broken %d  people %d  cars %d  blood decals %d" % [chunks.size(), _queue.size(),
+				get_tree().get_nodes_in_group("city_buildings").size(), broken, _people.size(), traffic.driving() if traffic else 0,
 				(get_tree().get_first_node_in_group("blood_system") as BloodSystem).decal_count() if get_tree().get_first_node_in_group("blood_system") else 0])
 
 
 func _eye() -> Vector3:
 	var cam := get_viewport().get_camera_3d()
 	return cam.global_position if cam else START
+
+
+## Is world point `p` in the range's reserved area (no city there)?
+func reserved_at(p: Vector3) -> bool:
+	return RESERVED.has_point(Vector2(p.x, p.z))
 
 
 static func reserved(c: Vector2i) -> bool:

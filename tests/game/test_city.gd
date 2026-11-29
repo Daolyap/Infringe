@@ -56,14 +56,19 @@ func test_a_building_breaks_up_and_comes_down() -> void:
 	await ticks(300)
 	var high := 0.0
 	var below := 0
+	var ys: Array[float] = []
 	for p in best.chunked.pieces:
 		if is_instance_valid(p):
 			high = maxf(high, p.global_position.y)
+			ys.append(p.global_position.y)
 			if p.global_position.y < -1.0:
 				below += 1
-	note("%d pieces at break-up, %d left; top %.1f -> %.1f m; %d fell through the ground" % [pieces0, best.chunked.piece_count(), top, high, below])
+	ys.sort()
+	# The pile, not the one piece lodged highest (collapse is chaotic run to run).
+	var p90 := ys[int(ys.size() * 0.9)] if not ys.is_empty() else 0.0
+	note("%d pieces at break-up, %d left; top %.1f -> highest %.1f m, 90%% below %.1f m; %d fell through the ground" % [pieces0, best.chunked.piece_count(), top, high, p90, below])
 	check(below == 0, "nothing falls through the street")
-	check(high < top - 4.0, "it came down")
+	check(p90 < top - 8.0, "it came down")
 
 
 func test_blood_lands_as_decals_on_city_surfaces() -> void:

@@ -114,3 +114,33 @@ func test_dispatch_follows_heat() -> void:
 	await ticks(10)
 	for p in d.officers:
 		check(p.state == "leave", "heat gone: they leave")
+
+
+func test_heavy_unit_from_three_stars() -> void:
+	var s := _setup()
+	var w: Node3D = s[0]
+	var con: Conscience = s[1]
+	var r: Reaper = s[2]
+	var d := Dispatch.new()
+	w.add_child(d)
+	await ticks(2)
+	con.heat.add(5.0)
+	for i in 8:
+		d.spawn_near()
+	await ticks(3)
+	var swat := 0
+	for p in d.officers:
+		if p.unit == "swat":
+			swat += 1
+	note("%d of %d heavy" % [swat, d.officers.size()])
+	check(swat >= 5, "five stars: mostly the heavy unit")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var hv := Police.spawn_officer(w, Transform3D(Basis(), Vector3(0, 0, 20)), rng, "police", Police.SWAT, "swat")
+	await ticks(2)
+	var h0 := r.health
+	var hits := 0
+	for i in 30:
+		if hv.fire(20.0):
+			hits += 1
+	check(hits > 0 and r.health < h0 - hits * Tuning.number("police.shot_damage", 7.0) * 1.2, "rifles hit harder (%d hits, %.0f damage)" % [hits, h0 - r.health])

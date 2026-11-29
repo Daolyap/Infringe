@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic"]
 
 
 static func names() -> PackedStringArray:
@@ -90,6 +90,15 @@ static func build(scenario: String, root: Node) -> Callable:
 					done[0] = true
 					for p in ppl:
 						p.take_hit("torso_upper", 30000.0, true, p.segment_position("torso_upper"), Vector3(0, 0.2, -1), Vector3.ZERO)
+		if scenario == "city_traffic":
+			# Hover over a junction looking down a street as traffic fills it.
+			var j := Vector3(roundf(cs0.x / CityGen.CHUNK) * CityGen.CHUNK, 0, roundf(cs0.z / CityGen.CHUNK) * CityGen.CHUNK)
+			var eye := j + Vector3(-6, 9, 8)
+			r.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(-90.0)), eye)
+			r.head.rotation.x = deg_to_rad(-22.0)
+			return func(_t: float) -> void:
+				r.global_position = eye
+				r.velocity = Vector3.ZERO
 		if scenario == "city_takedown":
 			# A takedown: stand 18 m from the gang, facing them, HUD up.
 			var sc := main.scenario.start("takedown", int(OS.get_environment("SEED")) if OS.has_environment("SEED") else 31337)

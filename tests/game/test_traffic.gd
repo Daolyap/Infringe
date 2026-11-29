@@ -1,0 +1,95 @@
+extends TestCase
+## Cars drive the streets in their lanes, brake for you, run people down and
+## become wrecks when a power touches them.
+
+
+func _main() -> Main:
+	var main: Main = load("res://scenes/main.tscn").instantiate()
+	world().add_child(main)
+	await ticks(3)
+	main.player.intent_source = func() -> Dictionary: return {}
+	main.player.global_position = City.START
+	main.city.build_all_now()
+	await ticks(3)
+	return main
+
+
+func _lane_offset(c: Traffic.Car) -> float:
+	var p := c.body.global_position
+	return absf(p.z - c.line) if absf(c.dir.x) > 0.5 else absf(p.x - c.line)
+
+
+func test_cars_drive_in_lanes() -> void:
+	var main := await _main()
+	var tr := main.city.traffic
+	await ticks(150)
+	check(tr.driving() >= 8, "cars on the road (%d)" % tr.driving())
+	var start := {}
+	for c in tr.cars:
+		start[c] = c.body.global_position
+	await ticks(300)
+	var moved := 0
+	var off_lane := 0
+	var worst := 0.0
+	for c: Traffic.Car in tr.cars:
+		if c.wrecked or not start.has(c):
+			continue
+		if c.body.global_position.distance_to(start[c]) > 20.0:
+			moved += 1
+		# Away from junctions, a car keeps to its lane.
+		var along := c.body.global_position.x if absf(c.dir.x) > 0.5 else c.body.global_position.z
+		var m := fposmod(along, CityGen.CHUNK)
+		if m > 15.0 and m < CityGen.CHUNK - 15.0:
+			var o := _lane_offset(c)
+			worst = maxf(worst, absf(o - 3.5))
+			if absf(o - 3.5) > 1.2:
+				off_lane += 1
+	note("moved %d, worst lane error %.2f m" % [moved, worst])
+	check(moved >= 6, "they drive")
+	check(off_lane == 0, "and keep their lanes")
+
+
+func test_brakes_for_you_and_wrecks_when_punched() -> void:
+	var main := await _main()
+	var tr := main.city.traffic
+	tr.clear()
+	await ticks(1)
+	Tuning.set_value("traffic.cars", 0.0)
+	# A car heading +x on the road at z = 0 (lane at z = +3.5... right of +x is +z).
+	var p := Vector3(1030, 0, 3.5)
+	var c := tr._add(p, Vector3(1, 0, 0), 0.0)
+	main.player.global_position = Vector3(1052, 0.2, 3.5)
+	await ticks(240)
+	var gap := main.player.global_position.x - c.body.global_position.x
+	note("stopped %.1f m short, speed %.1f" % [gap, c.speed])
+	check(c.speed < 0.5 and gap > 2.0, "brakes for the Reaper in the road")
+	# Punch it: a wreck.
+	main.player.look_at(c.body.global_position + Vector3.UP * 0.8)
+	main.player.rotation.x = 0.0
+	var st := main.player.get_node("Strength") as Strength
+	main.player.global_position = c.body.global_position + Vector3(2.6, 0, 0)
+	main.player.rotation.y = PI * 0.5
+	main.player.head.rotation.x = deg_to_rad(-20.0)
+	await ticks(2)
+	st.punch(12000.0)
+	await ticks(10)
+	check(c.wrecked, "punched: a wreck")
+	check(c.body.linear_velocity.length() > 1.0, "and it flies (%.1f m/s)" % c.body.linear_velocity.length())
+	Tuning.reload()
+
+
+func test_runs_down_someone_in_the_road() -> void:
+	var main := await _main()
+	var tr := main.city.traffic
+	tr.clear()
+	Tuning.set_value("traffic.cars", 0.0)
+	await ticks(1)
+	var c := tr._add(Vector3(1020, 0, 3.5), Vector3(1, 0, 0), 0.0)
+	c.speed = 14.0
+	var v := Civilian.spawn(main.city, Ragdoll.CIVILIANS[0], Transform3D(Basis(), Vector3(1030, 0.05, 3.5)))
+	await ticks(90)
+	var pos := v.ragdoll.segment_position("torso_lower")
+	note("person thrown to %s, alive %s" % [pos, v.ragdoll.is_alive()])
+	check(pos.x > 1031.0 or not v.ragdoll.is_alive(), "hit by the car")
+	check(main.conscience.morality.value == 0.0, "not your doing: no corruption")
+	Tuning.reload()

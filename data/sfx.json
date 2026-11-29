@@ -6,6 +6,7 @@
 	"burst":           {"pick": "wet_break_squish", "volume_db": 3.0, "pitch": 0.8, "pitch_jitter": 0.08, "positional": true, "min_gap_ms": 40},
 	"body_fall":       {"pick": "hit07",         "volume_db": -7.0, "pitch": 1.0,  "pitch_jitter": 0.12, "positional": true,  "min_gap_ms": 60},
 	"police_shot":     {"pick": "m1911_near",    "volume_db": -3.0, "pitch": 1.0,  "pitch_jitter": 0.05, "positional": true,  "min_gap_ms": 20},
+	"rifle_shot":      {"pick": "springfield1917", "volume_db": -2.0, "pitch": 1.15, "pitch_jitter": 0.05, "positional": true, "min_gap_ms": 20},
 	"punch_whiff":     {"dir": "swing", "pick": "swish9_heavy", "volume_db": -6.0, "pitch": 1.0, "pitch_jitter": 0.08, "positional": false, "min_gap_ms": 40},
 	"throw":           {"dir": "swing", "pick": "swish9_heavy", "volume_db": -3.0, "pitch": 0.8, "pitch_jitter": 0.06, "positional": false, "min_gap_ms": 60},
 	"tk_fling":        {"dir": "swing", "pick": "swish7",  "volume_db": -2.0, "pitch": 0.6, "pitch_jitter": 0.05, "positional": false, "min_gap_ms": 60},

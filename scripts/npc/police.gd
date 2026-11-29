@@ -12,12 +12,16 @@ extends Civilian
 ## Police never panic. Shots alarm nearby civilians. Numbers: "police".
 
 const UNIFORM := {"cloth": Color(0.22, 0.27, 0.42), "shoes": Color(0.25, 0.25, 0.25)}
+## Heavy response (3+ stars): near-black kit, rifles.
+const SWAT := {"cloth": Color(0.12, 0.13, 0.14), "shoes": Color(0.15, 0.15, 0.15)}
 ## A gang's colours (scenario targets, role "guilty").
 const GANG := {"cloth": Color(0.42, 0.14, 0.12), "shoes": Color(0.2, 0.2, 0.2)}
 
 ## Waits where it stands until it sees you (within `police.engage_m`), is
 ## hurt, or hears violence nearby (a gang holding a street).
 var passive := false
+## "police", "swat" or "gang".
+var unit := "police"
 var _contact := false
 
 var target: Node3D
@@ -31,10 +35,11 @@ var _gun: Node3D
 var _gun_dir := Vector3.FORWARD  ## barrel direction in the hand's frame
 
 
-static func spawn_officer(parent: Node, xf: Transform3D, rng: RandomNumberGenerator, role := "police", look: Dictionary = UNIFORM) -> Police:
+static func spawn_officer(parent: Node, xf: Transform3D, rng: RandomNumberGenerator, role := "police", look: Dictionary = UNIFORM, p_unit := "") -> Police:
 	var p := Police.new()
-	p.name = "Police" if role == "police" else "Gang"
-	p.anim_role = "police"
+	p.unit = p_unit if p_unit != "" else ("police" if role == "police" else "gang")
+	p.name = p.unit.capitalize()
+	p.anim_role = "swat" if p.unit == "swat" else "police"
 	p.passive = role != "police"
 	var r := Ragdoll.spawn(parent, Ragdoll.random_civilian(rng), xf, {"role": role, "look": look})
 	p.ragdoll = r
@@ -91,6 +96,10 @@ func _eye() -> Vector3:
 	return ragdoll.segment_position("head") if ragdoll.bodies.has("head") else ragdoll.home.origin + Vector3.UP * 1.6
 
 
+func _engage_m() -> float:
+	return Tuning.number("police.swat_engage_m", 45.0) if unit == "swat" else Tuning.number("police.engage_m", 32.0)
+
+
 func _target_point() -> Vector3:
 	return target.global_position + Vector3.UP * 1.2
 
@@ -107,13 +116,13 @@ func _hunt(dt: float) -> void:
 	var to := _target_point() - me
 	to.y = 0.0
 	var d := to.length()
-	_sees = d < Tuning.number("police.engage_m", 32.0) * 1.5 and _line_of_sight()
+	_sees = d < _engage_m() * 1.5 and _line_of_sight()
 	if _sees:
 		_last_seen = target.global_position
 	var can_fight := ragdoll.bodies.has("hand_r") and not ragdoll.damage.severed.has("hand_r") \
 			and not ragdoll.damage.severed.has("forearm_r") and not ragdoll.damage.severed.has("upperarm_r") \
 			and not ragdoll.damage.destroyed.has("hand_r")
-	if _sees and d < Tuning.number("police.engage_m", 32.0) and can_fight:
+	if _sees and d < _engage_m() and can_fight:
 		state = "engage"
 		# Close the gap a little if you're far, back off if you're on top of them.
 		var keep := Tuning.number("police.keep_m", 12.0)
@@ -177,7 +186,7 @@ func _shoot(dt: float, dist: float) -> void:
 		_rest -= dt
 		if _rest > 0.0:
 			return
-		_burst_left = int(Tuning.number("police.burst", 3)) - _rng.randi_range(0, 1)
+		_burst_left = int(Tuning.number("police.swat_burst" if unit == "swat" else "police.burst", 3)) - _rng.randi_range(0, 1)
 		_shot_t = 0.0
 	_shot_t -= dt
 	if _shot_t > 0.0:
@@ -196,6 +205,8 @@ func fire(dist: float) -> bool:
 	var spread := lerpf(Tuning.number("police.spread_near_deg", 0.9), Tuning.number("police.spread_far_deg", 1.8), clampf(dist / 40.0, 0.0, 1.0))
 	if passive:
 		spread *= Tuning.number("police.gang_spread_mult", 1.6)  # thugs, not trained shots
+	elif unit == "swat":
+		spread *= Tuning.number("police.swat_spread_mult", 0.7)
 	var tv: Variant = target.get("velocity")
 	if tv is Vector3:
 		spread += (tv as Vector3).length() * 0.35
@@ -212,12 +223,12 @@ func fire(dist: float) -> bool:
 	if not hit.is_empty():
 		end = hit["position"]
 		if hit["collider"] == target and target.has_method("take_damage"):
-			target.call("take_damage", Tuning.number("police.shot_damage", 9.0), muzzle)
+			target.call("take_damage", Tuning.number("police.shot_damage", 7.0) * (Tuning.number("police.swat_damage_mult", 1.6) if unit == "swat" else 1.0), muzzle)
 			struck = true
 	var tr := get_tree().get_first_node_in_group("tracers") as Tracers
 	if tr:
 		tr.shot(muzzle, end)
-	Sfx.at(ragdoll, "police_shot", muzzle)
+	Sfx.at(ragdoll, "rifle_shot" if unit == "swat" else "police_shot", muzzle)
 	var crowd := get_tree().get_first_node_in_group("crowd") as Crowd
 	if crowd and _rng.randf() < 0.3:
 		crowd.alarm(muzzle, 25.0)
@@ -250,7 +261,12 @@ func _make_gun() -> void:
 	mat.albedo_color = Color(0.06, 0.06, 0.065)
 	mat.roughness = 0.45
 	mat.metallic = 0.6
-	for part: Array in [[Vector3(0.03, 0.032, 0.19), Vector3(0, 0.02, -0.07)], [Vector3(0.028, 0.1, 0.045), Vector3(0, -0.035, 0.0)]]:
+	var parts: Array = [[Vector3(0.03, 0.032, 0.19), Vector3(0, 0.02, -0.07)], [Vector3(0.028, 0.1, 0.045), Vector3(0, -0.035, 0.0)]]
+	if unit == "swat":
+		# A carbine: receiver, barrel, magazine, stock.
+		parts = [[Vector3(0.05, 0.07, 0.36), Vector3(0, 0.02, -0.1)], [Vector3(0.025, 0.025, 0.3), Vector3(0, 0.035, -0.42)],
+			[Vector3(0.035, 0.14, 0.05), Vector3(0, -0.07, -0.12)], [Vector3(0.04, 0.08, 0.2), Vector3(0, -0.005, 0.18)]]
+	for part: Array in parts:
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = part[0]

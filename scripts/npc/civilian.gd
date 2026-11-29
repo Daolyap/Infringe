@@ -27,6 +27,10 @@ var _run_speed := 5.0
 var _rng := RandomNumberGenerator.new()
 ## The AnimRig role (data/animations.json): which clip set the body moves with.
 var anim_role := "civilian"
+## Hurt but alive: limps (the injured clip set) and runs slower.
+var injured := false
+## Seconds left crouched in place, frozen by fear, before they run.
+var cowering := 0.0
 
 
 static func spawn(parent: Node, variant: String, xf: Transform3D) -> Civilian:
@@ -55,7 +59,12 @@ func _ready() -> void:
 		ragdoll.hit_taken.connect(func(_s: String, e: float, p: Vector3, _d: Vector3) -> void:
 			if ragdoll.is_alive() and e > 40.0:
 				anim.play("hit", -1.0, "upper", 0.06)
+				if e > Tuning.number("crowd.injure_j", 250.0):
+					hurt()
 				alarm(p, 0.0))
+		ragdoll.bone_broken.connect(func(seg: String) -> void:
+			if ragdoll.is_alive() and (seg.begins_with("thigh") or seg.begins_with("shin") or seg.begins_with("foot")):
+				hurt())
 		ragdoll.wants_get_up.connect(func() -> void:
 			if anim:
 				anim.play("get_up", -1.0, "full", 0.05))
@@ -73,6 +82,16 @@ static func spot_is_clear(space: PhysicsDirectSpaceState3D, p: Vector3) -> bool:
 	return space.intersect_shape(q, 1).is_empty()
 
 
+## Hurt but alive: limp away from now on.
+func hurt() -> void:
+	if injured or anim_role != "civilian":
+		return
+	injured = true
+	_run_speed = minf(_run_speed, Tuning.number("crowd.injured_speed", 2.3))
+	if anim and cowering <= 0.0:
+		anim.set_locomotion("injured")
+
+
 ## Violence at `at`, heard after `delay` seconds.
 func alarm(at: Vector3, delay: float) -> void:
 	if not ragdoll.is_alive():
@@ -82,6 +101,11 @@ func alarm(at: Vector3, delay: float) -> void:
 	if state != "panic":
 		state = "panic"
 		_react = delay + _rng.randf_range(0.15, 0.6)
+		# Some freeze: crouched, hands to their head, before they find their legs.
+		var close := ragdoll.home.origin.distance_to(at) < Tuning.number("crowd.cower_near_m", 8.0)
+		if anim_role == "civilian" and anim and not injured and _rng.randf() < Tuning.number("crowd.cower_chance", 0.25) * (2.0 if close else 1.0):
+			cowering = _rng.randf_range(Tuning.number("crowd.cower_min_s", 2.0), Tuning.number("crowd.cower_max_s", 5.0))
+			anim.set_locomotion("crouch")
 
 
 func _physics_process(dt: float) -> void:
@@ -105,6 +129,12 @@ func _physics_process(dt: float) -> void:
 
 
 func _panic(dt: float) -> void:
+	if cowering > 0.0:
+		cowering -= dt
+		_walk(Vector3.ZERO, 0.0, dt)
+		if cowering <= 0.0:
+			anim.set_locomotion("injured" if injured else "plain")
+		return
 	if _react > 0.0:
 		_react -= dt
 		_walk(Vector3.ZERO, 0.0, dt)

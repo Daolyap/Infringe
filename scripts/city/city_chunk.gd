@@ -89,6 +89,14 @@ func _lamps(points: Array) -> void:
 
 
 func _car(p: Vector3, yaw: float) -> void:
+	var car := make_car(absi(hash(p)))
+	add_child(car)
+	car.global_transform = Transform3D(Basis(Vector3.UP, yaw), p)
+
+
+## A placeholder car (1,400 kg, body + cabin boxes), frozen static. Shared by
+## parked cars and traffic. `tint` picks one of the shared paint materials.
+static func make_car(tint: int) -> RigidBody3D:
 	if _car_mats.is_empty():
 		for col in [Color(0.5, 0.08, 0.06), Color(0.15, 0.2, 0.32), Color(0.75, 0.75, 0.72), Color(0.1, 0.1, 0.11), Color(0.35, 0.38, 0.4)]:
 			var m := StandardMaterial3D.new()
@@ -101,7 +109,7 @@ func _car(p: Vector3, yaw: float) -> void:
 	car.mass = 1400.0
 	car.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	car.freeze = true
-	var mat := _car_mats[absi(hash(p)) % _car_mats.size()]
+	var mat := _car_mats[tint % _car_mats.size()]
 	for part in [[Vector3(1.8, 0.8, 4.4), Vector3(0, 0.55, 0)], [Vector3(1.6, 0.65, 2.3), Vector3(0, 1.25, -0.2)]]:
 		var cs := CollisionShape3D.new()
 		var box := BoxShape3D.new()
@@ -116,5 +124,4 @@ func _car(p: Vector3, yaw: float) -> void:
 		mi.material_override = mat
 		mi.position = part[1]
 		car.add_child(mi)
-	add_child(car)
-	car.global_transform = Transform3D(Basis(Vector3.UP, yaw), p)
+	return car

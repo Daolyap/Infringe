@@ -99,7 +99,15 @@ func spawn_near() -> Police:
 	var parent := get_tree().get_first_node_in_group("city") as Node
 	if parent == null:
 		parent = get_parent()
-	var cop := Police.spawn_officer(parent, xf, _rng)
+	# From `police.swat_from_stars`, more and more of them are the heavy unit.
+	var swat_k := 0.0
+	if _conscience:
+		swat_k = clampf(float(_conscience.heat.stars() - int(Tuning.number("police.swat_from_stars", 3)) + 1) / 3.0, 0.0, 1.0)
+	var cop: Police
+	if _rng.randf() < swat_k:
+		cop = Police.spawn_officer(parent, xf, _rng, "police", Police.SWAT, "swat")
+	else:
+		cop = Police.spawn_officer(parent, xf, _rng)
 	officers.append(cop)
 	Sfx.at(cop, "siren", best)
 	return cop
