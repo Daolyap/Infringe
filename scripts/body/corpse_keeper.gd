@@ -78,6 +78,19 @@ func _physics_process(dt: float) -> void:
 			return a.segment_position("torso_lower").distance_to(eye) > b.segment_position("torso_lower").distance_to(eye))
 		for i in mini(rest.size() - hard, per):
 			bake(rest[i])
+	# Near corpses that have settled draw as one static mesh (they stay real).
+	var stills := 0
+	for r in frozen:
+		if stills >= int(Tuning.number("lod.stills_per_check", 2)):
+			break
+		if is_instance_valid(r) and not r.is_queued_for_deletion() and r.still_view == null and r.make_still():
+			stills += 1
+	# Settled corpses cast shadows only up close (a shadow costs a draw per cascade).
+	var sh_m := Tuning.number("lod.still_shadow_m", 20.0)
+	for r in frozen:
+		if is_instance_valid(r) and r.still_view:
+			var near := r.still_view.global_position.distance_to(eye) < sh_m or r.segment_position("torso_lower").distance_to(eye) < sh_m
+			r.still_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_restore_near(eye)
 	_shadows()
 	var too_many := _baked.size() - int(Tuning.number("lod.budget.corpse.baked", 400))
@@ -92,46 +105,9 @@ func bake(r: Ragdoll) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Corpse%d" % _baked.size()
 	add_child(root)
-	var merged := {}  # Material -> SurfaceTool
-	for v: Dictionary in r.visuals:
-		var node: Node3D = v["node"]
-		if not node.visible:
-			continue
-		var skel: Skeleton3D = v["skeleton"]
-		var parts: Array = v["meshes"].duplicate()
-		# An uncut corpse is still one merged mesh (Ragdoll._merge_intact).
-		if v.has("merged") and is_instance_valid(v["merged"]):
-			parts.append(v["merged"])
-		for mi: MeshInstance3D in parts:
-			if not mi.visible or mi.mesh == null:
-				continue
-			var mesh := skin_pose(mi, skel)
-			if mesh == null:
-				continue
-			for si in mesh.get_surface_count():
-				var m := mi.material_override if mi.material_override else mi.get_active_material(si)
-				if m == null:
-					continue
-				var into: Transform3D = root.global_transform.affine_inverse() * skel.global_transform
-				_merge_surface(merged, mesh.surface_get_arrays(si), m, into)
-	# One mesh for the whole corpse, one surface per material: ~40 skinned
-	# pieces become a handful of static draws.
-	var im := ImporterMesh.new()
-	var mats: Array[Material] = []
-	for m: Material in merged:
-		var st: SurfaceTool = merged[m]
-		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
-		mats.append(m)
-	# Distance LODs, as the imported pieces had.
-	if im.get_surface_count() > 0:
-		im.generate_lods(25.0, 60.0, [])
-	var out: ArrayMesh = im.get_mesh() if im.get_surface_count() > 0 else ArrayMesh.new()
-	if out.get_surface_count() > 0:
-		var mi2 := MeshInstance3D.new()
-		mi2.name = "Mesh"
-		mi2.mesh = out
-		for i in mats.size():
-			mi2.set_surface_override_material(i, mats[i])
+	r.drop_still()
+	var mi2 := posed_mesh(r, root.global_transform)
+	if mi2:
 		root.add_child(mi2)
 	root.set_meta("state", r.capture())
 	root.set_meta("at", r.segment_position("torso_lower"))
@@ -159,7 +135,68 @@ func bake(r: Ragdoll) -> Node3D:
 	return root
 
 
-func _merge_surface(merged: Dictionary, arrays: Array, m: Material, xf: Transform3D) -> void:
+## The body as it lies now, as ONE static mesh (one surface per material,
+## distance LODs) in the space of `space` (world transform). Uses the body's
+## own materials, so wounds and blood age keep updating. Null if nothing shows.
+static func posed_mesh(r: Ragdoll, space: Transform3D) -> MeshInstance3D:
+	# Pieces of the same look (texture, cloth/clip flags, shader) share ONE
+	# material carrying every wound on the body in this mesh's space (the
+	# wound shader works in model space): ~40 surfaces become ~8.
+	var wa := r.wound_arrays(space)
+	var down := (space.basis.inverse() * Vector3.DOWN).normalized()
+	var shared := {}  # look key -> ShaderMaterial
+	var merged := {}  # Material -> SurfaceTool
+	for v: Dictionary in r.visuals:
+		var node: Node3D = v["node"]
+		if not node.visible:
+			continue
+		var skel: Skeleton3D = v["skeleton"]
+		var parts: Array = v["meshes"].duplicate()
+		# An uncut corpse is still one merged mesh (Ragdoll._merge_intact).
+		if v.has("merged") and is_instance_valid(v["merged"]):
+			parts.append(v["merged"])
+		for mi: MeshInstance3D in parts:
+			if not mi.visible or mi.mesh == null:
+				continue
+			var mesh := skin_pose(mi, skel)
+			if mesh == null:
+				continue
+			for si in mesh.get_surface_count():
+				var m := mi.material_override if mi.material_override else mi.get_active_material(si)
+				if m == null:
+					continue
+				if m is ShaderMaterial and (m as ShaderMaterial).shader == BodyLook.WOUND:
+					var sm := m as ShaderMaterial
+					var tex: Variant = sm.get_shader_parameter("albedo_tex")
+					var key := "%s/%s/%s/%s/%s" % [str(tex.get_rid().get_id()) if tex is Texture2D else "0", str(sm.get_shader_parameter("is_cloth")),
+						str(sm.get_shader_parameter("alpha_clip")), str(sm.get_shader_parameter("tint")), sm.shader.resource_path if sm.shader else ""]
+					if not shared.has(key):
+						var dup := sm.duplicate() as ShaderMaterial
+						dup.set_shader_parameter("wounds", wa[0])
+						dup.set_shader_parameter("wound_dirs", wa[1])
+						dup.set_shader_parameter("wound_count", wa[2])
+						dup.set_shader_parameter("down_model", down)
+						shared[key] = dup
+					m = shared[key]
+				_merge_surface(merged, mesh.surface_get_arrays(si), m, space.affine_inverse() * skel.global_transform)
+	if merged.is_empty():
+		return null
+	var im := ImporterMesh.new()
+	var mats: Array[Material] = []
+	for m: Material in merged:
+		var st: SurfaceTool = merged[m]
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
+		mats.append(m)
+	im.generate_lods(25.0, 60.0, [])
+	var out := MeshInstance3D.new()
+	out.name = "Mesh"
+	out.mesh = im.get_mesh()
+	for i in mats.size():
+		out.set_surface_override_material(i, mats[i])
+	return out
+
+
+static func _merge_surface(merged: Dictionary, arrays: Array, m: Material, xf: Transform3D) -> void:
 	if not merged.has(m):
 		var st0 := SurfaceTool.new()
 		st0.begin(Mesh.PRIMITIVE_TRIANGLES)

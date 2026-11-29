@@ -112,6 +112,9 @@ func _ready() -> void:
 	tuning.name = "TuningPanel"
 	add_child(tuning)
 	add_child(_crosshair())
+	# Compile every gore material now, not on the frame of the first kill.
+	if DisplayServer.get_name() != "headless":
+		ShaderWarmup.run(self, player.camera)
 	if DisplayServer.get_name() != "headless" and not OS.has_environment("INF_FIXED_FPS"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -124,6 +127,25 @@ func _on_player_down() -> void:
 	get_tree().create_timer(Tuning.number("player.respawn_s", 3.0), false).timeout.connect(func() -> void:
 		conscience.heat.clear()
 		player.revive())
+
+
+## Safety net: whatever happened, falling out of the world puts you back on
+## the nearest street (or the range spawn), with no fall damage.
+func _rescue_fall() -> void:
+	if player.global_position.y > -40.0:
+		return
+	var p := player.global_position
+	var to := Vector3.INF
+	if not City.RESERVED.has_point(Vector2(p.x, p.z)):
+		city.build_all_now()
+		to = city.nearest_street(p)
+	player.global_transform = Transform3D(player.global_basis, to + Vector3.UP * 0.3) if to != Vector3.INF else (world as TestRange).viewpoints["spawn"]
+	player.velocity = Vector3.ZERO
+	push_warning("Fell out of the world at %s; put back at %s" % [p, player.global_position])
+
+
+func _physics_process(_dt: float) -> void:
+	_rescue_fall()
 
 
 func _process(_dt: float) -> void:

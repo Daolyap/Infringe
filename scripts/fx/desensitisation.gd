@@ -17,13 +17,21 @@ var _mat: ShaderMaterial
 var _conscience: Conscience
 var _drain := 0.0
 var _warmth := 0.0
+## Peaks the cues are heading for, and how long they hold there: a cue eases
+## in, holds, then fades (owner: "very binary, on or off, no transition").
+var _drain_peak := 0.0
+var _warm_peak := 0.0
+var _drain_hold := 0.0
+var _warm_hold := 0.0
 var _tremor := 0.0
 var _lowpass: AudioEffectLowPassFilter
 var _lowpass_i := -1
 var _time := 0.0
+var _warm := 0  ## frames left showing the (neutral) grade so its shader compiles at boot
 
 
 func _ready() -> void:
+	add_to_group("desensitisation")
 	layer = 4  # under the screen blood (5) and the HUD
 	_rect = ColorRect.new()
 	_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -59,15 +67,22 @@ func cue(feel: float, at: Vector3) -> void:
 	var wrong := clampf(-feel, 0.0, 1.0) * k
 	var right := clampf(feel, 0.0, 1.0) * k
 	if wrong > 0.05:
-		_drain = maxf(_drain, wrong)
+		_drain_peak = maxf(_drain_peak, wrong)
+		_drain_hold = Tuning.number("morality.cue_hold_s", 0.6)
 		_tremor = maxf(_tremor, wrong)
 		Sfx.at(self, "tinnitus", at)
 	if right > 0.05:
-		_warmth = maxf(_warmth, right)
+		_warm_peak = maxf(_warm_peak, right)
+		_warm_hold = Tuning.number("morality.cue_hold_s", 0.6) * 0.5
 		var hs := get_tree().get_first_node_in_group("hitstop") as HitStop
 		if hs:
 			hs.kick(Tuning.number("morality.reward_hitstop_ms", 90.0) * right)
 		Sfx.at(self, "stinger_corrupt", at)
+
+
+## Draw the grade, neutral, for `frames` frames (ShaderWarmup).
+func warm(frames: int) -> void:
+	_warm = frames
 
 
 func drain() -> float:
@@ -81,25 +96,36 @@ func warmth() -> float:
 func clear() -> void:
 	_drain = 0.0
 	_warmth = 0.0
+	_drain_peak = 0.0
+	_warm_peak = 0.0
 	_tremor = 0.0
 
 
 func _process(dt: float) -> void:
 	_time += dt
 	# Cues fade in real seconds over their length (tuning: cue_wrong_s / cue_reward_s).
-	_drain = maxf(0.0, _drain - dt / maxf(Tuning.number("morality.cue_wrong_s", 2.6), 0.1))
-	_warmth = maxf(0.0, _warmth - dt / maxf(Tuning.number("morality.cue_reward_s", 1.4), 0.1))
+	# Ease in toward the peak, hold, then let the peak fall away.
+	var attack := Tuning.number("morality.cue_attack_s", 0.35)
+	_drain_hold -= dt
+	_warm_hold -= dt
+	if _drain_hold <= 0.0:
+		_drain_peak = maxf(0.0, _drain_peak - dt / maxf(Tuning.number("morality.cue_wrong_s", 2.6), 0.1))
+	if _warm_hold <= 0.0:
+		_warm_peak = maxf(0.0, _warm_peak - dt / maxf(Tuning.number("morality.cue_reward_s", 1.4), 0.1))
+	_drain = move_toward(_drain, _drain_peak, dt / maxf(attack, 0.02) if _drain < _drain_peak else 9.0 * dt)
+	_warmth = move_toward(_warmth, _warm_peak, dt / maxf(attack * 0.5, 0.02) if _warmth < _warm_peak else 9.0 * dt)
 	_tremor = maxf(0.0, _tremor - dt / maxf(Tuning.number("morality.cue_wrong_s", 2.6), 0.1))
 	var v := _conscience.morality.value if _conscience else 0.0
 	var sick := clampf((v - 15.0) / 85.0, 0.0, 1.0) * 0.55
 	var clean := clampf((-v - 15.0) / 85.0, 0.0, 1.0) * 0.6
-	var on := sick > 0.005 or clean > 0.005 or _drain > 0.005 or _warmth > 0.005
+	var on := sick > 0.005 or clean > 0.005 or _drain > 0.005 or _warmth > 0.005 or _warm > 0
+	_warm = maxi(0, _warm - 1)
 	_rect.visible = on
 	if on:
 		_mat.set_shader_parameter("sick", sick)
 		_mat.set_shader_parameter("clean", clean)
-		# Ease the cue curves: a hard hit that fades slowly.
-		_mat.set_shader_parameter("drain", sqrt(_drain))
+		# Smooth both ends of the curve (no snap on, no snap off).
+		_mat.set_shader_parameter("drain", _drain * _drain * (3.0 - 2.0 * _drain))
 		_mat.set_shader_parameter("warmth", _warmth * _warmth * (3.0 - 2.0 * _warmth))
 		_mat.set_shader_parameter("time_s", _time)
 	# Shaky hands: a low trembling of the view.
@@ -108,7 +134,7 @@ func _process(dt: float) -> void:
 		if p:
 			p.add_shake(0.004 * _tremor)
 	# Muffled hearing while the drain lasts.
-	var muffle := sqrt(_drain)
+	var muffle := _drain * _drain * (3.0 - 2.0 * _drain)
 	AudioServer.set_bus_effect_enabled(0, _lowpass_i, muffle > 0.01)
 	_lowpass.cutoff_hz = lerpf(20000.0, 500.0, muffle)
 

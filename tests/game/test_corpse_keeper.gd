@@ -104,3 +104,48 @@ func test_corpses_near_you_stay_real_and_baked_ones_come_back() -> void:
 		await ticks(3)
 		check(back.damage.destroyed.has("head"), "and you can keep mutilating it")
 	Tuning.reload()
+
+
+func test_near_corpses_draw_as_one_mesh_and_wake_on_touch() -> void:
+	Tuning.reload()
+	var w := world()
+	var f := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(60, 0.2, 60)
+	cs.shape = box
+	f.add_child(cs)
+	f.position = Vector3(0, -0.1, 0)
+	w.add_child(f)
+	var keeper := CorpseKeeper.new()
+	w.add_child(keeper)
+	var dead: Array[Ragdoll] = []
+	for i in 3:
+		dead.append(Ragdoll.spawn(w, Ragdoll.CIVILIANS[i], Transform3D(Basis(), Vector3(i * 2.0 - 2.0, 0, 0))))
+	await ticks(10)
+	dead[0].take_hit("upperarm_l", 6000.0, true, dead[0].segment_position("upperarm_l"), Vector3.LEFT, Vector3.ZERO)
+	for r in dead:
+		r.kill()
+	for i in 90:
+		await ticks(10)
+		var n := 0
+		for r in dead:
+			if r.still_view:
+				n += 1
+		if n == 3:
+			break
+	var shown := 0
+	for r in dead:
+		check(r.still_view != null, "%s settled into one mesh" % r.variant)
+		for v in r.visuals:
+			if (v["node"] as Node3D).visible:
+				shown += 1
+	check(shown == 0, "the skinned pieces are hidden (%d shown)" % shown)
+	if dead[0].still_view:
+		note("still mesh surfaces %d" % dead[0].still_view.mesh.get_surface_count())
+	# Mutilate one: the real body is back and takes the cut.
+	var r0 := dead[0]
+	r0.take_hit("thigh_r", 9000.0, true, r0.segment_position("thigh_r"), Vector3.RIGHT, Vector3.ZERO)
+	await ticks(2)
+	check(r0.still_view == null, "touched: back to the real pieces")
+	check(r0.damage.severed.has("thigh_r") or r0.damage.destroyed.has("thigh_r"), "and it takes the cut")

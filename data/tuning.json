@@ -77,7 +77,9 @@
     "corpse_restore_m": 18.0,
     "corpse_hard_cap_k": 3.0,
     "corpse_restores_per_check": 2,
-    "corpse_hard_cap_min": 40
+    "corpse_hard_cap_min": 40,
+    "stills_per_check": 2,
+    "still_shadow_m": 20.0
   },
   "destruction": {
     "shatter_dv": 6.0
@@ -189,7 +191,9 @@
     "desens_full": 70.0,
     "cue_wrong_s": 2.6,
     "cue_reward_s": 1.4,
-    "reward_hitstop_ms": 90.0
+    "reward_hitstop_ms": 90.0,
+    "cue_attack_s": 0.35,
+    "cue_hold_s": 0.6
   },
   "heat": {
     "innocent_kill": 0.35,

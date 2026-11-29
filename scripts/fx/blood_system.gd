@@ -448,24 +448,52 @@ func _land(p: Vector3, n: Vector3, v: Vector3, r: float) -> void:
 
 var _decals: Array[Decal] = []
 static var _decal_textures: Array[Texture2D] = []
+static var _decal_orm: Array[Texture2D] = []
+static var _decal_normal: Array[Texture2D] = []
 
 
 ## The canvas splats, with their alpha boosted: on a canvas, alpha builds up
 ## over many hits; a single decal has to read as wet blood on its own.
+## Blood with body (owner: never a flat red smear): each splat's thickness
+## (its alpha) drives the colour (thin edges a brighter arterial red, thick
+## middles near-black maroon), a wet gloss (low roughness where thick) and a
+## normal map from the thickness, so the rim of a pool catches the light.
 static func _ensure_decal_textures() -> void:
 	if not _decal_textures.is_empty():
 		return
 	BloodCanvas._ensure_textures()
+	var thin := Color(0.62, 0.04, 0.03)
+	var thick := Color(0.24, 0.012, 0.01)
 	for t: Texture2D in BloodCanvas._splat_textures:
 		var img := t.get_image()
 		img.convert(Image.FORMAT_RGBA8)
-		for y in img.get_height():
-			for x in img.get_width():
-				var c := img.get_pixel(x, y)
-				c.a = clampf(c.a * 2.6, 0.0, 1.0)
-				img.set_pixel(x, y, Color(1, 1, 1, c.a))
-		img.generate_mipmaps()
-		_decal_textures.append(ImageTexture.create_from_image(img))
+		var w := img.get_width()
+		var h := img.get_height()
+		var depth := PackedFloat32Array()
+		depth.resize(w * h)
+		for y in h:
+			for x in w:
+				depth[y * w + x] = clampf(img.get_pixel(x, y).a * 2.6, 0.0, 1.0)
+		var alb := Image.create(w, h, false, Image.FORMAT_RGBA8)
+		var orm := Image.create(w, h, false, Image.FORMAT_RGBA8)
+		var nrm := Image.create(w, h, false, Image.FORMAT_RGBA8)
+		for y in h:
+			for x in w:
+				var a := depth[y * w + x]
+				var k := smoothstep(0.25, 1.0, a)
+				var c := thin.lerp(thick, k)
+				alb.set_pixel(x, y, Color(c.r, c.g, c.b, a))
+				# AO 1, roughness: wet and glossy where thick, tackier at the edges.
+				orm.set_pixel(x, y, Color(1.0, lerpf(0.45, 0.08, k), 0.0, a))
+				var dx := depth[y * w + mini(x + 1, w - 1)] - depth[y * w + maxi(x - 1, 0)]
+				var dy := depth[mini(y + 1, h - 1) * w + x] - depth[maxi(y - 1, 0) * w + x]
+				var n := Vector3(-dx * 2.5, -dy * 2.5, 1.0).normalized()
+				nrm.set_pixel(x, y, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, a))
+		for im: Image in [alb, orm, nrm]:
+			im.generate_mipmaps()
+		_decal_textures.append(ImageTexture.create_from_image(alb))
+		_decal_orm.append(ImageTexture.create_from_image(orm))
+		_decal_normal.append(ImageTexture.create_from_image(nrm))
 var _decal_next := 0
 
 
@@ -496,16 +524,20 @@ func _decal(p: Vector3, n: Vector3, v: Vector3, r: float) -> void:
 		d.distance_fade_enabled = true
 		d.distance_fade_begin = 60.0
 		d.distance_fade_length = 20.0
-		# Wet blood on dark asphalt: a deep but saturated red, or it vanishes.
-		d.modulate = Color(0.62, 0.03, 0.03, 1.0)
+		# Colour, gloss and relief come from the textures (_ensure_decal_textures).
+		d.modulate = Color(1, 1, 1, 1)
 		d.albedo_mix = 1.0
+		d.normal_fade = 0.3
 		add_child(d)
 		_decals.append(d)
 	else:
 		d = _decals[_decal_next % _decals.size()]
 	_decal_next = (_decal_next + 1) % maxi(_decals.size(), 1)
 	d.visible = true
-	d.texture_albedo = _decal_textures[_rng.randi() % _decal_textures.size()]
+	var ti := _rng.randi() % _decal_textures.size()
+	d.texture_albedo = _decal_textures[ti]
+	d.texture_orm = _decal_orm[ti]
+	d.texture_normal = _decal_normal[ti]
 	var tang := v - n * v.dot(n)
 	var stretch := 1.0 + clampf(tang.length() * 0.08, 0.0, 1.5)
 	d.size = Vector3(size, 0.4, size * stretch)

@@ -31,6 +31,30 @@ func _build(room: Node) -> void:
 	BodyLook.apply(meshes, false, {})
 	for mi: MeshInstance3D in meshes:
 		mi.visible = true
+	# The same gore materials on a static (unskinned) mesh: baked corpses use
+	# that vertex format, a different pipeline.
+	for mi: MeshInstance3D in meshes:
+		if mi.mesh and mi.mesh.get_surface_count() > 0:
+			var st := MeshInstance3D.new()
+			st.mesh = mi.mesh
+			st.material_override = mi.material_override
+			add_child(st)
+			break
+	var guts := room.get_tree().get_first_node_in_group("viscera") as Viscera
+	if guts:
+		var link := MeshInstance3D.new()
+		link.mesh = guts.get("_mesh")
+		link.material_override = guts.get("_mat")
+		add_child(link)
+	var tr := room.get_tree().get_first_node_in_group("tracers") as Tracers
+	if tr:
+		tr.shot(global_position, global_position + Vector3(0.0, 0.0, -0.05))
+	var mist := room.get_tree().get_first_node_in_group("blood_mist")
+	if mist and mist.has_method("puff"):
+		mist.call_deferred("puff", global_position + Vector3(0, 0, -0.2), Vector3.FORWARD, 0.05)
+	var grade := room.get_tree().get_first_node_in_group("desensitisation") as Desensitisation
+	if grade:
+		grade.warm(FRAMES + 2)
 	var gibs := room.get_tree().get_first_node_in_group("gibs") as Gibs
 	if gibs:
 		for kind: String in gibs._meshes:

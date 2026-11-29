@@ -80,3 +80,34 @@ func test_blood_lands_as_decals_on_city_surfaces() -> void:
 	await ticks(180)
 	note("decals %d" % blood.decal_count())
 	check(blood.decal_count() > 10, "blood on the street")
+
+
+func test_no_gap_between_city_and_range() -> void:
+	var half := TestRange.GROUND_SIZE * 0.5
+	var holes := 0
+	for x in range(-700, 701, 10):
+		for z in [-650, -305, -295, 0, 295, 305, 650]:
+			var p := Vector3(x + 0.5, 0, float(z) + 0.5)
+			var on_range := absf(p.x) < half and absf(p.z) < half
+			var on_city := not City.reserved(CityGen.coord_of(p))
+			if not on_range and not on_city:
+				holes += 1
+	check(holes == 0, "every point is range ground or a city block (%d holes)" % holes)
+
+
+func test_walking_from_the_city_to_the_range_and_falling_rescue() -> void:
+	var main := await _main()
+	# Stand at the city's edge next to the range and walk in: ground all the way.
+	main.player.global_position = Vector3(330, 0.3, 0.5)  # the road centre (kerbside parked cars block other lines)
+	main.city.build_all_now()
+	await ticks(5)
+	var it := {"move": Vector2(0, 1)}
+	main.player.intent_source = func() -> Dictionary: return it
+	main.player.rotation.y = PI * 0.5  # facing -x, toward the range
+	await ticks(480)
+	note("walked to x %.1f, y %.2f" % [main.player.global_position.x, main.player.global_position.y])
+	check(main.player.global_position.x < 300.0 and main.player.global_position.y > -1.0, "crossed onto the range without falling")
+	# Fall out of the world: put back on a street.
+	main.player.global_position = Vector3(1200, -80, 50)
+	await ticks(2)
+	check(main.player.global_position.y > -1.0, "rescued from a fall (y %.1f)" % main.player.global_position.y)

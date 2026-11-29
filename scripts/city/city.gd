@@ -7,7 +7,9 @@ extends Node3D
 ## past `city.people_far_m`). The test range's area is left empty.
 
 ## The range lives around the origin; the city keeps clear of it.
-const RESERVED := Rect2(-450, -450, 900, 900)
+## Exactly the range's ground (TestRange.GROUND_SIZE, 600 m): any wider leaves a
+## ring with no ground at all between the two, and you fall off the world.
+const RESERVED := Rect2(-300, -300, 600, 600)
 const START := Vector3(1000.0, 0.2, 50.0)
 
 var gen: CityGen
@@ -52,6 +54,19 @@ func _eye() -> Vector3:
 	return cam.global_position if cam else START
 
 
+## The nearest pavement point to `p` among built blocks (Vector3.INF if none).
+func nearest_street(p: Vector3) -> Vector3:
+	var best := Vector3.INF
+	var bd := INF
+	for c: Vector2i in chunks:
+		for s: Vector3 in (chunks[c] as CityChunk).spec["spawns"]:
+			var d := Vector2(s.x - p.x, s.z - p.z).length()
+			if d < bd:
+				bd = d
+				best = s
+	return best
+
+
 ## Is world point `p` in the range's reserved area (no city there)?
 func reserved_at(p: Vector3) -> bool:
 	return RESERVED.has_point(Vector2(p.x, p.z))
@@ -68,6 +83,11 @@ func _process(dt: float) -> void:
 		_t = 0.25
 		_plan()
 		_population()
+	# The block under you can't wait its turn (a long leap outruns the queue).
+	var here := CityGen.coord_of(_eye())
+	if not chunks.has(here) and not reserved(here):
+		_build(here)
+		_queue.erase(here)
 	# Time-sliced: one block per frame.
 	if not _queue.is_empty():
 		var c: Vector2i = _queue.pop_front()

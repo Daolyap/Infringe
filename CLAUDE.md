@@ -126,6 +126,10 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 - `Sfx.at` plays for real now (group "sfx") and still records `Sfx.recent`; new events need a `data/sfx.json` entry and a folder (or `dir`), plus a credits line.
 - Traffic cars are kinematic: they push nothing and healthy people are kinematic too, so `Traffic._run_down` applies the hit itself. Anything that sets a traffic car's `freeze = false` wrecks it for good.
 - Building collapse is chaotic run to run (more bodies in the world change Jolt's ordering): judge "it came down" by the pile (90th percentile height), not the one piece lodged highest.
+- Owner test run (M4 test page, 2026-11-29): 160 fps in the city, 40 after killing, 30 in a police fight, a stutter on first kills; fell off the map leaping far. Fixed: RESERVED now equals the range ground (it left a 150 m void ring), the block under you builds at once, a fall rescue in Main; ShaderWarmup was never called (now at boot, covering the grade, guts, mist, tracers and static gore meshes); settled corpses draw as one static mesh (`Ragdoll.make_still`, materials grouped by look with all wounds in model space: 40 surfaces -> ~11; 16 dead: 893 -> 428 draws, 3,341 -> 1,463 shadow draws) and wake back to real pieces on any touch.
+- Wound shader (`wound_layers`) works in model (skeleton) space: any static copy of a body must sit at the skeleton's transform and get wounds in that space (`Ragdoll.wound_arrays`).
+- `ShaderMaterial.get_shader_parameter` returns null for a uniform never set: identify materials by `shader`, not by reading a parameter.
+- City blood decals carry colour, gloss (ORM) and relief (normal) from the splat thickness (`BloodSystem._ensure_decal_textures`); modulate stays white.
 - `Crowd.alarm` reaches the "police" group too (it tells them where you are; gangs wake on it).
 
 ## User preferences

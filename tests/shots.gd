@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter"]
 
 
 static func names() -> PackedStringArray:
@@ -90,6 +90,37 @@ static func build(scenario: String, root: Node) -> Callable:
 					done[0] = true
 					for p in ppl:
 						p.take_hit("torso_upper", 30000.0, true, p.segment_position("torso_upper"), Vector3(0, 0.2, -1), Vector3.ZERO)
+		if scenario == "city_slaughter":
+			# 16 people cut up and killed in front of you; prints render counts each second
+			# (STILLS=0 turns off settled corpses drawing as one mesh, to compare).
+			if OS.get_environment("STILLS") == "0":
+				Tuning.set_value("lod.stills_per_check", 0.0)
+			var ppl2: Array[Ragdoll] = []
+			for i in 16:
+				ppl2.append(Ragdoll.spawn(main.city, Ragdoll.CIVILIANS[i % 8], Transform3D(Basis(), cs0 + Vector3(-6 + (i % 8) * 1.7, 0, 2.0 + (i / 8) * 2.5))))
+			var stand := cs0 + (Vector3(-3, 0, 5.5) if OS.get_environment("CLOSE") != "" else Vector3(0, 0, 11))
+			r.global_transform = Transform3D(Basis(), stand)
+			r.head.rotation.x = deg_to_rad(-45.0 if OS.get_environment("CLOSE") != "" else -14.0)
+			var segs := ["upperarm_l", "forearm_r", "thigh_l", "shin_r", "head"]
+			var hit := [false]
+			var last := [-1]
+			return func(t: float) -> void:
+				r.global_position = stand
+				if t > 0.3 and not hit[0]:
+					hit[0] = true
+					for i in ppl2.size():
+						var p := ppl2[i]
+						var sg: String = segs[i % segs.size()]
+						p.take_hit(sg, 7000.0, true, p.segment_position(sg), Vector3(0, 0.2, -1), Vector3.ZERO)
+						p.kill()
+				if int(t) != last[0]:
+					last[0] = int(t)
+					var c := main.perf.counts()
+					var stills := 0
+					for p in ppl2:
+						if is_instance_valid(p) and p.still_view:
+							stills += 1
+					printerr("t %d: draws %d shadow draws %d objects %d stills %d" % [int(t), c["draw_calls"], c["shadow_draw_calls"], c["objects"], stills])
 		if scenario == "city_traffic":
 			# Hover over a junction looking down a street as traffic fills it.
 			var j := Vector3(roundf(cs0.x / CityGen.CHUNK) * CityGen.CHUNK, 0, roundf(cs0.z / CityGen.CHUNK) * CityGen.CHUNK)

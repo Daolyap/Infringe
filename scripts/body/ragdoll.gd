@@ -853,9 +853,74 @@ func settle_now() -> void:
 
 
 ## Hits and cuts wake a settled corpse.
+## A settled corpse near you draws as ONE static mesh (CorpseKeeper.posed_mesh)
+## instead of ~40 skinned pieces and their shadows; physics, collision and
+## wounds stay as they are. Anything that wakes it swaps the real pieces back.
+var still_view: MeshInstance3D
+
+
+## Every wound on the body (all segments) in the space of `space` (world
+## transform), for one material shared across segments: [positions, dirs,
+## count], the largest MAX_WOUNDS kept.
+func wound_arrays(space: Transform3D) -> Array:
+	var all: Array = []
+	var inv := space.affine_inverse()
+	for seg: String in wounds:
+		if not bodies.has(seg):
+			continue
+		var w := inv * (bodies[seg] as Node3D).global_transform
+		for wd: Dictionary in wounds[seg]:
+			var p: Vector3 = w * (wd["p"] as Vector3)
+			var d: Vector3 = w.basis * (wd["d"] as Vector3)
+			all.append([Vector4(p.x, p.y, p.z, float(wd["r"])), Vector4(d.x, d.y, d.z, float(wd["k"]))])
+	all.sort_custom(func(a: Array, b: Array) -> bool: return (a[0] as Vector4).w > (b[0] as Vector4).w)
+	var pos := PackedVector4Array()
+	var dirs := PackedVector4Array()
+	for i in mini(all.size(), MAX_WOUNDS):
+		pos.append(all[i][0])
+		dirs.append(all[i][1])
+	var n := pos.size()
+	pos.resize(MAX_WOUNDS)
+	dirs.resize(MAX_WOUNDS)
+	return [pos, dirs, n]
+
+
+func make_still() -> bool:
+	if still_view or not frozen or is_alive():
+		return false
+	# In the skeleton's space: the wound shader places wounds in model space.
+	var space: Transform3D = (visuals[0]["skeleton"] as Node3D).global_transform
+	var mi := CorpseKeeper.posed_mesh(self, space)
+	if mi == null:
+		return false
+	still_view = mi
+	mi.name = "Still"
+	add_child(mi)
+	mi.top_level = true
+	mi.global_transform = space
+	for v in visuals:
+		(v["node"] as Node3D).visible = false
+		if v.has("merged") and is_instance_valid(v["merged"]):
+			(v["merged"] as Node3D).visible = false
+	return true
+
+
+func drop_still() -> void:
+	if still_view == null:
+		return
+	still_view.queue_free()
+	still_view = null
+	for v in visuals:
+		(v["node"] as Node3D).visible = true
+		if v.has("merged") and is_instance_valid(v["merged"]):
+			(v["merged"] as Node3D).visible = true
+		_apply_visibility(v)
+
+
 func wake() -> void:
 	_calm = 0.0
 	_dead_time = 0.0
+	drop_still()
 	if not frozen:
 		return
 	frozen = false

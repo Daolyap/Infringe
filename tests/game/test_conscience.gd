@@ -37,14 +37,19 @@ func test_innocent_death_corrupts_and_heats() -> void:
 	check(cs.morality.value >= Morality.base_delta("innocent_kill") - 0.01, "innocent kill corrupts (%.2f)" % cs.morality.value)
 	check(cs.heat.value > 0.3, "and draws heat (%.2f)" % cs.heat.value)
 	check(felt.size() == 1 and felt[0] < -0.9, "a clean Reaper feels it as wrong (%s)" % str(felt))
-	check(desens.drain() > 0.3, "the screen drains (%.2f)" % desens.drain())
+	var early := desens.drain()
+	await ticks(30)
+	check(early < desens.drain(), "the drain eases in (%.2f -> %.2f)" % [early, desens.drain()])
+	check(desens.drain() > 0.6, "the screen drains (%.2f)" % desens.drain())
+	await ticks(20)
+	check(desens.drain() > 0.6, "and holds a moment (%.2f)" % desens.drain())
 	# Corrupt: the next one lands as a reward.
 	cs.morality.value = 90.0
 	var c2 := Civilian.spawn(w, Ragdoll.CIVILIANS[2], Transform3D(Basis(), Vector3(-4, 0, 0)))
 	await ticks(20)
 	Conscience.blame(c2.ragdoll)
 	c2.ragdoll.take_hit("head", 12000.0, true, c2.ragdoll.segment_position("head"), Vector3.BACK, Vector3.ZERO)
-	await ticks(3)
+	await ticks(20)
 	check(felt.size() == 2 and felt[1] > 0.9, "a corrupt Reaper feels it as a reward (%s)" % str(felt))
 	check(desens.warmth() > 0.3, "the screen warms (%.2f)" % desens.warmth())
 	Engine.time_scale = 1.0
