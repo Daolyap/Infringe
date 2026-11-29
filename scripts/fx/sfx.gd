@@ -202,3 +202,14 @@ static func _synth(kind: String) -> AudioStream:
 	w.stereo = false
 	w.data = data
 	return w
+
+
+## Stop everything before the tree goes: a stream still playing at exit leaks.
+func _exit_tree() -> void:
+	for p in _p3:
+		p.stop()
+		p.stream = null
+	for p in _p2:
+		p.stop()
+		p.stream = null
+	_streams.clear()
