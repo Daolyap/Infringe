@@ -59,13 +59,13 @@ textarea { grid-column: 1 / -1; width: 100%; min-height: 2.4em; resize: vertical
 
 <div class="wrap">
 <header>
-  <h1>Infringe <span>M4</span> test run</h1>
-  <p class="lede">Everything since the city build, in one pass. Mark each check <b>Pass</b>, <b>Issue</b> or <b>Skip</b> and add a note where something is off. Your answers save as you go and I read them back here, so there's nothing to send.</p>
+  <h1>Infringe <span>M4</span> test run, round 2</h1>
+  <p class="lede">Your fixes, plus flight, sound and new buildings. Mark each check <b>Pass</b>, <b>Issue</b> or <b>Skip</b> and add a note where something is off. Your answers save as you go and I read them back here, so there's nothing to send.</p>
 </header>
 
 <div class="setup">
-  <div><b>Build:</b> <code>Infringe-windows-0.0.1-8f8e369.zip</code>. Unzip it and run <code>Infringe.exe</code>. You start in the city.</div>
-  <div><b>Keys:</b> <kbd>Esc</kbd> pause menu, <kbd>F1</kbd> debug menu, <kbd>F2</kbd> tuning and sounds, <kbd>F3</kbd> performance, <kbd>Z</kbd> slow motion, <kbd>1</kbd>/<kbd>2</kbd> strength / telekinesis.</div>
+  <div><b>Build:</b> <code>Infringe-windows-0.0.1-c1cc1ff.zip</code>. Unzip it and run <code>Infringe.exe</code>. You start in the city.</div>
+  <div><b>Keys:</b> <kbd>Esc</kbd> pause menu, <kbd>F1</kbd> debug menu, <kbd>F2</kbd> tuning and sounds, <kbd>F3</kbd> performance, <kbd>Z</kbd> slow motion, <kbd>1</kbd>/<kbd>2</kbd> strength / telekinesis, double-tap <kbd>Space</kbd> to fly.</div>
   <div><b>For FPS checks:</b> turn V-Sync off (F1 &gt; Performance) and read the F3 overlay.</div>
 </div>
 
@@ -83,68 +83,39 @@ textarea { grid-column: 1 / -1; width: 100%; min-height: 2.4em; resize: vertical
 
 <script>
 const AREAS = [
-  { n: "01", t: "City and movement", where: "Where you start.", items: [
-    ["move-feel", "Walk, sprint and jump around the street.", "Jump fires on press. Movement should be snappy, never floaty."],
-    ["leap-roof", "Leap onto a rooftop: hold Ctrl, then Space. Look up to go higher.", "Arc, landing, landing shake."],
-    ["slam", "In the air, press Ctrl to slam down into the street.", "Shockwave, shake, sound."],
-    ["stream", "Leap far in one direction for a while.", "Blocks should keep appearing ahead and vanish behind. Any hitches?"],
-    ["fps-street", "FPS standing in a busy street, and on a rooftop looking out.", "Write both numbers in the note."],
+  { n: "01", t: "Your issues, fixed?", where: "From your last run.", items: [
+    ["r2-stream", "Leap far in one direction for a while, including toward the test range (F1 > World > Teleport to city first).", "You fell off the map last time. The ground should be there all the way; if you ever do fall out, you're put back on a street."],
+    ["r2-fps-kill", "Kill a big crowd (gore pad: spawn a crowd of 12 a few times, or in the street) and stand among the dead.", "FPS? Last time 40 after killing. Settled bodies now draw far cheaper. Write the number in the note."],
+    ["r2-stutter", "The first kill after starting the game.", "Last time it stuttered. Gore shaders now compile at startup."],
+    ["r2-fps-fight", "FPS in a big police fight (F1 > Morality > Set heat > 5 stars).", "Last time about 30. Write the number."],
+    ["r2-cue", "Kill a civilian at corruption 0 while looking at them.", "The drain now eases in, holds, and fades (last time it snapped on and off)."],
+    ["r2-guns", "Get close to police and heavy units.", "They keep facing you and aim their guns at you, even while backing off."],
+    ["r2-blood", "Look at blood pools in the street.", "Dark thick middles, brighter thin edges, a wet sheen, raised rims. No flat red."],
   ]},
-  { n: "02", t: "Strength", where: "Press 1. Works on anyone in the street, or on the gore pad (F1 > World > Teleport to gore_pad, then spawn a crowd).", items: [
-    ["jab", "Tap left mouse on someone's arm or leg.", "The limb tears off with blood."],
-    ["haymaker", "Hold left mouse until the ring is red, then release into a chest or head.", "It bursts."],
-    ["throw-wall", "Grab someone (hold right mouse), throw them into a wall (release).", "Blood on the wall, broken body."],
-    ["slam-crowd", "Slam into a group of people.", "They're torn up and thrown."],
-    ["collapse", "Haymaker a building's ground floor several times along its base.", "It should come down storey by storey. Note the FPS during the collapse."],
+  { n: "02", t: "Flight (new)", where: "Double-tap Space in the air.", items: [
+    ["fl-takeoff", "Jump, then press Space again quickly.", "You fly. Double-tap again to drop; touching down while descending lands you."],
+    ["fl-steer", "Fly where you look; hold Space to rise, Ctrl to sink. Let go of everything.", "Snappy, never floaty: you stop and hover."],
+    ["fl-boost", "Hold Shift.", "72 m/s boost, wider view, wind roaring. Does speed feel fast and weighty?"],
+    ["fl-ram", "Boost through a crowd, a car and a building.", "People burst, cars fly, the building breaks and you slow."],
+    ["fl-dive", "While boosting, tap Ctrl.", "You dive into a slam shockwave."],
   ]},
-  { n: "03", t: "Telekinesis", where: "Press 2. The crosshair gets a violet ring.", items: [
-    ["tk-lift", "Aim at a group (up to 45 m away) and hold right mouse.", "Up to six people or things float up in front of you."],
-    ["tk-fling", "While lifting, tap left mouse.", "Everything is flung at the crosshair."],
-    ["tk-squeeze", "While lifting people, hold left mouse.", "The ring fills red: arms tear, then legs, then the bodies burst."],
-    ["tk-car", "Lift a parked or moving car and fling it into people.", "Car flies, people go down."],
-    ["tk-push", "With nothing held, tap left mouse at a crowd.", "A cone of force throws them away."],
+  { n: "03", t: "Sound (new)", where: "Everything in the city now makes noise. F2 > Sounds lets you swap candidates.", items: [
+    ["sd-voices", "Scare and hurt people.", "Panic screams (male/female), cries of pain, death sounds. Do they vary enough, or repeat?"],
+    ["sd-sirens", "Raise heat.", "A siren from the direction of the police, louder with more stars."],
+    ["sd-amb", "Stand in a street, climb a roof, watch a crowd flee.", "Traffic at street level, wind up high, crowd shouting when people run."],
+    ["sd-world", "Punch a building, bring one down, hit a car, fire at police.", "Glass, a collapse rumble, a metal crunch, louder gunshots, heavy thuds when thrown bodies hit."],
+    ["sd-swap", "Which sounds would you swap or drop?", "Name the event and the candidate (F2 > Sounds)."],
   ]},
-  { n: "04", t: "Traffic", where: "New: cars driving the streets.", items: [
-    ["tr-drive", "Watch the streets for a minute.", "Cars keep to their lane, turn at junctions, don't drive onto pavements or through each other."],
-    ["tr-brake", "Stand in the road in front of a car.", "It brakes and waits."],
-    ["tr-wreck", "Punch a moving car.", "It becomes a wreck and flies."],
-    ["tr-runover", "Scare people so they flee into the road.", "A car that can't stop hits them. Their deaths don't count against you."],
+  { n: "04", t: "Buildings (new)", where: "Look around and break things.", items: [
+    ["bd-look", "Look at the street and the roofs.", "Cornices, parapets, ledges, shop signs and awnings, rooftop plant; four facade styles (render, tall windows, office ribbons, brick) with recessed windows and sills."],
+    ["bd-collapse", "Bring a building down.", "The facade crumbles, lumpy rubble (some wearing the facade), dust clouds. Still Turbo Dismount?"],
+    ["bd-fps", "FPS during a collapse.", "Write the number."],
   ]},
-  { n: "05", t: "Civilians", where: "Anywhere people are.", items: [
-    ["civ-flee", "Kill someone in a crowd.", "People near it panic and run, the nearest first."],
-    ["civ-cower", "Do it again close to a group.", "Some crouch in fear for a few seconds before they run."],
-    ["civ-limp", "Hurt someone without killing them (a light jab to the body).", "They limp away slowly."],
-  ]},
-  { n: "06", t: "Corruption", where: "The small mark under the heat stars, top right.", items: [
-    ["cue-clean", "With corruption near 0, kill a civilian while looking at them.", "The screen drains of colour, edges close in, sound muffles, tinnitus rings, the view trembles."],
-    ["cue-corrupt", "F1 > Morality > Set corruption > +80. Kill another.", "Now a warm, red-edged pulse, a longer crunch of hit pause, a low stinger. Does the change read?"],
-    ["grade", "Stay at +80 for a while.", "The whole picture is dirtier and sick-tinted. Too much or too little?"],
-    ["saved", "Quit and restart the game.", "Your corruption is where you left it."],
-  ]},
-  { n: "07", t: "Heat and police", where: "Stars top right; health bottom left.", items: [
-    ["police-come", "Kill two or three civilians.", "One star, then police arrive on foot and open fire."],
-    ["police-cover", "Fight them: stand in the open, then behind a wall; stand still, then sprint.", "Walls block shots; moving fast makes you hard to hit."],
-    ["heavy", "F1 > Morality > Set heat > 5 stars.", "Heavy units in near-black kit with rifles join. They hit harder."],
-    ["down", "Let them put you down.", "The view tips over, the police stand down, you get up after 3 s."],
-    ["fps-fight", "FPS in a big fight (8 to 14 officers plus the crowd).", "Write the number in the note."],
-  ]},
-  { n: "08", t: "Scenarios", where: "Esc opens the pause menu.", items: [
-    ["menu", "Open the pause menu.", "Resume, both scenarios with their best scores, seed field, controls, quit."],
-    ["rampage", "Play a Rampage.", "2:30 of chaos; your score and rank at the end."],
-    ["takedown-clean", "Play a Takedown cleanly (no innocents).", "A red diamond marks the gang; they wait until they see you."],
-    ["takedown-messy", "Play another Takedown without caring.", "Compare the two ranks."],
-    ["seed", "Type a seed from an earlier result into the seed field and replay it.", "Same gang, same place."],
-  ]},
-  { n: "09", t: "Sound", where: "F2 starts with a Sounds list: pick a candidate per event and it plays.", items: [
-    ["sfx-hits", "Punches, bone breaks, severs, bursts, body falls.", "Note any you'd swap (event and candidate)."],
-    ["sfx-guns", "Police pistols and heavy-unit rifles.", ""],
-    ["sfx-other", "Slam, building shatter, flings, the tinnitus ring and the corrupt stinger.", ""],
-    ["sfx-missing", "What missing sound hurts most?", "Sirens, screams, voices, ambience, something else?"],
-  ]},
-  { n: "10", t: "Overall", where: "", items: [
-    ["worst", "The single biggest problem right now.", ""],
-    ["best", "What felt best.", ""],
-    ["next", "What next: a modular building kit (real geometry, doors, ledges, signage) or more gameplay first (powers, enemies)?", ""],
+  { n: "05", t: "Overall", where: "", items: [
+    ["r2-worst", "The single biggest problem now.", ""],
+    ["r2-best", "What felt best.", ""],
+    ["r2-3p", "Flight works now: do you want a third-person camera toggle?", "Yes / no / later, and anything about how it should work."],
+    ["r2-next", "What next?", "More powers (energy blasts, mind control), smarter enemies (cover, cars, helicopters), a real building kit, story and handler voice, or something else."],
   ]},
 ];
 const ALL = AREAS.flatMap(a => a.items.map(i => i[0]));
@@ -210,10 +181,10 @@ async function write(id) {
   const body = {status: s.status || "", note: s.note || "", updated: new Date().toISOString()};
   if (db) {
     saving("Saving…");
-    try { await db.doc("results/" + id).set(body); saving("Saved"); }
+    try { await db.doc("round2/" + id).set(body); saving("Saved"); }
     catch (e) { saving(e && e.code === "invalid_argument" ? "Read-only" : "Not saved"); }
   } else {
-    try { localStorage.setItem("inf-m4-" + id, JSON.stringify(body)); saving("Saved on this device"); } catch (e) { saving("Not saved"); }
+    try { localStorage.setItem("inf-m4r2-" + id, JSON.stringify(body)); saving("Saved on this device"); } catch (e) { saving("Not saved"); }
   }
 }
 
@@ -224,7 +195,7 @@ function setNote(id, text) {
 }
 
 function summary() {
-  const lines = ["Infringe M4 test run"];
+  const lines = ["Infringe M4 test run, round 2"];
   for (const a of AREAS) {
     lines.push("", `${a.n} ${a.t}`);
     for (const [id, what] of a.items) {
@@ -247,7 +218,7 @@ document.getElementById("copy").addEventListener("click", async () => {
 build();
 tally();
 // Device copy first (fallback), then the shared store once it answers.
-for (const id of ALL) { try { const v = localStorage.getItem("inf-m4-" + id); if (v) { state[id] = JSON.parse(v); paint(id); } } catch (e) {} }
+for (const id of ALL) { try { const v = localStorage.getItem("inf-m4r2-" + id); if (v) { state[id] = JSON.parse(v); paint(id); } } catch (e) {} }
 tally();
 (async () => {
   const api = window.claude ? await window.claude.use("db") : null;
@@ -255,7 +226,7 @@ tally();
   db = api;
   saving("Loading…");
   const slow = setTimeout(() => saving("Can't reach saved results yet"), 10000);
-  db.collection("results").onSnapshot(snap => {
+  db.collection("round2").onSnapshot(snap => {
     if (!snap.metadata.fromCache) clearTimeout(slow);
     for (const d of snap.docs) {
       const v = d.data() || {};
