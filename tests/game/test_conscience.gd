@@ -1,0 +1,65 @@
+extends TestCase
+## Deaths move the meters: an innocent corrupts and heats, an untagged bench
+## body counts for nothing, and the felt cue flips with corruption.
+
+
+func _floor(w: Node3D) -> void:
+	var f := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(100, 0.2, 100)
+	cs.shape = box
+	f.add_child(cs)
+	f.position = Vector3(0, -0.1, 0)
+	w.add_child(f)
+
+
+func test_innocent_death_corrupts_and_heats() -> void:
+	Tuning.reload()
+	var w := world()
+	_floor(w)
+	var cs := Conscience.new()
+	w.add_child(cs)
+	var desens := Desensitisation.new()
+	w.add_child(desens)
+	await ticks(2)
+	var felt: Array[float] = []
+	cs.innocent_died.connect(func(f: float, _a: Vector3) -> void: felt.append(f))
+	var c := Civilian.spawn(w, Ragdoll.CIVILIANS[0], Transform3D.IDENTITY)
+	var bench := Ragdoll.spawn(w, Ragdoll.CIVILIANS[1], Transform3D(Basis(), Vector3(4, 0, 0)))
+	await ticks(20)
+	bench.take_hit("head", 12000.0, true, bench.segment_position("head"), Vector3.BACK, Vector3.ZERO)
+	await ticks(5)
+	near(cs.morality.value, 0.0, 0.001, "untagged body: no corruption")
+	c.ragdoll.take_hit("head", 12000.0, true, c.ragdoll.segment_position("head"), Vector3.BACK, Vector3.ZERO)
+	await ticks(5)
+	check(cs.morality.value >= Morality.base_delta("innocent_kill") - 0.01, "innocent kill corrupts (%.2f)" % cs.morality.value)
+	check(cs.heat.value > 0.3, "and draws heat (%.2f)" % cs.heat.value)
+	check(felt.size() == 1 and felt[0] < -0.9, "a clean Reaper feels it as wrong (%s)" % str(felt))
+	check(desens.drain() > 0.3, "the screen drains (%.2f)" % desens.drain())
+	# Corrupt: the next one lands as a reward.
+	cs.morality.value = 90.0
+	var c2 := Civilian.spawn(w, Ragdoll.CIVILIANS[2], Transform3D(Basis(), Vector3(-4, 0, 0)))
+	await ticks(20)
+	c2.ragdoll.take_hit("head", 12000.0, true, c2.ragdoll.segment_position("head"), Vector3.BACK, Vector3.ZERO)
+	await ticks(3)
+	check(felt.size() == 2 and felt[1] > 0.9, "a corrupt Reaper feels it as a reward (%s)" % str(felt))
+	check(desens.warmth() > 0.3, "the screen warms (%.2f)" % desens.warmth())
+	Engine.time_scale = 1.0
+
+
+func test_mutilating_the_dead_counts_a_little() -> void:
+	Tuning.reload()
+	var w := world()
+	_floor(w)
+	var cs := Conscience.new()
+	w.add_child(cs)
+	await ticks(2)
+	var c := Civilian.spawn(w, Ragdoll.CIVILIANS[3], Transform3D.IDENTITY)
+	await ticks(10)
+	c.ragdoll.kill()
+	await ticks(30)
+	var before := cs.morality.value
+	c.ragdoll.burst_segment("upperarm_l", c.ragdoll.segment_position("upperarm_l"), Vector3.LEFT, 8000.0)
+	await ticks(3)
+	check(cs.morality.value > before, "desecration corrupts (%.2f -> %.2f)" % [before, cs.morality.value])

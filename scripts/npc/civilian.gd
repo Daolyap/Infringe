@@ -31,6 +31,7 @@ static func spawn(parent: Node, variant: String, xf: Transform3D) -> Civilian:
 	var c := Civilian.new()
 	c.name = "Civilian"
 	var r := Ragdoll.spawn(parent, variant, xf)
+	r.set_meta("role", "civilian")
 	c.ragdoll = r
 	r.add_child(c)
 	return c

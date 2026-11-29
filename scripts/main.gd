@@ -12,6 +12,8 @@ var perf: PerfOverlay
 var lod: PhysicsLod
 var bench: Bench
 var city: City
+var conscience: Conscience
+var hud: Hud
 
 
 func _ready() -> void:
@@ -28,6 +30,12 @@ func _ready() -> void:
 	var screen_blood := ScreenBlood.new()
 	screen_blood.name = "ScreenBlood"
 	add_child(screen_blood)
+	conscience = Conscience.new()
+	conscience.name = "Conscience"
+	add_child(conscience)
+	var desens := Desensitisation.new()
+	desens.name = "Desensitisation"
+	add_child(desens)
 	var crowd := Crowd.new()
 	crowd.name = "Crowd"
 	add_child(crowd)
@@ -73,6 +81,13 @@ func _ready() -> void:
 		return "people %d  corpses frozen %d baked %d  gibs flying %d resting %d  drops %d" % [
 			get_tree().get_nodes_in_group("ragdolls").size(), ck.frozen_count() if ck else 0, ck.baked_count() if ck else 0,
 			g.live.size() if g else 0, g.get("_rested").size() if g else 0, bs.drops.size() if bs else 0])
+	perf.add_line("Morality", func() -> String:
+		return "corruption %+.1f (%s, desensitised %.0f%%)  heat %.2f (%d stars)" % [
+			conscience.morality.value, conscience.morality.stage(), conscience.morality.desensitised() * 100.0,
+			conscience.heat.value, conscience.heat.stars()])
+	hud = Hud.new()
+	hud.name = "Hud"
+	add_child(hud)
 	var tuning := TuningPanel.new()
 	tuning.name = "TuningPanel"
 	add_child(tuning)

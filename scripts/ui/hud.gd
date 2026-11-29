@@ -1,0 +1,129 @@
+class_name Hud
+extends CanvasLayer
+## The in-play HUD (PLAN D21), kept sparse: health (bottom left), heat
+## stars (top right), a subtle corruption mark under the stars, and the
+## scenario line (top centre) while one runs. Drawn with draw calls: no
+## textures, nothing to load.
+
+var conscience: Conscience
+var player: Node
+var objective := ""      ## top-centre line (Scenario sets it)
+var objective_sub := ""  ## second line: timer, score
+var _c: Control
+var _flash := 0.0        ## damage flash 0..1
+var _last_health := -1.0
+var _toast := ""
+var _toast_t := 0.0
+
+
+func _ready() -> void:
+	layer = 8
+	_c = Control.new()
+	_c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_c.draw.connect(_draw_hud)
+	add_child(_c)
+	_bind.call_deferred()
+
+
+func _bind() -> void:
+	conscience = get_tree().get_first_node_in_group("conscience") as Conscience
+	player = get_tree().get_first_node_in_group("player")
+
+
+## A short message in the middle of the screen (scenario start, rank).
+func toast(text: String, seconds := 2.5) -> void:
+	_toast = text
+	_toast_t = seconds
+
+
+func _process(dt: float) -> void:
+	_toast_t = maxf(0.0, _toast_t - dt)
+	var h := _health()
+	if _last_health >= 0.0 and h < _last_health - 0.5:
+		_flash = minf(1.0, _flash + (_last_health - h) / 40.0 + 0.2)
+	_last_health = h
+	_flash = maxf(0.0, _flash - dt * 1.6)
+	_c.queue_redraw()
+
+
+func _health() -> float:
+	if player and "health" in player:
+		return float(player.get("health"))
+	return -1.0
+
+
+func _draw_hud() -> void:
+	var s := _c.size
+	var font := ThemeDB.fallback_font
+	# Damage: red at the edges.
+	if _flash > 0.01:
+		var col := Color(0.6, 0.0, 0.0, 0.35 * _flash)
+		var w := s.x * 0.12
+		_c.draw_rect(Rect2(0, 0, w, s.y), col)
+		_c.draw_rect(Rect2(s.x - w, 0, w, s.y), col)
+	# Health.
+	var h := _health()
+	if h >= 0.0:
+		var maxh := float(player.get("max_health")) if "max_health" in player else 100.0
+		var r := Rect2(28, s.y - 46, 260, 12)
+		_c.draw_rect(r.grow(2), Color(0, 0, 0, 0.55))
+		var f := clampf(h / maxf(maxh, 1.0), 0.0, 1.0)
+		_c.draw_rect(Rect2(r.position, Vector2(r.size.x * f, r.size.y)), Color(0.85, 0.85, 0.82) if f > 0.35 else Color(0.9, 0.2, 0.15))
+	if conscience:
+		_draw_heat(s)
+		_draw_corruption(s)
+	if objective != "":
+		_text(font, objective, Vector2(s.x * 0.5, 40), 22, Color(1, 1, 1, 0.95))
+		if objective_sub != "":
+			_text(font, objective_sub, Vector2(s.x * 0.5, 66), 17, Color(0.85, 0.85, 0.85, 0.9))
+	if _toast_t > 0.0 and _toast != "":
+		var a := clampf(_toast_t * 2.0, 0.0, 1.0)
+		var lines := _toast.split("\n")
+		for i in lines.size():
+			_text(font, lines[i], Vector2(s.x * 0.5, s.y * 0.32 + i * 38), 30 if i == 0 else 20, Color(1, 1, 1, a))
+
+
+func _draw_heat(s: Vector2) -> void:
+	var heat := conscience.heat
+	var flashing := heat.cooling() and int(Time.get_ticks_msec() / 400) % 2 == 0
+	for i in 5:
+		var c := Vector2(s.x - 40 - (4 - i) * 30, 36)
+		var lit := i < heat.stars()
+		var col := Color(0.95, 0.8, 0.3, 0.95) if lit else Color(0, 0, 0, 0.45)
+		if lit and flashing:
+			col.a = 0.4
+		_star(c, 11.0, col)
+		if i == heat.stars() and heat.value > 0.0 and heat.stars() < 5:
+			# The next star filling: a thin bar under it.
+			_c.draw_rect(Rect2(c + Vector2(-10, 15), Vector2(20.0 * heat.partial(), 2)), Color(0.95, 0.8, 0.3, 0.8))
+
+
+func _draw_corruption(s: Vector2) -> void:
+	# Subtle: a short line under the stars with a mark that drifts; its colour
+	# goes from a pale clean blue (saviour) through grey to a sick red.
+	var v := conscience.morality.value
+	var x0 := s.x - 160.0
+	var w := 120.0
+	var y := 64.0
+	_c.draw_line(Vector2(x0, y), Vector2(x0 + w, y), Color(1, 1, 1, 0.18), 2.0)
+	var t := (v + 100.0) / 200.0
+	var col := Color(0.7, 0.82, 0.95).lerp(Color(0.6, 0.6, 0.6), clampf(t * 2.0, 0.0, 1.0))
+	if t > 0.5:
+		col = Color(0.6, 0.6, 0.6).lerp(Color(0.75, 0.12, 0.08), (t - 0.5) * 2.0)
+	_c.draw_rect(Rect2(x0 + w * t - 2.0, y - 6.0, 4.0, 12.0), Color(col, 0.85))
+
+
+func _star(c: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 10:
+		var a := -PI * 0.5 + i * PI / 5.0
+		pts.append(c + Vector2(cos(a), sin(a)) * (r if i % 2 == 0 else r * 0.45))
+	_c.draw_colored_polygon(pts, col)
+
+
+func _text(font: Font, t: String, centre: Vector2, size: int, col: Color) -> void:
+	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var p := centre - Vector2(w * 0.5, 0)
+	_c.draw_string(font, p + Vector2(2, 2), t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, col.a * 0.7))
+	_c.draw_string(font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)

@@ -24,6 +24,9 @@ func _ready() -> void:
 	bays = Vector2i(clampi(roundi(size.x / 6.0), 1, 5), clampi(roundi(size.z / 6.0), 1, 5))
 	_bay = Vector2(size.x / bays.x, size.z / bays.y)
 	storeys = maxi(1, roundi(size.y / STOREY))
+	var cs := get_tree().get_first_node_in_group("conscience")
+	if cs:
+		shattered.connect(func(at: Vector3, _s: Vector3, _p: Vector3) -> void: cs.on_shattered(self, at))
 	_build()
 
 

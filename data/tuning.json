@@ -165,5 +165,31 @@
     "people_near_m": 60.0,
     "people_far_m": 120.0,
     "seed": 1337
+  },
+  "morality": {
+    "innocent_kill": 4.0,
+    "innocent_hurt": 0.5,
+    "mutilate": 0.4,
+    "police_kill": 2.0,
+    "guilty_kill": -1.5,
+    "save": -2.5,
+    "redemption_k": 30.0,
+    "decay_per_min": 1.0,
+    "desens_start": 10.0,
+    "desens_full": 70.0,
+    "cue_wrong_s": 2.6,
+    "cue_reward_s": 1.4,
+    "reward_hitstop_ms": 90.0
+  },
+  "heat": {
+    "innocent_kill": 0.35,
+    "innocent_hurt": 0.06,
+    "police_kill": 0.7,
+    "police_hurt": 0.15,
+    "guilty_kill": 0.1,
+    "property": 0.08,
+    "collapse": 1.0,
+    "cool_after_s": 20.0,
+    "cool_per_s": 0.06
   }
 }

@@ -168,7 +168,7 @@ func build(register := true) -> void:
 
 func register_systems() -> void:
 	if is_inside_tree():
-		for group in ["blood_system", "gibs", "hitstop", "viscera", "corpse_keeper", "crowd"]:
+		for group in ["blood_system", "gibs", "hitstop", "viscera", "corpse_keeper", "crowd", "conscience"]:
 			var sys := get_tree().get_first_node_in_group(group)
 			if sys:
 				sys.register(self)
@@ -766,7 +766,7 @@ func capture() -> Dictionary:
 	var xf := {}
 	for seg: String in bodies:
 		xf[seg] = (bodies[seg] as Node3D).global_transform
-	return {"variant": variant, "look_seed": look_seed, "xform": global_transform, "bodies": xf,
+	return {"variant": variant, "look_seed": look_seed, "role": get_meta("role", ""), "xform": global_transform, "bodies": xf,
 		"severed": damage.severed.keys(), "destroyed": damage.destroyed.keys(),
 		"broken": damage.broken.keys(), "wounds": wounds.duplicate(true), "taken": damage.taken.duplicate()}
 
@@ -777,6 +777,8 @@ static func restore(parent: Node, state: Dictionary) -> Ragdoll:
 	var r := Ragdoll.new()
 	r.variant = state["variant"]
 	r.look_seed = int(state["look_seed"])
+	if str(state.get("role", "")) != "":
+		r.set_meta("role", state["role"])
 	r.name = "Ragdoll_%s" % r.variant
 	parent.add_child(r)
 	r.global_transform = state["xform"]
