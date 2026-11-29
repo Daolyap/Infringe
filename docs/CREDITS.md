@@ -24,3 +24,25 @@ when you add an asset, not at the end.
 ## Engine
 
 Godot Engine 4.7.2, MIT licence, (c) Godot Engine contributors; Jolt Physics, MIT licence.
+
+## Sounds (via Second-Hand, the owner's picks; re-filed by event under `assets/sfx/<event>/`)
+
+| Asset | Source | Author | Licence |
+|---|---|---|---|
+| Sounds: 10 Clicks and Switches (Second-Hand cut) | opengameart.org/content/10-clicks-and-switches | StarNinjas | CC0 1.0 |
+| Sounds: 100 CC0 metal and wood SFX (Second-Hand cut) | opengameart.org/content/100-cc0-metal-and-wood-sfx | rubberduck | CC0 1.0 |
+| Sounds: 2 wooden squish splatter sequences (Second-Hand cut) | opengameart.org/content/2-wooden-squish-splatter-sequences | qubodup | CC0 1.0 |
+| Sounds: 5 break, crunch impacts (Second-Hand cut) | opengameart.org/content/5-break-crunch-impacts | qubodup | CC0 1.0 |
+| Sounds: 75 CC0 breaking / falling / hit sfx (Second-Hand cut) | opengameart.org/content/75-cc0-breaking-falling-hit-sfx | rubberduck | CC0 1.0 |
+| Sounds: 80 CC0 RPG SFX (Second-Hand cut) | opengameart.org/content/80-cc0-rpg-sfx | rubberduck | CC0 1.0 |
+| Sounds: Deep Bone Crack/Break SFX (Second-Hand cut) | opengameart.org/content/deep-bone-crackbreak-sfx | Zane Little Music | CC0 1.0 |
+| Sounds: Fleshy Bone Break/Snap SFX (Second-Hand cut) | opengameart.org/content/fleshy-bone-breaksnap-sfx | Zane Little Music | CC0 1.0 |
+| Sounds: Gunshots (Second-Hand cut) | opengameart.org/content/gunshots | kurt | CC0 1.0 |
+| Sounds: Impact (Second-Hand cut) | opengameart.org/content/impact | qubodup | CC0 1.0 |
+| Sounds: Mechanical Sounds (Second-Hand cut) | opengameart.org/content/mechanical-sounds | BMacZero | CC0 1.0 |
+| Sounds: Metal Impact Sounds (Second-Hand cut) | opengameart.org/content/metal-impact-sounds | BMacZero | CC0 1.0 |
+| Sounds: Ripping Into Meat (Second-Hand cut) | opengameart.org/content/ripping-into-meat | Eldritch Grim | CC0 1.0 |
+| Sounds: Squish Sounds Effects (Second-Hand cut) | opengameart.org/content/squish-sounds-effects | EZduzziteh | CC0 1.0 |
+| Sounds: Swishes Sound Pack (Second-Hand cut) | opengameart.org/content/swishes-sound-pack | artisticdude | CC0 1.0 |
+| Sounds: The Free Firearm Sound Library (Second-Hand cut) | opengameart.org/content/the-free-firearm-sound-library | bart | CC0 1.0 |
+| Sound: tinnitus ring | made in code (`Sfx._synth`) | Infringe | n/a |

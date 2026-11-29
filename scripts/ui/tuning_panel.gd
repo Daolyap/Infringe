@@ -62,6 +62,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _build_rows() -> void:
 	for c in _list.get_children():
 		c.queue_free()
+	_build_sound_rows()
 	for path: String in _defaults:
 		var d := float(_defaults[path])
 		var row := HBoxContainer.new()
@@ -88,6 +89,61 @@ func _build_rows() -> void:
 		_list.add_child(row)
 
 
+## Sounds: one row per event; choosing a candidate plays it and keeps it.
+func _build_sound_rows() -> void:
+	Sfx.load_defs()
+	var head := Label.new()
+	head.text = "Sounds: pick a candidate (it plays)"
+	head.add_theme_color_override("font_color", Color(0.85, 0.35, 0.3))
+	_list.add_child(head)
+	for e in Sfx.events():
+		var row := HBoxContainer.new()
+		var l := Label.new()
+		l.text = e
+		l.custom_minimum_size = Vector2(150, 0)
+		l.add_theme_font_size_override("font_size", 13)
+		row.add_child(l)
+		var ob := OptionButton.new()
+		ob.custom_minimum_size = Vector2(190, 0)
+		ob.add_theme_font_size_override("font_size", 13)
+		var cands := Sfx.candidates(e)
+		for i in cands.size():
+			ob.add_item(cands[i], i)
+			if cands[i] == Sfx.pick(e):
+				ob.select(i)
+		var ev := e
+		ob.item_selected.connect(func(i: int) -> void:
+			Sfx.set_pick(ev, cands[i])
+			_play(ev))
+		row.add_child(ob)
+		var play := Button.new()
+		play.text = "Play"
+		play.pressed.connect(func() -> void: _play(ev))
+		row.add_child(play)
+		_list.add_child(row)
+	var numbers := Label.new()
+	numbers.text = "Numbers"
+	numbers.add_theme_color_override("font_color", Color(0.85, 0.35, 0.3))
+	_list.add_child(numbers)
+
+
+func _play(event: String) -> void:
+	var sfx := get_tree().get_first_node_in_group("sfx") as Sfx
+	if sfx:
+		sfx._last_ms.erase(event)
+		sfx.play(event)
+
+
+## Sound candidates picked over the defaults (event -> candidate).
+func sound_changes() -> Dictionary:
+	var out := {}
+	var defs: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Sfx.DATA))
+	for e in Sfx.events():
+		if Sfx.pick(e) != String((defs.get(e, {}) as Dictionary).get("pick", "")):
+			out[e] = Sfx.pick(e)
+	return out
+
+
 func changes() -> Dictionary:
 	var out := {}
 	for path: String in _defaults:
@@ -99,8 +155,12 @@ func changes() -> Dictionary:
 
 func _copy_changes() -> void:
 	var c := changes()
-	DisplayServer.clipboard_set(JSON.stringify(c, "  "))
-	_status.text = "%d copied" % c.size()
+	var out: Dictionary = c.duplicate()
+	var sounds := sound_changes()
+	if not sounds.is_empty():
+		out["sounds"] = sounds
+	DisplayServer.clipboard_set(JSON.stringify(out, "  "))
+	_status.text = "%d copied" % (c.size() + sounds.size())
 
 
 func _save() -> void:

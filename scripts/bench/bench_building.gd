@@ -73,6 +73,7 @@ func shatter(p: RigidBody3D, push := Vector3.ZERO) -> void:
 		return
 	var size := ((p.get_child(0) as CollisionShape3D).shape as BoxShape3D).size
 	shattered.emit(p.global_position, size, push)
+	Sfx.at(self, "shatter", p.global_position)
 	# Anything frozen that rested on or against it must fall now.
 	if _lod:
 		_lod.wake_sphere(p.global_position, size.length() * 0.5 + 1.5)

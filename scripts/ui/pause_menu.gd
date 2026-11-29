@@ -149,5 +149,6 @@ func _button(t: String, fn: Callable) -> Button:
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.add_theme_font_size_override("font_size", 17)
 	b.focus_mode = Control.FOCUS_ALL
+	b.pressed.connect(func() -> void: Sfx.at(self, "ui_click"))
 	b.pressed.connect(fn)
 	return b

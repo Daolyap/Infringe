@@ -23,6 +23,9 @@ func _ready() -> void:
 	hitstop = HitStop.new()
 	hitstop.name = "HitStop"
 	add_child(hitstop)
+	var sfx := Sfx.new()
+	sfx.name = "Sfx"
+	add_child(sfx)
 	var blood := BloodSystem.new()
 	blood.name = "BloodSystem"
 	add_child(blood)
