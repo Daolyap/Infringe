@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold"]
 
 
 static func names() -> PackedStringArray:
@@ -162,6 +162,22 @@ static func build(scenario: String, root: Node) -> Callable:
 			return func(_t: float) -> void:
 				r.health = maxf(r.health, 200.0)
 		return Callable()
+	if scenario == "gun_hold":
+		# An officer and a heavy unit aiming at you from close by (UNIT=swat for one).
+		var c14 := TestRange.GORE_PAD + Vector3(0, 0.1, 0)
+		var prng := RandomNumberGenerator.new()
+		prng.seed = 2
+		var side := OS.get_environment("SIDE") != ""
+		for i in 2:
+			var unit := "swat" if i == 1 else "police"
+			var at := c14 + Vector3(-0.9 + i * 1.8, 0, 0)
+			var cop := Police.spawn_officer(main.world, Transform3D(Basis(Vector3.UP, 0.0), at), prng, "police", Police.SWAT if unit == "swat" else Police.UNIFORM, unit)
+			cop.set("_rest", 99.0)
+		r.global_position = c14 + (Vector3(1.8, 0, 1.4) if side else Vector3(0, 0, 2.2))
+		r.rotation.y = deg_to_rad(53.0) if side else 0.0
+		r.head.rotation.x = deg_to_rad(-12.0)
+		return func(_t: float) -> void:
+			r.health = r.max_health
 	if scenario == "pause":
 		r.global_transform = Transform3D(Basis(), City.START)
 		main.city.build_all_now()

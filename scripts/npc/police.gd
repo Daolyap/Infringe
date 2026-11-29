@@ -41,7 +41,11 @@ static func spawn_officer(parent: Node, xf: Transform3D, rng: RandomNumberGenera
 	p.name = p.unit.capitalize()
 	p.anim_role = "swat" if p.unit == "swat" else "police"
 	p.passive = role != "police"
-	var r := Ragdoll.spawn(parent, Ragdoll.random_civilian(rng), xf, {"role": role, "look": look})
+	# Armed units wear full clothing (a bare-midriff sports top reads wrong in uniform).
+	var v := Ragdoll.random_civilian(rng)
+	while v == "civ_f_sport":
+		v = Ragdoll.random_civilian(rng)
+	var r := Ragdoll.spawn(parent, v, xf, {"role": role, "look": look})
 	p.ragdoll = r
 	r.add_child(p)
 	return p
@@ -131,8 +135,8 @@ func _hunt(dt: float) -> void:
 		if d < keep * 0.5:
 			dir = -to.normalized()
 			spd = 1.4
-		_walk(dir, spd, dt)
-		_face(to, dt)
+		# Back off (or hold) while keeping the gun on you.
+		_walk(dir, spd, dt, to)
 		_shoot(dt, d)
 		return
 	_aim = 0.0
@@ -245,18 +249,17 @@ func sees_target() -> bool:
 	return _sees
 
 
-## A plain black service pistol in the right hand, along the forearm line.
+## A plain black service pistol (or a carbine) in the right hand. Placed and
+## aimed every frame (`_process`): at the Reaper while engaging, else along
+## the forearm. Fixed to the hand's own axes it pointed wherever the clip
+## bent the wrist (owner: "guns are held strangely").
 func _make_gun() -> void:
 	if not ragdoll.bodies.has("hand_r"):
 		return
-	var hand := ragdoll.bodies["hand_r"] as Node3D
-	var along := ragdoll.segment_position("hand_r") - ragdoll.segment_position("forearm_r")
-	_gun_dir = (hand.global_basis.inverse() * along).normalized()
 	_gun = Node3D.new()
-	_gun.name = "Pistol"
-	hand.add_child(_gun)
-	_gun.position = _gun_dir * 0.07
-	_gun.basis = Basis.looking_at(_gun_dir, Vector3.UP if absf(_gun_dir.y) < 0.95 else Vector3.RIGHT)
+	_gun.name = "Gun"
+	_gun.top_level = true
+	ragdoll.add_child(_gun)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.06, 0.06, 0.065)
 	mat.roughness = 0.45
@@ -275,3 +278,25 @@ func _make_gun() -> void:
 		mi.position = part[1]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_gun.add_child(mi)
+	_place_gun()
+
+
+func _process(_dt: float) -> void:
+	if _gun:
+		_place_gun()
+
+
+func _place_gun() -> void:
+	if not is_instance_valid(ragdoll) or not ragdoll.bodies.has("hand_r") or ragdoll.damage.severed.has("hand_r") \
+			or ragdoll.damage.destroyed.has("hand_r") or not ragdoll.is_alive():
+		# Dropped: it falls with the hand's last place, then stays hidden.
+		_gun.visible = ragdoll.is_alive() if is_instance_valid(ragdoll) else false
+		return
+	var hand := ragdoll.segment_position("hand_r")
+	var dir := hand - ragdoll.segment_position("forearm_r")
+	if state == "engage" and target and is_instance_valid(target):
+		dir = _target_point() - hand
+	if dir.length() < 0.01:
+		return
+	dir = dir.normalized()
+	_gun.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT), hand + dir * 0.05)

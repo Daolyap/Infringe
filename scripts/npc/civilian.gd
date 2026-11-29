@@ -174,7 +174,9 @@ func _panic(dt: float) -> void:
 		state = "calm"
 
 
-func _walk(dir: Vector3, spd: float, dt: float) -> void:
+## Move along `dir` at `spd`; turn to walk that way, or to keep facing
+## `face` (non-zero) while moving: backing off, strafing.
+func _walk(dir: Vector3, spd: float, dt: float, face := Vector3.ZERO) -> void:
 	var home := ragdoll.home
 	var me := ragdoll.segment_position("torso_lower")
 	var step_v := dir * spd * dt
@@ -185,7 +187,9 @@ func _walk(dir: Vector3, spd: float, dt: float) -> void:
 		o = me + lag.normalized() * 0.6
 	o.y = home.origin.y
 	var yaw := home.basis.get_euler().y
-	if dir.length() > 0.1:
+	if face.length() > 0.1:
+		yaw = lerp_angle(yaw, atan2(face.x, face.z), 1.0 - exp(-10.0 * dt))
+	elif dir.length() > 0.1:
 		yaw = lerp_angle(yaw, atan2(dir.x, dir.z), 1.0 - exp(-8.0 * dt))
 	ragdoll.home = Transform3D(Basis(Vector3.UP, yaw), o)
 	_speed = lerpf(_speed, step_v.length() / maxf(dt, 1e-4), 0.25)
