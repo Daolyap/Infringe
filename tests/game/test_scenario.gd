@@ -5,7 +5,7 @@ extends TestCase
 
 func _main() -> Main:
 	Tuning.reload()
-	Scenario.save_profile = false
+	Profile.enabled = false
 	OS.set_environment("INF_RANGE", "1")
 	var main: Main = load("res://scenes/main.tscn").instantiate()
 	tree.root.add_child(main)

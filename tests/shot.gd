@@ -3,6 +3,7 @@ extends SceneTree
 ## Args after "--": --scenario=NAME --seconds=S --out=PATH [--frames-dir=DIR --fps=N]
 
 func _initialize() -> void:
+	Profile.enabled = false  # never touch a real profile
 	_run.call_deferred()
 
 

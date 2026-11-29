@@ -23,8 +23,15 @@ var _clock := 0.0
 var _zones: Array = []
 
 
+var _save_t := 0.0
+var _saved_value := 0.0
+
+
 func _ready() -> void:
 	add_to_group("conscience")
+	# Corruption follows you between sessions (the profile).
+	morality.from_dict(Profile.read().get("morality", {}))
+	_saved_value = morality.value
 	DebugHook.pick(self, "Morality", "Set corruption", ["-80 (Saviour)", "0", "+40", "+80 (Destroyer)"], func(i: int) -> String:
 		morality.value = [-80.0, 0.0, 40.0, 80.0][i]
 		morality.changed.emit(morality.value, 0.0, "debug")
@@ -143,6 +150,24 @@ func _physics_process(dt: float) -> void:
 		_zones.pop_front()
 	morality.tick(dt)
 	heat.tick(dt)
+	_save_t += dt
+	if _save_t > 10.0:
+		_save_t = 0.0
+		save()
+
+
+## Keep corruption in the profile (every 10 s if it moved, and on quit).
+func save() -> void:
+	if absf(morality.value - _saved_value) < 0.05:
+		return
+	_saved_value = morality.value
+	var prof := Profile.read()
+	prof["morality"] = morality.to_dict()
+	Profile.write(prof)
+
+
+func _exit_tree() -> void:
+	save()
 
 
 func clear_heat() -> void:

@@ -11,9 +11,6 @@ extends Node
 
 signal finished(state: ScenarioState)
 
-const PROFILE := "user://infringe_profile.json"
-## Tests turn this off so they never write the player's profile.
-static var save_profile := true
 
 var current: ScenarioState
 var gang: Array[Police] = []
@@ -206,27 +203,18 @@ func _end_cleanup() -> void:
 	gang.clear()
 
 
-## Best score per scenario in the profile (PLAN D11, versioned JSON). True on a new best.
+## Best score per scenario in the profile. True on a new best.
 func _save_best(s: ScenarioState) -> bool:
-	if s.state == "failed" or not save_profile:
+	if s.state == "failed" or not Profile.enabled:
 		return false
-	var prof: Dictionary = {"version": 1, "best": {}}
-	if FileAccess.file_exists(PROFILE):
-		var f := FileAccess.open(PROFILE, FileAccess.READ)
-		var d: Variant = JSON.parse_string(f.get_as_text())
-		f.close()
-		if d is Dictionary:
-			prof = d
-	if not prof.has("best"):
-		prof["best"] = {}
-	var best: Dictionary = prof["best"]
+	var prof := Profile.read()
+	var best: Dictionary = prof.get("best", {})
 	var prev: Dictionary = best.get(s.id, {})
 	if prev.is_empty() or s.score > int(prev.get("score", -1000000)):
 		best[s.id] = {"score": s.score, "rank": s.rank(), "seed": s.seed_value}
 		prof["best"] = best
-		var w := FileAccess.open(PROFILE, FileAccess.WRITE)
-		if w:
-			w.store_string(JSON.stringify(prof, "\t"))
-			w.close()
+		if _conscience:
+			prof["morality"] = _conscience.morality.to_dict()
+		Profile.write(prof)
 		return true
 	return false

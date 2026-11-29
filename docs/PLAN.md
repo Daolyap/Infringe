@@ -208,7 +208,8 @@ The owner chose to have both done before the next check-in (build + handover):
 
 ### M4: Vertical slice (first playable) (first loop built overnight; owner check-in pending)
 - **Built (owner asleep, asked for progress):** corruption + heat rules with tests; Conscience (deaths by role); desensitisation cues (drain/muffle/tremor when clean, warm pulse + crunch when corrupt) and a morality grade; HUD (health, heat stars, corruption mark, objective, marker); police by heat (Dispatch, hitscan bursts, tracers); player health, regen, down/revive; scenarios Rampage and Takedown (seeded, ranks S–F, best score saved). Handover: `docs/handovers/m4-first-loop.md`.
-- **Still to do for M4:** telekinesis, civilians filming/screaming (clips + audio), a scenario menu, real police/gang bodies, audio.
+- **Second pass (owner away):** telekinesis (lift/fling/squeeze/push), Esc pause menu with seeded scenarios, first sound (Second-Hand's owner-picked CC0 sounds + F2 picker), fair blame, corruption saved in the profile.
+- **Still to do for M4:** civilians filming/screaming (clips + audio), real police/gang bodies, sirens/screams/ambience.
 - **Player can:** in a ~1 km² seeded city chunk:
   - leap and slam, punch people and cars through walls;
   - grab, fling, crush and pull apart with telekinesis;

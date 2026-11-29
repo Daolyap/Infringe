@@ -85,3 +85,13 @@ func test_deaths_you_did_not_cause_do_not_count() -> void:
 	b.ragdoll.kill()
 	await ticks(3)
 	check(cs.morality.value > 0.0, "a death in the Reaper's violence counts (%.1f)" % cs.morality.value)
+
+
+func test_corruption_round_trips_through_the_profile() -> void:
+	var m := Morality.new()
+	m.act("innocent_kill", 5.0)
+	var prof := {"morality": m.to_dict()}
+	var n := Morality.new()
+	n.from_dict(JSON.parse_string(JSON.stringify(prof))["morality"])
+	near(n.value, m.value, 0.001, "corruption restored")
+	check(not Profile.enabled, "tests never write the profile")

@@ -127,11 +127,7 @@ func start(id: String) -> void:
 
 
 func _best() -> Dictionary:
-	if not FileAccess.file_exists(Scenario.PROFILE):
-		return {}
-	var f := FileAccess.open(Scenario.PROFILE, FileAccess.READ)
-	var d: Variant = JSON.parse_string(f.get_as_text())
-	return (d as Dictionary).get("best", {}) if d is Dictionary else {}
+	return Profile.read().get("best", {})
 
 
 func _label(t: String, size: int, c: Color) -> Label:

@@ -8,6 +8,7 @@ var _fails: PackedStringArray = []
 
 
 func _initialize() -> void:
+	Profile.enabled = false  # never touch a real profile
 	_run.call_deferred()
 
 

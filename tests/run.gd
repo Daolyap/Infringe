@@ -7,6 +7,7 @@ const DIRS := ["res://tests/sim", "res://tests/game"]
 
 
 func _initialize() -> void:
+	Profile.enabled = false  # never touch a real profile
 	_run.call_deferred()
 
 
