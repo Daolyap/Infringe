@@ -43,6 +43,20 @@ static func beam() -> AudioStreamWAV:
 	return _cache["beam"]
 
 
+## A helicopter: blade slap at 5 Hz (each a short burst of low noise and a
+## thump), turbine whine above, all in a 4 s loop.
+static func rotor() -> AudioStreamWAV:
+	if not _cache.has("rotor"):
+		_cache["rotor"] = _render(4.0, true, func(t: float, st: Dictionary) -> float:
+			var ph := fmod(t * 5.0, 1.0)
+			var slap := exp(-ph * 9.0)
+			st["lp"] = float(st.get("lp", 0.0)) + (float(st["n"]) - float(st.get("lp", 0.0))) * 0.08
+			var thump := sin(TAU * 60.0 * t) * slap * 0.5
+			var whine := 0.05 * sin(TAU * 1250.0 * t) + 0.03 * sin(TAU * 2500.0 * t)
+			return (float(st["lp"]) * (0.25 + slap * 1.6) + thump + whine) * 0.7)
+	return _cache["rotor"]
+
+
 static func sweep() -> AudioStreamWAV:
 	if not _cache.has("sweep"):
 		_cache["sweep"] = _render(1.6, false, func(t: float, st: Dictionary) -> float:

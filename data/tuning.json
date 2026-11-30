@@ -365,5 +365,18 @@
 		"recharge_s": 6.0,
 		"essence_alive": 6,
 		"essence": 2
+	},
+	"heli": {
+		"_doc": "The police helicopter (Helicopter, Dispatch): from_stars alert level, one at a time; orbit radius, height and speed; the marksman's aimed shots.",
+		"from_stars": 4,
+		"max": 1,
+		"orbit_m": 42.0,
+		"orbit_dps": 9.0,
+		"altitude_m": 32.0,
+		"speed": 22.0,
+		"fire_every_s": 1.6,
+		"spread_deg": 1.4,
+		"damage": 14.0,
+		"leave_m": 260.0
 	}
 }

@@ -60,6 +60,7 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 - Your corruption shows as a thin "Resonance" line under it.
 - **Police come in cruisers:** dark cars with a flashing red and blue light bar that lights the street. They drive in through the streets, park short of you, and two officers get out. The siren rides the nearest cruiser.
 - **SWAT** from alert 3.
+- **From MARTIAL, a police helicopter** circles you with a searchlight (you see the beam at night) and a marksman in the door. Punch it, lift it, beam it or ram it and it comes down spinning; its crew die in the crash (on you).
 - **At TOTAL, the army:** soldiers in olive drab with rifles (better shots, harder hits) arrive four at a time in armoured trucks with an amber beacon.
 
 ### Power 3: the ship's beam (key 3)

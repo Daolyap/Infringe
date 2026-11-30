@@ -60,6 +60,7 @@ func _process(dt: float) -> void:
 		var d := p.ragdoll.home.origin.distance_to(player.global_position)
 		if d > Tuning.number("police.despawn_m", 180.0) or (p.state == "leave" and d > 70.0):
 			p.ragdoll.queue_free()
+	_heli(calm, player)
 	_t -= dt
 	if _t > 0.0 or calm:
 		return
@@ -110,6 +111,26 @@ func spawn_near() -> Police:
 	officers.append(cop)
 	Sfx.at(cop, "siren", best)
 	return cop
+
+
+## From `heli.from_stars` a helicopter circles you (one at a time); it
+## flies off when things calm down.
+func _heli(calm: bool, player: Node3D) -> void:
+	var helis := get_tree().get_nodes_in_group("helicopters")
+	var flying := 0
+	for h: Helicopter in helis:
+		if h.state == "flying":
+			flying += 1
+			if calm:
+				h.leave()
+	if calm or flying >= int(Tuning.number("heli.max", 1)) or _conscience.heat.stars() < int(Tuning.number("heli.from_stars", 4)):
+		return
+	if Voyage.is_aboard(get_tree()):
+		return
+	var a := _rng.randf() * TAU
+	var at := player.global_position + Vector3(cos(a) * 180.0, Tuning.number("heli.altitude_m", 32.0) + 10.0, sin(a) * 180.0)
+	var parent := get_tree().get_first_node_in_group("city") as Node
+	Helicopter.spawn(parent if parent else get_parent(), at)
 
 
 ## A cruiser to `at` (an army truck at the top alert): when it stops, the
