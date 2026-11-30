@@ -420,9 +420,9 @@ func _tanks() -> void:
 ## Put the abducted in the tanks (the profile's "specimens", newest first).
 ## A body floats: no strength, almost no gravity, heavy damping.
 func fill_tanks(list: Array) -> void:
-	for s in specimens:
+	for s: Variant in specimens:  # untyped: Clear may have freed them
 		if is_instance_valid(s):
-			s.queue_free()
+			(s as Node).queue_free()
 	specimens.clear()
 	for i in mini(list.size(), TANKS.size()):
 		var d: Dictionary = list[i]

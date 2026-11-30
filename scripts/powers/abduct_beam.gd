@@ -119,10 +119,11 @@ func _lift(dt: float) -> void:
 	var top := foot.y + Tuning.number("beam.harvest_h", 24.0)
 	var blend := clampf(dt * 3.0, 0.0, 1.0)
 	for id: int in _held.keys():
-		var o: Object = _held[id]
-		if not is_instance_valid(o):
+		var ov: Variant = _held[id]  # untyped: a freed entry must not be assigned to a typed var
+		if not is_instance_valid(ov):
 			_held.erase(id)
 			continue
+		var o: Object = ov
 		var bodies: Array = []
 		var centre := Vector3.ZERO
 		if o is Ragdoll:
@@ -185,8 +186,11 @@ func _rip_props() -> void:
 func release() -> void:
 	on = false
 	for id: int in _held:
-		var o: Object = _held[id]
-		if o is Ragdoll and is_instance_valid(o):
+		var ov: Variant = _held[id]
+		if not is_instance_valid(ov):
+			continue
+		var o: Object = ov
+		if o is Ragdoll:
 			(o as Ragdoll).boost_impacts(Tuning.number("strength.thrown_impact_k", 6.0), 5.0)
 			(o as Ragdoll).knock_out(3.0)
 	_held.clear()

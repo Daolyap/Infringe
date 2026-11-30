@@ -100,3 +100,31 @@ func test_calm_people_walk_the_pavement_not_the_road() -> void:
 	note("%d of %d walked; %d in the road" % [moved, start.size(), in_road])
 	check(moved >= start.size() / 2, "people walk about")
 	check(in_road == 0, "nobody strolls into the road")
+
+
+## Reactions vary: of a crowd alarmed by the same thing, not everyone just
+## runs: some dive, freeze, cower, shout or kneel.
+func test_reactions_vary() -> void:
+	Tuning.reload()
+	var main: Main = load("res://scenes/main.tscn").instantiate()
+	world().add_child(main)
+	await ticks(3)
+	main.player.intent_source = func() -> Dictionary: return {}
+	main.player.global_position = City.START
+	main.city.build_all_now()
+	await ticks(3)
+	var seen := {}
+	var crowd: Array[Civilian] = []
+	var prng := RandomNumberGenerator.new()
+	prng.seed = 3
+	for i in 30:
+		var p := City.START + Vector3(prng.randf_range(-12, 12), 0.05, prng.randf_range(-12, 12))
+		crowd.append(Civilian.spawn(main.city, Ragdoll.random_civilian(prng), Transform3D(Basis(), p)))
+	await ticks(5)
+	for c in crowd:
+		c.bold = c.bold or prng.randf() < 0.15
+		c.alarm(City.START + Vector3(prng.randf_range(-16, 16), 0, prng.randf_range(-16, 16)), 0.0)
+		var what := c.reaction if c.reaction != "" else ("cower" if c.cowering > 0.0 else "run")
+		seen[what] = int(seen.get(what, 0)) + 1
+	note(str(seen))
+	check(seen.size() >= 3, "at least three kinds of reaction (%s)" % str(seen))

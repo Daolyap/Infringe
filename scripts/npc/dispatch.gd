@@ -125,11 +125,18 @@ func send_cruiser(at: Vector3) -> Object:
 	var traffic := get_tree().get_first_node_in_group("traffic") as Traffic
 	if traffic == null:
 		return null
-	return traffic.spawn_cruiser(at, func(c: Traffic.Car) -> void: _unload.call_deferred(c.body))
+	return traffic.spawn_cruiser(at, func(c: Traffic.Car) -> void: _unload_car.call_deferred(c))
+
+
+func _unload_car(c: Traffic.Car) -> void:
+	# The car may have been dropped or freed since it stopped.
+	if c == null or not is_instance_valid(c.body) or not c.body.is_inside_tree():
+		return
+	_unload(c.body)
 
 
 func _unload(car: RigidBody3D) -> void:
-	if not is_instance_valid(car):
+	if not is_instance_valid(car) or not car.is_inside_tree():
 		return
 	var space := car.get_world_3d().direct_space_state
 	var player := get_tree().get_first_node_in_group("player") as Node3D

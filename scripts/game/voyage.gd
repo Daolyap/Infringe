@@ -193,9 +193,9 @@ func descend(id := "", seed_value := -1, instant := false) -> void:
 func _go_down(id: String, seed_value: int, lowered: bool) -> void:
 	aboard = false
 	ship.set_active(false)
-	for s in ship.specimens:
+	for s: Variant in ship.specimens:  # untyped: Clear may have freed them
 		if is_instance_valid(s):
-			s.queue_free()
+			(s as Node).queue_free()
 	ship.specimens.clear()
 	_world_look(true)
 	if _hud:

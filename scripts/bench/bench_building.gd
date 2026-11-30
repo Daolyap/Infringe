@@ -99,19 +99,34 @@ func break_loose(p: RigidBody3D, vel := Vector3.ZERO) -> void:
 	_cascade()
 
 
+## Forget loose pieces that have been freed (Clear, eviction).
+func _prune_loose() -> void:
+	for k: Variant in _loose.keys():
+		if not is_instance_valid(k):
+			_loose.erase(k)
+	for k: Variant in _last_v.keys():
+		if not is_instance_valid(k):
+			_last_v.erase(k)
+
+
 func _physics_process(_dt: float) -> void:
 	if _loose.is_empty():
 		return
 	var dv_max := Tuning.number("destruction.shatter_dv", 6.0)
 	var smash: Array[RigidBody3D] = []
-	for p: RigidBody3D in _loose:
-		if not is_instance_valid(p):
+	var gone := 0
+	for pv: Variant in _loose:  # untyped: Clear and eviction free loose pieces
+		if not is_instance_valid(pv):
+			gone += 1
 			continue
+		var p := pv as RigidBody3D
 		var v := p.linear_velocity
 		var last: Vector3 = _last_v.get(p, v)
 		_last_v[p] = v
 		if (v - last).length() > dv_max:
 			smash.append(p)
+	if gone > 0:
+		_prune_loose()
 	if smash.is_empty():
 		return
 	# Pancaking: a floor slab that smashes on landing takes the columns and

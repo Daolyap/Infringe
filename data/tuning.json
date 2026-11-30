@@ -192,7 +192,13 @@
 		"walk_min": 1.1,
 		"walk_max": 1.6,
 		"pause_min_s": 1.0,
-		"pause_max_s": 7.0
+		"pause_max_s": 7.0,
+		"bold_chance": 0.07,
+		"kind_chance": 0.22,
+		"drunk_chance": 0.15,
+		"dive_chance": 0.3,
+		"stun_chance": 0.14,
+		"mourn_m": 7.0
 	},
 	"city": {
 		"radius_chunks": 3,

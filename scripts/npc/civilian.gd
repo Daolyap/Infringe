@@ -31,6 +31,17 @@ var anim_role := "civilian"
 var injured := false
 ## Seconds left crouched in place, frozen by fear, before they run.
 var cowering := 0.0
+## Who this person is when it goes wrong (from their look seed, so the same
+## face reacts the same way): bold ones shout at you, kind ones kneel by
+## the dead, the rest run, freeze, dive or cower. Some drink at night.
+var bold := false
+var kind := false
+var drunk := false
+## The reaction playing out: "", "dive", "stun", "taunt", "mourn".
+var reaction := ""
+var _reaction_t := 0.0
+var _dive_dir := Vector3.ZERO
+var _mourn_at := Vector3.INF
 
 
 static func spawn(parent: Node, variant: String, xf: Transform3D) -> Civilian:
@@ -46,6 +57,9 @@ func _ready() -> void:
 	if anim_role == "civilian":
 		add_to_group("civilians")
 	_rng.seed = ragdoll.look_seed
+	bold = _rng.randf() < Tuning.number("crowd.bold_chance", 0.07)
+	kind = _rng.randf() < Tuning.number("crowd.kind_chance", 0.22)
+	drunk = anim_role == "civilian" and Daylight.night > 0.6 and _rng.randf() < Tuning.number("crowd.drunk_chance", 0.15)
 	_run_speed = _rng.randf_range(Tuning.number("crowd.run_min", 3.8), Tuning.number("crowd.run_max", 5.6))
 	ragdoll.follow = 1.0
 	if AnimRig.available():
@@ -65,6 +79,8 @@ func _ready() -> void:
 		ragdoll.bone_broken.connect(func(seg: String) -> void:
 			if ragdoll.is_alive() and (seg.begins_with("thigh") or seg.begins_with("shin") or seg.begins_with("foot")):
 				hurt())
+		if drunk:
+			anim.set_locomotion("drunk")
 		ragdoll.wants_get_up.connect(func() -> void:
 			if anim:
 				anim.play("get_up", -1.0, "full", 0.05))
@@ -103,10 +119,109 @@ func alarm(at: Vector3, delay: float) -> void:
 		_screamed = false
 		_react = delay + _rng.randf_range(0.15, 0.6)
 		# Some freeze: crouched, hands to their head, before they find their legs.
-		var close := ragdoll.home.origin.distance_to(at) < Tuning.number("crowd.cower_near_m", 8.0)
-		if anim_role == "civilian" and anim and not injured and _rng.randf() < Tuning.number("crowd.cower_chance", 0.25) * (2.0 if close else 1.0):
-			cowering = _rng.randf_range(Tuning.number("crowd.cower_min_s", 2.0), Tuning.number("crowd.cower_max_s", 5.0))
+		var dist := ragdoll.home.origin.distance_to(at)
+		var close := dist < Tuning.number("crowd.cower_near_m", 8.0)
+		reaction = ""
+		if anim_role != "civilian" or anim == null or injured:
+			return
+		var roll := _rng.randf()
+		var corpse := _corpse_near(Tuning.number("crowd.mourn_m", 7.0))
+		if close and dist < 6.0 and roll < Tuning.number("crowd.dive_chance", 0.3):
+			# Throw themselves out of the way, then run.
+			reaction = "dive"
+			var away := ragdoll.home.origin - at
+			away.y = 0.0
+			var side := away.normalized().cross(Vector3.UP) * (1.0 if _rng.randf() < 0.5 else -1.0)
+			_dive_dir = (away.normalized() * 0.6 + side * 0.8).normalized()
+			ragdoll.home = Transform3D(Basis(Vector3.UP, atan2(_dive_dir.x, _dive_dir.z)), ragdoll.home.origin)
+			anim.play("roll", -1.0, "full", 0.06)
+			_reaction_t = 1.0
+			_react = 0.0
+		elif kind and corpse != Vector3.INF and dist > 10.0:
+			# Kneel by the dead, for a while, until fear wins.
+			reaction = "mourn"
+			_mourn_at = corpse
 			anim.set_locomotion("crouch")
+			_reaction_t = _rng.randf_range(4.0, 9.0)
+		elif bold and dist > 12.0:
+			# Shout at you. They'll run when you come close.
+			reaction = "taunt"
+			anim.play("taunt_battlecry" if _rng.randf() < 0.5 else "taunt_chest", -1.0, "full", 0.15)
+			_reaction_t = _rng.randf_range(2.5, 4.5)
+		else:
+			var stun := Tuning.number("crowd.stun_chance", 0.14)
+			if roll < stun:
+				# Frozen in shock.
+				reaction = "stun"
+				anim.play("stunned", -1.0, "full", 0.1)
+				_reaction_t = _rng.randf_range(1.2, 2.6)
+			elif roll < stun + Tuning.number("crowd.cower_chance", 0.25) * (2.0 if close else 1.0):
+				cowering = _rng.randf_range(Tuning.number("crowd.cower_min_s", 2.0), Tuning.number("crowd.cower_max_s", 5.0))
+				anim.set_locomotion("crouch")
+
+
+## The walking set when nothing special is going on.
+func _base_set() -> String:
+	return "injured" if injured else ("drunk" if drunk else "plain")
+
+
+## The nearest dead body within `r` metres (Vector3.INF if none).
+func _corpse_near(r: float) -> Vector3:
+	var me := ragdoll.home.origin
+	var best := Vector3.INF
+	var bd := r
+	for n in get_tree().get_nodes_in_group("ragdolls"):
+		var o := n as Ragdoll
+		if o == ragdoll or o == null or o.is_alive():
+			continue
+		var p := o.segment_position("torso_upper")
+		var d := Vector2(p.x - me.x, p.z - me.z).length()
+		if d < bd:
+			bd = d
+			best = p
+	return best
+
+
+## A reaction plays out; true while it holds them in place (or moving).
+func _react_step(dt: float) -> bool:
+	if reaction == "":
+		return false
+	_reaction_t -= dt
+	var me := ragdoll.home.origin
+	match reaction:
+		"dive":
+			_walk(_dive_dir, 3.8, dt)
+		"mourn":
+			var to := _mourn_at - me
+			to.y = 0.0
+			if to.length() > 1.1:
+				_walk(to.normalized(), 1.6, dt)
+			else:
+				_walk(Vector3.ZERO, 0.0, dt, to)
+			# Fear wins when you come close.
+			if _player_dist() < 9.0:
+				_reaction_t = 0.0
+		"taunt":
+			var toward := threat - me
+			toward.y = 0.0
+			_walk(Vector3.ZERO, 0.0, dt, toward)
+			if _player_dist() < 10.0:
+				_reaction_t = 0.0
+		_:
+			_walk(Vector3.ZERO, 0.0, dt)
+	if _reaction_t <= 0.0:
+		if reaction == "mourn":
+			anim.set_locomotion(_base_set())
+			Voices.scream(ragdoll)
+		reaction = ""
+		_react = 0.0
+		return false
+	return true
+
+
+func _player_dist() -> float:
+	var pl := get_tree().get_first_node_in_group("player") as Node3D
+	return pl.global_position.distance_to(ragdoll.home.origin) if pl else INF
 
 
 func _physics_process(dt: float) -> void:
@@ -251,11 +366,13 @@ func _panic(dt: float) -> void:
 		if _moan_t <= 0.0:
 			_moan_t = _rng.randf_range(3.0, 7.0)
 			Voices.moan(ragdoll)
+	if _react_step(dt):
+		return
 	if cowering > 0.0:
 		cowering -= dt
 		_walk(Vector3.ZERO, 0.0, dt)
 		if cowering <= 0.0:
-			anim.set_locomotion("injured" if injured else "plain")
+			anim.set_locomotion(_base_set())
 		return
 	if _react > 0.0:
 		_react -= dt
