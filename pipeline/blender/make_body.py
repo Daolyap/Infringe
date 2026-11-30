@@ -3,7 +3,7 @@ rig, dress it, and save a .blend plus a preview render.
 
     tools/blender pipeline/blender/make_body.py -- --variant=townsperson
 """
-import os, sys, json, zipfile
+import os, re, sys, json, zipfile
 sys.path.insert(0, os.path.dirname(__file__))
 import bpy
 import common
@@ -110,6 +110,71 @@ VARIANTS.update({
         "clothes": ["female_casualsuit02/female_casualsuit02.mhclo", "shoes03/shoes03.mhclo"], "hair": "long01/long01.mhclo"},
 })
 
+# --- Infringe: rival supers (M9). Big, heavy, in MakeHuman's CC0 armoured
+# bodysuit ("special suit" skin), recoloured per rival: the suit's dark plates
+# and its orange piping each take a colour, shading kept (`suit_recolour`).
+VARIANTS.update({
+    # The Paragon: the city's hero. Steel-blue plates, gold piping.
+    "rival_paragon": {"phenotype": _ph(1.0, 0.8, 1.0, 0.7, 0.76, "caucasian", proportions=0.35),
+        "skin_mhmat": "young_caucasian_male_special_suit/young_caucasian_male_special_suit.mhmat",
+        "suit_recolour": {"name": "rival_paragon_suit", "plate": (0.3, 0.34, 0.44), "trim": (0.95, 0.7, 0.2)},
+        "clothes": ["shoes03/shoes03.mhclo"], "hair": "short02/short02.mhclo"},
+    # Carrion: the one who feeds on the dead. Oxblood-black plates, bone piping.
+    "rival_carrion": {"phenotype": _ph(1.0, 0.85, 1.0, 0.85, 0.72, "caucasian", proportions=0.4),
+        "skin_mhmat": "young_caucasian_male_special_suit/young_caucasian_male_special_suit.mhmat",
+        "suit_recolour": {"name": "rival_carrion_suit", "plate": (0.16, 0.05, 0.05), "trim": (0.85, 0.8, 0.66)},
+        "clothes": ["shoes03/shoes03.mhclo"], "hair": ""},
+})
+
+
+def suit_recolour(svc, src_mhmat, spec):
+    """Write a recoloured copy of a suit skin into MPFB's skins and return its
+    mhmat path. Plates = dark grey, low saturation; piping = saturated orange;
+    both outside the head/hair island of the UV. Shading is kept: new = colour * (luma / reference luma)."""
+    import numpy as np
+    data_dir = svc.LocationService.get_user_data()
+    src_dir = os.path.join(data_dir, "skins", os.path.dirname(src_mhmat))
+    name = spec["name"]
+    dst_dir = os.path.join(data_dir, "skins", name)
+    os.makedirs(dst_dir, exist_ok=True)
+    png = os.path.join(src_dir, os.path.basename(src_mhmat).replace(".mhmat", ".png"))
+    img = bpy.data.images.load(png)
+    w, h = img.size
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    rgb = px[..., :3]
+    mx = rgb.max(axis=2)
+    mn = rgb.min(axis=2)
+    sat = np.where(mx > 1e-4, (mx - mn) / np.maximum(mx, 1e-4), 0.0)
+    luma = rgb @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+    # Body = everything but the head/hair island on the right (painted hair
+    # is dark grey too). A forearm reaches into its top-left corner, so the
+    # cut-out steps: x > 0.63 for rows 25-86% from the top, x > 0.76 for
+    # 17-25%. Blender's pixel rows run bottom-up.
+    body = np.ones((h, w), dtype=bool)
+    body[int(h * 0.14): int(h * 0.75), int(w * 0.63):] = False
+    body[int(h * 0.75): int(h * 0.83), int(w * 0.76):] = False
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    plate = body & (sat < 0.16) & (luma < 0.55)
+    trim = body & (sat > 0.55) & (r > g) & (g > b) & (g > r * 0.3) & (r > 0.45)
+    for mask, col, ref in ((plate, spec["plate"], 0.2), (trim, spec["trim"], 0.55)):
+        k = np.clip(luma / ref, 0.4, 1.3)[..., None]  # soften the weave lines
+        rgb[mask] = (np.array(col, dtype=np.float32)[None, :] * k[mask]).clip(0, 1)
+    px[..., :3] = rgb
+    out = bpy.data.images.new(name, w, h, alpha=True)
+    out.pixels[:] = px.ravel()
+    out.filepath_raw = os.path.join(dst_dir, name + ".png")
+    out.file_format = "PNG"
+    out.save()
+    with open(os.path.join(src_dir, os.path.basename(src_mhmat))) as f:
+        mat = f.read()
+    mat = mat.replace(os.path.basename(src_mhmat).replace(".mhmat", ".png"), name + ".png")
+    mat = re.sub(r"(?m)^name .*$", "name " + name, mat)
+    with open(os.path.join(dst_dir, name + ".mhmat"), "w") as f:
+        f.write(mat)
+    print("make_body: suit", name, "plates", int(plate.sum()), "trim", int(trim.sum()))
+    svc.AssetService.update_all_asset_lists()
+    return f"{name}/{name}.mhmat"
+
 
 def ensure_assets(svc, pack_zip):
     data_dir = svc.LocationService.get_user_data()
@@ -137,6 +202,9 @@ def main():
     svc = common.mpfb()
     ensure_assets(svc, pack)
     v = VARIANTS[variant]
+    skin = v["skin_mhmat"]
+    if "suit_recolour" in v:
+        skin = suit_recolour(svc, skin, v["suit_recolour"])
     info = svc.HumanService._create_default_human_info_dict()
     info.update({
         "name": variant,
@@ -148,7 +216,7 @@ def main():
         "teeth": "teeth_base/teeth_base.mhclo",
         "hair": v["hair"],
         "clothes": v["clothes"],
-        "skin_mhmat": v["skin_mhmat"],
+        "skin_mhmat": skin,
         "skin_material_type": "MAKESKIN",
         "clothes_material_type": "MAKESKIN",
     })

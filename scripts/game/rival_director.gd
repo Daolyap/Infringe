@@ -18,6 +18,7 @@ const PERKS := {
 }
 
 var active: Rival
+const ATTACKS := ["grab", "haymaker", "combo", "lunge", "leap", "throw", "feint"]
 var _cool := 0.0
 var _absorb := 0.0
 var _body: Ragdoll
@@ -30,6 +31,12 @@ func _ready() -> void:
 	DebugHook.button(self, "Rivals", "Send one now", func() -> String:
 		var r := send()
 		return "%s comes for you" % r.title() if r else "None left (both absorbed) or no street")
+	DebugHook.pick(self, "Rivals", "Next attack", ATTACKS, func(i: int) -> String:
+		var r := send()
+		if r == null:
+			return "No rival available"
+		r.force(ATTACKS[i])
+		return "%s: %s next" % [r.title(), ATTACKS[i]])
 
 
 func _voyage() -> Voyage:

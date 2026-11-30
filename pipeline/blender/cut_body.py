@@ -70,7 +70,8 @@ GARMENT_TINTS = {"male_worksuit01": (0.27, 0.23, 0.19), "shoes02": (0.15, 0.10, 
                  "male_elegantsuit01": (0.11, 0.10, 0.10), "shoes01": (0.08, 0.06, 0.05),
                  "male_casualsuit03": (0.2, 0.19, 0.16)}
 # Body mass by variant (kg); segment masses scale with it.
-VARIANT_MASS = {"butcher": 118.0, "clerk": 62.0, "foreman": 140.0, "cuckoo": 56.0}
+VARIANT_MASS = {"butcher": 118.0, "clerk": 62.0, "foreman": 140.0, "cuckoo": 56.0,
+               "rival_paragon": 125.0, "rival_carrion": 132.0}  # 2 m, heavily muscled
 SHELL_DEPTH = {"torso_lower": 0.014, "torso_upper": 0.014, "head": 0.006}
 SHELL_DEPTH_DEFAULT = 0.008
 CAP_RINGS = 5
@@ -594,7 +595,7 @@ def main():
         part = o.name[len(variant) + 1:]
         kind = _kind(part)
         # Infringe's modern civilians keep their real clothing colours.
-        tint = None if variant.startswith("civ_") else (GARMENT_TINTS.get(part) or {"cloth": (0.30, 0.25, 0.2), "shoes": (0.16, 0.11, 0.08)}.get(kind))
+        tint = None if variant.startswith(("civ_", "rival_")) else (GARMENT_TINTS.get(part) or {"cloth": (0.30, 0.25, 0.2), "shoes": (0.16, 0.11, 0.08)}.get(kind))
         src = o.data.materials[0] if o.data.materials else None
         m = plain_material(f"{kind}_{part}", src, roughness=0.85 if kind in ("cloth", "shoes") else 0.5,
                            max_size=TEXTURE_MAX.get(kind, 1024))

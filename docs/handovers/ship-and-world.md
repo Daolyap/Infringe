@@ -12,7 +12,7 @@ This round follows your direction: drop the GTA wanted look for alien tech, buil
 - **Debug and tools:**
   - **F1** debug menu:
     - World: time of day, weather, ignite the nearest car;
-    - Rivals: send one now;
+    - Rivals: send one now, or pick its next attack;
     - Ship: board or descend at once;
     - Ship: +500 essence;
     - Scenario: start any assignment.
@@ -29,6 +29,13 @@ This round follows your direction: drop the GTA wanted look for alien tech, buil
   - the new assignment Put It Down sends one at you.
 - **CI fix:** the Windows artifact builds again (an exit-time audio leak report failed the boot check). Quitting now stops all sound first.
 - **A soak test** (everything at once for minutes) passes with no script errors, and body and node counts stay within budget.
+- **This afternoon (your note on fights):**
+  - the rivals got real, heavy bodies in armoured suits;
+  - a dodge for you (V or Alt);
+  - a rival fight built on readable tells and openings;
+  - the grab that drives you through buildings, with a mash-E escape.
+
+  See "Rival supers" and "Dodge" below.
 
 ## Is this still the testing ground?
 
@@ -114,14 +121,31 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 - People held in it jerk, scorch and die. Cars catch fire and carry the chain.
 - It runs on a charge.
 
-### Rival supers (new)
+### Rival supers (new, then rebuilt this afternoon)
 - Someone else with powers comes for you once the alert has been high a while. Which one depends on you:
-  - lean towards Destroyer and **the Paragon** (a hero, white and blue) comes to stop you;
-  - otherwise it's **Carrion** (a killer, black and red).
-- It runs at superhuman speed, leaps across the city, throws cars at you, punches, and slams the ground where it lands.
+  - lean towards Destroyer and **the Paragon** (the city's hero: steel-blue armoured suit, gold piping) comes to stop you;
+  - otherwise it's **Carrion** (a killer: oxblood suit, bone piping).
+- **Real bodies now:** both are built by the same Blender pipeline as everyone else (MakeHuman's CC0 armoured bodysuit, recoloured), about 2 m tall and 125-132 kg, and they tear and ragdoll like anyone once broken.
+- **A fight, not a punching bag** (your note: impactful, dodgeable, dynamic). It circles you at a distance and sometimes feints. Every attack has a **tell** you can read:
+  - the real wind-up, slowed;
+  - its glow flaring orange;
+  - a sound;
+  - for a leap, a **red ring on the ground** where it will land;
+  - for a throw, a car **lifted overhead** first.
+- Its attacks:
+  - a **combo** of two or three quick strikes up close;
+  - a slow **haymaker** that sends you flying;
+  - a straight **lunge** (sidestep it);
+  - a **leap slam**;
+  - a **car throw**.
+- **Its signature, the grab:** a roar, then a charge. If it catches you, your view turns to its face and it **drives you through the buildings in its way**: each wall bursts open around you and hurts. **Mash E** to fill the bar and break free (it staggers back, open). Fail and it hurls you.
+- **Openings:** an attack that misses leaves it stumbling and **OPEN** (its bar's edge flickers, its glow dims). Your blows count 2.5 times over until it recovers. Light blows make it flinch (and stop a combo); heavy ones stagger it.
 - Its health shows as a bar across the top. Blows wear it down without tearing it apart (the beam can't take it either); when the bar is gone it's **broken**, and from then on it dies like anyone.
 - **Stand over the body and hold E to absorb its power:** a permanent perk (the Paragon's: a quarter less damage; Carrion's: heal twice as fast, richer harvests) plus essence. A rival you've absorbed never comes back.
-- The assignment **Put It Down** sends one at you. F1 > Rivals > Send one now.
+- The assignment **Put It Down** sends one at you. **F1 > Rivals > Send one now**, and **F1 > Rivals > Next attack** to make it do a given attack next (the grab, say).
+
+### Dodge (new: V or Alt)
+A quick dash along your move keys (straight back with none), with a moment in it where nothing can hurt you. Dodge a heavy blow at the last instant and time slows for a breath. There's a short cooldown, so you can't chain it forever.
 
 ### The harvest (Strength)
 - Grab someone living (RMB) and **hold E**. They thrash, their skull gives way, and a glowing wisp of what the harvesters want flies into you.
@@ -176,12 +200,16 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 10. **Heat vision (4):** sweep it across a crowd, then across a row of parked cars.
 11. **Lightning (6):** into a crowd, then into a street of parked cars.
 12. **Frost (5):** freeze a group, then punch through them, or lift them with telekinesis and drop them.
-13. **A rival:** F1 > Rivals > Send one now (or the Put It Down assignment). Break it, kill it, absorb it. Is it a fight, or a punching bag?
+13. **A rival:** F1 > Rivals > Send one now (or the Put It Down assignment).
+    - Fight it with the dodge (V or Alt): read its tells, slip the haymaker and the lunge, and punish the opening.
+    - Let it grab you (F1 > Rivals > Next attack > grab): ride it through a wall, then mash E. Next time, don't mash.
+    - Stand inside a leap's red ring, then step out of one.
+    - Break it, kill it, absorb it.
 14. **Panic:** make the city run without killing more than eight.
 
 ## What to send back (when you want to)
 - The six powers: which do you reach for, and which feel weak or pointless?
-- The rival: too tough, too weak, too fast? Does it read as a super, or as a man running?
+- The rival: too tough, too weak, too fast? Are the tells readable (too slow, too subtle)? Does the dodge feel snappy? Is the grab a highlight or a nuisance (how often, how long, how many presses)?
 - Does the ship feel like a place you want to come back to? What's missing: crew, other alien figures, more rooms?
 - The beam: is the weight right? Too slow, too fast, too strong?
 - Which assignments are fun and which are chores.

@@ -162,10 +162,22 @@ func _draw_rival(s: Vector2, font: Font) -> void:
 	var y := 104.0 if objective != "" else 46.0
 	var box := Rect2(s.x * 0.5 - w * 0.5, y, w, 10)
 	var col: Color = Rival.KINDS[r.rival_kind]["glow"]
-	_text(font, r.title() + ("   BROKEN" if r.broken else ""), Vector2(s.x * 0.5, y - 8.0), 15, Color(col, 0.95))
+	var tag := "   BROKEN" if r.broken else ("   OPEN" if r.is_open() else "")
+	_text(font, r.title() + tag, Vector2(s.x * 0.5, y - 8.0), 15, Color(col, 0.95))
 	_c.draw_rect(box.grow(2), Color(0, 0, 0, 0.6))
 	var f := clampf(r.health / maxf(r.max_health, 1.0), 0.0, 1.0)
 	_c.draw_rect(Rect2(box.position, Vector2(box.size.x * f, box.size.y)), Color(col, 0.9))
+	if r.is_open() and not r.broken:
+		# An opening: the bar's edge flickers white (blows count extra now).
+		_c.draw_rect(box.grow(3), Color(1, 1, 1, 0.35 + 0.35 * absf(sin(Time.get_ticks_msec() * 0.02))), false, 2.0)
+	if r.grabbing():
+		# Its grip: a bar under the crosshair that your presses fill.
+		var c := s * 0.5 + Vector2(0, 90)
+		var jit := Vector2(FxRng.randf_range(-2, 2), FxRng.randf_range(-2, 2))
+		var qb := Rect2(c - Vector2(150, 0) + jit, Vector2(300, 14))
+		_c.draw_rect(qb.grow(3), Color(0, 0, 0, 0.7))
+		_c.draw_rect(Rect2(qb.position, Vector2(qb.size.x * r.qte_progress(), qb.size.y)), Color(1.0, 0.85, 0.3, 0.95))
+		_text(font, "MASH  E  TO BREAK FREE", c + jit + Vector2(0, -12), 20, Color(1, 0.92, 0.6, 1.0))
 
 
 ## The key prompt: a teal key cap and what it does, under the crosshair.

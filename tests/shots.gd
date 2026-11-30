@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_laser", "city_frost", "city_lightning"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning"]
 
 
 static func names() -> PackedStringArray:
@@ -308,6 +308,44 @@ static func build(scenario: String, root: Node) -> Callable:
 			r.head.rotation.x = deg_to_rad(2.0)
 			return func(_t: float) -> void:
 				r.health = r.max_health
+		if scenario in ["city_rival_tell", "city_rival_leap", "city_rival_grab"]:
+			# The fight up close: a haymaker's tell (TELL=<attack> for others),
+			# a leap's landing ring, being driven through a building.
+			var rd2 := main.get_node("RivalDirector") as RivalDirector
+			var what := OS.get_environment("TELL") if OS.get_environment("TELL") != "" else "haymaker"
+			var dist := 3.2
+			if scenario == "city_rival_leap":
+				what = "leap"
+				dist = 30.0
+			var fwd2 := -r.global_basis.z
+			fwd2.y = 0.0
+			fwd2 = fwd2.normalized()
+			var at2 := r.global_position + fwd2 * dist
+			if scenario == "city_rival_grab":
+				what = "grab"
+				var bb: CityBuilding = null
+				for n in main.get_tree().get_nodes_in_group("city_buildings"):
+					var cb := n as CityBuilding
+					if bb == null or cb.global_position.distance_to(r.global_position) < bb.global_position.distance_to(r.global_position):
+						bb = cb
+				var away2 := r.global_position - bb.global_position
+				away2.y = 0.0
+				var p2 := main.city.nearest_street(bb.global_position + away2.normalized() * (maxf(bb.size.x, bb.size.z) * 0.5 + 6.0))
+				r.global_position = p2 + Vector3.UP * 0.1
+				fwd2 = away2.normalized()
+				at2 = p2 + fwd2 * 10.0
+				r.rotation.y = atan2(-fwd2.x, -fwd2.z)
+			at2.y = r.global_position.y
+			rd2.active = Rival.spawn_rival(main.city, at2 + Vector3.UP * 0.05, "paragon" if OS.get_environment("PARAGON") != "" else "carrion")
+			rd2.active.ragdoll.home = Transform3D(Basis(Vector3.UP, atan2(-fwd2.x, -fwd2.z)), at2)
+			r.head.rotation.x = deg_to_rad(-4.0 if dist < 5.0 else -10.0)
+			var rv2 := rd2.active
+			var forced := [false]
+			return func(t: float) -> void:
+				r.health = r.max_health
+				if t > 0.3 and not forced[0] and rv2.ragdoll.kinematic:
+					forced[0] = true
+					rv2.force(what)
 		if scenario == "city_ruin":
 			# The block you're in, rebuilt as if you'd brought two buildings down
 			# on an earlier visit.

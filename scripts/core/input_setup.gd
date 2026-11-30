@@ -9,7 +9,7 @@ const KEYS := {
 	"jump": [KEY_SPACE], "sprint": [KEY_SHIFT], "crouch": [KEY_CTRL, KEY_C],
 	"grab": [KEY_F], "power_1": [KEY_1], "power_2": [KEY_2], "power_3": [KEY_3],
 	"power_4": [KEY_4], "power_5": [KEY_5], "power_6": [KEY_6], "absorb": [KEY_Q], "power_wheel": [KEY_R],
-	"interact": [KEY_E], "disguise": [KEY_H], "spawn_menu": [KEY_TAB], "slow_motion": [KEY_Z], "tuning_panel": [KEY_F2],
+	"interact": [KEY_E], "disguise": [KEY_H], "dodge": [KEY_V, KEY_ALT], "spawn_menu": [KEY_TAB], "slow_motion": [KEY_Z], "tuning_panel": [KEY_F2],
 	"perf_overlay": [KEY_F3], "pause": [KEY_ESCAPE],
 }
 const MOUSE := {"primary": MOUSE_BUTTON_LEFT, "secondary": MOUSE_BUTTON_RIGHT}

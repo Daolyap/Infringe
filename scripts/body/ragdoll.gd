@@ -344,8 +344,8 @@ func _add_visual(segs: PackedStringArray) -> Dictionary:
 	if look_seed == 0:
 		look_seed = 1 + int(FxRng.randf() * 2147483000.0)
 	var look := BodyLook.variation(look_seed)
-	if variant.begins_with("civ_"):
-		look["skin"] = Color(1, 1, 1)  # civilians have real skin tones; vary clothes and hair only
+	if variant.begins_with("civ_") or variant.begins_with("rival_"):
+		look["skin"] = Color(1, 1, 1)  # real skin tones (a rival's suit is its skin); vary clothes and hair only
 	look.merge(look_override, true)
 	v["wound_mats"] = BodyLook.apply(meshes, BodyPlan.load_variant(variant).tallyman, _shared_mats, look)
 	v["by_seg"] = {}  # seg -> Array[ShaderMaterial] taking that segment's wounds

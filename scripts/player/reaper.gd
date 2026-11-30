@@ -77,6 +77,20 @@ var disguised := false
 var suspicion := 0.0
 var _disguise_cd := 0.0
 signal disguise_changed(on: bool, why: String)
+## Dodge (V / Alt): a dash along your move keys (back with none) with a
+## moment you can't be hurt in (`dodge.iframe_s`). A heavy blow that lands
+## in it slows time for a breath (a near miss you can read). "dodge" tuning.
+signal dodged(dir: Vector3)
+signal evaded(amount: float, from: Vector3)
+var _dodge_t := 0.0
+var _dodge_cd := 0.0
+var _iframe_until := -1.0
+var _dodge_roll := 0.0
+## Held by a rival (its grab): you don't move yourself (it places you), you
+## can look, and every press of E counts toward breaking free (`mash`).
+var carried := false
+var mash := 0
+var _use_was_held := false
 const POWERS := ["strength", "telekinesis", "beam", "laser", "frost", "lightning"]
 
 
@@ -151,6 +165,7 @@ func read_intent() -> Dictionary:
 		"secondary": not menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("secondary"),
 		"use": not menu_open and Input.is_action_pressed("interact"),
 		"disguise": not menu_open and Input.is_action_just_pressed("disguise"),
+		"dodge": not menu_open and Input.is_action_just_pressed("dodge"),
 		"power": 1 if Input.is_action_just_pressed("power_1") else (2 if Input.is_action_just_pressed("power_2") else (3 if Input.is_action_just_pressed("power_3") else (4 if Input.is_action_just_pressed("power_4") else (5 if Input.is_action_just_pressed("power_5") else (6 if Input.is_action_just_pressed("power_6") else 0))))),
 	}
 
@@ -161,6 +176,12 @@ func _physics_process(dt: float) -> void:
 		it = {"look": it.get("look", Vector2.ZERO)}
 	if input_locked:
 		it = {}
+	elif carried:
+		var use := bool(it.get("use", false))
+		if use and not _use_was_held:
+			mash += 1
+		_use_was_held = use
+		it = {"look": it.get("look", Vector2.ZERO) * 0.5}
 	elif restrained:
 		it = it.duplicate()
 		it["primary"] = false
@@ -177,6 +198,12 @@ func _physics_process(dt: float) -> void:
 	_regen(dt)
 	_look(it.get("look", Vector2.ZERO))
 	_clock += dt
+	if carried:
+		# The rival moves you (Rival._carry_step); only the view is yours.
+		velocity = Vector3.ZERO
+		_dodge_t = 0.0
+		_feel(dt, it)
+		return
 	var on_floor := is_on_floor()
 	if _flight_toggle(it, on_floor):
 		pass
@@ -184,7 +211,8 @@ func _physics_process(dt: float) -> void:
 		_fly(dt, it)
 		_feel(dt, it)
 		return
-	_move(dt, it, on_floor)
+	if not _dodge_step(dt, it, on_floor):
+		_move(dt, it, on_floor)
 	_jump(dt, it, on_floor)
 	var crouch := bool(it.get("crouch", false))
 	if not on_floor and crouch and not _crouch_was_held and not _slamming and _since_floor > 0.15:
@@ -442,6 +470,41 @@ func _jump(dt: float, it: Dictionary, on_floor: bool) -> void:
 		_leap_charge = 0.0
 
 
+## The dash: true while it runs (walking control is off for that long).
+func _dodge_step(dt: float, it: Dictionary, on_floor: bool) -> bool:
+	_dodge_cd = maxf(0.0, _dodge_cd - dt)
+	if bool(it.get("dodge", false)) and _dodge_cd <= 0.0 and not down and not restrained:
+		var mv: Vector2 = it.get("move", Vector2.ZERO)
+		var dir := global_basis.x * mv.x - global_basis.z * mv.y
+		dir.y = 0.0
+		if dir.length() < 0.1:
+			dir = global_basis.z  # no keys: back away
+			mv = Vector2(0, -1)
+		dir = dir.normalized()
+		var spd := Tuning.number("dodge.speed", 24.0)
+		velocity.x = dir.x * spd
+		velocity.z = dir.z * spd
+		if on_floor:
+			velocity.y = maxf(velocity.y, Tuning.number("dodge.hop", 2.2))
+		_dodge_t = Tuning.number("dodge.s", 0.2)
+		_dodge_cd = Tuning.number("dodge.cooldown_s", 0.6)
+		_iframe_until = _clock + Tuning.number("dodge.iframe_s", 0.32)
+		# The view leans into a sideways dash, dips into a back-step.
+		_dodge_roll = -signf(mv.x) * deg_to_rad(Tuning.number("dodge.roll_deg", 7.0))
+		set_disguised(false, "acted")
+		Sfx.at(self, "punch_whiff", global_position + Vector3.UP, {"pitch": 0.7, "volume_db": -2.0})
+		dodged.emit(dir)
+	if _dodge_t > 0.0:
+		_dodge_t -= dt
+		return true
+	return false
+
+
+## In the dodge's untouchable moment (i-frames)?
+func dodging() -> bool:
+	return _clock < _iframe_until
+
+
 ## Leap with `charge` 0..1 along the view, lifted by `player.leap_up_bias`:
 ## look ahead for a long arc, up for height, straight up to go straight up.
 func _leap(charge: float) -> void:
@@ -479,7 +542,10 @@ func _feel(dt: float, it: Dictionary) -> void:
 	if flying:
 		# Speed reads as a wider view (up to flight.fov_add at full boost).
 		sprint_add = Tuning.number("flight.fov_add", 20.0) * clampf(velocity.length() / Tuning.number("flight.boost_speed", 72.0), 0.0, 1.0)
-	camera.fov = lerpf(camera.fov, base + sprint_add + _leap_charge * 6.0, 1.0 - exp(-10.0 * dt))
+	var dash_add := Tuning.number("dodge.fov_add", 7.0) if _dodge_t > 0.0 else 0.0
+	camera.fov = lerpf(camera.fov, base + sprint_add + _leap_charge * 6.0 + dash_add, 1.0 - exp(-10.0 * dt))
+	if not down and not flying:
+		head.rotation.z = lerpf(head.rotation.z, _dodge_roll if _dodge_t > 0.0 else 0.0, 1.0 - exp(-16.0 * dt))
 	_shake = maxf(0.0, _shake - Tuning.number("feel.shake_decay", 6.0) * _shake * dt)
 	camera.h_offset = FxRng.randf_range(-1.0, 1.0) * _shake
 	camera.v_offset = FxRng.randf_range(-1.0, 1.0) * _shake
@@ -488,6 +554,14 @@ func _feel(dt: float, it: Dictionary) -> void:
 ## Take `amount` damage from `from` (a gunshot, a blast).
 func take_damage(amount: float, from: Vector3) -> void:
 	if down or amount <= 0.0:
+		return
+	if dodging():
+		# Slipped it. A heavy blow missed by a hair slows time for a breath.
+		if amount >= Tuning.number("dodge.near_miss_min", 25.0):
+			var hs := get_tree().get_first_node_in_group("hitstop") as HitStop
+			if hs and not hs.slowed():
+				hs.slow(Tuning.number("dodge.near_miss_scale", 0.3), Tuning.number("dodge.near_miss_ms", 380.0))
+		evaded.emit(amount, from)
 		return
 	set_disguised(false, "hurt")
 	amount *= Tuning.number("player.damage_taken_k", 1.0)
