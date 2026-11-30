@@ -1,0 +1,107 @@
+# Handover: the ship, assignments and a fuller world
+
+This round follows your direction: drop the GTA wanted look for alien tech, build a ship where assignments are given (Destroy All Humans, more violent), and keep building out the world and core systems without stopping to ask you to test.
+
+**No test is requested.** This page is here for when you decide to play. Everything is on the branch `claude/determined-mendel-lgrxjy` (draft PR Daolyap/Infringe#1). CI builds the Windows zip on every push (the `Infringe-windows` artifact).
+
+## Is this still the testing ground?
+
+Yes. This is a vertical-slice prototype: the systems are real, but most of the art and audio is placeholder:
+- box-built cars, trees and props;
+- procedural ship panels;
+- CC0 sound packs;
+- subtitles instead of a voice.
+
+Final art, models, sound and voice come later, once the systems are right. Judge the systems and the feel, not the look.
+
+## What's new
+
+### The mothership (the game starts here)
+- **The bridge:** you wake on the harvesters' bridge. It has a plated hull with glowing seams, and a long window onto the world below (a shader planet with continents, clouds, city lights on the night side, and an atmosphere).
+  - At its centre is the **holo-table**, showing a hologram of the city.
+  - Above it hangs **the Eye**, the handler's presence. It swells and pulses while it speaks.
+- **Specimen tanks** line the walls. People you abduct end up floating in them, as real bodies. Two were taken before you woke.
+- **E at the table** opens the terminal:
+  - Assignments, each with the handler's briefing, a reward, a seed to replay or share, and your best rank.
+  - **Augments:** spend essence on Dense Frame (health), Hunger (regen), Heavier Hands (punch, slam and throw), Wider Grasp (telekinesis) and Burn Rate (flight).
+- **E in the beam at the back** takes you down. You descend into the city in a column of light, armed if you took an assignment, otherwise free roam.
+- **After an assignment, a debrief** shows your rank (large), what you did, the essence earned, how your resonance (corruption) moved, and the handler's spoken verdict.
+  - Press E to beam up, or Esc to stay down.
+- **Esc > Recall to the ship** brings you back at any time. It abandons a running assignment.
+
+### Assignments (data in `data/scenarios/`)
+| Assignment | What you do | Notes |
+|---|---|---|
+| Harvest | End a quota of lives (any role; abductions count) before time runs out | The first one |
+| Cull | Score chaos in the time (the old Rampage) | |
+| Terror | Bring down 2-3 buildings | Sealed until the handler's first story beat |
+| Break Their Guard | Kill 10-15 enforcers; the alert starts high | Sealed until "who you were" |
+| Specimen | Take the marked person **alive**: grab or lift them and hold on while the ship's beam locks on. Kill them and you fail | They go to the ship's tanks |
+| Takedown (unsanctioned) | The old gang takedown; the harvesters didn't ask for it | Pays less |
+
+### Story
+- The handler tells the story aboard, one beat each time you return:
+  - your first harvest;
+  - the dreaming specimens and the name the city has for you;
+  - who you were (dying in a hospital bed when they offered you this);
+  - threats if you keep defying them;
+  - the broadcasts;
+  - that there were other Reapers;
+  - the tally that brings them down themselves.
+- Which beats you get depends on your harvest and your corruption. Data is in `data/story.json`.
+
+### Voice (you said you'd act it)
+- **`docs/voice/handler_script.md`** is your recording script: 195 lines, grouped by when they're said. It gives direction per tone (corrupt, neutral, cold, hostile) and the exact file name for each take.
+- Save takes as `assets/voice/handler/<file>.wav` (or .ogg): mono, 44.1 or 48 kHz, about 0.2 s of silence at each end, no effects. The game adds a light chorus and a small room.
+- Any line without a take stays a subtitle, so record in any order. Run `tools/voice_script` afterwards to tick off what's done.
+
+### The alert (was the wanted stars)
+- An alien threat arc, top right, labelled DORMANT, STIRRING, HUNTED, MOBILISED, MARTIAL, TOTAL.
+- Your corruption shows as a thin "Resonance" line under it.
+- **Police come in cruisers:** dark cars with a flashing red and blue light bar that lights the street. They drive in through the streets, park short of you, and two officers get out. The siren rides the nearest cruiser.
+- **SWAT** from alert 3.
+- **At TOTAL, the army:** soldiers in olive drab with rifles (better shots, harder hits) arrive four at a time in armoured trucks with an amber beacon.
+
+### Power 3: the ship's beam (key 3)
+- Hold LMB: a crimson column comes down where you aim and follows your aim with some weight.
+- People in it go limp and float up, turning slowly. Cars, debris and street furniture it tears out go up too.
+- What reaches the top is taken:
+  - the living are abducted (a cruel act; essence for the ship);
+  - the dead and objects are harvested.
+- Let go and everything drops, hard.
+- It runs on a charge (the crimson ring at the crosshair) that refills when the beam is off.
+
+### The world
+- **Day and night:** a 24-minute day by default.
+  - The sun crosses the sky, then a dim blue moon takes over.
+  - At night, windows light up (warm, some TV-blue, shops brighter), and street lamps have heads and pools of light.
+  - Fewer people walk at night, and some of them drunk.
+  - F1 > World > Time of day jumps to dawn, noon, dusk or night.
+- **Breakable street furniture and trees:**
+  - A punch, slam or ram knocks trees over (they topple), and sends benches, bins, hydrants, bus shelters, traffic lights, planters, the plaza monument and containers flying.
+  - **Grab (RMB with Strength) rips one out of the ground** to carry or throw.
+- **Crowds react differently:**
+  - those close dive out of the way;
+  - some freeze in shock, some cower;
+  - a bold few stand and shout at you until you come close;
+  - kind ones kneel by a body until fear wins.
+  - The same face always reacts the same way.
+
+### Fixes
+- Engine errors from freed objects after Clear (loose building pieces, tank bodies), and a cruiser unloading officers from a car that was already gone.
+- Descents now face you along the street.
+
+## When you do play: what to try
+1. **Start a new game.** You wake aboard, and the intro plays at the table. Walk to the window. Open the terminal (E at the table), look at the augments, take Harvest, and walk into the beam at the back (E).
+2. **On Harvest:** use all three powers. Try the beam on a crowd: let go halfway, then hold it until they're taken. Read the debrief and beam up. Did the handler tell you a story beat on the way back?
+3. **Specimen:** find the marked person, grab them (RMB) and hold on through the beam lock. Back aboard, look at the tanks.
+4. **Raise the alert to TOTAL** and watch who comes: cruisers, then SWAT, then army trucks.
+5. **F1 > World > Time of day > Night:** walk the streets, then fight under the street lamps.
+6. **Punch a tree, rip out a bench, throw it,** and ram through a bus stop in flight.
+
+## What to send back (when you want to)
+- Does the ship feel like a place you want to come back to? What's missing: crew, other alien figures, more rooms?
+- The beam: is the weight right? Too slow, too fast, too strong?
+- Which assignments are fun and which are chores.
+- Any lines in the voice script you want rewritten before recording.
+- Performance on your 3070: at night with lamp lights, with the beam full of people, and with cruisers and trucks arriving. The F3 overlay shows the numbers.
