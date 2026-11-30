@@ -72,6 +72,11 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 - They still search where you were. If an officer gets close and gets a good look (the red arc at the crosshair fills), you're seen through.
 - Any power, flight, a leap or getting hurt breaks it, and it takes a few seconds before you can put it on again.
 
+### Power 4: heat vision (new)
+- Press 4, then hold LMB: a searing beam from your eyes to whatever you look at.
+- It cuts: hold it on a limb and the limb comes off, on a neck and the head does. It sets cars burning, breaks street furniture, chips walls and leaves scorch marks.
+- It overheats (the orange ring at the crosshair). Past the top it locks until it cools.
+
 ### Rival supers (new)
 - Someone else with powers comes for you once the alert has been high a while. Which one depends on you:
   - lean towards Destroyer and **the Paragon** (a hero, white and blue) comes to stop you;
@@ -131,8 +136,9 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 7. **Wreck a car:** throw it into a wall, or punch it until it burns, and stand back. Try a chain of parked cars.
 8. **F1 > World > Time of day > Night,** then **F1 > World > Weather > Rain now:** walk the wet streets under the lamps.
 9. **Punch a tree, rip out a bench, throw it, and break a hydrant.** Bring a building down, fly far away, come back: it's a ruin.
-10. **A rival:** F1 > Rivals > Send one now (or the Put It Down assignment). Break it, kill it, absorb it. Is it a fight, or a punching bag?
-11. **Panic:** make the city run without killing more than eight.
+10. **Heat vision (4):** sweep it across a crowd, then across a row of parked cars.
+11. **A rival:** F1 > Rivals > Send one now (or the Put It Down assignment). Break it, kill it, absorb it. Is it a fight, or a punching bag?
+12. **Panic:** make the city run without killing more than eight.
 
 ## What to send back (when you want to)
 - The rival: too tough, too weak, too fast? Does it read as a super, or as a man running?

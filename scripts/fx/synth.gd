@@ -88,6 +88,23 @@ static func boom() -> AudioStreamWAV:
 	return _cache["boom"]
 
 
+## Heat vision: a searing high buzz with a crackle (2 s loop).
+static func laser() -> AudioStreamWAV:
+	if not _cache.has("laser"):
+		_cache["laser"] = _render(2.0, true, func(t: float, st: Dictionary) -> float:
+			var buzz := 0.0
+			for n in range(1, 7):
+				buzz += sin(TAU * 220.0 * n * t) / n
+			buzz *= 0.22 * (0.8 + 0.2 * sin(TAU * 30.0 * t))
+			var whine := 0.12 * sin(TAU * 1760.0 * t + 2.0 * sin(TAU * 6.0 * t))
+			st["c"] = float(st.get("c", 0.0)) * 0.97
+			if float(st["n"]) > 0.996:
+				st["c"] = 1.0
+			var crackle := float(st["c"]) * float(st["n"]) * 0.5
+			return (buzz + whine + crackle) * 0.7)
+	return _cache["laser"]
+
+
 static func sweep() -> AudioStreamWAV:
 	if not _cache.has("sweep"):
 		_cache["sweep"] = _render(1.6, false, func(t: float, st: Dictionary) -> float:

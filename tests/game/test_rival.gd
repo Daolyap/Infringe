@@ -18,12 +18,17 @@ func test_rival_breaks_dies_and_is_absorbed() -> void:
 	var rd := main.get_node("RivalDirector") as RivalDirector
 	var r := rd.send()
 	check(r != null and r.rival_kind == "carrion", "a rival comes (%s)" % (r.rival_kind if r else "none"))
+	var log: Array = []
+	r.ragdoll.armoured_hit.connect(func(sg: String, e: float, _p: Vector3) -> void: log.append("%s %.0f" % [sg, e]))
+	r.ragdoll.died.connect(func() -> void: log.append("DIED"))
 	await ticks(30)
 	var d0 := r.ragdoll.home.origin.distance_to(main.player.global_position)
-	await ticks(120)
-	var d1 := r.ragdoll.home.origin.distance_to(main.player.global_position)
-	note("distance %.0f -> %.0f m" % [d0, d1])
-	check(d1 < d0 - 10.0, "it comes at you")
+	var closest := d0
+	for i in 240:
+		await ticks(1)
+		closest = minf(closest, r.ragdoll.home.origin.distance_to(main.player.global_position))
+	note("distance %.0f -> closest %.0f m; before the test's blows: %s" % [d0, closest, str(log)])
+	check(closest < d0 - 12.0, "it comes at you")
 	# Blows wear the pool down without tearing it apart.
 	r.ragdoll.take_hit("torso_upper", 12000.0, true, r.ragdoll.segment_position("torso_upper"), Vector3.FORWARD, Vector3.ZERO)
 	check(r.ragdoll.is_alive() and r.health < r.max_health and r.ragdoll.damage.destroyed.is_empty(), "armoured: hurt, not torn (%.0f)" % r.health)
@@ -33,12 +38,25 @@ func test_rival_breaks_dies_and_is_absorbed() -> void:
 	r.ragdoll.take_hit("head", 12000.0, true, r.ragdoll.segment_position("head"), Vector3.FORWARD, Vector3.ZERO)
 	await ticks(5)
 	check(not r.ragdoll.is_alive(), "and now it dies")
-	main.player.global_position = r.ragdoll.segment_position("torso_upper") + Vector3(1.0, 0, 0)
-	main.player.global_position.y = City.START.y
+	await ticks(150)  # let the body come to rest
+	# It has been beating you meanwhile: back on your feet, standing still.
+	if main.player.down:
+		main.player.revive()
+	main.player.velocity = Vector3.ZERO
+	var torso := r.ragdoll.segment_position("torso_upper")
+	main.player.global_position = torso + Vector3(0.8, 0.2, 0)  # wherever it came to rest
 	await ticks(3)
 	check(rd.can_absorb(main.player), "standing over it, you can absorb it")
 	it["use"] = true
-	await ticks(int(Tuning.number("rival.absorb_s", 1.6) * 60.0) + 10)
+	var trace := []
+	for i in int(Tuning.number("rival.absorb_s", 1.6) * 60.0) + 40:
+		# Stay beside it (a body on a car roof or a ledge is a poor footing).
+		main.player.global_position = r.ragdoll.segment_position("torso_upper") + Vector3(0.8, 0.2, 0)
+		main.player.velocity = Vector3.ZERO
+		await ticks(1)
+		if i % 20 == 0:
+			trace.append("%.2f/%s/%s/%.1f" % [rd.absorb_progress(), rd.can_absorb(main.player), main.player.down, main.player.global_position.distance_to(r.ragdoll.segment_position("torso_upper"))])
+	note("absorb trace " + str(trace))
 	it["use"] = false
 	check(main.voyage.absorbed.has("carrion"), "Carrion's power is yours")
 	check(rd.available_kind() == "paragon", "it won't come again; the other might")

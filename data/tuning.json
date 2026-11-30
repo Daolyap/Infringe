@@ -450,5 +450,15 @@
 		"absorb_m": 3.0,
 		"absorb_s": 1.6,
 		"essence": 300
+	},
+	"laser": {
+		"_doc": "Heat vision (power 4, HeatVision). j_per_s into the body part under the beam (it builds up: limbs sever, heads come off); max_s on before it locks, cool_s to cool fully.",
+		"reach": 90.0,
+		"j_per_s": 9000.0,
+		"car_dmg_per_s": 14.0,
+		"prop_s": 0.6,
+		"wall_s": 1.5,
+		"max_s": 4.0,
+		"cool_s": 2.5
 	}
 }
