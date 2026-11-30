@@ -15,6 +15,9 @@ func test_rival_breaks_dies_and_is_absorbed() -> void:
 	main.city.build_all_now()
 	await ticks(3)
 	Tuning.set_value("rival.health_j", 30000.0)
+	# No traffic: a body landing on a passing car roof rides away (fine in play, noise here).
+	Tuning.set_value("traffic.cars", 0)
+	main.city.traffic.clear()
 	var rd := main.get_node("RivalDirector") as RivalDirector
 	var r := rd.send()
 	check(r != null and r.rival_kind == "carrion", "a rival comes (%s)" % (r.rival_kind if r else "none"))
@@ -43,15 +46,25 @@ func test_rival_breaks_dies_and_is_absorbed() -> void:
 	if main.player.down:
 		main.player.revive()
 	main.player.velocity = Vector3.ZERO
+	# Beside it wherever it came to rest, in a clear spot (not inside the car
+	# or the wall it fell against, or the capsule is shoved out every tick).
 	var torso := r.ragdoll.segment_position("torso_upper")
-	main.player.global_position = torso + Vector3(0.8, 0.2, 0)  # wherever it came to rest
+	var space := main.player.get_world_3d().direct_space_state
+	var spot := torso + Vector3(0.8, 0.2, 0)
+	for k in 12:
+		var a := TAU * k / 12.0
+		var c := torso + Vector3(cos(a) * 1.6, 0.2, sin(a) * 1.6)
+		if Civilian.spot_is_clear(space, c + Vector3.DOWN * 1.2):
+			spot = c
+			break
+	main.player.global_position = spot
 	await ticks(3)
 	check(rd.can_absorb(main.player), "standing over it, you can absorb it")
 	it["use"] = true
 	var trace := []
 	for i in int(Tuning.number("rival.absorb_s", 1.6) * 60.0) + 40:
 		# Stay beside it (a body on a car roof or a ledge is a poor footing).
-		main.player.global_position = r.ragdoll.segment_position("torso_upper") + Vector3(0.8, 0.2, 0)
+		main.player.global_position = spot
 		main.player.velocity = Vector3.ZERO
 		await ticks(1)
 		if i % 20 == 0:

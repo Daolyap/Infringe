@@ -6,6 +6,7 @@ extends TestCase
 func test_heat_vision_cuts_and_overheats() -> void:
 	Tuning.reload()
 	Profile.enabled = false
+	Engine.time_scale = 1.0  # a hit pause left over from another test would slow the heat
 	OS.set_environment("INF_RANGE", "1")
 	var main: Main = load("res://scenes/main.tscn").instantiate()
 	world().add_child(main)
@@ -40,7 +41,10 @@ func test_heat_vision_cuts_and_overheats() -> void:
 			break
 	note("severed %s, alive %s, heat %.2f, hits %s, taken %s" % [str(who.damage.severed.keys()), who.is_alive(), hv.heat, str(hits), str(who.damage.taken)])
 	check(not who.damage.severed.is_empty() or not who.is_alive(), "the beam cut them")
-	await ticks(int(Tuning.number("laser.max_s", 4.0) * 60.0))
+	for i in int(Tuning.number("laser.max_s", 4.0) * 60.0 * 2.0):
+		await ticks(1)
+		if hv.locked:
+			break
 	check(hv.locked, "held too long, it locks")
 	it["primary"] = false
 	await ticks(int(Tuning.number("laser.cool_s", 2.5) * 60.0) + 10)
