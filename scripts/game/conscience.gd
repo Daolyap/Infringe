@@ -129,6 +129,13 @@ func _act(what: String, r: Node3D = null, at := Vector3.ZERO) -> void:
 	acted.emit(what, at)
 
 
+## Taken up the ship's beam: the living are abducted (weighed like a cruel
+## act), the dead only harvested (nothing more to answer for).
+func abducted(r: Ragdoll, alive: bool) -> void:
+	if alive and role_of(r) != "":
+		_act("abduct", r)
+
+
 ## A person saved (scenario rules decide what counts).
 func saved(at: Vector3) -> void:
 	_act("save", null, at)

@@ -215,6 +215,10 @@ func _crosshair() -> CanvasLayer:
 		if st and st.held:
 			c.draw_arc(m, 10.0, 0.0, TAU, 24, Color(0.9, 0.8, 0.3, 0.9), 2.0)
 		# Telekinesis: a violet ring while holding; the squeeze fills it red.
+		# The beam: a crimson ring for its charge, brighter while it's on.
+		var bm := player.get_node_or_null("AbductBeam") as AbductBeam if player else null
+		if bm and player.power == "beam":
+			c.draw_arc(m, 16.0, -PI * 0.5, -PI * 0.5 + TAU * bm.charge, 40, Color(1.0, 0.3, 0.45, 0.95 if bm.on else 0.5), 2.5 if bm.on else 1.5)
 		var tk := player.get_node_or_null("Telekinesis") as Telekinesis if player else null
 		if tk and tk.active():
 			c.draw_arc(m, 18.0, 0.0, TAU, 32, Color(0.62, 0.45, 1.0, 0.9 if tk.holding() else 0.35), 2.0 if tk.holding() else 1.0)

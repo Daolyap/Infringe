@@ -265,6 +265,26 @@
 			"hostile": [
 				"Your orders. Whether you follow them is the question."
 			]
+		},
+		"abduct": {
+			"corrupt": [
+				"Up it goes. Struggling. Good.",
+				"Another for the tanks.",
+				"We will take good care of that one. Not kindly."
+			],
+			"neutral": [
+				"Received.",
+				"Specimen aboard.",
+				"Taken."
+			],
+			"cold": [
+				"You hand them to us so easily.",
+				"That one had a name."
+			],
+			"hostile": [
+				"Even now you feed us.",
+				"You say you defy us. You keep sending them up."
+			]
 		}
 	}
 }

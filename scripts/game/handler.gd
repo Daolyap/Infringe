@@ -126,6 +126,11 @@ func _on_act(act: String, _at: Vector3) -> void:
 			say("save", true)
 		"collapse":
 			say("collapse", true)
+		"abduct":
+			harvested += 1
+			_dirty = true
+			if FxRng.randf() < 0.5:
+				say("abduct")
 
 
 ## Say a line for `trigger` in the current tone (or neutral), unless it's too

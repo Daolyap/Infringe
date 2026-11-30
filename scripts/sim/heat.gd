@@ -28,6 +28,7 @@ static func points(act: String) -> float:
 		"guilty_kill": return k("guilty_kill", 0.1)
 		"property": return k("property", 0.08)
 		"collapse": return k("collapse", 1.0)
+		"abduct": return k("abduct", 0.3)
 	return 0.0
 
 

@@ -340,5 +340,19 @@
 		"hours_per_min": 1.0,
 		"night_people_k": 0.55,
 		"lamp_lights": 8
+	},
+	"beam": {
+		"_doc": "The ship's beam (power 3, AbductBeam). Hold LMB: lifts what stands in the column; harvest_h above the ground it is taken up.",
+		"reach": 120.0,
+		"radius": 3.5,
+		"follow_mps": 14.0,
+		"lift_mps": 6.5,
+		"harvest_h": 24.0,
+		"max_items": 14,
+		"max_kg": 3000.0,
+		"max_s": 9.0,
+		"recharge_s": 6.0,
+		"essence_alive": 6,
+		"essence": 2
 	}
 }

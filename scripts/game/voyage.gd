@@ -36,6 +36,7 @@ var _scenario: Scenario
 var _conscience: Conscience
 var _boarded_once := false
 var _debrief_t := -1.0
+var _save_t := -1.0
 var _finished: ScenarioState
 var _got := 0
 
@@ -95,6 +96,11 @@ func _bind() -> void:
 	_scenario = get_tree().get_first_node_in_group("scenario") as Scenario
 	if _scenario and not _scenario.finished.is_connected(_on_finished):
 		_scenario.finished.connect(_on_finished)
+
+
+## Save within a few seconds (many small gains, one write).
+func save_soon() -> void:
+	_save_t = 3.0
 
 
 func save() -> void:
@@ -292,6 +298,10 @@ func _on_finished(st: ScenarioState) -> void:
 func _physics_process(dt: float) -> void:
 	if _player == null:
 		return
+	if _save_t > 0.0:
+		_save_t -= dt
+		if _save_t <= 0.0:
+			save()
 	if _debrief_t > 0.0:
 		_debrief_t -= dt
 		if _debrief_t <= 0.0 and _finished:

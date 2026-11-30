@@ -33,6 +33,7 @@ static func base_delta(act: String) -> float:
 		"police_kill": return k("police_kill", 2.0)
 		"guilty_kill": return k("guilty_kill", -1.5)
 		"save": return k("save", -2.5)
+		"abduct": return k("abduct", 3.0)
 	return 0.0
 
 

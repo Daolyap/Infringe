@@ -40,6 +40,7 @@ TRIGGERS = {
     "stage_defiant": "Your corruption tips into Guardian or Saviour.",
     "aboard": "You step back aboard the ship.",
     "terminal": "You open the assignment table.",
+    "abduct": "Someone alive was taken up the beam.",
 }
 
 

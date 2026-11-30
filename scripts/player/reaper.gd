@@ -70,7 +70,7 @@ var power := "strength"
 var restrained := false
 ## A menu has the keyboard (the ship's terminal): no movement at all.
 var input_locked := false
-const POWERS := ["strength", "telekinesis"]
+const POWERS := ["strength", "telekinesis", "beam"]
 
 
 func _ready() -> void:
@@ -100,6 +100,9 @@ func _ready() -> void:
 	var tk := Telekinesis.new()
 	tk.name = "Telekinesis"
 	add_child(tk)
+	var beam := AbductBeam.new()
+	beam.name = "AbductBeam"
+	add_child(beam)
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(50.0)
 
@@ -130,7 +133,7 @@ func read_intent() -> Dictionary:
 		"crouch": not menu_open and Input.is_action_pressed("crouch"),
 		"primary": not menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("primary"),
 		"secondary": not menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("secondary"),
-		"power": 1 if Input.is_action_just_pressed("power_1") else (2 if Input.is_action_just_pressed("power_2") else 0),
+		"power": 1 if Input.is_action_just_pressed("power_1") else (2 if Input.is_action_just_pressed("power_2") else (3 if Input.is_action_just_pressed("power_3") else 0)),
 	}
 
 
