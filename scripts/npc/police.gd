@@ -16,6 +16,8 @@ const UNIFORM := {"cloth": Color(0.22, 0.27, 0.42), "shoes": Color(0.25, 0.25, 0
 const SWAT := {"cloth": Color(0.12, 0.13, 0.14), "shoes": Color(0.15, 0.15, 0.15)}
 ## A gang's colours (scenario targets, role "guilty").
 const GANG := {"cloth": Color(0.42, 0.14, 0.12), "shoes": Color(0.2, 0.2, 0.2)}
+## Soldiers at the top alert: olive drab, rifles, better shots, harder hits.
+const ARMY := {"cloth": Color(0.33, 0.37, 0.22), "shoes": Color(0.18, 0.16, 0.12)}
 
 ## Waits where it stands until it sees you (within `police.engage_m`), is
 ## hurt, or hears violence nearby (a gang holding a street).
@@ -45,7 +47,7 @@ static func spawn_officer(parent: Node, xf: Transform3D, rng: RandomNumberGenera
 	var p := Police.new()
 	p.unit = p_unit if p_unit != "" else ("police" if role == "police" else "gang")
 	p.name = p.unit.capitalize()
-	p.anim_role = "swat" if p.unit == "swat" else "police"
+	p.anim_role = "swat" if p.heavy() else "police"
 	p.passive = role != "police"
 	# Armed units wear full clothing (a bare-midriff sports top reads wrong in uniform).
 	var v := Ragdoll.random_civilian(rng)
@@ -55,6 +57,18 @@ static func spawn_officer(parent: Node, xf: Transform3D, rng: RandomNumberGenera
 	p.ragdoll = r
 	r.add_child(p)
 	return p
+
+
+## Rifle units (SWAT, the army): rifle clips, carbines, their own numbers.
+func heavy() -> bool:
+	return unit == "swat" or unit == "army"
+
+
+## A per-unit number: "police.<unit>_<name>" for heavy units, else `base`.
+func _unit_k(name: String, base: String, fallback: float) -> float:
+	if heavy():
+		return Tuning.number("police.%s_%s" % [unit, name], Tuning.number("police.swat_" + name, fallback))
+	return Tuning.number(base, fallback)
 
 
 func _ready() -> void:
@@ -125,7 +139,7 @@ func _eye() -> Vector3:
 
 
 func _engage_m() -> float:
-	return Tuning.number("police.swat_engage_m", 45.0) if unit == "swat" else Tuning.number("police.engage_m", 32.0)
+	return _unit_k("engage_m", "police.engage_m", 32.0)
 
 
 func _pick_foe() -> void:
@@ -244,7 +258,7 @@ func _shoot(dt: float, dist: float) -> void:
 		_rest -= dt
 		if _rest > 0.0:
 			return
-		_burst_left = int(Tuning.number("police.swat_burst" if unit == "swat" else "police.burst", 3)) - _rng.randi_range(0, 1)
+		_burst_left = int(_unit_k("burst", "police.burst", 3)) - _rng.randi_range(0, 1)
 		_shot_t = 0.0
 	_shot_t -= dt
 	if _shot_t > 0.0:
@@ -263,8 +277,8 @@ func fire(dist: float) -> bool:
 	var spread := lerpf(Tuning.number("police.spread_near_deg", 0.9), Tuning.number("police.spread_far_deg", 1.8), clampf(dist / 40.0, 0.0, 1.0))
 	if passive:
 		spread *= Tuning.number("police.gang_spread_mult", 1.6)  # thugs, not trained shots
-	elif unit == "swat":
-		spread *= Tuning.number("police.swat_spread_mult", 0.7)
+	elif heavy():
+		spread *= _unit_k("spread_mult", "", 0.7)
 	var tv: Variant = target.get("velocity") if foe == null else null
 	if tv is Vector3:
 		spread += (tv as Vector3).length() * 0.35
@@ -291,12 +305,12 @@ func fire(dist: float) -> bool:
 			sb.ragdoll.take_hit(sb.segment, Tuning.number("police.round_j", 700.0), true, end, dir, dir * 25.0)
 			struck = sb.ragdoll == foe
 		elif hit["collider"] == target and target.has_method("take_damage"):
-			target.call("take_damage", Tuning.number("police.shot_damage", 7.0) * (Tuning.number("police.swat_damage_mult", 1.6) if unit == "swat" else 1.0), muzzle)
+			target.call("take_damage", Tuning.number("police.shot_damage", 7.0) * (_unit_k("damage_mult", "", 1.6) if heavy() else 1.0), muzzle)
 			struck = true
 	var tr := get_tree().get_first_node_in_group("tracers") as Tracers
 	if tr:
 		tr.shot(muzzle, end)
-	Sfx.at(ragdoll, "rifle_shot" if unit == "swat" else "police_shot", muzzle)
+	Sfx.at(ragdoll, "rifle_shot" if heavy() else "police_shot", muzzle)
 	var crowd := get_tree().get_first_node_in_group("crowd") as Crowd
 	if crowd and _rng.randf() < 0.3:
 		crowd.alarm(muzzle, 25.0)
@@ -329,7 +343,7 @@ func _make_gun() -> void:
 	mat.roughness = 0.45
 	mat.metallic = 0.6
 	var parts: Array = [[Vector3(0.03, 0.032, 0.19), Vector3(0, 0.02, -0.07)], [Vector3(0.028, 0.1, 0.045), Vector3(0, -0.035, 0.0)]]
-	if unit == "swat":
+	if heavy():
 		# A carbine: receiver, barrel, magazine, stock.
 		parts = [[Vector3(0.05, 0.07, 0.36), Vector3(0, 0.02, -0.1)], [Vector3(0.025, 0.025, 0.3), Vector3(0, 0.035, -0.42)],
 			[Vector3(0.035, 0.14, 0.05), Vector3(0, -0.07, -0.12)], [Vector3(0.04, 0.08, 0.2), Vector3(0, -0.005, 0.18)]]

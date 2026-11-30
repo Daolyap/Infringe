@@ -289,7 +289,10 @@ static func build(scenario: String, root: Node) -> Callable:
 			var tr := main.city.traffic
 			var street := main.city.nearest_street(r.global_position + Vector3(0, 0, -14))
 			var road := Vector3(roundf(street.x / CityGen.CHUNK) * CityGen.CHUNK, 0.0, street.z)
-			var c := tr._add(road + Vector3(-3.5, 0.02, 0), Vector3(0, 0, -1), road.x, Traffic.make_cruiser())
+			var truck := OS.get_environment("TRUCK") != ""
+			if truck:
+				main.conscience.heat.add(3.0)
+			var c := tr._add(road + Vector3(-3.5, 0.02, 0), Vector3(0, 0, -1), road.x, Traffic.make_truck() if truck else Traffic.make_cruiser())
 			c.goal = road
 			c.arrived = true
 			c.body.add_to_group("siren_car")

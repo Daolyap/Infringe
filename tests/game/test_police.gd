@@ -130,7 +130,7 @@ func test_heavy_unit_from_three_stars() -> void:
 	await ticks(3)
 	var swat := 0
 	for p in d.officers:
-		if p.unit == "swat":
+		if p.heavy():
 			swat += 1
 	note("%d of %d heavy" % [swat, d.officers.size()])
 	check(swat >= 5, "five stars: mostly the heavy unit")

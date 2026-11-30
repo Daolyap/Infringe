@@ -65,7 +65,7 @@ func _process(dt: float) -> void:
 		return
 	_t = Tuning.number("police.spawn_every_s", 2.5)
 	var traffic := get_tree().get_first_node_in_group("traffic") as Traffic
-	var coming := traffic.cruisers_en_route() * 2 if traffic else 0
+	var coming := traffic.cruisers_en_route() * 3 if traffic else 0
 	if alive() + coming < wanted():
 		# Most arrive by car (two to a cruiser); some on foot from round a corner.
 		if traffic and _rng.randf() < Tuning.number("police.cruiser_share", 0.6) and wanted() - alive() - coming >= 2:
@@ -106,26 +106,21 @@ func spawn_near() -> Police:
 	var parent := get_tree().get_first_node_in_group("city") as Node
 	if parent == null:
 		parent = get_parent()
-	# From `police.swat_from_stars`, more and more of them are the heavy unit.
-	var swat_k := 0.0
-	if _conscience:
-		swat_k = clampf(float(_conscience.heat.stars() - int(Tuning.number("police.swat_from_stars", 3)) + 1) / 3.0, 0.0, 1.0)
-	var cop: Police
-	if _rng.randf() < swat_k:
-		cop = Police.spawn_officer(parent, xf, _rng, "police", Police.SWAT, "swat")
-	else:
-		cop = Police.spawn_officer(parent, xf, _rng)
+	var cop := _officer(parent, xf)
 	officers.append(cop)
 	Sfx.at(cop, "siren", best)
 	return cop
 
 
-## A cruiser to `at`: when it stops, two officers get out beside it.
-func send_cruiser(at: Vector3) -> Object:
+## A cruiser to `at` (an army truck at the top alert): when it stops, the
+## officers (soldiers) get out beside it.
+func send_cruiser(at: Vector3, truck := false) -> Object:
 	var traffic := get_tree().get_first_node_in_group("traffic") as Traffic
 	if traffic == null:
 		return null
-	return traffic.spawn_cruiser(at, func(c: Traffic.Car) -> void: _unload_car.call_deferred(c))
+	if not truck and _conscience and _conscience.heat.stars() >= int(Tuning.number("police.army_from_stars", 5)):
+		truck = true
+	return traffic.spawn_cruiser(at, func(c: Traffic.Car) -> void: _unload_car.call_deferred(c), truck)
 
 
 func _unload_car(c: Traffic.Car) -> void:
@@ -143,23 +138,38 @@ func _unload(car: RigidBody3D) -> void:
 	var parent := get_tree().get_first_node_in_group("city") as Node
 	if parent == null:
 		parent = get_parent()
-	var swat_k := 0.0
-	if _conscience:
-		swat_k = clampf(float(_conscience.heat.stars() - int(Tuning.number("police.swat_from_stars", 3)) + 1) / 3.0, 0.0, 1.0)
-	for side: float in [-1.0, 1.0]:
-		var p := car.global_transform * Vector3(side * 1.6, 0.0, 0.3)
+	var truck := bool(car.get_meta("truck", false))
+	# Two from a cruiser (the doors), four soldiers from a truck (doors, back).
+	var spots: Array[Vector3] = [Vector3(-1.6, 0, 0.3), Vector3(1.6, 0, 0.3)]
+	if truck:
+		spots = [Vector3(-1.8, 0, -1.2), Vector3(1.8, 0, -1.2), Vector3(-0.8, 0, 3.8), Vector3(0.8, 0, 3.8)]
+	for o: Vector3 in spots:
+		var p := car.global_transform * o
 		p.y = car.global_position.y
 		if not Civilian.spot_is_clear(space, p):
-			p = car.global_transform * Vector3(side * 2.4, 0.0, 1.4)
+			p = car.global_transform * (o * 1.5 + Vector3(0, 0, 1.0))
 			p.y = car.global_position.y
 		var to := (player.global_position - p) if player else -car.global_basis.z
 		var xf := Transform3D(Basis(Vector3.UP, atan2(to.x, to.z)), p + Vector3.UP * 0.05)
-		var cop: Police
-		if _rng.randf() < swat_k:
-			cop = Police.spawn_officer(parent, xf, _rng, "police", Police.SWAT, "swat")
-		else:
-			cop = Police.spawn_officer(parent, xf, _rng)
-		officers.append(cop)
+		officers.append(_officer(parent, xf, "army" if truck else ""))
+
+
+## Who answers: from `police.swat_from_stars` more and more SWAT, from
+## `police.army_from_stars` mostly soldiers. `force` picks the unit.
+func _officer(parent: Node, xf: Transform3D, force := "") -> Police:
+	var stars := _conscience.heat.stars() if _conscience else 0
+	var unit := force
+	if unit == "":
+		var army_k := clampf(float(stars - int(Tuning.number("police.army_from_stars", 5)) + 1) * 0.6, 0.0, 0.8)
+		var swat_k := clampf(float(stars - int(Tuning.number("police.swat_from_stars", 3)) + 1) / 3.0, 0.0, 1.0)
+		var roll := _rng.randf()
+		unit = "army" if roll < army_k else ("swat" if roll < army_k + swat_k * (1.0 - army_k) else "police")
+	match unit:
+		"army":
+			return Police.spawn_officer(parent, xf, _rng, "police", Police.ARMY, "army")
+		"swat":
+			return Police.spawn_officer(parent, xf, _rng, "police", Police.SWAT, "swat")
+	return Police.spawn_officer(parent, xf, _rng)
 
 
 func clear() -> void:

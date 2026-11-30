@@ -220,7 +220,11 @@ func _go_down(id: String, seed_value: int, lowered: bool) -> void:
 		var s := _city.nearest_street(guess)
 		if s != Vector3.INF:
 			street = s
-	_player.global_transform = Transform3D(Basis(Vector3.UP, rng.randf() * TAU), street + Vector3.UP * (24.0 if lowered else 0.3))
+	# Face along the street (not into a wall): roads run on the chunk grid.
+	var cx := absf(street.x - roundf(street.x / CityGen.CHUNK) * CityGen.CHUNK)
+	var cz := absf(street.z - roundf(street.z / CityGen.CHUNK) * CityGen.CHUNK)
+	var yaw := (0.0 if cx < cz else PI * 0.5) + (PI if rng.randf() < 0.5 else 0.0)
+	_player.global_transform = Transform3D(Basis(Vector3.UP, yaw), street + Vector3.UP * (24.0 if lowered else 0.3))
 	_player.velocity = Vector3.ZERO
 	if lowered:
 		var b := Beam.make(get_parent(), street, 40.0, 1.4, CRIMSON if id != "" else TEAL, -1.0)

@@ -59,7 +59,7 @@ func cruisers_en_route() -> int:
 
 ## A police cruiser on a lane 80-150 m from `goal`, out of view where
 ## possible, driving to it. `arrive` is called with the car when it stops.
-func spawn_cruiser(goal: Vector3, arrive: Callable) -> Car:
+func spawn_cruiser(goal: Vector3, arrive: Callable, truck := false) -> Car:
 	var city := get_parent() as City
 	var chunk := CityGen.CHUNK
 	for i in 16:
@@ -80,13 +80,75 @@ func spawn_cruiser(goal: Vector3, arrive: Callable) -> Car:
 			continue
 		if not _lane_clear(p):
 			continue
-		var c := _add(p, dir, line, make_cruiser())
+		var c := _add(p, dir, line, make_truck() if truck else make_cruiser())
 		c.goal = goal
 		c.on_arrive = arrive
 		c.speed = Tuning.number("police.cruiser_speed", 17.0)
 		c.body.add_to_group("siren_car")
 		return c
 	return null
+
+
+## An army truck (the top alert): olive drab cab and covered cargo bed,
+## an amber beacon; heavy. Same driving as a cruiser.
+static func make_truck() -> RigidBody3D:
+	var car := RigidBody3D.new()
+	car.name = "Truck"
+	car.mass = 7000.0
+	car.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+	car.freeze = true
+	var olive := StandardMaterial3D.new()
+	olive.albedo_color = Color(0.2, 0.23, 0.14)
+	olive.roughness = 0.75
+	var canvas := StandardMaterial3D.new()
+	canvas.albedo_color = Color(0.27, 0.28, 0.19)
+	canvas.roughness = 0.95
+	var black := StandardMaterial3D.new()
+	black.albedo_color = Color(0.05, 0.05, 0.05)
+	black.roughness = 0.8
+	# [size, position, material, collides]
+	var parts := [[Vector3(2.4, 1.0, 6.6), Vector3(0, 0.95, 0.4), olive, true],
+		[Vector3(2.3, 1.4, 2.2), Vector3(0, 2.1, -1.9), olive, true],
+		[Vector3(2.4, 1.8, 4.2), Vector3(0, 2.35, 1.5), canvas, true]]
+	for wz: float in [-2.2, 0.9, 2.5]:
+		for wx: float in [-1.15, 1.15]:
+			parts.append([Vector3(0.35, 1.0, 1.0), Vector3(wx, 0.5, wz), black, false])
+	for part: Array in parts:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = part[0]
+		mi.mesh = bm
+		mi.material_override = part[2]
+		mi.position = part[1]
+		car.add_child(mi)
+		if part[3]:
+			var cs := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = part[0]
+			cs.shape = box
+			cs.position = part[1]
+			car.add_child(cs)
+	var beacon := MeshInstance3D.new()
+	var bb := BoxMesh.new()
+	bb.size = Vector3(0.25, 0.18, 0.25)
+	beacon.mesh = bb
+	var bm2 := StandardMaterial3D.new()
+	bm2.albedo_color = Color(1.0, 0.6, 0.1)
+	bm2.emission_enabled = true
+	bm2.emission = Color(1.0, 0.55, 0.1)
+	bm2.emission_energy_multiplier = 4.0
+	beacon.material_override = bm2
+	beacon.position = Vector3(0, 2.9, -1.9)
+	car.add_child(beacon)
+	var l := OmniLight3D.new()
+	l.name = "Flash"
+	l.omni_range = 12.0
+	l.light_energy = 0.0
+	l.position = Vector3(0, 3.2, -1.9)
+	car.add_child(l)
+	car.set_meta("cruiser", true)
+	car.set_meta("truck", true)
+	return car
 
 
 ## A cruiser: dark blue body, white cabin, a red/blue light bar that flashes
@@ -150,7 +212,10 @@ func _prof_physics_process(dt: float) -> void:
 			continue
 		if c.goal != Vector3.INF:
 			var fl := c.body.get_node_or_null("Flash") as OmniLight3D
-			if fl:
+			if fl and c.body.get_meta("truck", false):
+				fl.light_color = Color(1.0, 0.55, 0.1)
+				fl.light_energy = 2.5 if fmod(flash, 0.5) < 0.25 else 0.3
+			elif fl:
 				fl.light_color = Color(1.0, 0.1, 0.08) if flash < 0.5 else Color(0.15, 0.3, 1.0)
 				fl.light_energy = 3.0 if fmod(flash, 0.5) < 0.22 else 0.4
 		if not c.body.freeze:

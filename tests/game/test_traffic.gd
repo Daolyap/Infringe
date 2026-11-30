@@ -118,3 +118,26 @@ func test_cruiser_drives_in_and_unloads() -> void:
 	check(d1 < d0 - 20.0, "drove toward you")
 	await ticks(3)
 	check(disp.officers.size() == before + 2, "two officers got out (%d)" % (disp.officers.size() - before))
+
+
+## At the top alert the army comes by truck: four soldiers get out.
+func test_army_truck_at_top_alert() -> void:
+	var main := await _main()
+	var disp := main.get_node("Dispatch") as Dispatch
+	main.conscience.heat.add(5.0)
+	var before := disp.officers.size()
+	var car: Variant = disp.send_cruiser(main.player.global_position)
+	check(car != null and (car as Traffic.Car).body.get_meta("truck", false), "a truck is sent")
+	if car == null:
+		return
+	var c := car as Traffic.Car
+	for i in 1500:
+		await ticks(1)
+		if c.arrived:
+			break
+	await ticks(3)
+	var army := 0
+	for i in range(before, disp.officers.size()):
+		if disp.officers[i].unit == "army":
+			army += 1
+	check(c.arrived and army >= 4, "it arrived and soldiers got out (%d army, Dispatch adds its own at alert 5)" % army)

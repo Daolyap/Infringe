@@ -44,7 +44,7 @@ func _run() -> void:
 	voy.terminal.close()
 	voy.accept("harvest")
 	_check(not voy.pending.is_empty(), "assignment accepted")
-	voy.descend("", -1, true)
+	voy.descend("", 7, true)
 	await _frames(10)
 	_check(not voy.aboard and main.city.visible, "descends to the city")
 	var r := main.player

@@ -266,7 +266,12 @@
 		"round_j": 700.0,
 		"cruiser_share": 0.6,
 		"cruiser_speed": 17.0,
-		"cruiser_stop_m": 26.0
+		"cruiser_stop_m": 26.0,
+		"army_from_stars": 5,
+		"army_damage_mult": 2.2,
+		"army_spread_mult": 0.55,
+		"army_burst": 6,
+		"army_engage_m": 60.0
 	},
 	"tk": {
 		"reach": 45.0,
