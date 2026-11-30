@@ -10,6 +10,7 @@ var _recall: Button
 var _abandon: Button
 var _scenario: Scenario
 var _standing: Label
+var controls_ref: Label
 
 
 func _ready() -> void:
@@ -92,8 +93,22 @@ func _build() -> void:
 			_scenario.abandon()
 		close())
 	col.add_child(_abandon)
-	col.add_child(_label("Controls", 20, Color(0.8, 0.35, 0.3)))
-	col.add_child(_label("WASD move   Shift sprint   Space jump   Ctrl hold, then Space: leap   Ctrl in the air: slam\nFlight: double-tap Space (again to drop)   look to steer   Space up / Ctrl down   Shift boost (ram)   Ctrl while boosting: dive\n1 Strength: LMB punch (hold: haymaker), RMB grab / release to throw, E (holding someone living): harvest\n2 Telekinesis: RMB lift, LMB tap fling, LMB hold squeeze, LMB empty-handed push\n3 Beam: hold LMB to bring the ship's beam down where you aim; what rises to the top is taken, let go and it all drops\nAboard: E at the table (assignments, augments), E in the beam (descend)\nH disguise (the police lose you; anything violent breaks it)   Z slow motion   F1 debug   F2 tuning   F3 performance", 14, Color(0.75, 0.75, 0.75)))
+	var settings_box := _settings_box()
+	settings_box.visible = false
+	col.add_child(_button("Settings", func() -> void:
+		settings_box.visible = not settings_box.visible
+		if settings_box.visible and is_instance_valid(controls_ref):
+			controls_ref.visible = false))
+	col.add_child(settings_box)
+	var controls := _label("WASD move   Shift sprint   Space jump   Ctrl hold, then Space: leap   Ctrl in the air: slam\nFlight: double-tap Space (again to drop)   look to steer   Space up / Ctrl down   Shift boost (ram)   Ctrl while boosting: dive\n1 Strength: LMB punch (hold: haymaker), RMB grab / release to throw, E (holding someone living): harvest\n2 Telekinesis: RMB lift, LMB tap fling, LMB hold squeeze, LMB empty-handed push\n3 Beam: hold LMB to bring the ship's beam down where you aim; what rises to the top is taken, let go and it all drops\nAboard: E at the table (assignments, augments), E in the beam (descend)\nH disguise (the police lose you; anything violent breaks it)   Z slow motion   F1 debug   F2 tuning   F3 performance", 14, Color(0.75, 0.75, 0.75))
+	controls.visible = false
+	controls_ref = controls
+	# One long section at a time (the menu must fit a 720p screen).
+	col.add_child(_button("Controls", func() -> void:
+		controls.visible = not controls.visible
+		if controls.visible:
+			settings_box.visible = false))
+	col.add_child(controls)
 	col.add_child(_button("Quit", func() -> void: get_tree().quit()))
 
 
@@ -106,6 +121,46 @@ func _refresh() -> void:
 	var cs := get_tree().get_first_node_in_group("conscience") as Conscience
 	if h and cs:
 		_standing.text = "Harvested %d   Spared %d   Corruption %+.0f (%s)" % [h.harvested, h.spared, cs.morality.value, cs.morality.stage()]
+
+
+## Sliders and switches for Settings, applied as they move.
+func _settings_box() -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	for row: Array in [["Mouse sensitivity", "sensitivity", 0.2, 3.0, 0.05], ["Field of view", "fov", 70.0, 115.0, 1.0],
+			["Master volume", "master", 0.0, 1.0, 0.05], ["Effects volume", "sfx", 0.0, 1.0, 0.05], ["Handler voice", "voice", 0.0, 1.0, 0.05]]:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 12)
+		var l := _label(str(row[0]), 15, Color(0.8, 0.8, 0.8))
+		l.custom_minimum_size = Vector2(170, 0)
+		l.autowrap_mode = TextServer.AUTOWRAP_OFF
+		h.add_child(l)
+		var s := HSlider.new()
+		s.min_value = row[2]
+		s.max_value = row[3]
+		s.step = row[4]
+		s.value = float(Settings.get_value(row[1]))
+		s.custom_minimum_size = Vector2(260, 0)
+		s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var val := _label("", 14, Color(0.7, 0.7, 0.7))
+		val.autowrap_mode = TextServer.AUTOWRAP_OFF
+		var key: String = row[1]
+		var show := func(v: float) -> void: val.text = ("%d" % int(v)) if key == "fov" else ("%.2f" % v)
+		show.call(s.value)
+		s.value_changed.connect(func(v: float) -> void:
+			show.call(v)
+			Settings.set_value(key, v))
+		h.add_child(s)
+		h.add_child(val)
+		box.add_child(h)
+	for row2: Array in [["Fullscreen", "fullscreen"], ["V-sync", "vsync"]]:
+		var cb := CheckBox.new()
+		cb.text = row2[0]
+		cb.button_pressed = bool(Settings.get_value(row2[1]))
+		var k2: String = row2[1]
+		cb.toggled.connect(func(on: bool) -> void: Settings.set_value(k2, on))
+		box.add_child(cb)
+	return box
 
 
 func _best() -> Dictionary:

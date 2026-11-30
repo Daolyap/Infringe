@@ -439,6 +439,10 @@ static func build(scenario: String, root: Node) -> Callable:
 		r.global_transform = Transform3D(Basis(), City.START)
 		main.city.build_all_now()
 		main.pause_menu.open()
+		if OS.get_environment("SETTINGS") != "":
+			for b in main.pause_menu.find_children("*", "Button", true, false):
+				if (b as Button).text == "Settings":
+					(b as Button).pressed.emit()
 		return Callable()
 	if scenario == "tk_lift" or scenario == "tk_squeeze":
 		# Telekinesis on the gore pad: lift a group; tk_squeeze then pulls them apart.

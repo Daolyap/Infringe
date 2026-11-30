@@ -21,6 +21,8 @@ var voyage: Voyage
 
 func _ready() -> void:
 	InputSetup.ensure()
+	Settings.enabled = Profile.enabled and not OS.has_environment("INF_FIXED_FPS")
+	Settings.load_all()
 	hitstop = HitStop.new()
 	hitstop.name = "HitStop"
 	add_child(hitstop)
@@ -149,6 +151,7 @@ func _ready() -> void:
 	tuning.name = "TuningPanel"
 	add_child(tuning)
 	add_child(_crosshair())
+	Settings.apply.call_deferred()  # after the Sfx and Handler buses exist
 	# Compile every gore material now, not on the frame of the first kill.
 	if DisplayServer.get_name() != "headless":
 		ShaderWarmup.run(self, player.camera)
