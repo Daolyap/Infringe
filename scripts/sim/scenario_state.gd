@@ -82,7 +82,11 @@ func note(act: String) -> int:
 	counts[act] = int(counts.get(act, 0)) + 1
 	var pts := int((def.get("points", {}) as Dictionary).get(act, 0))
 	score += pts
-	if has_targets() and act in target_acts() and remaining() <= 0:
+	# `fail_on`: {act: most allowed}; one more fails it (Panic: too many dead).
+	var lim: Dictionary = def.get("fail_on", {})
+	if lim.has(act) and int(counts[act]) > int(lim[act]):
+		_finish("failed")
+	elif has_targets() and act in target_acts() and remaining() <= 0:
 		_finish("won")
 	elif act == "specimen_lost" and def.get("kind", "") == "specimen":
 		_finish("failed")

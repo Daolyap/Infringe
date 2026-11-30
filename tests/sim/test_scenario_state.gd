@@ -82,3 +82,14 @@ func test_specimen_wins_on_abduct_and_fails_when_lost() -> void:
 	var b := ScenarioState.new("specimen", 1)
 	b.note("specimen_lost")
 	check(b.state == "failed" and b.essence() == 0, "lost: failed, no essence")
+
+
+func test_panic_counts_the_terrified_and_fails_on_a_massacre() -> void:
+	var s := ScenarioState.new("panic", 9)
+	for i in s.targets:
+		s.note("terrify")
+	check(s.state == "won", "enough terrified: won")
+	var m := ScenarioState.new("panic", 9)
+	for i in 9:
+		m.note("innocent_kill")
+	check(m.state == "failed", "nine dead: failed (%s)" % m.state)

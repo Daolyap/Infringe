@@ -39,6 +39,7 @@ var kind := false
 var drunk := false
 ## The reaction playing out: "", "dive", "stun", "taunt", "mourn".
 var reaction := ""
+var _terrified := false
 var _reaction_t := 0.0
 var _dive_dir := Vector3.ZERO
 var _mourn_at := Vector3.INF
@@ -116,6 +117,12 @@ func alarm(at: Vector3, delay: float) -> void:
 	_panic_t = 0.0
 	if state != "panic":
 		state = "panic"
+		if not _terrified and anim_role == "civilian":
+			# The first time this person breaks and runs (Panic counts them).
+			_terrified = true
+			var cs := get_tree().get_first_node_in_group("conscience") as Conscience
+			if cs:
+				cs.terrified(ragdoll)
 		_screamed = false
 		_react = delay + _rng.randf_range(0.15, 0.6)
 		# Some freeze: crouched, hands to their head, before they find their legs.

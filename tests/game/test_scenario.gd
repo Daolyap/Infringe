@@ -112,3 +112,26 @@ func test_specimen_killed_fails() -> void:
 	sp.ragdoll.take_hit("head", 20000.0, true, sp.ragdoll.segment_position("head"), Vector3.FORWARD, Vector3.ZERO)
 	await ticks(5)
 	check(main.scenario.current.state == "failed", "dead specimen: failed (%s)" % main.scenario.current.state)
+
+
+## Panic: people who break and run count, once each.
+func test_panic_counts_people_who_run() -> void:
+	var main := _main()
+	await ticks(3)
+	main.player.global_position = City.START
+	main.city.build_all_now()
+	await ticks(2)
+	main.scenario.start("panic", 4)
+	var prng := RandomNumberGenerator.new()
+	prng.seed = 8
+	var people: Array[Civilian] = []
+	for i in 4:
+		people.append(Civilian.spawn(main.city, Ragdoll.random_civilian(prng), Transform3D(Basis(), City.START + Vector3(i * 2.0 - 3.0, 0.05, -6))))
+	await ticks(3)
+	for c in people:
+		c.alarm(City.START, 0.0)
+	for c in people:
+		c.state = "calm"
+		c.alarm(City.START, 0.0)  # a second scare doesn't count twice
+	await ticks(2)
+	check(int(main.scenario.current.counts.get("terrify", 0)) == 4, "four terrified (%d)" % int(main.scenario.current.counts.get("terrify", 0)))

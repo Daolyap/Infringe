@@ -136,6 +136,12 @@ func abducted(r: Ragdoll, alive: bool) -> void:
 		_act("abduct", r)
 
 
+## Someone broke and ran (once per person). Only scenarios care.
+func terrified(r: Ragdoll) -> void:
+	if role_of(r) == "civilian":
+		acted.emit("terrify", r.segment_position("torso_upper"))
+
+
 ## A person saved (scenario rules decide what counts).
 func saved(at: Vector3) -> void:
 	_act("save", null, at)
