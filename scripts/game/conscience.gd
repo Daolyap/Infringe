@@ -185,6 +185,11 @@ func vehicle_destroyed(at: Vector3) -> void:
 	_act("vehicle_kill", null, at)
 
 
+## A rival super died (M9): assignments count it; no corruption either way.
+func rival_defeated(at: Vector3) -> void:
+	acted.emit("rival_defeated", at)
+
+
 ## Someone broke and ran (once per person). Only scenarios care.
 func terrified(r: Ragdoll) -> void:
 	if role_of(r) == "civilian":

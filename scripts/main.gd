@@ -127,6 +127,9 @@ func _ready() -> void:
 	var daylight := Daylight.new()
 	daylight.name = "Daylight"
 	add_child(daylight)
+	var rivals := RivalDirector.new()
+	rivals.name = "RivalDirector"
+	add_child(rivals)
 	var fires := Fires.new()
 	fires.name = "Fires"
 	add_child(fires)

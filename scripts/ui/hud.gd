@@ -74,6 +74,9 @@ func _process(dt: float) -> void:
 	if not aboard and player:
 		var st := player.get_node_or_null("Strength") as Strength
 		prompt = "E  Harvest" if st and str(player.get("power")) == "strength" and st.held_alive() != null else ""
+		var rd := get_tree().get_first_node_in_group("rival_director") as RivalDirector
+		if rd and rd.can_absorb(player as Node3D):
+			prompt = "E  Absorb its power"
 	_sub_t = maxf(0.0, _sub_t - dt)
 	_sub_age += dt
 	var h := _health()
@@ -123,6 +126,7 @@ func _draw_hud() -> void:
 		return
 	if prompt != "":
 		_draw_prompt(s, font)
+	_draw_rival(s, font)
 	# Health.
 	var h := _health()
 	if h >= 0.0:
@@ -142,6 +146,26 @@ func _draw_hud() -> void:
 		if objective_sub != "":
 			_text(font, objective_sub, Vector2(s.x * 0.5, 66), 17, Color(0.85, 0.85, 0.85, 0.9))
 	_draw_words(s, font)
+
+
+## A rival's health across the top while it lives; the absorb ring.
+func _draw_rival(s: Vector2, font: Font) -> void:
+	var rd := get_tree().get_first_node_in_group("rival_director") as RivalDirector
+	if rd == null:
+		return
+	if rd.absorb_progress() > 0.0:
+		_c.draw_arc(s * 0.5, 26.0, -PI * 0.5, -PI * 0.5 + TAU * rd.absorb_progress(), 48, Color(1.0, 0.85, 0.4, 0.95), 4.0)
+	var r := rd.active
+	if not is_instance_valid(r) or not is_instance_valid(r.ragdoll) or not r.ragdoll.is_alive():
+		return
+	var w := minf(s.x * 0.42, 560.0)
+	var y := 104.0 if objective != "" else 46.0
+	var box := Rect2(s.x * 0.5 - w * 0.5, y, w, 10)
+	var col: Color = Rival.KINDS[r.rival_kind]["glow"]
+	_text(font, r.title() + ("   BROKEN" if r.broken else ""), Vector2(s.x * 0.5, y - 8.0), 15, Color(col, 0.95))
+	_c.draw_rect(box.grow(2), Color(0, 0, 0, 0.6))
+	var f := clampf(r.health / maxf(r.max_health, 1.0), 0.0, 1.0)
+	_c.draw_rect(Rect2(box.position, Vector2(box.size.x * f, box.size.y)), Color(col, 0.9))
 
 
 ## The key prompt: a teal key cap and what it does, under the crosshair.

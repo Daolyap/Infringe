@@ -12,6 +12,8 @@ extends Node3D
 ## (the meshes are shared resources), showing only its segments and the stump
 ## cap on its side; the original hides those segments and shows its own cap.
 
+## A blow on an armoured body (meta "armour"), at full energy.
+signal armoured_hit(seg: String, energy: float, point: Vector3)
 signal hit_taken(segment: String, energy: float, point: Vector3, dir: Vector3)
 signal bone_broken(segment: String)
 signal severed(segment: String, piece: Node3D)
@@ -1117,6 +1119,25 @@ func _support() -> float:
 func take_hit(seg: String, energy: float, hits_bone: bool, point: Vector3, dir: Vector3, momentum: Vector3) -> void:
 	if not bodies.has(seg):
 		return
+	# Armoured (meta "armour" < 1: a rival super while it has health left):
+	# the blow is reported in full (`armoured_hit`, its owner's health pool)
+	# and the body itself is not injured; a big blow staggers it (a share of
+	# the momentum, a moment knocked loose).
+	var armour := float(get_meta("armour", 1.0))
+	if armour < 1.0:
+		armoured_hit.emit(seg, energy, point)
+		hit_taken.emit(seg, energy * armour, point, dir)
+		if energy * armour >= 400.0:
+			var was := frozen or kinematic
+			go_physical()
+			wake()
+			knock_out(0.4)
+			var sb0: SegmentBody = bodies[seg]
+			if was:
+				_pending_impulses.append([sb0, momentum * armour * 3.0, point - sb0.global_position])
+			else:
+				sb0.apply_impulse(momentum * armour * 3.0, point - sb0.global_position)
+		return
 	var was_frozen := frozen or kinematic
 	go_physical()
 	wake()
@@ -1204,6 +1225,12 @@ func on_blunt(seg: String, energy: float, point: Vector3, normal := Vector3.ZERO
 		return
 	if _boost_t > 0.0:
 		energy *= impact_boost
+	if float(get_meta("armour", 1.0)) < 1.0:
+		# Armoured: slammed into something, the pool takes it, not the body.
+		if energy > 300.0:
+			armoured_hit.emit(seg, energy, point)
+		impacted.emit(seg, energy, point, normal, speed)
+		return
 	impacted.emit(seg, energy, point, normal, speed)
 	if energy >= Tuning.number("gore.impact_wound_j", 400.0):
 		add_wound(seg, point, -normal, clampf(0.04 + energy / 40000.0, 0.04, 0.14), BLUNT, energy)

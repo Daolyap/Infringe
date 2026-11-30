@@ -78,6 +78,10 @@ func start(id: String, seed_value: int) -> ScenarioState:
 		_spawn_gang(GameRng.new(seed_value))
 	elif current.def.get("kind", "") == "specimen":
 		_spawn_specimen(GameRng.new(seed_value))
+	elif current.def.get("kind", "") == "rival":
+		var rd := get_tree().get_first_node_in_group("rival_director") as RivalDirector
+		if rd:
+			rd.send()
 	if _hud:
 		_hud.toast("%s\n%s\nSeed %d" % [current.title().to_upper(), str(current.def.get("brief", "")), seed_value], 4.0)
 	Sfx.at(self, "scenario_start", Vector3.ZERO)
@@ -257,6 +261,11 @@ func _update_hud() -> void:
 	if kind == "targets":
 		_hud.objective_sub = "Gang left %d   Innocents killed %d   Score %d" % [current.remaining(), int(current.counts.get("innocent_kill", 0)), current.score]
 		_hud.marker = _gang_centre()
+	elif kind == "rival":
+		var rd2 := get_tree().get_first_node_in_group("rival_director") as RivalDirector
+		var rv := rd2.active if rd2 else null
+		_hud.objective_sub = "Kill it" if is_instance_valid(rv) and not rv.broken else "It's broken: finish it"
+		_hud.marker = rv.ragdoll.segment_position("head") + Vector3.UP * 0.8 if is_instance_valid(rv) and is_instance_valid(rv.ragdoll) and rv.ragdoll.is_alive() else Vector3.INF
 	elif kind == "quota":
 		_hud.objective_sub = "%s %d / %d   Score %d" % [str(current.def.get("count_label", "Harvested")), current.targets - current.remaining(), current.targets, current.score]
 		_hud.marker = Vector3.INF

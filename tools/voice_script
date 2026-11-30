@@ -42,6 +42,9 @@ TRIGGERS = {
     "terminal": "You open the assignment table.",
     "abduct": "Someone alive was taken up the beam.",
     "extract": "You harvested someone in your grip (their skull gave way).",
+    "rival_paragon": "A rival super, their hero, comes for you.",
+    "rival_carrion": "A rival super, a killer like you, comes for you.",
+    "absorb": "You absorbed a rival's power.",
 }
 
 

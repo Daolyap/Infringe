@@ -54,7 +54,7 @@ func _init(scenario_id: String, p_seed: int) -> void:
 
 ## Kinds that end when a count is reached.
 func has_targets() -> bool:
-	return def.get("kind", "score") in ["targets", "quota", "specimen"]
+	return def.get("kind", "score") in ["targets", "quota", "specimen", "rival"]
 
 
 ## The acts that count toward the target.
@@ -62,6 +62,8 @@ func target_acts() -> Array:
 	match def.get("kind", "score"):
 		"specimen":
 			return ["abduct"]
+		"rival":
+			return ["rival_defeated"]
 		"targets":
 			return def.get("target_acts", ["guilty_kill"])
 	return def.get("target_acts", [])

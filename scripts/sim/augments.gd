@@ -58,7 +58,17 @@ static func base(path: String) -> float:
 
 
 ## Set every augmented tuning number from its base and the levels.
-static func apply(levels: Dictionary) -> void:
+static func apply(levels: Dictionary, absorbed: Array = []) -> void:
+	# Rival powers taken (M9) multiply on top: the Paragon's resolve, Carrion's hunger.
+	var extra := {}
+	if absorbed.has("paragon"):
+		extra["player.damage_taken_k"] = 0.75
+	if absorbed.has("carrion"):
+		extra["player.regen_per_s"] = 2.0
+		extra["strength.harvest_essence"] = 1.5
+	for path: String in extra:
+		if not _scaled_by_augments(path):
+			Tuning.set_value(path, base(path) * float(extra[path]))
 	for id: String in DEFS:
 		var lvl := int(levels.get(id, 0))
 		var sc: Dictionary = DEFS[id]["scale"]
@@ -66,7 +76,14 @@ static func apply(levels: Dictionary) -> void:
 			var v := base(path) * maxf(0.1, 1.0 + float(sc[path]) * lvl)
 			if path == "tk.max_items":
 				v = roundf(v)
-			Tuning.set_value(path, v)
+			Tuning.set_value(path, v * float(extra.get(path, 1.0)))
+
+
+static func _scaled_by_augments(path: String) -> bool:
+	for id: String in DEFS:
+		if (DEFS[id]["scale"] as Dictionary).has(path):
+			return true
+	return false
 
 
 ## Forget the remembered bases (after Tuning.reload in tests).

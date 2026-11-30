@@ -72,6 +72,15 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 - They still search where you were. If an officer gets close and gets a good look (the red arc at the crosshair fills), you're seen through.
 - Any power, flight, a leap or getting hurt breaks it, and it takes a few seconds before you can put it on again.
 
+### Rival supers (new)
+- Someone else with powers comes for you once the alert has been high a while. Which one depends on you:
+  - lean towards Destroyer and **the Paragon** (a hero, white and blue) comes to stop you;
+  - otherwise it's **Carrion** (a killer, black and red).
+- It runs at superhuman speed, leaps across the city, throws cars at you, punches, and slams the ground where it lands.
+- Its health shows as a bar across the top. Blows wear it down without tearing it apart (the beam can't take it either); when the bar is gone it's **broken**, and from then on it dies like anyone.
+- **Stand over the body and hold E to absorb its power:** a permanent perk (the Paragon's: a quarter less damage; Carrion's: heal twice as fast, richer harvests) plus essence. A rival you've absorbed never comes back.
+- The assignment **Put It Down** sends one at you. F1 > Rivals > Send one now.
+
 ### The harvest (Strength)
 - Grab someone living (RMB) and **hold E**. They thrash, their skull gives way, and a glowing wisp of what the harvesters want flies into you.
 - It pays more essence than a kill, and weighs more on your corruption.
@@ -122,9 +131,11 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 7. **Wreck a car:** throw it into a wall, or punch it until it burns, and stand back. Try a chain of parked cars.
 8. **F1 > World > Time of day > Night,** then **F1 > World > Weather > Rain now:** walk the wet streets under the lamps.
 9. **Punch a tree, rip out a bench, throw it, and break a hydrant.** Bring a building down, fly far away, come back: it's a ruin.
-10. **Panic:** make the city run without killing more than eight.
+10. **A rival:** F1 > Rivals > Send one now (or the Put It Down assignment). Break it, kill it, absorb it. Is it a fight, or a punching bag?
+11. **Panic:** make the city run without killing more than eight.
 
 ## What to send back (when you want to)
+- The rival: too tough, too weak, too fast? Does it read as a super, or as a man running?
 - Does the ship feel like a place you want to come back to? What's missing: crew, other alien figures, more rooms?
 - The beam: is the weight right? Too slow, too fast, too strong?
 - Which assignments are fun and which are chores.

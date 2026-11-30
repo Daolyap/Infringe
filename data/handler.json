@@ -304,6 +304,57 @@
 			"hostile": [
 				"Look at your hands, saviour."
 			]
+		},
+		"rival_paragon": {
+			"corrupt": [
+				"Their champion. It thinks it can stop you. Show it otherwise.",
+				"A hero. How quaint. Break it."
+			],
+			"neutral": [
+				"Their protector is coming. It is strong. Be stronger.",
+				"A rival. Take its power."
+			],
+			"cold": [
+				"Their champion comes for you. Perhaps you deserve it.",
+				"You could still be on its side, you know."
+			],
+			"hostile": [
+				"Even their hero hunts you now. Good."
+			]
+		},
+		"rival_carrion": {
+			"corrupt": [
+				"Another like you. Hungrier. Show it who we chose.",
+				"Carrion. A scavenger. Eat it."
+			],
+			"neutral": [
+				"Something else is hunting in your city. Take its power.",
+				"A rival harvester. Not one of ours."
+			],
+			"cold": [
+				"A killer comes for you. A real one. Stop it, if you're so good.",
+				"You told yourself you protect them. Here's your chance."
+			],
+			"hostile": [
+				"Carrion. It does what you refuse to. Kill it if you dare."
+			]
+		},
+		"absorb": {
+			"corrupt": [
+				"Delicious. All of it, yours.",
+				"Now you are more than they were."
+			],
+			"neutral": [
+				"Absorbed. You are stronger.",
+				"Its power is yours now."
+			],
+			"cold": [
+				"You take even from them.",
+				"Stronger. For what?"
+			],
+			"hostile": [
+				"You grow. We notice."
+			]
 		}
 	}
 }

@@ -19,7 +19,8 @@
 		"max_health": 400.0,
 		"regen_delay_s": 4.0,
 		"regen_per_s": 40.0,
-		"respawn_s": 3.0
+		"respawn_s": 3.0,
+		"damage_taken_k": 1.0
 	},
 	"feel": {
 		"hitstop_scale": 0.05,
@@ -427,5 +428,27 @@
 		"cooldown_s": 6.0,
 		"search_m": 35.0,
 		"search_speed": 1.6
+	},
+	"rival": {
+		"_doc": "Rival supers (Rival, RivalDirector). health_j: blows' energy its pool absorbs before it breaks; armour: share of each blow its body takes meanwhile. from_stars/every_s: when one comes. absorb: hold E over the body.",
+		"paragon_from": 40.0,
+		"health_j": 160000.0,
+		"armour": 0.06,
+		"speed": 9.0,
+		"leap_from_m": 24.0,
+		"throw_cd_s": 3.5,
+		"punch_cd_s": 1.1,
+		"throw_reach_m": 14.0,
+		"throw_damage": 70.0,
+		"punch_damage": 35.0,
+		"punch_push": 16.0,
+		"slam_m": 7.0,
+		"slam_damage": 60.0,
+		"from_stars": 3,
+		"every_s": 300.0,
+		"first_after_s": 120.0,
+		"absorb_m": 3.0,
+		"absorb_s": 1.6,
+		"essence": 300
 	}
 }

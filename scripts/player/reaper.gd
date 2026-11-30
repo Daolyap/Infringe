@@ -481,6 +481,7 @@ func take_damage(amount: float, from: Vector3) -> void:
 	if down or amount <= 0.0:
 		return
 	set_disguised(false, "hurt")
+	amount *= Tuning.number("player.damage_taken_k", 1.0)
 	health = maxf(0.0, health - amount)
 	_regen_wait = Tuning.number("player.regen_delay_s", 4.0)
 	add_shake(minf(0.02 + amount / 2000.0, 0.06))

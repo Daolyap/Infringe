@@ -22,6 +22,8 @@ var busy := false          ## a beam transition is running
 var pending := {}          ## the accepted assignment: {"id", "seed"}
 var essence := 0
 var augments: Dictionary = {}
+## Rivals whose power you took (RivalDirector): permanent perks.
+var absorbed: Array = []
 var ship: Mothership
 var terminal: ShipTerminal
 var debrief: Debrief
@@ -56,6 +58,7 @@ func _ready() -> void:
 	var prof := Profile.read()
 	essence = int(prof.get("essence", 0))
 	augments = prof.get("augments", {})
+	absorbed = (prof.get("absorbed", []) as Array).duplicate()
 	Synth.sweep()  # render now, not on the first descent
 	ship = Mothership.new()
 	ship.name = "Mothership"
@@ -108,6 +111,7 @@ func save() -> void:
 	var prof := Profile.read()
 	prof["essence"] = essence
 	prof["augments"] = augments
+	prof["absorbed"] = absorbed
 	Profile.write(prof)
 
 
@@ -257,7 +261,7 @@ func _whoosh(at: Vector3) -> void:
 
 ## Augments into tuning, and into the Reaper's health now.
 func apply_augments() -> void:
-	Augments.apply(augments)
+	Augments.apply(augments, absorbed)
 	if _player:
 		_player.max_health = Tuning.number("player.max_health", 400.0)
 		_player.health = _player.max_health

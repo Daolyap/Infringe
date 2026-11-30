@@ -114,8 +114,8 @@ func _gather() -> void:
 		var col: Object = h["collider"]
 		if col is SegmentBody:
 			var rd := (col as SegmentBody).ragdoll
-			if _held.has(rd.get_instance_id()):
-				continue
+			if _held.has(rd.get_instance_id()) or float(rd.get_meta("armour", 1.0)) < 1.0:
+				continue  # a rival resists the beam until it's broken
 			Conscience.blame(rd)
 			rd.go_physical()
 			rd.knock_out(2.0)
