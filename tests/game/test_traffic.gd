@@ -93,3 +93,28 @@ func test_runs_down_someone_in_the_road() -> void:
 	check(pos.x > 1031.0 or not v.ragdoll.is_alive(), "hit by the car")
 	check(main.conscience.morality.value == 0.0, "not your doing: no corruption")
 	Tuning.reload()
+
+
+## Police arrive by cruiser: it drives in, parks short of you and two
+## officers get out.
+func test_cruiser_drives_in_and_unloads() -> void:
+	var main := await _main()
+	var tr := main.city.traffic
+	var disp := main.get_node("Dispatch") as Dispatch
+	var before := disp.officers.size()
+	var car: Variant = disp.send_cruiser(main.player.global_position)
+	check(car != null, "a cruiser is sent")
+	if car == null:
+		return
+	var c := car as Traffic.Car
+	var d0 := Vector2(c.body.global_position.x - City.START.x, c.body.global_position.z - City.START.z).length()
+	for i in 1500:
+		await ticks(1)
+		if c.arrived:
+			break
+	var d1 := Vector2(c.body.global_position.x - City.START.x, c.body.global_position.z - City.START.z).length()
+	note("from %.0f m to %.0f m" % [d0, d1])
+	check(c.arrived, "it arrived")
+	check(d1 < d0 - 20.0, "drove toward you")
+	await ticks(3)
+	check(disp.officers.size() == before + 2, "two officers got out (%d)" % (disp.officers.size() - before))

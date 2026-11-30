@@ -5,6 +5,7 @@ extends Node3D
 ## street lamps (one MultiMesh + one compound collider), parked cars (frozen
 ## until something hits them).
 
+var _props: MeshInstance3D
 var spec: Dictionary
 var street_mat: Material
 var facade_mat: Material
@@ -40,9 +41,20 @@ func build() -> void:
 		buildings.append(cb)
 	rebuild_trim()
 	_lamps(spec["lamps"])
-	StreetProps.build(self, spec)
+	_props = StreetProps.build(self, spec)
 	for car: Dictionary in spec["cars"]:
 		_car(car["pos"], car["yaw"])
+
+
+## The street props again, without what has been broken (PropBody.smash).
+func rebuild_props() -> void:
+	if is_instance_valid(_props):
+		_props.queue_free()
+	var old := get_node_or_null("PropBody")
+	if old:
+		old.name = "PropBodyOld"
+		old.queue_free()
+	_props = StreetProps.build(self, spec)
 
 
 ## Every intact building's trim (BuildingTrim) as ONE mesh for the block.

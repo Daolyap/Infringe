@@ -84,7 +84,7 @@ func target(reach: float) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir * reach, 1 | 2 | 4 | 64)
 	q.exclude = [reaper.get_rid()]
 	var hit := space.intersect_ray(q)
-	if not hit.is_empty() and (hit["collider"] is RigidBody3D or hit["collider"] is CityBuilding):
+	if not hit.is_empty() and (hit["collider"] is RigidBody3D or hit["collider"] is CityBuilding or hit["collider"] is PropBody):
 		return hit
 	var sq := PhysicsShapeQueryParameters3D.new()
 	var sphere := SphereShape3D.new()
@@ -112,6 +112,14 @@ func punch(energy: float) -> bool:
 	var col: Object = t["collider"]
 	var at: Vector3 = t["position"]
 	_wake(at)
+	if col is PropBody:
+		# Street furniture and trees break loose (and fly).
+		if energy >= Tuning.number("strength.prop_break_j", 1500.0):
+			(col as PropBody).smash(at, 0.6, dir * (4.0 + energy / 1500.0), 1)
+		reaper.add_shake(0.015)
+		_hitstop(Tuning.number("strength.punch_hitstop_ms", 45.0) * 0.5)
+		punched.emit(col, energy, at)
+		return true
 	if col is CityBuilding:
 		# An intact building breaks up into structure; the blow smashes through.
 		if energy >= Tuning.number("strength.shatter_j", 6000.0) * 0.5:
@@ -159,6 +167,11 @@ func punch(energy: float) -> bool:
 
 func grab() -> bool:
 	var t := target(Tuning.number("strength.grab_reach", 4.0))
+	if not t.is_empty() and t["collider"] is PropBody:
+		# Rip it out of the ground: a tree, a bench, a bin, a lamp.
+		var torn := (t["collider"] as PropBody).rip(t["position"])
+		if torn:
+			t = {"collider": torn, "position": torn.global_position}
 	if t.is_empty() or not (t["collider"] is RigidBody3D):
 		return false
 	var rb := t["collider"] as RigidBody3D
@@ -258,8 +271,14 @@ func shockwave(centre: Vector3, speed: float, scale: float) -> void:
 	q.collision_mask = 1 | 2 | 4 | 64
 	q.exclude = [reaper.get_rid()]
 	var nearest := {}  # ragdoll -> [segment body, distance]
+	var props_hit := {}
 	for h in space.intersect_shape(q, 256):
 		var col: Object = h["collider"]
+		if col is PropBody:
+			if scale >= 0.6 and not props_hit.has(col):
+				props_hit[col] = true
+				(col as PropBody).smash(centre, radius * 0.7, Vector3.UP * 4.0, 4)
+			continue
 		if col is SegmentBody:
 			var sb := col as SegmentBody
 			var d := sb.global_position.distance_to(centre)

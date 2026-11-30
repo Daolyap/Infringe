@@ -83,10 +83,17 @@ func _update_siren(eye: Vector3, dt: float) -> void:
 			if d < bd:
 				bd = d
 				best = p
-	var want := clampf(stars / 3.0, 0.0, 1.0) if stars > 0 and best != null else 0.0
+	# A cruiser on its way is louder and takes the siren first.
+	var at := best.ragdoll.home.origin + Vector3.UP * 2.0 if best else Vector3.INF
+	for car: Node3D in get_tree().get_nodes_in_group("siren_car"):
+		var d := car.global_position.distance_to(eye)
+		if d < bd + 30.0:
+			bd = d - 30.0
+			at = car.global_position + Vector3.UP * 1.8
+	var want := clampf(stars / 3.0, 0.0, 1.0) if stars > 0 and at != Vector3.INF else 0.0
 	_siren_gain = lerpf(_siren_gain, want, 1.0 - exp(-dt * 0.8))
-	if _siren_gain > 0.01 and _siren.stream and best:
-		_siren.global_position = best.ragdoll.home.origin + Vector3.UP * 2.0
+	if _siren_gain > 0.01 and _siren.stream and at != Vector3.INF:
+		_siren.global_position = at
 		_siren.volume_db = float(Sfx.def_of("siren").get("volume_db", -8.0)) + linear_to_db(_siren_gain)
 		if not _siren.playing:
 			_siren.play()

@@ -169,7 +169,8 @@
 		"slam_j_per_mps": 300.0,
 		"slam_throw_mps": 16.0,
 		"thrown_ko_s": 3.0,
-		"thrown_impact_k": 6.0
+		"thrown_impact_k": 6.0,
+		"prop_break_j": 1500.0
 	},
 	"crowd": {
 		"run_min": 3.8,
@@ -256,7 +257,10 @@
 		"swat_spread_mult": 0.7,
 		"swat_burst": 5,
 		"swat_engage_m": 45.0,
-		"round_j": 700.0
+		"round_j": 700.0,
+		"cruiser_share": 0.6,
+		"cruiser_speed": 17.0,
+		"cruiser_stop_m": 26.0
 	},
 	"tk": {
 		"reach": 45.0,

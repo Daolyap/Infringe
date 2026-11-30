@@ -17,6 +17,16 @@ const NEEDLES := [Color(0.11, 0.22, 0.13), Color(0.13, 0.25, 0.15)]
 
 static var _mat: StandardMaterial3D
 static var _water: StandardMaterial3D
+## While building: subtracted from collider positions (debris builds around
+## its own origin), and the item key colliders are tagged with.
+static var _off := Vector3.ZERO
+static var _item := ""
+## Debris mass by type (kg); a type missing here doesn't break.
+const MASS := {"tree": 350.0, "bench": 60.0, "bin": 25.0, "hydrant": 90.0, "shelter": 180.0, "light": 120.0,
+	"planter": 700.0, "monument": 4000.0, "container": 2400.0}
+## Rough footprint radius by type, for what a blow reaches.
+const REACH := {"tree": 0.5, "bench": 1.0, "bin": 0.4, "hydrant": 0.3, "shelter": 1.9, "light": 0.3,
+	"planter": 0.9, "monument": 1.7, "container": 3.0}
 
 
 static func materials() -> Array[Material]:
@@ -39,12 +49,23 @@ static func build(parent: Node3D, spec: Dictionary) -> MeshInstance3D:
 	var water := SurfaceTool.new()
 	water.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var any_water := false
-	var body := StaticBody3D.new()
+	var body := PropBody.new()
 	body.name = "PropBody"
+	body.chunk = parent
 	parent.add_child(body)
-	for t: Dictionary in spec["trees"]:
-		_tree(st, body, t)
-	for p: Dictionary in spec["props"]:
+	var broken: Dictionary = spec.get("broken", {})
+	_off = Vector3.ZERO
+	var trees: Array = spec["trees"]
+	for i in trees.size():
+		_item = "t%d" % i
+		if not broken.has(_item):
+			_tree(st, body, trees[i])
+	var props: Array = spec["props"]
+	for i in props.size():
+		var p: Dictionary = props[i]
+		_item = "p%d" % i
+		if broken.has(_item):
+			continue
 		if p["type"] == "pond":
 			# A rounded pond (a 14-sided disc) with a stone edge.
 			var ps: Vector3 = p["size"]
@@ -70,22 +91,77 @@ static func build(parent: Node3D, spec: Dictionary) -> MeshInstance3D:
 	return mi
 
 
-static func _collider(body: StaticBody3D, c: Vector3, size: Vector3, yaw := 0.0) -> void:
+static func _collider(body: PhysicsBody3D, c: Vector3, size: Vector3, yaw := 0.0) -> void:
 	var cs := CollisionShape3D.new()
 	var b := BoxShape3D.new()
 	b.size = size
 	cs.shape = b
+	cs.set_meta("item", _item)
 	body.add_child(cs)
-	cs.global_transform = Transform3D(Basis(Vector3.UP, yaw), c)
+	cs.transform = Transform3D(Basis(Vector3.UP, yaw), c)  # c is already relative to _off
 
 
-static func _tree(st: SurfaceTool, body: StaticBody3D, t: Dictionary) -> void:
+## The item a spec key names ("t3": a tree, "p5": a prop), or {}.
+static func item(spec: Dictionary, key: String) -> Dictionary:
+	var list: Array = spec["trees"] if key.begins_with("t") else spec["props"]
+	var i := int(key.substr(1))
+	return list[i] if i >= 0 and i < list.size() else {}
+
+
+static func type_of(key: String, it: Dictionary) -> String:
+	return "tree" if key.begins_with("t") else str(it.get("type", ""))
+
+
+## A broken-off item as a rigid body under `parent`, at the item's place,
+## built from the same geometry. Trees topple away from `push`.
+static func debris(parent: Node, key: String, it: Dictionary, push: Vector3) -> RigidBody3D:
+	var typ := type_of(key, it)
+	var at: Vector3 = it["pos"]
+	var rb := RigidBody3D.new()
+	rb.name = "Prop_" + typ
+	rb.mass = float(MASS.get(typ, 100.0))
+	parent.add_child(rb)
+	rb.global_transform = Transform3D(Basis(), at)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_off = at
+	_item = key
+	if typ == "tree":
+		_tree(st, rb, it)
+		var h: float = it["h"]
+		var r: float = it["r"]
+		var cs := CollisionShape3D.new()
+		var sp := SphereShape3D.new()
+		sp.radius = r * 0.85
+		cs.shape = sp
+		cs.position = Vector3(0, 0.15 + h * (0.45 if it["kind"] == "leafy" else 0.3) + r * 0.6, 0)
+		rb.add_child(cs)
+	else:
+		_prop(st, rb, it)
+	_off = Vector3.ZERO
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = materials()[0]
+	mi.position = -at
+	rb.add_child(mi)
+	var flat := Vector3(push.x, 0.0, push.z)
+	rb.linear_velocity = push * (120.0 / maxf(rb.mass, 30.0)) + Vector3.UP * 1.5
+	if typ == "tree" and flat.length() > 0.01:
+		# Topple: spin about the horizontal axis across the blow.
+		rb.angular_velocity = flat.normalized().cross(Vector3.DOWN) * -1.6
+	return rb
+
+
+static func _tree(st: SurfaceTool, body: PhysicsBody3D, t: Dictionary) -> void:
 	var p: Vector3 = t["pos"]
 	var h: float = t["h"]
 	var r: float = t["r"]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(t["seed"])
 	var trunk_h := h * (0.45 if t["kind"] == "leafy" else 0.3)
+	if _off != Vector3.ZERO:
+		p -= _off
 	_prism(st, p + Vector3(0, 0.15, 0), 0.16 + r * 0.03, 0.1, trunk_h, 6, BARK)
 	_collider(body, p + Vector3(0, 0.15 + trunk_h * 0.5, 0), Vector3(0.35, trunk_h, 0.35))
 	if t["kind"] == "conifer":
@@ -102,8 +178,8 @@ static func _tree(st: SurfaceTool, body: StaticBody3D, t: Dictionary) -> void:
 			_lump(st, c, r * rng.randf_range(0.55, 0.8), green * rng.randf_range(0.85, 1.15), rng)
 
 
-static func _prop(st: SurfaceTool, body: StaticBody3D, p: Dictionary) -> void:
-	var at: Vector3 = (p["pos"] as Vector3) + Vector3(0, 0.15, 0)
+static func _prop(st: SurfaceTool, body: PhysicsBody3D, p: Dictionary) -> void:
+	var at: Vector3 = (p["pos"] as Vector3) + Vector3(0, 0.15, 0) - _off
 	var yaw: float = p.get("yaw", 0.0)
 	var b := Basis(Vector3.UP, yaw)
 	match str(p["type"]):

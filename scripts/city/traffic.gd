@@ -8,6 +8,11 @@ extends Node3D
 ## a wreck from then on: a normal rigid body, handed to PhysicsLod.
 ## Far cars are dropped and new ones join out of sight. Numbers: "traffic".
 ##
+## Police cruisers (Dispatch) are cars too: `goal` set, they drive faster,
+## turn toward it at junctions, stop short of it (`police.cruiser_stop_m`)
+## and call `on_arrive` (officers get out); then they stay parked, lights
+## flashing, until dropped far away or wrecked.
+##
 ## Roads run along x = k * CHUNK and z = k * CHUNK (CityGen); lanes sit
 ## `traffic.lane_m` to the right of the centre line.
 
@@ -21,6 +26,9 @@ class Car:
 	var junction := Vector3.INF
 	var blocked := 0.0
 	var wrecked := false
+	var goal := Vector3.INF      ## a cruiser's destination
+	var arrived := false
+	var on_arrive: Callable
 
 var cars: Array[Car] = []
 var _rng := RandomNumberGenerator.new()
@@ -35,9 +43,89 @@ func _ready() -> void:
 func driving() -> int:
 	var n := 0
 	for c in cars:
-		if not c.wrecked:
+		if not c.wrecked and c.goal == Vector3.INF:
 			n += 1
 	return n
+
+
+## Cruisers on their way (not yet arrived or wrecked).
+func cruisers_en_route() -> int:
+	var n := 0
+	for c in cars:
+		if c.goal != Vector3.INF and not c.wrecked and not c.arrived and is_instance_valid(c.body):
+			n += 1
+	return n
+
+
+## A police cruiser on a lane 80-150 m from `goal`, out of view where
+## possible, driving to it. `arrive` is called with the car when it stops.
+func spawn_cruiser(goal: Vector3, arrive: Callable) -> Car:
+	var city := get_parent() as City
+	var chunk := CityGen.CHUNK
+	for i in 16:
+		var along_x := _rng.randf() < 0.5
+		var k := roundi((goal.z if along_x else goal.x) / chunk) + _rng.randi_range(-1, 1)
+		var line := k * chunk
+		var t := (goal.x if along_x else goal.z) + (1.0 if _rng.randf() < 0.5 else -1.0) * _rng.randf_range(80.0, 150.0)
+		var m := fposmod(t, chunk)
+		if m < 14.0 or m > chunk - 14.0:
+			continue
+		var toward := signf((goal.x if along_x else goal.z) - t)
+		var dir := Vector3(toward, 0, 0) if along_x else Vector3(0, 0, toward)
+		var right := dir.cross(Vector3.UP)
+		var p := (Vector3(t, 0.0, line) if along_x else Vector3(line, 0.0, t)) + right * Tuning.number("traffic.lane_m", 3.5)
+		if city and city.reserved_at(p):
+			continue
+		if i < 10 and _seen(p):
+			continue
+		if not _lane_clear(p):
+			continue
+		var c := _add(p, dir, line, make_cruiser())
+		c.goal = goal
+		c.on_arrive = arrive
+		c.speed = Tuning.number("police.cruiser_speed", 17.0)
+		c.body.add_to_group("siren_car")
+		return c
+	return null
+
+
+## A cruiser: dark blue body, white cabin, a red/blue light bar that flashes
+## (and lights the street round it).
+static func make_cruiser() -> RigidBody3D:
+	var car := CityChunk.make_car(0)
+	var body_m := StandardMaterial3D.new()
+	body_m.albedo_color = Color(0.05, 0.07, 0.14)
+	body_m.metallic = 0.6
+	body_m.roughness = 0.3
+	var cab_m := StandardMaterial3D.new()
+	cab_m.albedo_color = Color(0.85, 0.86, 0.88)
+	cab_m.metallic = 0.4
+	cab_m.roughness = 0.35
+	var meshes := car.find_children("*", "MeshInstance3D", false, false)
+	if meshes.size() >= 2:
+		(meshes[0] as MeshInstance3D).material_override = body_m
+		(meshes[1] as MeshInstance3D).material_override = cab_m
+	var sh := preload("res://shaders/lightbar.gdshader")
+	for side in 2:
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.55, 0.16, 0.3)
+		var mi := MeshInstance3D.new()
+		mi.mesh = bm
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		m.set_shader_parameter("side", float(side))
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(-0.3 + side * 0.6, 1.66, -0.2)
+		car.add_child(mi)
+	var l := OmniLight3D.new()
+	l.name = "Flash"
+	l.omni_range = 14.0
+	l.light_energy = 0.0
+	l.position = Vector3(0, 2.0, -0.2)
+	car.add_child(l)
+	car.set_meta("cruiser", true)
+	return car
 
 
 func _eye() -> Vector3:
@@ -56,11 +144,19 @@ func _prof_physics_process(dt: float) -> void:
 	if _t <= 0.0:
 		_t = 0.5
 		_manage()
+	var flash := fmod(RealClock.ms() / 1000.0 * 2.2, 1.0)
 	for c in cars:
 		if c.wrecked or not is_instance_valid(c.body):
 			continue
+		if c.goal != Vector3.INF:
+			var fl := c.body.get_node_or_null("Flash") as OmniLight3D
+			if fl:
+				fl.light_color = Color(1.0, 0.1, 0.08) if flash < 0.5 else Color(0.15, 0.3, 1.0)
+				fl.light_energy = 3.0 if fmod(flash, 0.5) < 0.22 else 0.4
 		if not c.body.freeze:
 			_wreck(c)  # something unfroze it: a punch, a grab, a lift, a blast
+			continue
+		if c.arrived:
 			continue
 		_drive(c, dt)
 
@@ -73,12 +169,17 @@ func _manage() -> void:
 			continue
 		var d := c.body.global_position.distance_to(eye)
 		var far := d > Tuning.number("traffic.drop_m", 190.0)
-		var stuck := not c.wrecked and c.blocked > 6.0 and not _seen(c.body.global_position)
+		var stuck := not c.wrecked and not c.arrived and c.goal == Vector3.INF and c.blocked > 6.0 and not _seen(c.body.global_position)
 		if far or stuck:
 			c.body.queue_free()
 			continue
 		kept.append(c)
 	cars = kept
+	# Cruisers chase where you are now.
+	var pl := get_tree().get_first_node_in_group("player") as Node3D
+	for c in cars:
+		if c.goal != Vector3.INF and not c.arrived and pl:
+			c.goal = pl.global_position
 	var want := int(Tuning.number("traffic.cars", 14))
 	var tries := 0
 	while driving() < want and tries < 8:
@@ -134,9 +235,9 @@ func _lane_clear(p: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
-func _add(p: Vector3, dir: Vector3, line: float) -> Car:
+func _add(p: Vector3, dir: Vector3, line: float, body: RigidBody3D = null) -> Car:
 	var c := Car.new()
-	c.body = CityChunk.make_car(_rng.randi())
+	c.body = body if body else CityChunk.make_car(_rng.randi())
 	c.body.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	c.body.freeze = true
 	c.dir = dir
@@ -177,6 +278,12 @@ func _drive(c: Car, dt: float) -> void:
 		var roll := _rng.randf()
 		var right := c.dir.cross(Vector3.UP)
 		c.turn_to = c.dir if roll < 0.55 else (right if roll < 0.8 else -right)
+		if c.goal != Vector3.INF:
+			# A cruiser turns toward its goal once it is level with it.
+			var to := c.goal - junction
+			var ahead := to.dot(c.dir)
+			var side := to.dot(right)
+			c.turn_to = c.dir if ahead > absf(side) * 0.5 + 10.0 or absf(side) < 20.0 else (right if side > 0.0 else -right)
 	var carrot: Vector3
 	if c.turn_to != c.dir and to_j < lane + 5.0:
 		# Turning: aim at the far lane past the junction.
@@ -192,6 +299,17 @@ func _drive(c: Car, dt: float) -> void:
 		carrot = _lane_point(c, 8.0)
 	# Brake for what's ahead (you, people, cars, wrecks, rubble).
 	var cruise := Tuning.number("traffic.speed", 11.0)
+	if c.goal != Vector3.INF:
+		cruise = Tuning.number("police.cruiser_speed", 17.0)
+		var left := Vector2(c.goal.x - p.x, c.goal.z - p.z).length()
+		var stop := Tuning.number("police.cruiser_stop_m", 26.0)
+		cruise *= clampf((left - stop) / 25.0, 0.0, 1.0)
+		if left < stop + 1.0 or c.blocked > 1.5:
+			c.speed = 0.0
+			c.arrived = true
+			if c.on_arrive.is_valid():
+				c.on_arrive.call(c)
+			return
 	var fwd := Vector3(-sin(c.yaw), 0.0, -cos(c.yaw))
 	var gap := _clear_ahead(c, fwd)
 	var target := cruise if gap > 14.0 else cruise * clampf((gap - 4.0) / 10.0, 0.0, 1.0)
@@ -251,6 +369,7 @@ func _run_down(c: Car, fwd: Vector3) -> void:
 
 func _wreck(c: Car) -> void:
 	c.wrecked = true
+	c.body.remove_from_group("siren_car")
 	var lod := get_tree().get_first_node_in_group("physics_lod") as PhysicsLod
 	if lod:
 		var one: Array[RigidBody3D] = [c.body]

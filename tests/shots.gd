@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell"]
 
 
 static func names() -> PackedStringArray:
@@ -243,6 +243,46 @@ static func build(scenario: String, root: Node) -> Callable:
 			r.head.rotation.x = deg_to_rad(-4.0)
 			return func(_t: float) -> void:
 				r.health = maxf(r.health, 200.0)
+		if scenario == "city_fell":
+			# A street tree knocked down, mid-fall, a bench thrown beside it.
+			var best: Array = []
+			for cc: Vector2i in main.city.chunks:
+				var ch0 := main.city.chunks[cc] as CityChunk
+				var trees0: Array = ch0.spec["trees"]
+				for i0 in trees0.size():
+					var tp: Vector3 = trees0[i0]["pos"]
+					var d0 := Vector2(tp.x - r.global_position.x, tp.z - r.global_position.z).length()
+					if d0 > 8.0 and (best.is_empty() or d0 < float(best[0])):
+						best = [d0, ch0, tp]
+			if best.is_empty():
+				return Callable()
+			var tpos: Vector3 = best[2]
+			var to0 := tpos - r.global_position
+			r.global_position = tpos - to0.normalized() * 9.0 + Vector3.UP * 0.1
+			r.rotation.y = atan2(-to0.x, -to0.z)
+			r.head.rotation.x = deg_to_rad(8.0)
+			var side := to0.normalized().cross(Vector3.UP)
+			var fell := [false]
+			return func(t: float) -> void:
+				if t > 0.05 and not fell[0]:
+					fell[0] = true
+					((best[1] as CityChunk).get_node("PropBody") as PropBody).smash(tpos + Vector3.UP, 0.5, side * 5.0, 1)
+		if scenario == "city_cruiser":
+			# A cruiser parked across the street ahead, lights going, two officers out.
+			main.conscience.heat.add(2.0)
+			var tr := main.city.traffic
+			var street := main.city.nearest_street(r.global_position + Vector3(0, 0, -14))
+			var road := Vector3(roundf(street.x / CityGen.CHUNK) * CityGen.CHUNK, 0.0, street.z)
+			var c := tr._add(road + Vector3(-3.5, 0.02, 0), Vector3(0, 0, -1), road.x, Traffic.make_cruiser())
+			c.goal = road
+			c.arrived = true
+			c.body.add_to_group("siren_car")
+			(main.get_node("Dispatch") as Dispatch)._unload(c.body)
+			r.global_position = road + Vector3(-1.0, 0.1, 13.0)
+			r.rotation.y = 0.0
+			r.head.rotation.x = deg_to_rad(-6.0)
+			return func(_t: float) -> void:
+				r.health = r.max_health
 		if scenario == "city_specimen" or scenario == "city_descend":
 			return _assignment_shot(scenario, main, r, it)
 		return Callable()

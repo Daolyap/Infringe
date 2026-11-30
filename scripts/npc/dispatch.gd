@@ -64,8 +64,15 @@ func _process(dt: float) -> void:
 	if _t > 0.0 or calm:
 		return
 	_t = Tuning.number("police.spawn_every_s", 2.5)
-	if alive() < wanted():
-		spawn_near()
+	var traffic := get_tree().get_first_node_in_group("traffic") as Traffic
+	var coming := traffic.cruisers_en_route() * 2 if traffic else 0
+	if alive() + coming < wanted():
+		# Most arrive by car (two to a cruiser); some on foot from round a corner.
+		if traffic and _rng.randf() < Tuning.number("police.cruiser_share", 0.6) and wanted() - alive() - coming >= 2:
+			if send_cruiser(player.global_position) == null:
+				spawn_near()
+		else:
+			spawn_near()
 
 
 ## One officer at street level around the player, preferably out of view.
@@ -111,6 +118,41 @@ func spawn_near() -> Police:
 	officers.append(cop)
 	Sfx.at(cop, "siren", best)
 	return cop
+
+
+## A cruiser to `at`: when it stops, two officers get out beside it.
+func send_cruiser(at: Vector3) -> Object:
+	var traffic := get_tree().get_first_node_in_group("traffic") as Traffic
+	if traffic == null:
+		return null
+	return traffic.spawn_cruiser(at, func(c: Traffic.Car) -> void: _unload.call_deferred(c.body))
+
+
+func _unload(car: RigidBody3D) -> void:
+	if not is_instance_valid(car):
+		return
+	var space := car.get_world_3d().direct_space_state
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var parent := get_tree().get_first_node_in_group("city") as Node
+	if parent == null:
+		parent = get_parent()
+	var swat_k := 0.0
+	if _conscience:
+		swat_k = clampf(float(_conscience.heat.stars() - int(Tuning.number("police.swat_from_stars", 3)) + 1) / 3.0, 0.0, 1.0)
+	for side: float in [-1.0, 1.0]:
+		var p := car.global_transform * Vector3(side * 1.6, 0.0, 0.3)
+		p.y = car.global_position.y
+		if not Civilian.spot_is_clear(space, p):
+			p = car.global_transform * Vector3(side * 2.4, 0.0, 1.4)
+			p.y = car.global_position.y
+		var to := (player.global_position - p) if player else -car.global_basis.z
+		var xf := Transform3D(Basis(Vector3.UP, atan2(to.x, to.z)), p + Vector3.UP * 0.05)
+		var cop: Police
+		if _rng.randf() < swat_k:
+			cop = Police.spawn_officer(parent, xf, _rng, "police", Police.SWAT, "swat")
+		else:
+			cop = Police.spawn_officer(parent, xf, _rng)
+		officers.append(cop)
 
 
 func clear() -> void:

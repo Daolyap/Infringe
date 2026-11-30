@@ -324,6 +324,13 @@ func _ram(v: Vector3) -> void:
 					r._pending_impulses.append([b, throw_v * b.mass, Vector3.ZERO])
 			rammed.emit(r, e, sb.global_position)
 			hit_any = true
+		elif col is PropBody:
+			if _clock - float(_rammed.get(key, -9.0)) < 0.3:
+				continue
+			_rammed[key] = _clock
+			if (col as PropBody).smash(global_position + dir * 1.0, 1.4, dir * speed * 0.35, 2) > 0:
+				velocity *= 0.85
+				hit_any = true
 		elif col is CityBuilding:
 			if _clock - float(_rammed.get(key, -9.0)) < 0.5:
 				continue
