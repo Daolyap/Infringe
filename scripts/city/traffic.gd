@@ -149,6 +149,7 @@ static func make_truck() -> RigidBody3D:
 	car.add_child(l)
 	car.set_meta("cruiser", true)
 	car.set_meta("truck", true)
+	car.set_meta("police_vehicle", true)
 	return car
 
 
@@ -188,6 +189,7 @@ static func make_cruiser() -> RigidBody3D:
 	l.position = Vector3(0, 2.0, -0.2)
 	car.add_child(l)
 	car.set_meta("cruiser", true)
+	car.set_meta("police_vehicle", true)
 	return car
 
 

@@ -180,6 +180,11 @@ func abducted(r: Ragdoll, alive: bool) -> void:
 		_act("abduct", r)
 
 
+## A police vehicle blew up (Fires): the alert jumps; assignments count it.
+func vehicle_destroyed(at: Vector3) -> void:
+	_act("vehicle_kill", null, at)
+
+
 ## Someone broke and ran (once per person). Only scenarios care.
 func terrified(r: Ragdoll) -> void:
 	if role_of(r) == "civilian":

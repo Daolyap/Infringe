@@ -39,6 +39,7 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 | Break Their Guard | Kill 10-15 enforcers; the alert starts high | Sealed until "who you were" |
 | Specimen | Take the marked person **alive**: grab or lift them and hold on while the ship's beam locks on. Kill them and you fail | They go to the ship's tanks |
 | Panic | Make 25-35 people break and run; kill more than 8 and you fail | Fear without a massacre: a different verb |
+| Burn Their Response | Destroy 4-6 police vehicles: cruisers, army trucks, the helicopter | Sealed until "who you were"; uses burning cars |
 | Takedown (unsanctioned) | The old gang takedown; the harvesters didn't ask for it | Pays less |
 
 ### Story

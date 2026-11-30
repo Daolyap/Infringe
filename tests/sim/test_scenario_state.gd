@@ -93,3 +93,10 @@ func test_panic_counts_the_terrified_and_fails_on_a_massacre() -> void:
 	for i in 9:
 		m.note("innocent_kill")
 	check(m.state == "failed", "nine dead: failed (%s)" % m.state)
+
+
+func test_response_counts_vehicles() -> void:
+	var s := ScenarioState.new("response", 2)
+	for i in s.targets:
+		s.note("vehicle_kill")
+	check(s.state == "won", "enough vehicles burned: won")

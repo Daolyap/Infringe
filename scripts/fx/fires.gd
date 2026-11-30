@@ -220,6 +220,8 @@ func _explode(c: RigidBody3D) -> void:
 	var cs := get_tree().get_first_node_in_group("conscience") as Conscience
 	if cs:
 		cs.violence(at, radius + 2.0, 6.0)  # whoever this kills is on you
+		if c.has_meta("police_vehicle"):
+			cs.vehicle_destroyed(at)
 	# The shell: charred, thrown up and over.
 	c.remove_from_group("cars")
 	c.remove_from_group("siren_car")

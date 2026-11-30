@@ -50,3 +50,18 @@ func test_crash_burns_then_explodes_and_chains() -> void:
 	check(int(main.conscience.morality.counts.get("innocent_kill", 0)) > kills0, "on you")
 	check(not b.is_in_group("cars") or fires.burning() > 0, "the next car caught (chain)")
 	Tuning.reload()
+
+
+func test_police_vehicle_counts() -> void:
+	var main := await _main()
+	var fires := main.get_node("Fires") as Fires
+	var acts: Array = []
+	main.conscience.acted.connect(func(a: String, _p: Vector3) -> void: acts.append(a))
+	var c := Traffic.make_cruiser()
+	c.transform = Transform3D(Basis(), TestRange.GORE_PAD + Vector3(0, 0.05, -8))
+	main.world.add_child(c)
+	await ticks(2)
+	c.freeze = false
+	fires.hurt(c, 500.0)
+	await ticks(3)
+	check(acts.has("vehicle_kill"), "a police vehicle destroyed counts (%s)" % str(acts))

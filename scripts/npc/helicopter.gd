@@ -38,6 +38,7 @@ static func spawn(parent: Node, at: Vector3) -> Helicopter:
 func _ready() -> void:
 	add_to_group("helicopters")
 	add_to_group("cars")  # a crashed helicopter burns and blows like a car
+	set_meta("police_vehicle", true)
 	add_to_group("siren_car")  # carries the siren's position like a cruiser
 	_rng.seed = get_instance_id()
 	mass = 2400.0
