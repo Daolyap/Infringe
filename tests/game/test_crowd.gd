@@ -40,6 +40,8 @@ func test_civilians_flee_from_a_killing() -> void:
 func test_some_cower_and_the_hurt_limp() -> void:
 	Tuning.reload()
 	Tuning.set_value("crowd.cower_chance", 1.0)
+	Tuning.set_value("crowd.dive_chance", 0.0)  # close by, they'd otherwise dive
+	Tuning.set_value("crowd.stun_chance", 0.0)
 	var w := world()
 	var f := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
