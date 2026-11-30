@@ -66,7 +66,14 @@ func _process(dt: float) -> void:
 	for ev: String in _beds:
 		_gain[ev] = lerpf(float(_gain[ev]), float(want[ev]), k)
 		var g: float = _gain[ev]
-		(_beds[ev] as AudioStreamPlayer).volume_db = float(Sfx.def_of(ev).get("volume_db", -12.0)) + linear_to_db(maxf(g, 0.0001))
+		var bed := _beds[ev] as AudioStreamPlayer
+		bed.volume_db = float(Sfx.def_of(ev).get("volume_db", -12.0)) + linear_to_db(maxf(g, 0.0001))
+		# A silent bed stops (aboard the ship, out of the city): no playback
+		# kept alive for nothing; it picks up again when it's wanted.
+		if g < 0.003 and bed.playing:
+			bed.stop()
+		elif g >= 0.003 and not bed.playing and bed.stream:
+			bed.play()
 	_update_siren(eye, dt)
 
 

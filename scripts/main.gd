@@ -21,6 +21,8 @@ var voyage: Voyage
 
 func _ready() -> void:
 	InputSetup.ensure()
+	add_to_group("main")
+	get_tree().auto_accept_quit = false  # closing the window goes through quit_cleanly
 	Settings.enabled = Profile.enabled and not OS.has_environment("INF_FIXED_FPS")
 	Settings.load_all()
 	hitstop = HitStop.new()
@@ -195,6 +197,25 @@ func _process(_dt: float) -> void:
 	var ch := get_node_or_null("Crosshair")
 	if ch and ch.has_meta("canvas"):
 		(ch.get_meta("canvas") as Control).queue_redraw()
+
+
+## Quit without leaving sound playing: every player stops, a couple of frames
+## pass so the audio thread lets go of its playbacks, then the game exits
+## (a hard quit mid-mix reported "resources still in use at exit").
+func quit_cleanly() -> void:
+	for n in get_tree().root.find_children("*", "AudioStreamPlayer", true, false):
+		(n as AudioStreamPlayer).stop()
+	for n in get_tree().root.find_children("*", "AudioStreamPlayer3D", true, false):
+		(n as AudioStreamPlayer3D).stop()
+	AudioServer.set_bus_mute(0, true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		quit_cleanly()
 
 
 func _unhandled_input(event: InputEvent) -> void:

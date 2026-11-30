@@ -109,7 +109,13 @@ func _build() -> void:
 		if controls.visible:
 			settings_box.visible = false))
 	col.add_child(controls)
-	col.add_child(_button("Quit", func() -> void: get_tree().quit()))
+	col.add_child(_button("Quit", func() -> void:
+		var m := get_tree().get_first_node_in_group("main")
+		if m and m.has_method("quit_cleanly"):
+			get_tree().paused = false
+			m.call("quit_cleanly")
+		else:
+			get_tree().quit()))
 
 
 func _refresh() -> void:
