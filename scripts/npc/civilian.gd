@@ -132,7 +132,7 @@ func _prof_physics_process(dt: float) -> void:
 	_think_acc = 0.0
 	match state:
 		"calm":
-			_walk(Vector3.ZERO, 0.0, step)
+			_stroll(step)
 		"panic":
 			_panic(step)
 	_drive(dt)
@@ -140,6 +140,89 @@ func _prof_physics_process(dt: float) -> void:
 
 var _moan_t := 0.0
 var _screamed := false
+## Calm life (owner: "human unrealism"): people walk the pavements, pause,
+## turn back, carry on; in parks they wander. Never into the road.
+var _goal := Vector3.INF
+var _pause := 0.0
+var _walk_speed := 1.3
+
+
+func _stroll(dt: float) -> void:
+	if _pause > 0.0:
+		_pause -= dt
+		_walk(Vector3.ZERO, 0.0, dt)
+		return
+	var me := ragdoll.home.origin
+	if _goal == Vector3.INF or Vector2(_goal.x - me.x, _goal.z - me.z).length() < 1.0:
+		if _goal != Vector3.INF:
+			_pause = _rng.randf_range(Tuning.number("crowd.pause_min_s", 1.0), Tuning.number("crowd.pause_max_s", 7.0))
+			_goal = Vector3.INF
+			_walk(Vector3.ZERO, 0.0, dt)
+			return
+		_goal = _next_goal(me)
+		_walk_speed = _rng.randf_range(Tuning.number("crowd.walk_min", 1.1), Tuning.number("crowd.walk_max", 1.6))
+		if _goal == Vector3.INF:
+			_pause = 3.0
+			return
+	var to := _goal - me
+	to.y = 0.0
+	var dir := to.normalized()
+	# Feel ahead: slide along walls and furniture, give up on a blocked goal.
+	var space := ragdoll.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(me + Vector3.UP, me + Vector3.UP + dir * 1.6, WALL_MASK)
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty():
+		var n: Vector3 = hit["normal"]
+		n.y = 0.0
+		var along := dir - n * dir.dot(n)
+		if along.length() < 0.2:
+			_goal = Vector3.INF
+			_pause = 1.0
+			return
+		dir = along.normalized()
+	_walk(dir, _walk_speed, dt)
+
+
+## Somewhere to walk to: along the pavement this person is on (staying in
+## its band, off the road), or a spot in a park.
+func _next_goal(me: Vector3) -> Vector3:
+	var c := CityGen.CHUNK
+	var lx := fposmod(me.x, c)
+	var lz := fposmod(me.z, c)
+	var road := CityGen.ROAD * 0.5
+	var band_lo := road + 0.8
+	var band_hi := road + CityGen.PAVEMENT - 0.8
+	var near_x_edge := lx < band_hi + 0.5 or lx > c - band_hi - 0.5   # on a pavement running along z
+	var near_z_edge := lz < band_hi + 0.5 or lz > c - band_hi - 0.5   # on a pavement running along x
+	var city := get_tree().get_first_node_in_group("city") as City
+	if city and not near_x_edge and not near_z_edge:
+		# Inside a block (a park, a plaza): wander nearby.
+		var g := me + Vector3(_rng.randf_range(-18, 18), 0, _rng.randf_range(-18, 18))
+		g.x = clampf(g.x, me.x - lx + band_hi + 2.0, me.x - lx + c - band_hi - 2.0)
+		g.z = clampf(g.z, me.z - lz + band_hi + 2.0, me.z - lz + c - band_hi - 2.0)
+		return g
+	var dist := _rng.randf_range(8.0, 30.0) * (1.0 if _rng.randf() < 0.5 else -1.0)
+	var g := me
+	if near_x_edge and (not near_z_edge or _rng.randf() < 0.5):
+		# Walk along z; keep x in the pavement band of that edge.
+		var off := clampf(lx if lx < c * 0.5 else c - lx, band_lo, band_hi)
+		g.x = me.x - lx + (off if lx < c * 0.5 else c - off)
+		g.z = me.z + dist
+	else:
+		var off := clampf(lz if lz < c * 0.5 else c - lz, band_lo, band_hi)
+		g.z = me.z - lz + (off if lz < c * 0.5 else c - off)
+		g.x = me.x + dist
+	# Stay on this block's pavement: a walk across a junction would cross
+	# the road. Stop short of the corner instead.
+	var lo_x := me.x - lx + band_lo
+	var hi_x := me.x - lx + c - band_lo
+	var lo_z := me.z - lz + band_lo
+	var hi_z := me.z - lz + c - band_lo
+	g.x = clampf(g.x, lo_x, hi_x)
+	g.z = clampf(g.z, lo_z, hi_z)
+	if Vector2(g.x - me.x, g.z - me.z).length() < 2.0:
+		return Vector3.INF
+	return g
 
 
 ## Down and bleeding out (Ragdoll.dying): no more AI, just pain: cries that

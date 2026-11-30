@@ -187,7 +187,11 @@
     "cower_chance": 0.25,
     "cower_min_s": 2.0,
     "cower_max_s": 5.0,
-    "scream_chance": 0.6
+    "scream_chance": 0.6,
+    "walk_min": 1.1,
+    "walk_max": 1.6,
+    "pause_min_s": 1.0,
+    "pause_max_s": 7.0
   },
   "city": {
     "radius_chunks": 3,
