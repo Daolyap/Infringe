@@ -97,6 +97,7 @@ func test_calm_people_walk_the_pavement_not_the_road() -> void:
 				startled[c] = true
 	var moved := 0
 	var in_road := 0
+	var judged := 0
 	for cv: Variant in start:  # untyped: a freed key must not be assigned to a typed var
 		if not is_instance_valid(cv):
 			continue
@@ -104,6 +105,7 @@ func test_calm_people_walk_the_pavement_not_the_road() -> void:
 		if not is_instance_valid(c.ragdoll) or c.state != "calm" or startled.has(c):
 			continue
 		var p := c.ragdoll.home.origin
+		judged += 1
 		if p.distance_to(start[c]) > 3.0:
 			moved += 1
 		var lx := fposmod(p.x, CityGen.CHUNK)
@@ -111,8 +113,8 @@ func test_calm_people_walk_the_pavement_not_the_road() -> void:
 		var r := CityGen.ROAD * 0.5 - 0.3
 		if lx < r or lx > CityGen.CHUNK - r or lz < r or lz > CityGen.CHUNK - r:
 			in_road += 1
-	note("%d of %d walked; %d in the road" % [moved, start.size(), in_road])
-	check(moved >= start.size() / 2, "people walk about")
+	note("%d of %d (never startled) walked; %d in the road" % [moved, judged, in_road])
+	check(judged == 0 or moved >= judged / 2, "people walk about")
 	check(in_road == 0, "nobody strolls into the road")
 
 

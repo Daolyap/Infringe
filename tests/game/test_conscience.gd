@@ -35,7 +35,7 @@ func test_innocent_death_corrupts_and_heats() -> void:
 	c.ragdoll.take_hit("head", 12000.0, true, c.ragdoll.segment_position("head"), Vector3.BACK, Vector3.ZERO)
 	await ticks(5)
 	check(cs.morality.value >= Morality.base_delta("innocent_kill") - 0.01, "innocent kill corrupts (%.2f)" % cs.morality.value)
-	check(cs.heat.value > 0.3, "and draws heat (%.2f)" % cs.heat.value)
+	check(cs.heat.value > 0.0, "and draws heat, if little with nobody watching (%.2f)" % cs.heat.value)
 	check(felt.size() == 1 and felt[0] < -0.9, "a clean Reaper feels it as wrong (%s)" % str(felt))
 	var early := desens.drain()
 	await ticks(30)
@@ -100,3 +100,30 @@ func test_corruption_round_trips_through_the_profile() -> void:
 	n.from_dict(JSON.parse_string(JSON.stringify(prof))["morality"])
 	near(n.value, m.value, 0.001, "corruption restored")
 	check(not Profile.enabled, "tests never write the profile")
+
+
+## The alert rises with who saw it: a kill nobody sees barely registers; the
+## same kill in front of people raises it several times as much.
+func test_witnesses_raise_the_alert() -> void:
+	Tuning.reload()
+	var w := world()
+	_floor(w)
+	var cs := Conscience.new()
+	w.add_child(cs)
+	await ticks(2)
+	var lone := Civilian.spawn(w, Ragdoll.CIVILIANS[0], Transform3D(Basis(), Vector3(0, 0, 0)))
+	await ticks(10)
+	Conscience.blame(lone.ragdoll)
+	lone.ragdoll.take_hit("head", 12000.0, true, lone.ragdoll.segment_position("head"), Vector3.BACK, Vector3.ZERO)
+	await ticks(5)
+	var unseen := cs.heat.value
+	cs.heat.clear()
+	var victim := Civilian.spawn(w, Ragdoll.CIVILIANS[1], Transform3D(Basis(), Vector3(60, 0, 0)))
+	for i in 3:
+		Civilian.spawn(w, Ragdoll.CIVILIANS[i], Transform3D(Basis(), Vector3(60 + 3 + i * 2, 0, 4)))
+	await ticks(10)
+	Conscience.blame(victim.ragdoll)
+	victim.ragdoll.take_hit("head", 12000.0, true, victim.ragdoll.segment_position("head"), Vector3.BACK, Vector3.ZERO)
+	await ticks(5)
+	note("unseen %.3f, seen by three %.3f" % [unseen, cs.heat.value])
+	check(unseen > 0.0 and cs.heat.value > unseen * 3.0, "witnesses raise the alert")

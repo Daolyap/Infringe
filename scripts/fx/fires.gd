@@ -325,7 +325,10 @@ func _blast(at: Vector3, radius: float, own: RigidBody3D) -> void:
 		if k <= 0.0:
 			continue
 		var dir := ((sb.global_position - at).normalized() + Vector3.UP * 0.9).normalized()
-		r.take_hit(sb.segment, peak * k, false, sb.global_position, dir, dir * peak * k * 0.03)
+		# A blast hits the whole body: the chest takes it (a limb-only hit
+		# could leave someone standing two metres from an exploding car).
+		var seg := "torso_upper" if r.bodies.has("torso_upper") and not r.damage.destroyed.has("torso_upper") else sb.segment
+		r.take_hit(seg, peak * k, false, sb.global_position, dir, dir * peak * k * 0.03)
 		r.boost_impacts(3.0, 1.5)
 		for b: RigidBody3D in r.bodies.values():
 			if b.collision_layer != 0:

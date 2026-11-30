@@ -16,7 +16,7 @@ func _main() -> Main:
 func test_crash_burns_then_explodes_and_chains() -> void:
 	var main := await _main()
 	var fires := main.get_node("Fires") as Fires
-	Tuning.set_value("fire.burn_s", 0.5)
+	Tuning.set_value("fire.burn_s", 2.0)
 	var at := TestRange.GORE_PAD + Vector3(0, 0, -8)
 	var a := CityChunk.make_car(1)
 	a.transform = Transform3D(Basis(), at + Vector3(0, 6, 0))
@@ -25,8 +25,6 @@ func test_crash_burns_then_explodes_and_chains() -> void:
 	b.transform = Transform3D(Basis(), at + Vector3(4.5, 0.05, 0))
 	main.world.add_child(b)
 	var pad := (main.world as TestRange).get_node("GorePad") as GorePad
-	var who := pad.spawn_person(Transform3D(Basis(), at + Vector3(-3.5, 0.1, 0)))
-	who.set_meta("role", "civilian")
 	main.player.global_position = at + Vector3(0, 0.1, 30)
 	await ticks(2)
 	a.freeze = false
@@ -38,6 +36,12 @@ func test_crash_burns_then_explodes_and_chains() -> void:
 			burned = true
 			break
 	check(burned, "the crash set it burning")
+	# Someone standing beside it, wherever it came to rest.
+	await ticks(30)
+	var spot := a.global_position
+	spot.y = at.y + 0.1
+	var who := pad.spawn_person(Transform3D(Basis(), spot + Vector3(-2.5, 0, 0)))
+	who.set_meta("role", "civilian")
 	var kills0 := int(main.conscience.morality.counts.get("innocent_kill", 0))
 	for i in 240:
 		await ticks(1)

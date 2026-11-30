@@ -11,6 +11,8 @@ extends Node
 
 signal innocent_died(feel: float, at: Vector3)
 signal acted(act: String, at: Vector3)
+## After an act the alert weighs: how much it was seen (witness_k).
+signal witnessed(k: float)
 
 var morality := Morality.new()
 var heat := Heat.new()
@@ -122,11 +124,53 @@ func _act(what: String, r: Node3D = null, at := Vector3.ZERO) -> void:
 	if what == "":
 		return
 	if Morality.base_delta(what) != 0.0:
-		morality.act(what)
-	heat.act(what)
+		morality.act(what)  # what you did weighs the same, seen or not
 	if r is Ragdoll:
 		at = (r as Ragdoll).segment_position("torso_upper")
+	# The alert rises with who saw it.
+	var k := 1.0
+	if Heat.points(what) > 0.0 and at != Vector3.ZERO and is_inside_tree():
+		k = witness_k(at, r)
+		last_witnesses = k
+		witnessed.emit(k)
+	heat.act(what, k)
 	acted.emit(what, at)
+
+
+## How much the alert rises for something at `at`: nobody living in sight
+## -> `heat.unseen_k`; each civilian who sees it adds, officers count more
+## (`heat.police_witness`), up to 1.5. Night halves how far people see.
+## A few line-of-sight rays against the world, nearest people first.
+var last_witnesses := 1.0
+
+
+func witness_k(at: Vector3, victim: Node3D = null) -> float:
+	var reach := Tuning.number("heat.witness_m", 45.0) * lerpf(1.0, 0.5, Daylight.night) * lerpf(1.0, 0.7, Weather.wet)
+	var seen := []
+	for n in get_tree().get_nodes_in_group("ragdolls"):
+		var p := n as Ragdoll
+		if p == victim or not p.is_alive() or Conscience.role_of(p) == "":
+			continue
+		var d := p.home.origin.distance_to(at)
+		if d < reach:
+			seen.append([d, p])
+	seen.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	var space := get_viewport().find_world_3d().direct_space_state
+	var k := 0.0
+	var rays := 0
+	for e: Array in seen:
+		if rays >= int(Tuning.number("heat.witness_rays", 8)):
+			break
+		rays += 1
+		var p: Ragdoll = e[1]
+		var eye := p.home.origin + Vector3.UP * 1.6
+		var q := PhysicsRayQueryParameters3D.create(eye, at + Vector3.UP * 0.5, 1)
+		var pl := get_tree().get_first_node_in_group("player") as CollisionObject3D
+		if pl:
+			q.exclude = [pl.get_rid()]
+		if space.intersect_ray(q).is_empty():
+			k += Tuning.number("heat.police_witness", 0.6) if Conscience.role_of(p) == "police" else Tuning.number("heat.civilian_witness", 0.3)
+	return clampf(maxf(k, Tuning.number("heat.unseen_k", 0.2)), 0.0, 1.5)
 
 
 ## Taken up the ship's beam: the living are abducted (weighed like a cruel

@@ -14,6 +14,8 @@ var marker := Vector3.INF  ## a world point to point at (scenario target), INF =
 var aboard := false
 ## A key prompt above the crosshair ("E  Assignments"), empty for none.
 var prompt := ""
+var _seen_tag := ""
+var _seen_t := 0.0
 var _c: Control
 var _flash := 0.0        ## damage flash 0..1
 var _last_health := -1.0
@@ -38,6 +40,10 @@ func _ready() -> void:
 
 func _bind() -> void:
 	conscience = get_tree().get_first_node_in_group("conscience") as Conscience
+	if conscience:
+		conscience.witnessed.connect(func(k: float) -> void:
+			_seen_tag = "UNSEEN" if k <= Tuning.number("heat.unseen_k", 0.2) + 0.001 else "WITNESSED"
+			_seen_t = 1.8)
 	player = get_tree().get_first_node_in_group("player")
 
 
@@ -56,6 +62,7 @@ func toast(text: String, seconds := 2.5) -> void:
 
 func _process(dt: float) -> void:
 	_toast_t = maxf(0.0, _toast_t - dt)
+	_seen_t = maxf(0.0, _seen_t - dt)
 	_sub_t = maxf(0.0, _sub_t - dt)
 	_sub_age += dt
 	var h := _health()
@@ -230,6 +237,10 @@ func _draw_corruption(s: Vector2) -> void:
 		col = Color(0.6, 0.6, 0.6).lerp(Color(0.85, 0.1, 0.08), (t - 0.5) * 2.0)
 	_c.draw_rect(Rect2(x0 + w * t - 2.0, y - 5.0, 4.0, 10.0), Color(col, 0.9))
 	_text(ThemeDB.fallback_font, "RESONANCE", Vector2(x0 + w * 0.5, y + 16.0), 10, Color(TECH, 0.45))
+	if _seen_t > 0.0:
+		var a := clampf(_seen_t * 2.0, 0.0, 1.0)
+		var tag_col := Color(TECH, a) if _seen_tag == "UNSEEN" else Color(1.0, 0.4, 0.35, a)
+		_text(ThemeDB.fallback_font, _seen_tag, Vector2(x0 + w * 0.5, y + 34.0), 13, tag_col)
 
 
 ## A diamond over the target, or at the screen edge pointing to it, with the distance.

@@ -61,6 +61,7 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 - An alien threat arc, top right, labelled DORMANT, STIRRING, HUNTED, MOBILISED, MARTIAL, TOTAL.
 - Your corruption shows as a thin "Resonance" line under it.
 - **Police come in cruisers:** dark cars with a flashing red and blue light bar that lights the street. They drive in through the streets, park short of you, and two officers get out. The siren rides the nearest cruiser.
+- **Witnesses:** the alert rises with who sees what you do. A kill nobody living can see barely registers ("UNSEEN" under the alert), an officer watching counts double, and at night or in the rain people see less far. You can harvest quietly. Your corruption still counts every deed, seen or not.
 - **SWAT** from alert 3.
 - **From MARTIAL, a police helicopter** circles you with a searchlight (you see the beam at night) and a marksman in the door. Punch it, lift it, beam it or ram it and it comes down spinning; its crew die in the crash (on you).
 - **At TOTAL, the army:** soldiers in olive drab with rifles (better shots, harder hits) arrive four at a time in armoured trucks with an amber beacon.
