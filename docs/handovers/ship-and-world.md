@@ -5,7 +5,8 @@ This round follows your direction: drop the GTA wanted look for alien tech, buil
 **Play-test: today, 18:00.** Everything is on the branch `claude/determined-mendel-lgrxjy` (draft PR Daolyap/Infringe#1).
 
 ## Getting the build
-- **Easiest:** on GitHub, open Actions, then the latest green "CI" run on the branch `claude/determined-mendel-lgrxjy`. Download the **Infringe-windows** artifact, unzip it, and run `Infringe.exe`. Use `Infringe.console.exe` if you want to see log output.
+- **Easiest:** the zip sent with this handover, `Infringe-windows-0.0.1-a91f425.zip` (it matches commit a91f425). Unzip it and run `Infringe.exe`. Use `Infringe.console.exe` if you want to see log output.
+- **CI artifact:** not available today. CI builds and checks the Windows zip on every push (green), but the account's GitHub artifact storage quota is full ("Artifact storage quota has been hit"), so the upload is skipped. Deleting old artifacts (repository Settings or Actions) frees space once GitHub recalculates, which takes 6-12 hours. I haven't deleted anything.
 - **From the repository:** pull the branch, then run `tools/build windows` (in Git Bash or WSL). It writes `build/windows/Infringe.exe`.
 - **To see the first-launch intro again,** or to start your corruption, essence and specimens fresh: quit, delete `%APPDATA%\Godot\app_userdata\Infringe\infringe_profile.json`, and launch again. Settings live in `infringe_settings.json` in the same folder.
 - **Debug and tools:**
