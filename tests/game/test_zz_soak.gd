@@ -74,7 +74,7 @@ func test_soak() -> void:
 	Prof.enabled = true
 	Prof.reset()
 	while t < total:
-		var phase := (t / 60) % 20  # a new act every second, 20 s cycle
+		var phase := (t / 60) % 26  # a new act every second, 26 s cycle
 		it["primary"] = false
 		it["secondary"] = false
 		it["use"] = false
@@ -100,6 +100,18 @@ func test_soak() -> void:
 			12:
 				it["power"] = 2
 				it["primary"] = (t % 20) < 3  # fling
+			14, 15:
+				it["power"] = 4
+				it["primary"] = true  # heat vision
+			16, 17:
+				it["power"] = 5
+				it["primary"] = true  # frost
+			18:
+				it["power"] = 1
+				it["primary"] = (t % 30) < 15  # punch the statues
+			19, 20:
+				it["power"] = 6
+				it["primary"] = true  # lightning
 			13:
 				if t % 60 == 0:
 					for n in tree.get_nodes_in_group("cars"):

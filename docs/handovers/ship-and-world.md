@@ -2,7 +2,32 @@
 
 This round follows your direction: drop the GTA wanted look for alien tech, build a ship where assignments are given (Destroy All Humans, more violent), and keep building out the world and core systems without stopping to ask you to test.
 
-**No test is requested.** This page is here for when you decide to play. Everything is on the branch `claude/determined-mendel-lgrxjy` (draft PR Daolyap/Infringe#1). CI builds the Windows zip on every push (the `Infringe-windows` artifact).
+**Play-test: today, 18:00.** Everything is on the branch `claude/determined-mendel-lgrxjy` (draft PR Daolyap/Infringe#1).
+
+## Getting the build
+- **Easiest:** on GitHub, open Actions, then the latest green "CI" run on the branch `claude/determined-mendel-lgrxjy`. Download the **Infringe-windows** artifact, unzip it, and run `Infringe.exe`. Use `Infringe.console.exe` if you want to see log output.
+- **From the repository:** pull the branch, then run `tools/build windows` (in Git Bash or WSL). It writes `build/windows/Infringe.exe`.
+- **To see the first-launch intro again,** or to start your corruption, essence and specimens fresh: quit, delete `%APPDATA%\Godot\app_userdata\Infringe\infringe_profile.json`, and launch again. Settings live in `infringe_settings.json` in the same folder.
+- **Debug and tools:**
+  - **F1** debug menu:
+    - World: time of day, weather, ignite the nearest car;
+    - Rivals: send one now;
+    - Ship: board or descend at once;
+    - Ship: +500 essence;
+    - Scenario: start any assignment.
+  - **F2** tuning panel; **F3** performance overlay.
+  - **Esc** pause menu: Settings (sensitivity, field of view, volumes, fullscreen, V-sync), Controls, Recall to the ship.
+
+## Since this page was first written (today)
+- **Settings** in the pause menu.
+- **Powers 4-6:** heat vision (cuts), frost (statues that shatter), chain lightning.
+- **Rival supers:**
+  - the Paragon if you lean Destroyer, Carrion otherwise;
+  - a boss bar and armour until broken;
+  - kill one and absorb its power (hold E over the body) for a permanent perk;
+  - the new assignment Put It Down sends one at you.
+- **CI fix:** the Windows artifact builds again (an exit-time audio leak report failed the boot check). Quitting now stops all sound first.
+- **A soak test** (everything at once for minutes) passes with no script errors, and body and node counts stay within budget.
 
 ## Is this still the testing ground?
 
