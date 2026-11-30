@@ -56,6 +56,7 @@ func _ready() -> void:
 	var prof := Profile.read()
 	essence = int(prof.get("essence", 0))
 	augments = prof.get("augments", {})
+	Synth.sweep()  # render now, not on the first descent
 	ship = Mothership.new()
 	ship.name = "Mothership"
 	add_child(ship)
@@ -125,7 +126,7 @@ func board(instant := false) -> void:
 	_player.set_flying(false)
 	var foot := _player.global_position + Vector3.DOWN * 0.9
 	var b := Beam.make(get_parent(), foot, 80.0, 1.5, TEAL, 1.0)
-	Sfx.at(self, "tk_push", foot, {"pitch": 0.45, "volume_db": 2.0})
+	_whoosh(foot)
 	_hold_t = 1.4
 	_hold_v = 7.0
 	await get_tree().create_timer(1.1, false).timeout
@@ -184,7 +185,7 @@ func descend(id := "", seed_value := -1, instant := false) -> void:
 	busy = true
 	terminal.close()
 	ship.pad_beam.target = 1.6
-	Sfx.at(self, "tk_push", _player.global_position, {"pitch": 0.4, "volume_db": 2.0})
+	_whoosh(_player.global_position)
 	_hold_t = 0.6
 	_hold_v = 2.0
 	await get_tree().create_timer(0.55, false).timeout
@@ -239,6 +240,18 @@ func _go_down(id: String, seed_value: int, lowered: bool) -> void:
 	if id != "" and _scenario:
 		_scenario.start(id, sd)
 	descended.emit(id)
+
+
+## The transport's sweep, at `at` (Synth).
+func _whoosh(at: Vector3) -> void:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = Synth.sweep()
+	p.unit_size = 14.0
+	p.bus = "Sfx" if AudioServer.get_bus_index("Sfx") != -1 else "Master"
+	p.finished.connect(p.queue_free)
+	get_parent().add_child(p)
+	p.global_position = at
+	p.play()
 
 
 ## Augments into tuning, and into the Reaper's health now.

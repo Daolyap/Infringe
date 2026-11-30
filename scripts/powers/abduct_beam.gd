@@ -22,10 +22,23 @@ var _beam: Beam
 var _held: Dictionary = {}  # instance id -> Object (Ragdoll or RigidBody3D)
 var _rip_t := 0.0
 var _tick := 0
+var _sound: AudioStreamPlayer3D
 
 
 func _ready() -> void:
 	reaper = get_parent() as Reaper
+	_sound = AudioStreamPlayer3D.new()
+	_sound.stream = Synth.beam()
+	_sound.unit_size = 18.0
+	_sound.max_db = 4.0
+	_sound.bus = "Sfx" if AudioServer.get_bus_index("Sfx") != -1 else "Master"
+	_sound.top_level = true
+	add_child(_sound)
+
+
+func _exit_tree() -> void:
+	if _sound:
+		_sound.stop()
 
 
 func _physics_process(dt: float) -> void:
@@ -62,9 +75,16 @@ func _step(dt: float) -> void:
 		_beam = Beam.make(reaper.get_parent(), foot, 140.0, Tuning.number("beam.radius", 3.5), COLOUR, 1.0)
 		_beam.target = 1.3
 		Sfx.at(self, "tk_push", foot, {"pitch": 0.35, "volume_db": 4.0})
+		_sound.global_position = foot + Vector3.UP * 2.0
+		_sound.volume_db = -30.0
+		_sound.play()
 	if target != Vector3.INF:
 		foot = foot.move_toward(target, Tuning.number("beam.follow_mps", 14.0) * dt)
 	_beam.global_position = foot
+	# The column strains as it carries more: louder and a little higher.
+	_sound.global_position = foot + Vector3.UP * 2.0
+	_sound.volume_db = move_toward(_sound.volume_db, -8.0 + minf(_held.size(), 8) * 0.6, dt * 40.0)
+	_sound.pitch_scale = 1.0 + minf(_held.size(), 10) * 0.025
 	_tick += 1
 	if _tick % 3 == 0:
 		_gather()
@@ -198,6 +218,8 @@ func release() -> void:
 		_beam.fade(0.4)
 	_beam = null
 	foot = Vector3.INF
+	if _sound:
+		_sound.stop()
 
 
 func held_count() -> int:

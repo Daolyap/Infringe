@@ -1,0 +1,82 @@
+class_name Synth
+extends RefCounted
+## Alien-tech sounds rendered in code (no asset to license; the harvesters'
+## machines shouldn't sound like anything recorded on Earth). Each is built
+## once and cached. Loops are seamless: every partial, tremolo and vibrato
+## completes whole cycles in the loop's length.
+##   hum()    the ship's bridge: low harmonics with a slow beat, a little air
+##   beam()   the beam: a buzzing column (saw-like, tremolo) with a glassy
+##            shimmer drifting on top
+##   sweep()  a one-shot transport: a falling, then rising, filtered whoosh
+
+const RATE := 22050
+
+static var _cache: Dictionary = {}
+
+
+static func hum() -> AudioStreamWAV:
+	if not _cache.has("hum"):
+		_cache["hum"] = _render(4.0, true, func(t: float, st: Dictionary) -> float:
+			var v := 0.42 * sin(TAU * 41.25 * t) + 0.22 * sin(TAU * 82.5 * t + 0.4) + 0.1 * sin(TAU * 123.75 * t + 1.1) \
+					+ 0.05 * sin(TAU * 247.5 * t)
+			v *= 0.8 + 0.2 * sin(TAU * 0.25 * t)
+			st["lp"] = float(st.get("lp", 0.0)) + (float(st["n"]) - float(st.get("lp", 0.0))) * 0.02
+			return (v + float(st["lp"]) * 0.5) * 0.55)
+	return _cache["hum"]
+
+
+static func beam() -> AudioStreamWAV:
+	if not _cache.has("beam"):
+		_cache["beam"] = _render(4.0, true, func(t: float, st: Dictionary) -> float:
+			# A band-limited saw at 110 Hz (harmonics 1/n), buzzing at 8 Hz.
+			var saw := 0.0
+			for n in range(1, 9):
+				saw += sin(TAU * 110.0 * n * t) / n
+			saw *= 0.32 * (0.7 + 0.3 * sin(TAU * 8.0 * t))
+			# A sub an octave down.
+			var sub := 0.3 * sin(TAU * 55.0 * t)
+			# Glassy shimmer: 1760 Hz with a slow vibrato (periodic phase).
+			var ph := TAU * (1760.0 * t + 6.0 / TAU * sin(TAU * 0.5 * t))
+			var shimmer := 0.07 * sin(ph) * (0.6 + 0.4 * sin(TAU * 0.75 * t))
+			st["lp"] = float(st.get("lp", 0.0)) + (float(st["n"]) - float(st.get("lp", 0.0))) * 0.15
+			return (saw + sub + shimmer + float(st["lp"]) * 0.18) * 0.6)
+	return _cache["beam"]
+
+
+static func sweep() -> AudioStreamWAV:
+	if not _cache.has("sweep"):
+		_cache["sweep"] = _render(1.6, false, func(t: float, st: Dictionary) -> float:
+			var k := t / 1.6
+			# Pitch falls then rises; the phase integrates the moving frequency.
+			var f := lerpf(900.0, 140.0, smoothstep(0.0, 0.55, k)) + 600.0 * smoothstep(0.55, 1.0, k)
+			st["ph"] = float(st.get("ph", 0.0)) + TAU * f / RATE
+			var tone := sin(float(st["ph"])) * 0.35 + sin(float(st["ph"]) * 2.01) * 0.12
+			var cut := lerpf(0.05, 0.4, sin(PI * k))
+			st["lp"] = float(st.get("lp", 0.0)) + (float(st["n"]) - float(st.get("lp", 0.0))) * cut
+			var env := smoothstep(0.0, 0.08, k) * smoothstep(1.0, 0.7, k)
+			return (tone + float(st["lp"]) * 0.6) * env * 0.8)
+	return _cache["sweep"]
+
+
+## Render `seconds` of mono 16-bit sound from `fn(t, state) -> -1..1`.
+static func _render(seconds: float, loop: bool, fn: Callable) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1234
+	var n := int(RATE * seconds)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var st := {}
+	for i in n:
+		st["n"] = rng.randf_range(-1.0, 1.0)  # white noise for this sample
+		var v: float = fn.call(float(i) / RATE, st)
+		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.stereo = false
+	w.data = data
+	if loop:
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = n
+	return w

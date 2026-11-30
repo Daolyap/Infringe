@@ -514,35 +514,10 @@ func _environment() -> void:
 	env.fog_enabled = false
 
 
-## A low hum for the bridge: a few harmonics with a slow beat, rendered once
-## into a seamless loop (every partial completes whole cycles in the loop).
+## A low hum for the bridge (Synth).
 func _hum_build() -> void:
-	var rate := 22050
-	var secs := 4.0
-	var n := int(rate * secs)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	var lp := 0.0
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
-	for i in n:
-		var t := float(i) / rate
-		var v := 0.42 * sin(TAU * 41.25 * t) + 0.22 * sin(TAU * 82.5 * t + 0.4) + 0.1 * sin(TAU * 123.75 * t + 1.1) \
-				+ 0.05 * sin(TAU * 247.5 * t)
-		v *= 0.8 + 0.2 * sin(TAU * 0.25 * t)
-		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.02
-		v += lp * 0.5
-		data.encode_s16(i * 2, int(clampf(v * 0.55, -1.0, 1.0) * 32000.0))
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = rate
-	w.stereo = false
-	w.data = data
-	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	w.loop_begin = 0
-	w.loop_end = n
 	_hum = AudioStreamPlayer3D.new()
-	_hum.stream = w
+	_hum.stream = Synth.hum()
 	_hum.unit_size = 12.0
 	_hum.volume_db = -14.0
 	_hum.position = Vector3(0, 3.0, 0)
