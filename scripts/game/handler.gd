@@ -16,6 +16,7 @@ extends Node
 ## are subtitles only.
 
 const DATA := "res://data/handler.json"
+const STORY := "res://data/story.json"
 const VOICE_DIR := "res://assets/voice/handler/"
 const BUS := "Handler"
 
@@ -39,6 +40,9 @@ var _voice: AudioStreamPlayer
 var _speaking_until := 0.0
 ## The last id said (tests, the recording check).
 var last_id := ""
+## Story beats already told (data/story.json; kept in the profile).
+var beats_seen: Array = []
+var _story: Array = []
 
 
 ## The id a line's take is saved under: "<key>-<6 hex of md5(text)>", where
@@ -70,6 +74,15 @@ func _ready() -> void:
 	var story: Dictionary = Profile.read().get("story", {})
 	harvested = int(story.get("harvested", 0))
 	spared = int(story.get("spared", 0))
+	beats_seen = (story.get("beats", []) as Array).duplicate()
+	var sd: Variant = JSON.parse_string(FileAccess.get_file_as_string(STORY))
+	_story = (sd as Dictionary).get("beats", []) if sd is Dictionary else []
+	DebugHook.button(self, "Story", "Tell the next beat", func() -> String:
+		var b := next_beat(true)
+		if b.is_empty():
+			return "No beats left"
+		tell(b)
+		return "Beat: " + str(b["id"]))
 	if Profile.enabled and not bool(story.get("intro_seen", false)) and OS.get_environment("INF_NO_INTRO") == "":
 		_intro = (_data.get("intro", []) as Array).duplicate()
 		_intro_t = 1.5
@@ -170,6 +183,46 @@ func _tone_of(by: Dictionary, pool: Array) -> String:
 		if by[k] == pool:
 			return k
 	return "neutral"
+
+
+## The first untold story beat whose conditions hold (or, with `any`, the
+## first untold one at all), or {}.
+func next_beat(any := false) -> Dictionary:
+	for b: Dictionary in _story:
+		if beats_seen.has(b["id"]):
+			continue
+		if any or beat_ready(b.get("when", {})):
+			return b
+	return {}
+
+
+func beat_ready(when: Dictionary) -> bool:
+	if when.has("harvested") and harvested < int(when["harvested"]):
+		return false
+	if when.has("spared") and spared < int(when["spared"]):
+		return false
+	if when.has("specimens"):
+		var v := Voyage.of(get_tree())
+		var n := (v.specimens() as Array).size() if v else 0
+		if n < int(when["specimens"]):
+			return false
+	if when.has("stage"):
+		var st := _conscience.morality.stage() if _conscience else ""
+		if not (when["stage"] as Array).has(st):
+			return false
+	return true
+
+
+## Tell a beat: its lines in order, remembered, its assignment unlocked.
+func tell(beat: Dictionary) -> float:
+	beats_seen.append(beat["id"])
+	_dirty = true
+	_save()
+	return speak_all("beat-" + str(beat["id"]), beat.get("lines", []))
+
+
+func beat_seen(id: String) -> bool:
+	return beats_seen.has(id)
 
 
 ## Speak a scripted line now (briefings, debriefs): `key` names it for the
@@ -288,6 +341,7 @@ func _save() -> void:
 	var story: Dictionary = prof.get("story", {})
 	story["harvested"] = harvested
 	story["spared"] = spared
+	story["beats"] = beats_seen
 	prof["story"] = story
 	Profile.write(prof)
 

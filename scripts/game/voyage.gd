@@ -163,7 +163,11 @@ func _go_aboard() -> void:
 	ship.set_pad_armed(not pending.is_empty())
 	var h := get_tree().get_first_node_in_group("handler") as Handler
 	if h and _boarded_once:
-		h.say("aboard", true)
+		var beat := h.next_beat()
+		if not beat.is_empty():
+			h.tell(beat)
+		else:
+			h.say("aboard", true)
 	_boarded_once = true
 	boarded.emit()
 

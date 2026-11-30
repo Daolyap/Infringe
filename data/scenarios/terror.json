@@ -1,6 +1,7 @@
 {
 	"_doc": "Terror: bring down buildings. Each collapse counts; people crushed add points.",
 	"title": "Terror",
+	"locked_until": "first_harvest",
 	"order": 3,
 	"brief": "Bring their towers down.",
 	"briefing": [

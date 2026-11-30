@@ -78,6 +78,9 @@ def main() -> int:
     for trig, by in data.get("lines", {}).items():
         for tone, lines in by.items():
             add("%s / %s" % (trig, tone), "%s Tone: %s" % (TRIGGERS.get(trig, ""), TONES.get(tone, "")), "%s-%s" % (trig, tone), lines)
+    story = json.loads((ROOT / "data/story.json").read_text())
+    for b in story.get("beats", []):
+        add("Story beat: %s" % b["id"], "Aboard, after you return, when %s. Unhurried; this is the handler telling you something it has decided you should know." % ", ".join("%s %s" % (k, v) for k, v in b.get("when", {}).items()), "beat-" + b["id"], b.get("lines", []))
     for f in sorted((ROOT / "data/scenarios").glob("*.json")):
         d = json.loads(f.read_text())
         sid = f.stem

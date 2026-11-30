@@ -116,7 +116,13 @@ func _refresh() -> void:
 		if best.has(id):
 			t += "   [%s]" % str((best[id] as Dictionary).get("rank", "?"))
 		var sid: String = id
+		var lock := str(d.get("locked_until", ""))
+		var h := get_tree().get_first_node_in_group("handler") as Handler
+		var locked := lock != "" and h != null and not h.beat_seen(lock)
+		if locked:
+			t = str(d.get("title", id)) + "   [sealed]"
 		var b := _button(t, func() -> void: select(sid))
+		b.disabled = locked
 		b.toggle_mode = true
 		b.set_meta("id", id)
 		_list.add_child(b)

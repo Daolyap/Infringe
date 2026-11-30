@@ -1,6 +1,7 @@
 {
 	"_doc": "Break their guard: kill a number of police while the alert is already high. Civilians are worth nothing here.",
 	"title": "Break Their Guard",
+	"locked_until": "who_you_were",
 	"order": 4,
 	"brief": "Their enforcers are mobilised. Cull them.",
 	"briefing": [

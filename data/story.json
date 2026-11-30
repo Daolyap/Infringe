@@ -1,0 +1,80 @@
+{
+	"_doc": "Story beats aboard the ship (Handler.next_beat): when you board, the first unseen beat whose conditions hold is spoken at the table instead of the usual greeting. Conditions: harvested (lives taken), spared, specimens (abducted kept in the tanks), stage (one of the corruption stages). A beat can unlock an assignment (its JSON has \"locked_until\": the beat id). Lines are voiced like all handler lines (tools/voice_script).",
+	"beats": [
+		{
+			"id": "first_harvest",
+			"when": {"harvested": 5},
+			"lines": [
+				"Five. You have begun.",
+				"You wonder what we do with them. You will understand in time.",
+				"Their buildings next. Fear is part of the yield, and nothing teaches fear like stone coming down."
+			],
+			"unlock": "terror"
+		},
+		{
+			"id": "the_tanks",
+			"when": {"specimens": 3},
+			"lines": [
+				"Look at them, floating. They dream, you know. We listen.",
+				"One of them dreams of you. It has a name for you now. They all do, down there.",
+				"Reaper. They took the word from their own old stories. We find that very funny."
+			]
+		},
+		{
+			"id": "who_you_were",
+			"when": {"harvested": 40},
+			"lines": [
+				"You have stopped asking where you came from. We will tell you anyway.",
+				"You were one of them. Dying, in one of their white rooms, tubes in your arms, alone.",
+				"We offered you this instead. You said yes. You do not remember saying yes.",
+				"Their enforcers have learned your shape. Break them, and the rest will kneel."
+			],
+			"unlock": "enforcers"
+		},
+		{
+			"id": "defiance",
+			"when": {"spared": 6, "stage": ["Guardian", "Saviour"]},
+			"lines": [
+				"You keep sparing them. You keep killing their killers. You think we do not notice.",
+				"What we gave you, we can take back. You would be a dying thing in a white room again.",
+				"Think on that before you play the shepherd."
+			]
+		},
+		{
+			"id": "the_broadcasts",
+			"when": {"harvested": 120},
+			"lines": [
+				"Their broadcasts speak of nothing else now. Your face, blurred. Your shadow on a wall.",
+				"Some of them pray to you. Some of them pray against you. Both are useful.",
+				"The yield is better when they are afraid. Keep them afraid."
+			]
+		},
+		{
+			"id": "nothing_left",
+			"when": {"stage": ["Destroyer"]},
+			"lines": [
+				"There. Nothing of them is left in you.",
+				"We were not sure you would get here. Some of the others did not.",
+				"Yes, Reaper. There were others."
+			]
+		},
+		{
+			"id": "their_saviour",
+			"when": {"stage": ["Saviour"]},
+			"lines": [
+				"So. Their saviour.",
+				"You think that when this is over they will thank you. They will not. They will see what you are and they will run.",
+				"We will be here when they do."
+			]
+		},
+		{
+			"id": "the_tally",
+			"when": {"harvested": 400},
+			"lines": [
+				"The tally is nearly enough.",
+				"When it is complete, we come down ourselves, and the world ends with or without you.",
+				"Decide what you want to be standing next to when it does."
+			]
+		}
+	]
+}

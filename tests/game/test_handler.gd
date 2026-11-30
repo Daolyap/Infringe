@@ -58,3 +58,24 @@ func test_scripted_speech_sets_the_id_and_speaks() -> void:
 	check(h.speaking() and h.level() > 0.0, "speaking")
 	await ticks(int(t * 60.0) + 10)
 	check(not h.speaking(), "done")
+
+
+## Story beats: told once, in order of their conditions, and they unlock.
+func test_story_beats() -> void:
+	Tuning.reload()
+	Profile.enabled = false
+	var w := world()
+	var con := Conscience.new()
+	w.add_child(con)
+	var h := Handler.new()
+	w.add_child(h)
+	await ticks(3)
+	check(h.next_beat().is_empty(), "nothing to tell at the start")
+	h.harvested = 5
+	var b := h.next_beat()
+	check(str(b.get("id", "")) == "first_harvest", "the first harvest beat (%s)" % str(b.get("id", "")))
+	var t := h.tell(b)
+	check(t > 5.0 and h.beat_seen("first_harvest"), "told (%.1f s) and remembered" % t)
+	check(h.next_beat().is_empty(), "not again")
+	h.harvested = 40
+	check(str(h.next_beat().get("id", "")) == "who_you_were", "the next one at 40")
