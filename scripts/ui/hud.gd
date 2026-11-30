@@ -137,34 +137,60 @@ func _draw_powers(s: Vector2, font: Font) -> void:
 		i += 1
 
 
+## The Reaper device's Alert readout (owner: play into the alien tech, not a
+## GTA wanted level): an arc of five segments that light as humanity
+## mobilises against you, teal to violet to red; the next one fills as a
+## sliver; all flicker while the alert decays. Its level is named below.
+const ALERT_NAMES := ["DORMANT", "STIRRING", "HUNTED", "MOBILISED", "MARTIAL", "TOTAL"]
+const TECH := Color(0.35, 0.95, 0.8)
+
+
 func _draw_heat(s: Vector2) -> void:
 	var heat := conscience.heat
-	var flashing := heat.cooling() and int(Time.get_ticks_msec() / 400) % 2 == 0
+	var lvl := heat.stars()
+	var t := Time.get_ticks_msec() / 1000.0
+	var flicker := heat.cooling() and int(t * 6.0) % 3 == 0
+	var c := Vector2(s.x - 92.0, 62.0)
+	var r := 44.0
 	for i in 5:
-		var c := Vector2(s.x - 40 - (4 - i) * 30, 36)
-		var lit := i < heat.stars()
-		var col := Color(0.95, 0.8, 0.3, 0.95) if lit else Color(0, 0, 0, 0.45)
-		if lit and flashing:
-			col.a = 0.4
-		_star(c, 11.0, col)
-		if i == heat.stars() and heat.value > 0.0 and heat.stars() < 5:
-			# The next star filling: a thin bar under it.
-			_c.draw_rect(Rect2(c + Vector2(-10, 15), Vector2(20.0 * heat.partial(), 2)), Color(0.95, 0.8, 0.3, 0.8))
+		var a0 := PI * (1.08 + i * 0.17)
+		var a1 := a0 + PI * 0.14
+		var lit := i < lvl
+		var col := TECH.lerp(Color(0.75, 0.3, 1.0), clampf(i / 2.5, 0.0, 1.0)).lerp(Color(1.0, 0.18, 0.12), clampf((i - 2.5) / 2.0, 0.0, 1.0))
+		var pts := PackedVector2Array()
+		for k in 7:
+			var a := lerpf(a0, a1, k / 6.0)
+			pts.append(c + Vector2(cos(a), sin(a)) * r)
+		for k in 7:
+			var a := lerpf(a1, a0, k / 6.0)
+			pts.append(c + Vector2(cos(a), sin(a)) * (r - 9.0))
+		var fill := Color(col, 0.9 if lit and not flicker else 0.12)
+		if lit:
+			fill.a *= 0.75 + 0.25 * sin(t * 4.0 + i)
+		_c.draw_colored_polygon(pts, fill)
+		pts.append(pts[0])
+		_c.draw_polyline(pts, Color(TECH, 0.35), 1.0)
+		if i == lvl and heat.value > 0.0 and lvl < 5:
+			var a := lerpf(a0, a1, heat.partial())
+			_c.draw_line(c + Vector2(cos(a), sin(a)) * (r - 10.0), c + Vector2(cos(a), sin(a)) * (r + 1.0), Color(col, 0.9), 2.0)
+	var font := ThemeDB.fallback_font
+	_text(font, "ALERT  " + ALERT_NAMES[lvl], c + Vector2(0, 6), 12, Color(TECH if lvl < 3 else Color(1.0, 0.35, 0.3), 0.85))
 
 
+## The device's resonance with its makers (corruption): a thin line under the
+## Alert arc; its mark drifts from cold blue (defiant) to blood red (theirs).
 func _draw_corruption(s: Vector2) -> void:
-	# Subtle: a short line under the stars with a mark that drifts; its colour
-	# goes from a pale clean blue (saviour) through grey to a sick red.
 	var v := conscience.morality.value
-	var x0 := s.x - 160.0
+	var x0 := s.x - 152.0
 	var w := 120.0
-	var y := 64.0
-	_c.draw_line(Vector2(x0, y), Vector2(x0 + w, y), Color(1, 1, 1, 0.18), 2.0)
+	var y := 92.0
+	_c.draw_line(Vector2(x0, y), Vector2(x0 + w, y), Color(TECH, 0.2), 2.0)
 	var t := (v + 100.0) / 200.0
-	var col := Color(0.7, 0.82, 0.95).lerp(Color(0.6, 0.6, 0.6), clampf(t * 2.0, 0.0, 1.0))
+	var col := Color(0.55, 0.75, 1.0).lerp(Color(0.6, 0.6, 0.6), clampf(t * 2.0, 0.0, 1.0))
 	if t > 0.5:
-		col = Color(0.6, 0.6, 0.6).lerp(Color(0.75, 0.12, 0.08), (t - 0.5) * 2.0)
-	_c.draw_rect(Rect2(x0 + w * t - 2.0, y - 6.0, 4.0, 12.0), Color(col, 0.85))
+		col = Color(0.6, 0.6, 0.6).lerp(Color(0.85, 0.1, 0.08), (t - 0.5) * 2.0)
+	_c.draw_rect(Rect2(x0 + w * t - 2.0, y - 5.0, 4.0, 10.0), Color(col, 0.9))
+	_text(ThemeDB.fallback_font, "RESONANCE", Vector2(x0 + w * 0.5, y + 16.0), 10, Color(TECH, 0.45))
 
 
 ## A diamond over the target, or at the screen edge pointing to it, with the distance.

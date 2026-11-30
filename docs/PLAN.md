@@ -69,6 +69,10 @@ above Noita / Teardown resolution), decided with the owner, not alone.
 | D21 | Screens/HUD/languages (defaults) | Title, scenario select, sandbox, settings, pause, skill tree. HUD: health, power energy, power wheel, heat stars, a subtle corruption indicator. English only, strings in one table. | Game-forge defaults. | 10.x |
 | D22 | Price (DECIDE) | Deferred until release; no ads, no loot boxes. | Brief 13.1. | 13.1 |
 | D23 | Camera | First person. **Prompt the owner to decide on a 3P toggle once flight works (M5).** Camera code goes through a `CameraRig` interface so 3P can be added. | Brief 3.4, 16.2. | 3.4 |
+| D25 | Structure (owner, round 2) | **Destroy All Humans-shaped, more violent.** The game starts aboard the harvesters' ship: the handler gives assignments at a holo-table; you descend to the city for a mission or free roam, and return for a debrief and rewards. Missions frame a detailed sandbox (events, crowds, police, destruction) rather than replace it. | Owner: "Think more Destroy All Humans... bound by missions... does the sandbox element with the detail and fun very well." | 2, 5 |
+| D26 | Alien presentation (owner) | No GTA conventions: the wanted stars become the Reaper device's **Alert** gauge (human mobilisation, 5 levels); UI reads as the harvesters' tech. | Owner: "play into the alien technology". | 10 |
+| D27 | Voice (owner) | The owner will voice-act. Every handler line has an ID; `docs/voice/handler_script.md` is the recording script; recordings dropped in `assets/voice/handler/<id>.ogg` play in place of (with) the subtitle. | Owner offered. | 9 |
+| D28 | Owner directive | Build out the world and core systems without pausing for tests until the owner says so; tune powers later. Third-person: not now. | Round 2 test page. | - |
 | D24 | Real-hardware checks | This container has no GPU (lavapipe only counts draws; timings are meaningless). Performance and feel are measured on the owner's PC (5600X / RTX 3070 / 32 GB) through a **handover** (`docs/handovers/<milestone>.md`: what to run, what to look at, what to report). | Owner's standing offer; brief 3.6. | 3.6 |
 
 ## Architecture
