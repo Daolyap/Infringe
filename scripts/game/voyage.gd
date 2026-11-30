@@ -144,6 +144,7 @@ func _go_aboard() -> void:
 	if _city:
 		_city.streaming = false
 		_city.visible = false
+		_city.save_memory()
 	_world_look(false)
 	ship.set_active(true)
 	ship.fill_tanks(specimens())

@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin"]
 
 
 static func names() -> PackedStringArray:
@@ -243,6 +243,23 @@ static func build(scenario: String, root: Node) -> Callable:
 			r.head.rotation.x = deg_to_rad(-4.0)
 			return func(_t: float) -> void:
 				r.health = maxf(r.health, 200.0)
+		if scenario == "city_ruin":
+			# The block you're in, rebuilt as if you'd brought two buildings down
+			# on an earlier visit.
+			var coord := CityGen.coord_of(r.global_position)
+			var old := main.city.chunks[coord] as CityChunk
+			main.city.chunks.erase(coord)
+			old.free()
+			main.city.memory[coord] = {"broken": {}, "ruined": {0: true, 1: true}}
+			main.city._build(coord)
+			var ch2 := main.city.chunks[coord] as CityChunk
+			var bpos: Vector3 = (ch2.spec["buildings"][0] as Dictionary)["pos"]
+			var to2 := bpos - r.global_position
+			r.global_position = main.city.nearest_street(bpos) + Vector3.UP * 0.1
+			to2 = bpos - r.global_position
+			r.rotation.y = atan2(-to2.x, -to2.z)
+			r.head.rotation.x = deg_to_rad(-6.0)
+			return Callable()
 		if scenario == "city_hydrant":
 			# The nearest hydrant, knocked off, gushing.
 			var best: Array = []

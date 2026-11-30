@@ -24,10 +24,15 @@ var _rng := RandomNumberGenerator.new()
 ## Off while you're aboard the ship (Voyage): no blocks or people built
 ## round a camera 3 km up.
 var streaming := true
+## Damage blocks keep between visits (owner: persistent consequences):
+## chunk coord -> CityChunk.remember(). Broken props stay broken, buildings
+## brought down come back as ruins.
+var memory: Dictionary = {}
 
 
 func _ready() -> void:
 	add_to_group("city")
+	_load_memory()
 	gen = CityGen.new(int(Tuning.number("city.seed", 1337)))
 	_rng.seed = gen.seed_value
 	_facade = ShaderMaterial.new()
@@ -50,6 +55,42 @@ func _ready() -> void:
 			return "blocks %d (queue %d)  buildings %d broken %d  people %d  cars %d  blood decals %d" % [chunks.size(), _queue.size(),
 				get_tree().get_nodes_in_group("city_buildings").size(), broken, _people.size(), traffic.driving() if traffic else 0,
 				(get_tree().get_first_node_in_group("blood_system") as BloodSystem).decal_count() if get_tree().get_first_node_in_group("blood_system") else 0])
+
+
+## The city's scars across sessions: memory in the profile ("city"), keyed
+## "x,y". JSON makes every key a string; ruined building indices come back
+## as ints.
+func _load_memory() -> void:
+	var saved: Dictionary = Profile.read().get("city", {})
+	for k: String in saved:
+		var parts := k.split(",")
+		if parts.size() != 2:
+			continue
+		var m: Dictionary = saved[k]
+		var ruined := {}
+		for i: Variant in (m.get("ruined", {}) as Dictionary):
+			ruined[int(str(i))] = true
+		memory[Vector2i(int(parts[0]), int(parts[1]))] = {"broken": (m.get("broken", {}) as Dictionary).duplicate(), "ruined": ruined}
+
+
+func save_memory() -> void:
+	if not Profile.enabled:
+		return
+	# Blocks loaded now count too.
+	for c: Vector2i in chunks:
+		var m := (chunks[c] as CityChunk).remember()
+		if not (m["broken"] as Dictionary).is_empty() or not (m["ruined"] as Dictionary).is_empty():
+			memory[c] = m
+	var out := {}
+	for c: Vector2i in memory:
+		out["%d,%d" % [c.x, c.y]] = memory[c]
+	var prof := Profile.read()
+	prof["city"] = out
+	Profile.write(prof)
+
+
+func _exit_tree() -> void:
+	save_memory()
 
 
 func _eye() -> Vector3:
@@ -121,6 +162,9 @@ func _plan() -> void:
 	for c: Vector2i in chunks.keys():
 		var d := c - here
 		if absi(d.x) > r + 1 or absi(d.y) > r + 1:
+			var m := (chunks[c] as CityChunk).remember()
+			if not (m["broken"] as Dictionary).is_empty() or not (m["ruined"] as Dictionary).is_empty():
+				memory[c] = m
 			(chunks[c] as Node).queue_free()
 			chunks.erase(c)
 
@@ -131,6 +175,7 @@ func _build(c: Vector2i) -> void:
 	ch.spec = gen.chunk(c.x, c.y)
 	ch.street_mat = _street
 	ch.facade_mat = _facade
+	ch.memory = memory.get(c, {})
 	add_child(ch)
 	ch.build()
 	chunks[c] = ch

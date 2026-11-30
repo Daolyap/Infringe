@@ -10,6 +10,9 @@ var spec: Dictionary
 var street_mat: Material
 var facade_mat: Material
 var buildings: Array[CityBuilding] = []
+## Damage this block keeps when it streams out and back in (City.memory):
+## {"broken": {item key: true}, "ruined": {building index: true}}.
+var memory: Dictionary = {}
 
 static var _lamp_mesh: Mesh
 static var _trim_mat: StandardMaterial3D
@@ -29,7 +32,16 @@ func build() -> void:
 	var lot_slab := _slab(ground, o + Vector3(c * 0.5, 0.075, c * 0.5), Vector3(c - raise * 2.0, 0.15, c - raise * 2.0))
 	if spec.get("kind", "") == "park":
 		lot_slab.material_override = _grass()
-	for b: Dictionary in spec["buildings"]:
+	if memory.has("broken"):
+		spec["broken"] = (memory["broken"] as Dictionary).duplicate()
+	var ruined: Dictionary = memory.get("ruined", {})
+	var bl: Array = spec["buildings"]
+	for bi in bl.size():
+		var b: Dictionary = bl[bi]
+		if ruined.has(bi):
+			_ruin(b, bi)
+			buildings.append(null)
+			continue
 		var cb := CityBuilding.new()
 		cb.size = b["size"]
 		cb.tint = b["tint"]
@@ -55,6 +67,64 @@ func rebuild_props() -> void:
 		old.name = "PropBodyOld"
 		old.queue_free()
 	_props = StreetProps.build(self, spec)
+
+
+## What this block should remember if it streams out now.
+func remember() -> Dictionary:
+	var ruined := {}
+	for i in buildings.size():
+		var cb := buildings[i]
+		if cb == null or not is_instance_valid(cb) or cb.chunked != null:
+			ruined[i] = true
+	return {"broken": (spec.get("broken", {}) as Dictionary).duplicate(), "ruined": ruined}
+
+
+## A building brought down on an earlier visit: a heap of its own walls,
+## broken slabs and dust, a stump of its ground storey at one corner.
+func _ruin(b: Dictionary, index: int) -> void:
+	var size: Vector3 = b["size"]
+	var at: Vector3 = (b["pos"] as Vector3) + Vector3(0, 0.15, 0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(at) + index
+	var tint: Color = b["tint"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var body := StaticBody3D.new()
+	body.name = "Ruin%d" % index
+	add_child(body)
+	var heap_h := clampf(size.y * 0.22, 2.5, 9.0)
+	var n := int(clampf(size.x * size.z / 14.0, 14, 40))
+	for i in n:
+		var c := at + Vector3(rng.randf_range(-0.45, 0.45) * size.x, 0.0, rng.randf_range(-0.45, 0.45) * size.z)
+		var edge := maxf(absf(c.x - at.x) / (size.x * 0.5), absf(c.z - at.z) / (size.z * 0.5))
+		var h := heap_h * (1.0 - edge * 0.7) * rng.randf_range(0.5, 1.1)
+		var s := Vector3(rng.randf_range(2.0, 6.0), h, rng.randf_range(2.0, 6.0))
+		var yaw := rng.randf() * TAU
+		var col := tint.darkened(rng.randf_range(0.1, 0.45)) if rng.randf() < 0.6 else Color(0.38, 0.37, 0.35) * rng.randf_range(0.8, 1.1)
+		StreetProps._box(st, c + Vector3(0, h * 0.5, 0), s, yaw, col)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = s
+		cs.shape = bs
+		cs.transform = Transform3D(Basis(Vector3.UP, yaw), c + Vector3(0, h * 0.5, 0))
+		body.add_child(cs)
+	# Stumps of the lower storeys still standing at two corners.
+	for k in 2:
+		var sx := 1.0 if (rng.randf() < 0.5) != (k == 1) else -1.0
+		var corner := at + Vector3(size.x * 0.4 * sx, 0, size.z * 0.4 * (1.0 if k == 0 else -1.0))
+		var stump := Vector3(size.x * rng.randf_range(0.15, 0.3), rng.randf_range(4.0, 9.0), 0.6)
+		StreetProps._box(st, corner + Vector3(0, stump.y * 0.5, 0), stump, 0.0, tint.darkened(0.15))
+		var scs := CollisionShape3D.new()
+		var sbs := BoxShape3D.new()
+		sbs.size = stump
+		scs.shape = sbs
+		scs.position = corner + Vector3(0, stump.y * 0.5, 0)
+		body.add_child(scs)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = StreetProps.materials()[0]
+	add_child(mi)
 
 
 ## Every intact building's trim (BuildingTrim) as ONE mesh for the block.

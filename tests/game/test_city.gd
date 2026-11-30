@@ -111,3 +111,43 @@ func test_walking_from_the_city_to_the_range_and_falling_rescue() -> void:
 	main.player.global_position = Vector3(1200, -80, 50)
 	await ticks(2)
 	check(main.player.global_position.y > -1.0, "rescued from a fall (y %.1f)" % main.player.global_position.y)
+
+
+## Blocks remember: broken props stay broken and a building brought down is
+## a ruin when the block streams back in.
+func test_damage_persists_between_visits() -> void:
+	Tuning.reload()
+	var main: Main = load("res://scenes/main.tscn").instantiate()
+	world().add_child(main)
+	await ticks(3)
+	main.player.intent_source = func() -> Dictionary: return {}
+	main.player.global_position = City.START
+	main.city.build_all_now()
+	await ticks(3)
+	var coord := CityGen.coord_of(City.START)
+	var ch := main.city.chunks[coord] as CityChunk
+	var bi := -1
+	for i in ch.buildings.size():
+		if ch.buildings[i] != null:
+			bi = i
+			break
+	check(bi >= 0, "a building to bring down")
+	var cb := ch.buildings[bi]
+	cb.damage(cb.global_position + Vector3.UP * 2.0, 2.0, Vector3.ZERO)
+	var trees: Array = ch.spec["trees"]
+	if not trees.is_empty():
+		(ch.get_node("PropBody") as PropBody).smash(trees[0]["pos"], 0.5, Vector3.ZERO, 1)
+	await ticks(5)
+	# Leave (far away), then come back.
+	main.player.global_position = City.START + Vector3(1200, 0, 0)
+	main.city.build_all_now()
+	await ticks(5)
+	check(not main.city.chunks.has(coord), "the block streamed out")
+	check(main.city.memory.has(coord), "and was remembered")
+	main.player.global_position = City.START
+	main.city.build_all_now()
+	await ticks(5)
+	var back := main.city.chunks[coord] as CityChunk
+	check(back.buildings[bi] == null and back.get_node_or_null("Ruin%d" % bi) != null, "the building is a ruin")
+	if not trees.is_empty():
+		check((back.spec.get("broken", {}) as Dictionary).has("t0"), "the tree is still down")

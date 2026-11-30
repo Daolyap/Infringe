@@ -80,6 +80,7 @@ Final art, models, sound and voice come later, once the systems are right. Judge
   - Fewer people walk at night, and some of them drunk.
   - F1 > World > Time of day jumps to dawn, noon, dusk or night.
 - **Cars burn and explode:** wreck a car hard (a punch, a throw into something, a crash) and it catches fire, then blows: a flash, a boom, a dust cloud, and people thrown, street furniture smashed and nearby cars set off in turn. It hurts you if you're close. Whatever it kills is on you. A crashed helicopter goes up too. F1 > World > Ignite the nearest car.
+- **The city remembers:** what you break stays broken. Street furniture you knock down is still gone when you come back, and buildings you brought down are heaps of rubble with stumps standing, across sessions too.
 - **Rain:** clear spells and rain spells come and go. The streets darken and shine with puddles, the walls darken, reflections switch on, the fog closes in, and the rain hisses. Fewer people are out, and daytime rain is overcast. F1 > World > Weather.
 - **Breakable street furniture and trees:**
   - A punch, slam or ram knocks trees over (they topple), and sends benches, bins, hydrants, bus shelters, traffic lights, planters, the plaza monument and containers flying.
