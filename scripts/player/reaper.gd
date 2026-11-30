@@ -77,7 +77,7 @@ var disguised := false
 var suspicion := 0.0
 var _disguise_cd := 0.0
 signal disguise_changed(on: bool, why: String)
-const POWERS := ["strength", "telekinesis", "beam", "laser"]
+const POWERS := ["strength", "telekinesis", "beam", "laser", "frost"]
 
 
 func _ready() -> void:
@@ -113,6 +113,9 @@ func _ready() -> void:
 	var laser := HeatVision.new()
 	laser.name = "HeatVision"
 	add_child(laser)
+	var frost := Frost.new()
+	frost.name = "Frost"
+	add_child(frost)
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(50.0)
 
@@ -145,7 +148,7 @@ func read_intent() -> Dictionary:
 		"secondary": not menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("secondary"),
 		"use": not menu_open and Input.is_action_pressed("interact"),
 		"disguise": not menu_open and Input.is_action_just_pressed("disguise"),
-		"power": 1 if Input.is_action_just_pressed("power_1") else (2 if Input.is_action_just_pressed("power_2") else (3 if Input.is_action_just_pressed("power_3") else (4 if Input.is_action_just_pressed("power_4") else 0))),
+		"power": 1 if Input.is_action_just_pressed("power_1") else (2 if Input.is_action_just_pressed("power_2") else (3 if Input.is_action_just_pressed("power_3") else (4 if Input.is_action_just_pressed("power_4") else (5 if Input.is_action_just_pressed("power_5") else 0)))),
 	}
 
 

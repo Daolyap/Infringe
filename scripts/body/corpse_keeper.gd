@@ -57,7 +57,12 @@ func _prof_physics_process(dt: float) -> void:
 	if _t > 0.0:
 		return
 	_t = 0.25
-	_frozen_order = _frozen_order.filter(func(r: Ragdoll) -> bool: return is_instance_valid(r))
+	# A loop, not a typed filter lambda: those error on freed objects.
+	var kept: Array[Ragdoll] = []
+	for rv: Variant in _frozen_order:
+		if is_instance_valid(rv):
+			kept.append(rv as Ragdoll)
+	_frozen_order = kept
 	var frozen: Array[Ragdoll] = []
 	for r in _frozen_order:
 		if r.frozen:
@@ -79,7 +84,10 @@ func _prof_physics_process(dt: float) -> void:
 	var hard := maxi(int(Tuning.number("lod.budget.corpse.frozen", 24) * Tuning.number("lod.corpse_hard_cap_k", 3.0)),
 			int(Tuning.number("lod.corpse_hard_cap_min", 40)))
 	if frozen.size() - done > hard:
-		var rest := frozen.filter(func(x: Ragdoll) -> bool: return is_instance_valid(x) and not x.is_queued_for_deletion())
+		var rest: Array[Ragdoll] = []
+		for xv: Variant in frozen:  # a loop: typed filter lambdas error on freed objects
+			if is_instance_valid(xv) and not (xv as Ragdoll).is_queued_for_deletion():
+				rest.append(xv as Ragdoll)
 		rest.sort_custom(func(a: Ragdoll, b: Ragdoll) -> bool:
 			return a.segment_position("torso_lower").distance_to(eye) > b.segment_position("torso_lower").distance_to(eye))
 		for i in mini(rest.size() - hard, per):

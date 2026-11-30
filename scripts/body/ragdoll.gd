@@ -1355,9 +1355,15 @@ func _on_death() -> void:
 	if variant == "tallyman" or variant == "foreman" or GameSettings.gore == GameSettings.GORE_OFF:
 		Sfx.at(self, "brass_rattle", segment_position("torso_upper"))
 	if is_inside_tree():
-		get_tree().create_timer(0.45, false).timeout.connect(func() -> void:
-			if is_instance_valid(self) and not bodies.is_empty():
-				Sfx.at(self, "body_fall", segment_position("torso_lower")))
+		# A bound method, not a lambda capturing self: the body may be freed
+		# first (frozen into a statue, taken by the beam), and a freed
+		# lambda capture errors; a freed object's connections just drop.
+		get_tree().create_timer(0.45, false).timeout.connect(_fall_sound)
+
+
+func _fall_sound() -> void:
+	if not bodies.is_empty():
+		Sfx.at(self, "body_fall", segment_position("torso_lower"))
 
 
 ## Cut `seg` (and everything below it) from its parent.

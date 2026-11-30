@@ -252,7 +252,12 @@ func _build_meshes() -> void:
 	brass.albedo_color = Color(0.82, 0.6, 0.3)
 	brass.metallic = 1.0
 	brass.roughness = 0.32
-	_mats = {"meat": flesh, "organ": organ, "bone": bone, "tooth": tooth, "gear": brass, "spring": brass, "chunk": flesh, "rib": bone}
+	var ice := StandardMaterial3D.new()
+	ice.albedo_color = Color(0.75, 0.86, 0.96, 0.9)
+	ice.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ice.roughness = 0.06
+	ice.metallic = 0.15
+	_mats = {"ice": ice, "meat": flesh, "organ": organ, "bone": bone, "tooth": tooth, "gear": brass, "spring": brass, "chunk": flesh, "rib": bone}
 	_meshes = {
 		"meat": [_lump(0.025, 1), _lump(0.035, 2), _lump(0.02, 3), _lump(0.03, 4)],
 		"organ": [_lump(0.045, 5, Vector3(1.4, 0.6, 1.0)), _lump(0.04, 6, Vector3(1.0, 0.7, 1.6))],
@@ -262,6 +267,7 @@ func _build_meshes() -> void:
 		"tooth": [_lump(0.006, 10, Vector3(0.8, 1.3, 0.8))],
 		"gear": [_gear(0.022, 12), _gear(0.016, 10), _gear(0.03, 16)],
 		"spring": [_spring(0.008, 0.04, 6)],
+		"ice": [_shard(0.14, 21), _lump(0.07, 22, Vector3(1.3, 0.7, 1.0)), _shard(0.2, 23), _lump(0.05, 24)],
 	}
 
 

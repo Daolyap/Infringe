@@ -33,9 +33,13 @@ func register(r: Ragdoll) -> void:
 		Sfx.at(r, "pain_" + gender(r), r.segment_position("head")))
 	r.died.connect(func() -> void:
 		# Next frame: a burst that killed them has removed the head by then.
+		# A weak reference: the body may be gone by then (frozen into a
+		# statue, taken up the beam), and a freed lambda capture errors.
+		var wr: WeakRef = weakref(r)
 		get_tree().process_frame.connect(func() -> void:
-			if is_instance_valid(r) and has_head(r):
-				Sfx.at(r, "death_" + gender(r), r.segment_position("head")), CONNECT_ONE_SHOT))
+			var rr := wr.get_ref() as Ragdoll
+			if rr and has_head(rr):
+				Sfx.at(rr, "death_" + gender(rr), rr.segment_position("head")), CONNECT_ONE_SHOT))
 	r.impacted.connect(func(_s: String, e: float, p: Vector3, _n: Vector3, _sp: float) -> void:
 		if e > Tuning.number("gore.impact_sound_j", 1500.0):
 			Sfx.at(r, "impact_heavy", p, {"volume_db": clampf((e - 1500.0) / 4000.0, 0.0, 6.0)}))

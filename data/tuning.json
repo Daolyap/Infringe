@@ -460,5 +460,15 @@
 		"wall_s": 1.5,
 		"max_s": 4.0,
 		"cool_s": 2.5
+	},
+	"frost": {
+		"_doc": "Frost (power 5, Frost/IceStatue). freeze_s in the cone to freeze solid; reach and cone radius; a statue shatters past shatter_dv of its own velocity change.",
+		"reach": 12.0,
+		"cone_r": 2.6,
+		"freeze_s": 0.9,
+		"max_s": 5.0,
+		"cool_s": 2.5,
+		"shatter_dv": 5.5,
+		"shards": 22
 	}
 }
