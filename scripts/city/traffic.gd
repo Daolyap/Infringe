@@ -309,8 +309,10 @@ func _add(p: Vector3, dir: Vector3, line: float, body: RigidBody3D = null) -> Ca
 	c.line = line
 	c.yaw = atan2(-dir.x, -dir.z)
 	c.speed = Tuning.number("traffic.speed", 11.0)
+	# Placed before entering the tree (Traffic sits at the origin): a frozen
+	# kinematic body moved after add_child sweeps from the origin (Helicopter).
+	c.body.transform = Transform3D(Basis(Vector3.UP, c.yaw), p + Vector3.UP * 0.02)
 	add_child(c.body)
-	c.body.global_transform = Transform3D(Basis(Vector3.UP, c.yaw), p + Vector3.UP * 0.02)
 	cars.append(c)
 	return c
 

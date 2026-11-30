@@ -129,15 +129,21 @@ func test_heavy_unit_from_three_stars() -> void:
 		d.spawn_near()
 	await ticks(3)
 	var swat := 0
-	for p in d.officers:
-		if p.heavy():
+	for p: Variant in d.officers:
+		if is_instance_valid(p) and (p as Police).heavy():
 			swat += 1
 	note("%d of %d heavy" % [swat, d.officers.size()])
 	check(swat >= 5, "five stars: mostly the heavy unit")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
+	for p: Variant in d.officers:  # the others (soldiers now, at five) would put you down first
+		if is_instance_valid(p):
+			(p as Police).ragdoll.queue_free()
 	var hv := Police.spawn_officer(w, Transform3D(Basis(), Vector3(0, 0, 20)), rng, "police", Police.SWAT, "swat")
 	await ticks(2)
+	if r.down:
+		r.revive()
+	r.health = r.max_health
 	var h0 := r.health
 	var hits := 0
 	for i in 30:

@@ -96,7 +96,7 @@ func apply() -> void:
 			_sun.rotation = Vector3(deg_to_rad(-38.0), deg_to_rad(150.0), 0.0)  # the moon
 		var sun_col := Color(1.0, 0.96, 0.9).lerp(Color(1.0, 0.55, 0.3), low * day)
 		_sun.light_color = sun_col.lerp(Color(0.55, 0.65, 1.0), night)
-		_sun.light_energy = lerpf(0.3, 1.2, day) * (1.0 - low * 0.35 * day)
+		_sun.light_energy = lerpf(0.3, 1.2, day) * (1.0 - low * 0.35 * day) * (1.0 - 0.6 * Weather.wet)
 		_sun.shadow_enabled = true
 	if _sky:
 		var top_day := Color(0.32, 0.45, 0.66)
@@ -105,8 +105,11 @@ func apply() -> void:
 		var top_night := Color(0.015, 0.02, 0.05)
 		var hor_night := Color(0.08, 0.1, 0.16)
 		var day2 := 1.0 - night
+		# Rain: an overcast lid, grey and low.
+		top_day = top_day.lerp(Color(0.36, 0.38, 0.41), Weather.wet)
+		hor_day = hor_day.lerp(Color(0.5, 0.52, 0.54), Weather.wet)
 		_sky.sky_top_color = top_night.lerp(top_day, day2)
-		var hor := hor_day.lerp(hor_low, low)
+		var hor := hor_day.lerp(hor_low, low * (1.0 - Weather.wet))
 		_sky.sky_horizon_color = hor_night.lerp(hor, day2)
 		_sky.ground_horizon_color = _sky.sky_horizon_color.darkened(0.2)
 		_sky.ground_bottom_color = Color(0.05, 0.05, 0.06).lerp(Color(0.2, 0.18, 0.16), day2)

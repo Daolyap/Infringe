@@ -378,5 +378,18 @@
 		"spread_deg": 1.4,
 		"damage": 14.0,
 		"leave_m": 260.0
+	},
+	"weather": {
+		"_doc": "Rain (Weather): clear and rain spells alternate; rain eases in over ease_s. drops: rain particles round the camera.",
+		"enabled": 1.0,
+		"clear_min_s": 240.0,
+		"clear_max_s": 600.0,
+		"rain_min_s": 120.0,
+		"rain_max_s": 300.0,
+		"ease_s": 20.0,
+		"drops": 6000,
+		"rain_people_k": 0.6,
+		"rain_db": -10.0,
+		"fog_k": 0.8
 	}
 }

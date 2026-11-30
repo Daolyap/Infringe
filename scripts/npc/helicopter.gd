@@ -26,8 +26,12 @@ var _rng := RandomNumberGenerator.new()
 static func spawn(parent: Node, at: Vector3) -> Helicopter:
 	var h := Helicopter.new()
 	h.name = "Helicopter"
+	# Placed BEFORE it enters the tree: a frozen kinematic body added at the
+	# origin and then moved counts as moving there in one step, and anything
+	# standing near the origin rides that "platform" (the Reaper left at
+	# 9,000 m/s). Parents (City, the world) sit at the origin.
+	h.position = at
 	parent.add_child(h)
-	h.global_position = at
 	return h
 
 

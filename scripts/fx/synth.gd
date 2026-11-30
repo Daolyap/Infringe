@@ -57,6 +57,23 @@ static func rotor() -> AudioStreamWAV:
 	return _cache["rotor"]
 
 
+## Rain: a bed of soft hiss (two filtered noises) with random droplet ticks.
+static func rain() -> AudioStreamWAV:
+	if not _cache.has("rain"):
+		_cache["rain"] = _render(5.0, true, func(t: float, st: Dictionary) -> float:
+			var n := float(st["n"])
+			st["a"] = float(st.get("a", 0.0)) + (n - float(st.get("a", 0.0))) * 0.35
+			st["b"] = float(st.get("b", 0.0)) + (n - float(st.get("b", 0.0))) * 0.05
+			# Droplets: a sparse decaying tick when the noise peaks.
+			st["d"] = float(st.get("d", 0.0)) * 0.992
+			if n > 0.9994:
+				st["d"] = 1.0
+			var tick := float(st["d"]) * sin(t * 21000.0) * 0.4
+			var swell := 0.85 + 0.15 * sin(TAU * 0.2 * t)
+			return (float(st["a"]) * 0.35 + float(st["b"]) * 0.9 + tick) * swell * 0.8)
+	return _cache["rain"]
+
+
 static func sweep() -> AudioStreamWAV:
 	if not _cache.has("sweep"):
 		_cache["sweep"] = _render(1.6, false, func(t: float, st: Dictionary) -> float:

@@ -125,6 +125,9 @@ func _ready() -> void:
 	var daylight := Daylight.new()
 	daylight.name = "Daylight"
 	add_child(daylight)
+	var weather := Weather.new()
+	weather.name = "Weather"
+	add_child(weather)
 	var amb := Ambience.new()
 	amb.name = "Ambience"
 	add_child(amb)

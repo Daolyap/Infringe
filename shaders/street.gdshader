@@ -5,6 +5,7 @@ shader_type spatial;
 uniform float chunk = 100.0;
 uniform float road = 14.0;
 uniform float pavement = 4.0;
+global uniform float wet;  // rain (Weather): darker, glossy, with puddles in the dips
 
 varying vec3 wp;
 
@@ -44,6 +45,13 @@ void fragment() {
 		// Kerb edge.
 		col *= 1.0 - 0.35 * step(to_edge, road * 0.5 + 0.2);
 	}
+	// Wet: everything darkens and shines; puddles gather in the low spots.
+	float puddle = smoothstep(0.6, 0.72, noise(wp.xz * 0.35) * 0.7 + noise(wp.xz * 1.7) * 0.3) * wet;
+	col *= 1.0 - 0.35 * wet;
+	col = mix(col, vec3(0.02, 0.022, 0.026), puddle * 0.7);
+	rough = mix(rough, 0.25, wet * 0.8);
+	rough = mix(rough, 0.08, puddle);
 	ALBEDO = col;
 	ROUGHNESS = rough;
+	METALLIC = puddle * 0.2;
 }

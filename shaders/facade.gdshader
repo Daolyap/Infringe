@@ -15,6 +15,7 @@ instance uniform vec3 tint : source_color = vec3(0.6, 0.58, 0.54);
 instance uniform float style = 0.0;
 uniform float floor_h = 3.5;
 global uniform float night;
+global uniform float wet;
 
 varying vec3 wp;
 varying vec3 wn;
@@ -108,6 +109,9 @@ void fragment() {
 			}
 		}
 	}
+	// Rain darkens walls, glosses everything.
+	col *= 1.0 - 0.22 * wet * (n.y > 0.5 ? 0.6 : 1.0);
+	rough = mix(rough, rough * 0.45, wet);
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	METALLIC = metal;

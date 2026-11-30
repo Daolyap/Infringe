@@ -78,6 +78,7 @@ Final art, models, sound and voice come later, once the systems are right. Judge
   - At night, windows light up (warm, some TV-blue, shops brighter), and street lamps have heads and pools of light.
   - Fewer people walk at night, and some of them drunk.
   - F1 > World > Time of day jumps to dawn, noon, dusk or night.
+- **Rain:** clear spells and rain spells come and go. The streets darken and shine with puddles, the walls darken, reflections switch on, the fog closes in, and the rain hisses. Fewer people are out, and daytime rain is overcast. F1 > World > Weather.
 - **Breakable street furniture and trees:**
   - A punch, slam or ram knocks trees over (they topple), and sends benches, bins, hydrants, bus shelters, traffic lights, planters, the plaza monument and containers flying.
   - **Grab (RMB with Strength) rips one out of the ground** to carry or throw.

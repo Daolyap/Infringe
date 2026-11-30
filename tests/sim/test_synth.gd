@@ -32,3 +32,10 @@ func test_sounds_in_level_and_seamless() -> void:
 		if pair[2]:
 			check(int(s["join"]) < 2500, "%s loops without a click (step %d)" % [pair[0], s["join"]])
 	check(Synth.beam() == beam, "cached")
+
+
+func test_rain_and_rotor_in_level() -> void:
+	for pair: Array in [["rain", Synth.rain()], ["rotor", Synth.rotor()]]:
+		var s := _stats(pair[1])
+		note("%s: peak %d rms %.0f" % [pair[0], s["peak"], s["rms"]])
+		check(int(s["peak"]) < 32000 and float(s["rms"]) > 800.0, "%s in level" % pair[0])
