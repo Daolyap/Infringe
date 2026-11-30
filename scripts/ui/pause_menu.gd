@@ -93,7 +93,7 @@ func _build() -> void:
 		close())
 	col.add_child(_abandon)
 	col.add_child(_label("Controls", 20, Color(0.8, 0.35, 0.3)))
-	col.add_child(_label("WASD move   Shift sprint   Space jump   Ctrl hold, then Space: leap   Ctrl in the air: slam\nFlight: double-tap Space (again to drop)   look to steer   Space up / Ctrl down   Shift boost (ram)   Ctrl while boosting: dive\n1 Strength: LMB punch (hold: haymaker), RMB grab / release to throw, E (holding someone living): harvest\n2 Telekinesis: RMB lift, LMB tap fling, LMB hold squeeze, LMB empty-handed push\n3 Beam: hold LMB to bring the ship's beam down where you aim; what rises to the top is taken, let go and it all drops\nAboard: E at the table (assignments, augments), E in the beam (descend)\nZ slow motion   F1 debug   F2 tuning   F3 performance", 14, Color(0.75, 0.75, 0.75)))
+	col.add_child(_label("WASD move   Shift sprint   Space jump   Ctrl hold, then Space: leap   Ctrl in the air: slam\nFlight: double-tap Space (again to drop)   look to steer   Space up / Ctrl down   Shift boost (ram)   Ctrl while boosting: dive\n1 Strength: LMB punch (hold: haymaker), RMB grab / release to throw, E (holding someone living): harvest\n2 Telekinesis: RMB lift, LMB tap fling, LMB hold squeeze, LMB empty-handed push\n3 Beam: hold LMB to bring the ship's beam down where you aim; what rises to the top is taken, let go and it all drops\nAboard: E at the table (assignments, augments), E in the beam (descend)\nH disguise (the police lose you; anything violent breaks it)   Z slow motion   F1 debug   F2 tuning   F3 performance", 14, Color(0.75, 0.75, 0.75)))
 	col.add_child(_button("Quit", func() -> void: get_tree().quit()))
 
 

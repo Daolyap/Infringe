@@ -218,7 +218,13 @@ func _prof_physics_process(dt: float) -> void:
 	if not _zones.is_empty() and int(_zones[0]["until"]) < Engine.get_physics_frames():
 		_zones.pop_front()
 	morality.tick(dt)
-	heat.tick(dt)
+	# Disguised: they've lost you, so the alert cools at once and faster.
+	var pl := get_tree().get_first_node_in_group("player") as Reaper
+	if pl and pl.disguised:
+		heat._quiet = maxf(heat._quiet, Heat.k("cool_after_s", 20.0) + 0.01)
+		heat.tick(dt * Tuning.number("disguise.cool_mult", 6.0))
+	else:
+		heat.tick(dt)
 	_save_t += dt
 	if _save_t > 10.0:
 		_save_t = 0.0

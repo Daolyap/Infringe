@@ -66,6 +66,11 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 - **From MARTIAL, a police helicopter** circles you with a searchlight (you see the beam at night) and a marksman in the door. Punch it, lift it, beam it or ram it and it comes down spinning; its crew die in the crash (on you).
 - **At TOTAL, the army:** soldiers in olive drab with rifles (better shots, harder hits) arrive four at a time in armoured trucks with an amber beacon.
 
+### Disguise (H)
+- Wear a human form: the police lose you, and the alert cools fast while you walk among people.
+- They still search where you were. If an officer gets close and gets a good look (the red arc at the crosshair fills), you're seen through.
+- Any power, flight, a leap or getting hurt breaks it, and it takes a few seconds before you can put it on again.
+
 ### The harvest (Strength)
 - Grab someone living (RMB) and **hold E**. They thrash, their skull gives way, and a glowing wisp of what the harvesters want flies into you.
 - It pays more essence than a kill, and weighs more on your corruption.
@@ -110,12 +115,13 @@ Final art, models, sound and voice come later, once the systems are right. Judge
    - Take Harvest and walk into the beam at the back (E).
 2. **On Harvest:** use all three powers. Try the beam on a crowd: let go halfway, then hold it until they're taken. Read the debrief and beam up. Did the handler tell you a story beat on the way back?
 3. **Specimen:** find the marked person, grab them (RMB) and hold on through the beam lock. Back aboard, look at the tanks.
-4. **Quietly:** kill someone where nobody can see (an empty side street at night) and watch for "UNSEEN". Then do it in front of a crowd.
-5. **Raise the alert to TOTAL** and watch who comes: cruisers, SWAT, the helicopter (knock it down), then army trucks.
-6. **Wreck a car:** throw it into a wall, or punch it until it burns, and stand back. Try a chain of parked cars.
-7. **F1 > World > Time of day > Night,** then **F1 > World > Weather > Rain now:** walk the wet streets under the lamps.
-8. **Punch a tree, rip out a bench, throw it, and break a hydrant.** Bring a building down, fly far away, come back: it's a ruin.
-9. **Panic:** make the city run without killing more than eight.
+4. **Disguise (H)** at alert 2-3 and slip away while they search. Then let one walk up to you.
+5. **Quietly:** kill someone where nobody can see (an empty side street at night) and watch for "UNSEEN". Then do it in front of a crowd.
+6. **Raise the alert to TOTAL** and watch who comes: cruisers, SWAT, the helicopter (knock it down), then army trucks.
+7. **Wreck a car:** throw it into a wall, or punch it until it burns, and stand back. Try a chain of parked cars.
+8. **F1 > World > Time of day > Night,** then **F1 > World > Weather > Rain now:** walk the wet streets under the lamps.
+9. **Punch a tree, rip out a bench, throw it, and break a hydrant.** Bring a building down, fly far away, come back: it's a ruin.
+10. **Panic:** make the city run without killing more than eight.
 
 ## What to send back (when you want to)
 - Does the ship feel like a place you want to come back to? What's missing: crew, other alien figures, more rooms?

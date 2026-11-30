@@ -70,6 +70,13 @@ var power := "strength"
 var restrained := false
 ## A menu has the keyboard (the ship's terminal): no movement at all.
 var input_locked := false
+## Wearing a human form (H): the police lose you and the alert cools while
+## you do nothing violent. Any power, flight, a leap or being hurt breaks
+## it; an officer close by for long enough sees through it (`suspicion`).
+var disguised := false
+var suspicion := 0.0
+var _disguise_cd := 0.0
+signal disguise_changed(on: bool, why: String)
 const POWERS := ["strength", "telekinesis", "beam"]
 
 
@@ -134,6 +141,7 @@ func read_intent() -> Dictionary:
 		"primary": not menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("primary"),
 		"secondary": not menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("secondary"),
 		"use": not menu_open and Input.is_action_pressed("interact"),
+		"disguise": not menu_open and Input.is_action_just_pressed("disguise"),
 		"power": 1 if Input.is_action_just_pressed("power_1") else (2 if Input.is_action_just_pressed("power_2") else (3 if Input.is_action_just_pressed("power_3") else 0)),
 	}
 
@@ -152,6 +160,7 @@ func _physics_process(dt: float) -> void:
 		it["power"] = 0
 		it["crouch"] = false
 	intent = it
+	_disguise_step(dt, it)
 	var pw := int(it.get("power", 0))
 	if pw > 0 and pw <= POWERS.size() and POWERS[pw - 1] != power:
 		power = POWERS[pw - 1]
@@ -471,6 +480,7 @@ func _feel(dt: float, it: Dictionary) -> void:
 func take_damage(amount: float, from: Vector3) -> void:
 	if down or amount <= 0.0:
 		return
+	set_disguised(false, "hurt")
 	health = maxf(0.0, health - amount)
 	_regen_wait = Tuning.number("player.regen_delay_s", 4.0)
 	add_shake(minf(0.02 + amount / 2000.0, 0.06))
@@ -480,6 +490,36 @@ func take_damage(amount: float, from: Vector3) -> void:
 		down = true
 		Sfx.at(self, "player_down", global_position)
 		downed.emit()
+
+
+## Put the human form on or off. `why` says what broke it.
+func set_disguised(on: bool, why := "") -> void:
+	if on == disguised:
+		return
+	if on and (_disguise_cd > 0.0 or restrained or flying):
+		return
+	disguised = on
+	suspicion = 0.0
+	if not on:
+		_disguise_cd = Tuning.number("disguise.cooldown_s", 6.0)
+	Sfx.at(self, "tk_push", global_position, {"pitch": 1.8 if on else 0.6, "volume_db": -8.0})
+	disguise_changed.emit(on, why)
+
+
+func _disguise_step(dt: float, it: Dictionary) -> void:
+	_disguise_cd = maxf(0.0, _disguise_cd - dt)
+	if bool(it.get("disguise", false)):
+		set_disguised(not disguised, "you")
+	if not disguised:
+		return
+	# Anything violent or inhuman gives you away.
+	if bool(it.get("primary", false)) or bool(it.get("secondary", false)) or bool(it.get("use", false)) or flying \
+			or _leap_charge > 0.2 or _slamming:
+		set_disguised(false, "acted")
+		return
+	suspicion = maxf(0.0, suspicion - dt * 0.25)
+	if suspicion >= 1.0:
+		set_disguised(false, "spotted")
 
 
 ## Back on your feet with full health.

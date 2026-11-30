@@ -418,5 +418,14 @@
 	"props": {
 		"hydrant_s": 25.0,
 		"_doc": "Street props. hydrant_s: how long a broken hydrant gushes."
+	},
+	"disguise": {
+		"_doc": "The human form (H). spot_m/spot_s: an officer this close with a clear look sees through it in this long. cool_mult: how much faster the alert cools while disguised. cooldown_s: before you can put it on again after it breaks.",
+		"spot_m": 7.0,
+		"spot_s": 2.5,
+		"cool_mult": 6.0,
+		"cooldown_s": 6.0,
+		"search_m": 35.0,
+		"search_speed": 1.6
 	}
 }

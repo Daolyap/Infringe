@@ -150,3 +150,44 @@ func test_heavy_unit_from_three_stars() -> void:
 		if hv.fire(20.0):
 			hits += 1
 	check(hits > 0 and r.health < h0 - hits * Tuning.number("police.shot_damage", 7.0) * 1.2, "rifles hit harder (%d hits, %.0f damage)" % [hits, h0 - r.health])
+
+
+## The disguise: the police stop shooting and the alert cools; an officer
+## close by sees through it; acting breaks it.
+func test_disguise() -> void:
+	var s := _setup()
+	var w: Node3D = s[0]
+	var con: Conscience = s[1]
+	var r: Reaper = s[2]
+	var it := {"disguise": false}
+	r.intent_source = func() -> Dictionary: return it
+	con.heat.add(2.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2
+	var cop := Police.spawn_officer(w, Transform3D(Basis(), Vector3(0, 0, -20)), rng)
+	await ticks(10)
+	it["disguise"] = true
+	await ticks(1)
+	it["disguise"] = false
+	check(r.disguised, "disguised")
+	var h0 := r.health
+	var heat0 := con.heat.value
+	await ticks(180)
+	check(r.health == h0, "they don't shoot you (%.0f -> %.0f)" % [h0, r.health])
+	check(con.heat.value < heat0, "the alert cools (%.2f -> %.2f)" % [heat0, con.heat.value])
+	# They search toward where you were; standing still, one finds you.
+	for i in 1200:
+		await ticks(1)
+		if not r.disguised:
+			break
+	check(not r.disguised, "an officer searching close by sees through it")
+	await ticks(int(Tuning.number("disguise.cooldown_s", 6.0) * 60.0) + 5)
+	it["disguise"] = true
+	await ticks(1)
+	it["disguise"] = false
+	cop.ragdoll.queue_free()
+	await ticks(2)
+	check(r.disguised, "on again after the cooldown")
+	it["primary"] = true
+	await ticks(2)
+	check(not r.disguised, "acting breaks it")

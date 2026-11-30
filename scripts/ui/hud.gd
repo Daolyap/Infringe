@@ -40,6 +40,13 @@ func _ready() -> void:
 
 func _bind() -> void:
 	conscience = get_tree().get_first_node_in_group("conscience") as Conscience
+	var rp := get_tree().get_first_node_in_group("player") as Reaper
+	if rp:
+		rp.disguise_changed.connect(func(on: bool, why: String) -> void:
+			if not on and why == "spotted":
+				toast("SEEN THROUGH", 1.6)
+			elif not on and why in ["acted", "hurt"]:
+				toast("DISGUISE BROKEN", 1.2))
 	if conscience:
 		conscience.witnessed.connect(func(k: float) -> void:
 			_seen_tag = "UNSEEN" if k <= Tuning.number("heat.unseen_k", 0.2) + 0.001 else "WITNESSED"
@@ -97,6 +104,18 @@ func _draw_hud() -> void:
 		_c.draw_polygon(PackedVector2Array([Vector2(s.x - w, 0), Vector2(s.x, 0), Vector2(s.x, s.y), Vector2(s.x - w, s.y)]), PackedColorArray([clear, col, col, clear]))
 		_c.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(s.x, 0), Vector2(s.x, hh), Vector2(0, hh)]), PackedColorArray([col, col, clear, clear]))
 		_c.draw_polygon(PackedVector2Array([Vector2(0, s.y - hh), Vector2(s.x, s.y - hh), Vector2(s.x, s.y), Vector2(0, s.y)]), PackedColorArray([clear, clear, col, col]))
+	if not aboard and player and bool(player.get("disguised")):
+		# A faint teal edge while you wear their shape, and the suspicion of
+		# whoever's studying you as a red arc at the crosshair.
+		var tc := Color(TECH, 0.16)
+		var clear := Color(TECH, 0.0)
+		var ew := s.x * 0.08
+		_c.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(ew, 0), Vector2(ew, s.y), Vector2(0, s.y)]), PackedColorArray([tc, clear, clear, tc]))
+		_c.draw_polygon(PackedVector2Array([Vector2(s.x - ew, 0), Vector2(s.x, 0), Vector2(s.x, s.y), Vector2(s.x - ew, s.y)]), PackedColorArray([clear, tc, tc, clear]))
+		_text(font, "DISGUISED", Vector2(s.x * 0.5, s.y - 70.0), 14, Color(TECH, 0.8))
+		var sus := float(player.get("suspicion"))
+		if sus > 0.02:
+			_c.draw_arc(s * 0.5, 30.0, -PI * 0.5, -PI * 0.5 + TAU * sus, 40, Color(1.0, 0.3, 0.25, 0.9), 3.0)
 	if aboard:
 		if prompt != "":
 			_draw_prompt(s, font)

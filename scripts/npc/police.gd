@@ -110,6 +110,22 @@ func _prof_physics_process(dt: float) -> void:
 		_walk(Vector3.ZERO, 0.0, dt)
 		_drive(dt)
 		return
+	# You're disguised: they've lost you, but they search the area you were
+	# in, walking among the people there; one close by with a clear look
+	# grows suspicious (Reaper.suspicion). Keep moving, keep your distance.
+	if foe == null and target is Reaper and (target as Reaper).disguised:
+		var rp := target as Reaper
+		var d := ragdoll.home.origin.distance_to(rp.global_position)
+		var to := rp.global_position - ragdoll.home.origin
+		to.y = 0.0
+		if d > Tuning.number("disguise.spot_m", 7.0) * 0.6 and d < Tuning.number("disguise.search_m", 35.0):
+			_walk(to.normalized(), Tuning.number("disguise.search_speed", 1.6), dt)
+		else:
+			_walk(Vector3.ZERO, 0.0, dt, to)
+		if d < Tuning.number("disguise.spot_m", 7.0) and _line_of_sight():
+			rp.suspicion += dt / maxf(Tuning.number("disguise.spot_s", 2.5), 0.1)
+		_drive(dt)
+		return
 	var cam := get_viewport().get_camera_3d()
 	var far := cam != null and cam.global_position.distance_to(ragdoll.home.origin) > Tuning.number("police.lod_m", 70.0)
 	_think_acc += dt
