@@ -10,6 +10,10 @@ var player: Node
 var objective := ""      ## top-centre line (Scenario sets it)
 var objective_sub := ""  ## second line: timer, score
 var marker := Vector3.INF  ## a world point to point at (scenario target), INF = none
+## Aboard the ship: no health, alert or powers, just the words and a prompt.
+var aboard := false
+## A key prompt above the crosshair ("E  Assignments"), empty for none.
+var prompt := ""
 var _c: Control
 var _flash := 0.0        ## damage flash 0..1
 var _last_health := -1.0
@@ -82,6 +86,13 @@ func _draw_hud() -> void:
 		_c.draw_polygon(PackedVector2Array([Vector2(s.x - w, 0), Vector2(s.x, 0), Vector2(s.x, s.y), Vector2(s.x - w, s.y)]), PackedColorArray([clear, col, col, clear]))
 		_c.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(s.x, 0), Vector2(s.x, hh), Vector2(0, hh)]), PackedColorArray([col, col, clear, clear]))
 		_c.draw_polygon(PackedVector2Array([Vector2(0, s.y - hh), Vector2(s.x, s.y - hh), Vector2(s.x, s.y), Vector2(0, s.y)]), PackedColorArray([clear, clear, col, col]))
+	if aboard:
+		if prompt != "":
+			_draw_prompt(s, font)
+		_draw_words(s, font)
+		return
+	if prompt != "":
+		_draw_prompt(s, font)
 	# Health.
 	var h := _health()
 	if h >= 0.0:
@@ -100,6 +111,34 @@ func _draw_hud() -> void:
 		_text(font, objective, Vector2(s.x * 0.5, 40), 22, Color(1, 1, 1, 0.95))
 		if objective_sub != "":
 			_text(font, objective_sub, Vector2(s.x * 0.5, 66), 17, Color(0.85, 0.85, 0.85, 0.9))
+	_draw_words(s, font)
+
+
+## The key prompt: a teal key cap and what it does, under the crosshair.
+func _draw_prompt(s: Vector2, font: Font) -> void:
+	var parts := prompt.split("  ", false, 1)
+	var key := parts[0] if parts.size() > 1 else ""
+	var what := parts[1] if parts.size() > 1 else prompt
+	var c := Vector2(s.x * 0.5, s.y * 0.5 + 64.0)
+	var tw := font.get_string_size(what, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	var x0 := c.x - (tw + (34.0 if key != "" else 0.0)) * 0.5
+	if key != "":
+		var r := Rect2(x0, c.y - 15, 26, 26)
+		_c.draw_rect(r, Color(0.05, 0.12, 0.12, 0.8))
+		_c.draw_rect(r, Color(TECH, 0.9), false, 1.5)
+		_text(font, key, r.get_center() + Vector2(0, 6), 16, Color(TECH, 1.0))
+		x0 += 34.0
+	_c.draw_string(font, Vector2(x0, c.y + 4), what, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.92, 0.95, 0.94, 0.95))
+
+
+func _draw_words(s: Vector2, font: Font) -> void:
+	if _toast_t > 0.0 and _toast != "" and aboard:
+		var ta := clampf(_toast_t * 2.0, 0.0, 1.0)
+		_text(font, _toast, Vector2(s.x * 0.5, s.y * 0.28), 24, Color(TECH, ta))
+	if objective != "" and aboard:
+		_text(font, objective, Vector2(s.x * 0.5, 40), 20, Color(1.0, 0.5, 0.5, 0.95))
+		if objective_sub != "":
+			_text(font, objective_sub, Vector2(s.x * 0.5, 64), 16, Color(0.85, 0.85, 0.85, 0.9))
 	if _sub_t > 0.0 and _sub != "":
 		var shown := _sub.substr(0, mini(_sub.length(), int(_sub_age * 38.0)))
 		var a := clampf(_sub_t * 1.5, 0.0, 1.0)

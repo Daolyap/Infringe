@@ -1,10 +1,21 @@
 {
-	"_doc": "Destroyer scenario: as much chaos as you can in the time. Points per act (Conscience acts); ranks are minimum scores.",
-	"title": "Rampage",
+	"_doc": "Destroyer assignment: as much chaos as you can in the time. Points per act (Conscience acts); ranks are minimum scores.",
+	"title": "Cull",
+	"order": 2,
 	"brief": "Cull. Leave nothing standing.",
+	"briefing": [
+		"This district has been weighed and found wanting.",
+		"No quota tonight. No limit. Take everything you can before they organise.",
+		"Buildings count. So does everyone inside them."
+	],
+	"debrief": {
+		"over": ["The district is quiet now. That is your work.", "We have counted it. All of it."],
+		"failed": ["You went down before the work was done. Again, and better."]
+	},
 	"kind": "score",
 	"time_s": 150,
 	"points": {"innocent_kill": 100, "police_kill": 150, "guilty_kill": 100, "mutilate": 25, "property": 40, "collapse": 600},
 	"ranks": {"S": 9000, "A": 6000, "B": 3500, "C": 1500, "D": 0},
-	"heat_start": 1.0
+	"heat_start": 1.0,
+	"essence": 160
 }

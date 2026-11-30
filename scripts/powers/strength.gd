@@ -237,6 +237,8 @@ func _on_slam(speed: float) -> void:
 
 
 func _on_land(speed: float) -> void:
+	if reaper.restrained:
+		return
 	if speed > Tuning.number("strength.land_shock_min", 25.0):
 		shockwave(reaper.global_position, speed, 0.35)
 

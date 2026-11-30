@@ -7,9 +7,17 @@ extends Node
 ## and then hostile as you defy it. Never one of its last dozen lines; a
 ## minimum gap between lines and cooldowns per trigger. It also keeps the
 ## harvest tally (lives taken / spared) in the profile.
-## Text subtitles for now (Hud.subtitle); a voice comes later.
+## Voice (PLAN D27, the owner records it): every line has a stable id from
+## its key and text (`line_id`); `assets/voice/handler/<id>.ogg` (or .wav)
+## plays when it exists, through the "Handler" bus (a faint chorus and a
+## small room: a voice in the device, not in the street), and the subtitle
+## lasts as long as the take. `tools/voice_script` writes the recording
+## script (docs/voice/handler_script.md) with every id. Lines with no take
+## are subtitles only.
 
 const DATA := "res://data/handler.json"
+const VOICE_DIR := "res://assets/voice/handler/"
+const BUS := "Handler"
 
 var harvested := 0
 var spared := 0
@@ -25,10 +33,38 @@ var _intro_t := 0.0
 var _dirty := false
 var _save_t := 0.0
 var _conscience: Conscience
+var _voice: AudioStreamPlayer
+## Clock when the current line (voiced or not) ends: the ship's eye pulses
+## while it speaks.
+var _speaking_until := 0.0
+## The last id said (tests, the recording check).
+var last_id := ""
+
+
+## The id a line's take is saved under: "<key>-<6 hex of md5(text)>", where
+## key is "<trigger>-<tone>", "intro" or an assignment's "brief-<id>" etc.
+## Editing a line's text changes its id (the old take no longer matches).
+static func line_id(key: String, text: String) -> String:
+	return "%s-%s" % [key, text.md5_text().substr(0, 6)]
+
+
+## The take for `id`, or null.
+static func take(id: String) -> AudioStream:
+	for ext in [".ogg", ".wav"]:
+		var p: String = VOICE_DIR + id + ext
+		if ResourceLoader.exists(p):
+			return load(p) as AudioStream
+	return null
 
 
 func _ready() -> void:
 	add_to_group("handler")
+	_make_bus()
+	_voice = AudioStreamPlayer.new()
+	_voice.bus = BUS
+	_voice.process_mode = Node.PROCESS_MODE_ALWAYS  # debriefs speak while the game waits
+	_voice.volume_db = Tuning.number("handler.voice_db", 0.0)
+	add_child(_voice)
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA))
 	_data = d if d is Dictionary else {}
 	var story: Dictionary = Profile.read().get("story", {})
@@ -119,14 +155,89 @@ func say(trigger: String, urgent := false) -> String:
 		_recent.pop_front()
 	_last_line = _clock
 	_cool[trigger] = _clock + Tuning.number("handler.cooldown_s", 25.0)
-	_show(line, 4.0 + line.length() * 0.04)
+	_show(line, 4.0 + line.length() * 0.04, line_id("%s-%s" % [trigger, _tone_of(by, pool)], line))
 	return line
 
 
-func _show(line: String, seconds: float) -> void:
+## Which tone key `pool` came from in `by` (for the line id).
+func _tone_of(by: Dictionary, pool: Array) -> String:
+	for k: String in by:
+		if by[k] == pool:
+			return k
+	return "neutral"
+
+
+## Speak a scripted line now (briefings, debriefs): `key` names it for the
+## take. Returns how long it lasts.
+func speak(key: String, text: String, subtitle := true) -> float:
+	_last_line = _clock
+	return _show(text, 3.2 + text.length() * 0.045, line_id(key, text), subtitle)
+
+
+## Speak lines one after another (a briefing). Returns the total length.
+func speak_all(key: String, lines: Array) -> float:
+	var t := 0.0
+	for l: String in lines:
+		var at := t
+		var line := l
+		if at <= 0.0:
+			t += speak(key, line) + 0.35
+		else:
+			get_tree().create_timer(at, false).timeout.connect(func() -> void: speak(key, line))
+			var tk := take(line_id(key, line))
+			t += (tk.get_length() + 0.5 if tk else 3.2 + line.length() * 0.045) + 0.35
+	return t
+
+
+## True while a line is being said (voiced or typed on).
+func speaking() -> bool:
+	return _clock < _speaking_until
+
+
+## 0..1: how loud the voice is now (the eye's pulse); typed lines flutter.
+func level() -> float:
+	if _voice.playing:
+		var db := AudioServer.get_bus_peak_volume_left_db(AudioServer.get_bus_index(BUS), 0)
+		return clampf((db + 42.0) / 36.0, 0.0, 1.0)
+	return 0.45 + 0.3 * sin(_clock * 23.0) * sin(_clock * 7.0) if speaking() else 0.0
+
+
+func _show(line: String, seconds: float, id := "", subtitle := true) -> float:
+	last_id = id
+	var tk := take(id) if id != "" else null
+	if tk:
+		_voice.stop()
+		_voice.stream = tk
+		_voice.volume_db = Tuning.number("handler.voice_db", 0.0)
+		_voice.play()
+		seconds = tk.get_length() + 0.6
+	_speaking_until = _clock + (seconds if tk else minf(seconds, 0.6 + line.length() * 0.035))
 	var hud := get_tree().get_first_node_in_group("hud") as Hud
-	if hud:
+	if hud and subtitle:
 		hud.subtitle(line, seconds)
+	return seconds
+
+
+## The voice's bus: a faint chorus and a small room, so the handler sounds
+## like something in the device, not a person in the street.
+func _make_bus() -> void:
+	if AudioServer.get_bus_index(BUS) != -1:
+		return
+	AudioServer.add_bus()
+	var i := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(i, BUS)
+	AudioServer.set_bus_send(i, "Master")
+	var ch := AudioEffectChorus.new()
+	ch.voice_count = 2
+	ch.wet = 0.18
+	ch.dry = 1.0
+	AudioServer.add_bus_effect(i, ch)
+	var rv := AudioEffectReverb.new()
+	rv.room_size = 0.25
+	rv.damping = 0.7
+	rv.wet = 0.12
+	rv.dry = 1.0
+	AudioServer.add_bus_effect(i, rv)
 
 
 func _physics_process(dt: float) -> void:
@@ -135,8 +246,7 @@ func _physics_process(dt: float) -> void:
 		_intro_t -= dt
 		if _intro_t <= 0.0:
 			var line: String = _intro.pop_front()
-			_show(line, 4.2)
-			_intro_t = 4.6
+			_intro_t = _show(line, 4.2, line_id("intro", line)) + 0.4
 			if _intro.is_empty():
 				_mark_intro_seen()
 		return
@@ -190,3 +300,5 @@ func skip_intro() -> void:
 		var hud := get_tree().get_first_node_in_group("hud") as Hud
 		if hud:
 			hud.subtitle("", 0.0)
+		_voice.stop()
+		_speaking_until = 0.0

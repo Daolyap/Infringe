@@ -1,84 +1,270 @@
 {
-	"_doc": "The handler: the harvesters' voice in the Reaper's device (GAME_BRIEF 7). Lines by trigger and tone. Tone follows corruption: corrupt (Ruthless/Destroyer, approving and intimate), neutral (Unaligned), cold (Guardian), hostile (Saviour). Picked at random, never one of the last few said; triggers have cooldowns (Handler). Text only for now; a voice comes later.",
+	"_doc": "The handler: the harvesters' voice in the Reaper's device (GAME_BRIEF 7). Lines by trigger and tone. Tone follows corruption: corrupt (Ruthless/Destroyer, approving and intimate), neutral (Unaligned), cold (Guardian), hostile (Saviour). Picked at random, never one of the last few said; triggers have cooldowns (Handler). Voiced when assets/voice/handler/<id>.ogg exists (tools/voice_script lists the ids).",
 	"intro": [
 		"Reaper. You are awake.",
-		"This world has been weighed. It is overripe.",
-		"Cull it. Every life you end is harvested, and the harvest is owed.",
-		"Or refuse. We will watch what you choose, and we will remember."
+		"Below us is a world we have weighed. It is overripe.",
+		"You will descend, and you will cull it. Every life you end is harvested, and the harvest is owed.",
+		"Or refuse. We will watch what you choose, and we will remember.",
+		"The table holds your assignments. The beam will take you down."
 	],
 	"lines": {
 		"first_innocent_kill": {
-			"neutral": ["The first. It gets quieter after this.", "There. That is what you are for.", "Do you feel it? That is the harvest beginning."],
-			"cold": ["Hesitation, then a kill. Interesting.", "You can do it after all."],
-			"hostile": ["Even you. Good."],
-			"corrupt": ["The first of very many."]
+			"neutral": [
+				"The first. It gets quieter after this.",
+				"There. That is what you are for.",
+				"Do you feel it? That is the harvest beginning."
+			],
+			"cold": [
+				"Hesitation, then a kill. Interesting.",
+				"You can do it after all."
+			],
+			"hostile": [
+				"Even you. Good."
+			],
+			"corrupt": [
+				"The first of very many."
+			]
 		},
 		"innocent_kill": {
-			"corrupt": ["Lovely.", "Again. Again.", "They break so easily for you.", "We felt that one.", "Yes. Like that.", "Ripe. All of them, ripe.", "You've stopped flinching. We noticed.", "That one was afraid. It tastes better afraid."],
-			"neutral": ["Harvested.", "One more.", "Logged.", "The count rises.", "Efficient."],
-			"cold": ["So the mask slips.", "That was not a rescue.", "You keep telling yourself you are different."],
-			"hostile": ["Hypocrite.", "And still you pretend to protect them."]
+			"corrupt": [
+				"Lovely.",
+				"Again. Again.",
+				"They break so easily for you.",
+				"We felt that one.",
+				"Yes. Like that.",
+				"Ripe. All of them, ripe.",
+				"You've stopped flinching. We noticed.",
+				"That one was afraid. It tastes better afraid."
+			],
+			"neutral": [
+				"Harvested.",
+				"One more.",
+				"Logged.",
+				"The count rises.",
+				"Efficient."
+			],
+			"cold": [
+				"So the mask slips.",
+				"That was not a rescue.",
+				"You keep telling yourself you are different."
+			],
+			"hostile": [
+				"Hypocrite.",
+				"And still you pretend to protect them."
+			]
 		},
 		"save": {
-			"corrupt": ["Wasteful.", "You let that one go? Why?", "Sentiment. It will pass."],
-			"neutral": ["A life left on the vine.", "Spared. For now.", "Unharvested. Noted."],
-			"cold": ["You are not here to save them.", "Every life you spare is one you owe us.", "This changes nothing."],
-			"hostile": ["Defiance has a cost, Reaper.", "We gave you that strength. Not for this.", "Keep saving them. They will not save you.", "You are becoming a problem."]
+			"corrupt": [
+				"Wasteful.",
+				"You let that one go? Why?",
+				"Sentiment. It will pass."
+			],
+			"neutral": [
+				"A life left on the vine.",
+				"Spared. For now.",
+				"Unharvested. Noted."
+			],
+			"cold": [
+				"You are not here to save them.",
+				"Every life you spare is one you owe us.",
+				"This changes nothing."
+			],
+			"hostile": [
+				"Defiance has a cost, Reaper.",
+				"We gave you that strength. Not for this.",
+				"Keep saving them. They will not save you.",
+				"You are becoming a problem."
+			]
 		},
 		"guilty_kill": {
-			"corrupt": ["A start. Now the rest.", "Why stop at the guilty?"],
-			"neutral": ["Rotten fruit. Harvested all the same.", "Guilt doesn't change the yield."],
-			"cold": ["Choosing your victims doesn't make you clean.", "You tell yourself they deserved it."],
-			"hostile": ["Playing the hero with our gift."]
+			"corrupt": [
+				"A start. Now the rest.",
+				"Why stop at the guilty?"
+			],
+			"neutral": [
+				"Rotten fruit. Harvested all the same.",
+				"Guilt doesn't change the yield."
+			],
+			"cold": [
+				"Choosing your victims doesn't make you clean.",
+				"You tell yourself they deserved it."
+			],
+			"hostile": [
+				"Playing the hero with our gift."
+			]
 		},
 		"police_kill": {
-			"corrupt": ["Their guardians are paper.", "They send their best. Their best breaks."],
-			"neutral": ["Authority, harvested.", "They will send more."],
-			"cold": ["They only wanted to stop you. Remember that."],
-			"hostile": ["Even their protectors fall to you. Good."]
+			"corrupt": [
+				"Their guardians are paper.",
+				"They send their best. Their best breaks."
+			],
+			"neutral": [
+				"Authority, harvested.",
+				"They will send more."
+			],
+			"cold": [
+				"They only wanted to stop you. Remember that."
+			],
+			"hostile": [
+				"Even their protectors fall to you. Good."
+			]
 		},
 		"heat_3": {
-			"corrupt": ["They are afraid of you now. Feed it.", "Armour and rifles. Toys."],
-			"neutral": ["Heavier response inbound.", "They are escalating."],
-			"cold": ["You've made them afraid.", "This is what your restraint looks like?"],
-			"hostile": ["Even they can see what you are."]
+			"corrupt": [
+				"They are afraid of you now. Feed it.",
+				"Armour and rifles. Toys."
+			],
+			"neutral": [
+				"Heavier response inbound.",
+				"They are escalating."
+			],
+			"cold": [
+				"You've made them afraid.",
+				"This is what your restraint looks like?"
+			],
+			"hostile": [
+				"Even they can see what you are."
+			]
 		},
 		"heat_5": {
-			"corrupt": ["Everything they have, coming for you. Wonderful.", "Let them come."],
-			"neutral": ["Full response. Survive it."],
-			"cold": ["They will throw everything at you now."],
-			"hostile": ["They know what you are. So do we."]
+			"corrupt": [
+				"Everything they have, coming for you. Wonderful.",
+				"Let them come."
+			],
+			"neutral": [
+				"Full response. Survive it."
+			],
+			"cold": [
+				"They will throw everything at you now."
+			],
+			"hostile": [
+				"They know what you are. So do we."
+			]
 		},
 		"collapse": {
-			"corrupt": ["How many were inside, do you think?", "Bring down another.", "A whole building. Beautiful."],
-			"neutral": ["Structure lost. Occupants harvested.", "That will be felt for blocks."],
-			"cold": ["There were people in there.", "Careless."],
-			"hostile": ["Spare them, crush their homes. Consistent."]
+			"corrupt": [
+				"How many were inside, do you think?",
+				"Bring down another.",
+				"A whole building. Beautiful."
+			],
+			"neutral": [
+				"Structure lost. Occupants harvested.",
+				"That will be felt for blocks."
+			],
+			"cold": [
+				"There were people in there.",
+				"Careless."
+			],
+			"hostile": [
+				"Spare them, crush their homes. Consistent."
+			]
 		},
 		"down": {
-			"corrupt": ["Get up. You're not done.", "Pain is borrowed. Get up."],
-			"neutral": ["Rise, Reaper.", "Systems restored. Continue."],
-			"cold": ["Get up. You still owe us.", "Not yet. You don't get to rest yet."],
-			"hostile": ["We could leave you there.", "Rise. We are not finished with you."]
+			"corrupt": [
+				"Get up. You're not done.",
+				"Pain is borrowed. Get up."
+			],
+			"neutral": [
+				"Rise, Reaper.",
+				"Systems restored. Continue."
+			],
+			"cold": [
+				"Get up. You still owe us.",
+				"Not yet. You don't get to rest yet."
+			],
+			"hostile": [
+				"We could leave you there.",
+				"Rise. We are not finished with you."
+			]
 		},
 		"scenario_win": {
-			"corrupt": ["Exquisite.", "More of that."],
-			"neutral": ["Acceptable.", "Logged."],
-			"cold": ["Well executed. For all the wrong reasons."],
-			"hostile": ["You are good at this. That is what worries us."]
+			"corrupt": [
+				"Exquisite.",
+				"More of that."
+			],
+			"neutral": [
+				"Acceptable.",
+				"Logged."
+			],
+			"cold": [
+				"Well executed. For all the wrong reasons."
+			],
+			"hostile": [
+				"You are good at this. That is what worries us."
+			]
 		},
 		"quiet": {
-			"corrupt": ["Don't keep them waiting.", "The streets are so full.", "They're still walking around. Why?"],
-			"neutral": ["The harvest is behind schedule.", "Idle. Why?", "You are watching them. They don't know yet."],
-			"cold": ["Whatever you think you're doing, we are counting.", "Your quiet doesn't make you good."],
-			"hostile": ["We can wait longer than you can."]
+			"corrupt": [
+				"Don't keep them waiting.",
+				"The streets are so full.",
+				"They're still walking around. Why?"
+			],
+			"neutral": [
+				"The harvest is behind schedule.",
+				"Idle. Why?",
+				"You are watching them. They don't know yet."
+			],
+			"cold": [
+				"Whatever you think you're doing, we are counting.",
+				"Your quiet doesn't make you good."
+			],
+			"hostile": [
+				"We can wait longer than you can."
+			]
 		},
 		"stage_corrupt": {
-			"corrupt": ["There you are. We knew you were in there.", "You understand now.", "This is who you were always going to be."]
+			"corrupt": [
+				"There you are. We knew you were in there.",
+				"You understand now.",
+				"This is who you were always going to be."
+			]
 		},
 		"stage_defiant": {
-			"cold": ["You are drifting from your purpose.", "We see what you are doing."],
-			"hostile": ["Enough. You are not their saviour.", "You are a tool that thinks it has a choice."]
+			"cold": [
+				"You are drifting from your purpose.",
+				"We see what you are doing."
+			],
+			"hostile": [
+				"Enough. You are not their saviour.",
+				"You are a tool that thinks it has a choice."
+			]
+		},
+		"aboard": {
+			"corrupt": [
+				"Welcome back. You smell of them.",
+				"Home. Rest, if you need it. You won't.",
+				"We watched every moment. Again soon."
+			],
+			"neutral": [
+				"Aboard. The harvest is logged.",
+				"Recalled. Choose your next assignment.",
+				"The ship has you."
+			],
+			"cold": [
+				"Back again. With less than we asked for.",
+				"Aboard. We have been reviewing your choices."
+			],
+			"hostile": [
+				"You came back. We wondered if you would.",
+				"Aboard. Do not mistake this for trust."
+			]
+		},
+		"terminal": {
+			"corrupt": [
+				"So much to choose from.",
+				"Pick one. Pick them all."
+			],
+			"neutral": [
+				"Assignments.",
+				"Choose."
+			],
+			"cold": [
+				"These are the tasks you were made for.",
+				"Your work. Not your hobbies."
+			],
+			"hostile": [
+				"Your orders. Whether you follow them is the question."
+			]
 		}
 	}
 }

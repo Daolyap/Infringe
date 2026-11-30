@@ -5,6 +5,13 @@ extends RefCounted
 ##   kind "score":   play until time runs out (or you go down); rank by score
 ##   kind "targets": put down every target before time runs out; win early,
 ##                   fail on time out or going down; time left adds points
+##   kind "quota":   the same, counting any of `target_acts` (harvest N
+##                   lives, topple N buildings, cull N enforcers)
+##   kind "specimen": take one marked person alive ("abduct"); "specimen_lost"
+##                   (they died) fails it
+## Assignments (PLAN D25) are these, handed out aboard the ship: `briefing`
+## and `debrief` lines are the handler's; `sanctioned` false marks the ones
+## the harvesters didn't ask for; `essence` is the reward (rank-scaled).
 ## Ranks are minimum scores, S best. Pure data: the Scenario node feeds it.
 
 var id := ""
@@ -40,9 +47,24 @@ func _init(scenario_id: String, p_seed: int) -> void:
 	def = load_def(scenario_id)
 	seed_value = p_seed
 	time_left = float(def.get("time_s", 120.0))
-	if def.get("kind", "score") == "targets":
+	if has_targets():
 		var rng := GameRng.new(p_seed)
-		targets = rng.randi_range(int(def.get("targets_min", 5)), int(def.get("targets_max", 8)))
+		targets = rng.randi_range(int(def.get("targets_min", 1)), int(def.get("targets_max", 1)))
+
+
+## Kinds that end when a count is reached.
+func has_targets() -> bool:
+	return def.get("kind", "score") in ["targets", "quota", "specimen"]
+
+
+## The acts that count toward the target.
+func target_acts() -> Array:
+	match def.get("kind", "score"):
+		"specimen":
+			return ["abduct"]
+		"targets":
+			return def.get("target_acts", ["guilty_kill"])
+	return def.get("target_acts", [])
 
 
 func title() -> String:
@@ -60,13 +82,28 @@ func note(act: String) -> int:
 	counts[act] = int(counts.get(act, 0)) + 1
 	var pts := int((def.get("points", {}) as Dictionary).get(act, 0))
 	score += pts
-	if def.get("kind", "score") == "targets" and act == "guilty_kill" and remaining() <= 0:
+	if has_targets() and act in target_acts() and remaining() <= 0:
 		_finish("won")
+	elif act == "specimen_lost" and def.get("kind", "") == "specimen":
+		_finish("failed")
 	return pts
 
 
 func remaining() -> int:
-	return maxi(0, targets - int(counts.get("guilty_kill", 0)))
+	var n := 0
+	for a: String in target_acts():
+		n += int(counts.get(a, 0))
+	return maxi(0, targets - n)
+
+
+## Essence (the harvest currency) this run earns: the definition's base by
+## rank, nothing on a failure; unsanctioned work pays less.
+func essence() -> int:
+	if state == "failed" or state == "running":
+		return 0
+	var mult := {"S": 1.6, "A": 1.3, "B": 1.0, "C": 0.75, "D": 0.5}
+	var base := float(def.get("essence", 100))
+	return int(round(base * float(mult.get(rank(), 0.5))))
 
 
 func tick(dt: float) -> void:

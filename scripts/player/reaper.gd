@@ -66,6 +66,10 @@ var _clock := 0.0
 var _rammed: Dictionary = {}  # target id -> clock when last rammed (no double hits)
 ## The power on the mouse buttons: "strength" (1) or "telekinesis" (2).
 var power := "strength"
+## Aboard the ship: walk and look only (no powers, flight, leaps or slams).
+var restrained := false
+## A menu has the keyboard (the ship's terminal): no movement at all.
+var input_locked := false
 const POWERS := ["strength", "telekinesis"]
 
 
@@ -134,6 +138,14 @@ func _physics_process(dt: float) -> void:
 	var it := read_intent()
 	if down:
 		it = {"look": it.get("look", Vector2.ZERO)}
+	if input_locked:
+		it = {}
+	elif restrained:
+		it = it.duplicate()
+		it["primary"] = false
+		it["secondary"] = false
+		it["power"] = 0
+		it["crouch"] = false
 	intent = it
 	var pw := int(it.get("power", 0))
 	if pw > 0 and pw <= POWERS.size() and POWERS[pw - 1] != power:
@@ -179,7 +191,7 @@ func _flight_toggle(it: Dictionary, on_floor: bool) -> bool:
 		set_flying(false)
 		_jump_was_held = held
 		return true
-	if not on_floor and Tuning.number("flight.enabled", 1.0) > 0.5:
+	if not on_floor and not restrained and Tuning.number("flight.enabled", 1.0) > 0.5:
 		set_flying(true)
 		_jump_was_held = held
 		return true

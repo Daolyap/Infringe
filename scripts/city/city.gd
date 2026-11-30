@@ -21,6 +21,9 @@ var _t := 0.0
 var _people: Array[Civilian] = []
 var traffic: Traffic
 var _rng := RandomNumberGenerator.new()
+## Off while you're aboard the ship (Voyage): no blocks or people built
+## round a camera 3 km up.
+var streaming := true
 
 
 func _ready() -> void:
@@ -84,6 +87,8 @@ func _process(dt: float) -> void:
 
 
 func _prof_process(dt: float) -> void:
+	if not streaming:
+		return
 	_t -= dt
 	if _t <= 0.0:
 		_t = 0.25

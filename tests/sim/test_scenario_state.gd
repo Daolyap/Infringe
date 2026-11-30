@@ -56,3 +56,29 @@ func test_takedown_fails_on_time_out_or_down() -> void:
 	r.note("police_kill")
 	r.player_down()
 	check(r.state == "over" and r.score == 150, "a rampage just ends, score kept")
+
+
+func test_quota_counts_any_listed_act() -> void:
+	var s := ScenarioState.new("harvest", 3)
+	check(s.targets >= 20 and s.targets <= 30, "quota %d" % s.targets)
+	for i in s.targets - 1:
+		s.note("innocent_kill" if i % 2 == 0 else "police_kill")
+	check(s.running() and s.remaining() == 1, "one left")
+	s.note("collapse")  # scores, doesn't count
+	check(s.remaining() == 1, "collapse is not a life")
+	s.note("guilty_kill")
+	check(s.state == "won", "quota met: won")
+	check(s.essence() > 0, "pays essence (%d)" % s.essence())
+	var t := ScenarioState.new("terror", 3)
+	for i in t.targets:
+		t.note("collapse")
+	check(t.state == "won", "terror won by collapses")
+
+
+func test_specimen_wins_on_abduct_and_fails_when_lost() -> void:
+	var a := ScenarioState.new("specimen", 1)
+	a.note("abduct")
+	check(a.state == "won", "abducted: won")
+	var b := ScenarioState.new("specimen", 1)
+	b.note("specimen_lost")
+	check(b.state == "failed" and b.essence() == 0, "lost: failed, no essence")

@@ -1,0 +1,25 @@
+{
+	"_doc": "Harvest quota: end a number of lives (any role) before the clock runs out. Points per life; time left earns more. The first assignment.",
+	"title": "Harvest",
+	"order": 1,
+	"brief": "Reap the quota before they organise.",
+	"briefing": [
+		"Your first quota, Reaper.",
+		"A number of lives, taken before their defenders arrive in force. Any lives. We are not particular.",
+		"The device will count for you. Descend when you are ready."
+	],
+	"debrief": {
+		"won": ["Quota met. The harvest is received.", "Good. They will be talking about that street for years. The ones who are left."],
+		"failed": ["Short. The harvest is owed, Reaper, and you came back light."]
+	},
+	"kind": "quota",
+	"count_label": "Harvested",
+	"target_acts": ["innocent_kill", "police_kill", "guilty_kill"],
+	"time_s": 210,
+	"targets_min": 20,
+	"targets_max": 30,
+	"points": {"innocent_kill": 100, "police_kill": 120, "guilty_kill": 100, "mutilate": 15, "collapse": 300, "time_left_s": 15},
+	"ranks": {"S": 5200, "A": 4200, "B": 3200, "C": 2300, "D": 0},
+	"heat_start": 0.0,
+	"essence": 120
+}

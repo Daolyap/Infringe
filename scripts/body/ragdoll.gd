@@ -145,6 +145,8 @@ static func spawn(parent: Node, p_variant: String, xf: Transform3D, setup := {})
 		r.set_meta("role", setup["role"])
 	if setup.has("look"):
 		r.look_override = setup["look"]
+	if setup.has("look_seed"):
+		r.look_seed = int(setup["look_seed"])
 	r.name = "Ragdoll_%s" % p_variant
 	parent.add_child(r)
 	r.global_transform = xf

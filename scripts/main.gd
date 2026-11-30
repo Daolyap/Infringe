@@ -16,6 +16,7 @@ var conscience: Conscience
 var hud: Hud
 var scenario: Scenario
 var pause_menu: PauseMenu
+var voyage: Voyage
 
 
 func _ready() -> void:
@@ -78,10 +79,17 @@ func _ready() -> void:
 	city.name = "City"
 	add_child(city)
 	# You start in the city (M3); the test range is a teleport away (F1 > World).
+	# Where you wake: aboard the ship (the game, PLAN D25), in the city
+	# (INF_START=city: city shots) or in the range (INF_RANGE, tests, bench).
 	var start_in_range := OS.get_environment("INF_RANGE") != "" or "range" in OS.get_cmdline_user_args() or "bench" in OS.get_cmdline_user_args()
-	player.global_transform = (world as TestRange).viewpoints["spawn"] if start_in_range else Transform3D(Basis(), City.START)
-	if not start_in_range:
+	var start := OS.get_environment("INF_START")
+	if start == "":
+		start = "range" if start_in_range else ("city" if "city" in OS.get_cmdline_user_args() else "ship")
+	player.global_transform = (world as TestRange).viewpoints["spawn"] if start == "range" else Transform3D(Basis(), City.START)
+	if start == "city":
 		city.build_all_now()  # ground under your feet on the first frame
+	elif start == "ship":
+		city.streaming = false
 	perf = PerfOverlay.new()
 	perf.name = "PerfOverlay"
 	add_child(perf)
@@ -117,6 +125,11 @@ func _ready() -> void:
 	var amb := Ambience.new()
 	amb.name = "Ambience"
 	add_child(amb)
+	voyage = Voyage.new()
+	voyage.name = "Voyage"
+	add_child(voyage)
+	if start == "ship":
+		voyage.board(true)
 	pause_menu = PauseMenu.new()
 	pause_menu.name = "PauseMenu"
 	add_child(pause_menu)

@@ -34,6 +34,19 @@ func _run() -> void:
 	var main: Main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await _frames(10)
+	# The game wakes aboard the ship (PLAN D25).
+	var voy := main.voyage
+	_check(voy.aboard and main.player.restrained, "wakes aboard the ship")
+	_check(voy.ship.visible and voy.ship.specimens.size() > 0, "the bridge and its tanks (%d specimens)" % voy.ship.specimens.size())
+	voy.terminal.open()
+	await _frames(5)
+	_check(voy.terminal.visible, "assignment terminal opens")
+	voy.terminal.close()
+	voy.accept("harvest")
+	_check(not voy.pending.is_empty(), "assignment accepted")
+	voy.descend("", -1, true)
+	await _frames(10)
+	_check(not voy.aboard and main.city.visible, "descends to the city")
 	var r := main.player
 	var it := {"move": Vector2.ZERO, "look": Vector2.ZERO, "jump": false, "sprint": false, "crouch": false}
 	r.intent_source = func() -> Dictionary: return it

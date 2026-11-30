@@ -8,12 +8,19 @@ extends Node
 ##   rampage   score chaos before the clock runs out (heat starts at 1)
 ##   takedown  an armed gang (role "guilty") holds a street near you: put
 ##             them all down, spare the innocent
+##   quota     harvest, terror, enforcers: reach a count of acts
+##   specimen  a marked civilian: hold them (grab or telekinesis) while the
+##             ship's beam locks on (`assign.specimen_lock_s`) to take them
+##             alive; they go to the ship's tanks
 
 signal finished(state: ScenarioState)
 
 
 var current: ScenarioState
 var gang: Array[Police] = []
+var specimen: Civilian
+var lock := 0.0  ## 0..1: the beam's lock on a held specimen
+var _lock_beam: Beam
 var site := Vector3.INF
 var _conscience: Conscience
 var _hud: Hud
@@ -69,10 +76,123 @@ func start(id: String, seed_value: int) -> ScenarioState:
 	site = Vector3.INF
 	if current.def.get("kind", "") == "targets":
 		_spawn_gang(GameRng.new(seed_value))
+	elif current.def.get("kind", "") == "specimen":
+		_spawn_specimen(GameRng.new(seed_value))
 	if _hud:
 		_hud.toast("%s\n%s\nSeed %d" % [current.title().to_upper(), str(current.def.get("brief", "")), seed_value], 4.0)
 	Sfx.at(self, "scenario_start", Vector3.ZERO)
 	return current
+
+
+## Pavement spots between `near` and `far` metres from you, in a stable order.
+func _spots(here: Vector3, near: float, far: float) -> Array[Vector3]:
+	var spots: Array[Vector3] = []
+	var city := get_tree().get_first_node_in_group("city") as City
+	if city:
+		for c: Vector2i in city.chunks:
+			for sp: Vector3 in (city.chunks[c] as CityChunk).spec["spawns"]:
+				var d := Vector2(sp.x - here.x, sp.z - here.z).length()
+				if d > near and d < far:
+					spots.append(sp)
+	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x + a.z * 0.001 < b.x + b.z * 0.001)
+	return spots
+
+
+## The specimen: one civilian on a pavement 30-70 m away, marked.
+func _spawn_specimen(rng: GameRng) -> void:
+	if _player == null:
+		return
+	var here := _player.global_position
+	var spots := _spots(here, 30.0, 70.0)
+	var space := _player.get_world_3d().direct_space_state
+	var p := Vector3.INF
+	for tries in 12:
+		if spots.is_empty():
+			break
+		var c: Vector3 = spots[rng.randi_range(0, spots.size() - 1)]
+		if Civilian.spot_is_clear(space, c):
+			p = c
+			break
+	if p == Vector3.INF:
+		var a := rng.randf() * TAU
+		p = Vector3(here.x + cos(a) * 40.0, 0.05, here.z + sin(a) * 40.0)
+	var prng := RandomNumberGenerator.new()
+	prng.seed = rng.randi_range(0, 2147483646)
+	var city := get_tree().get_first_node_in_group("city") as City
+	var parent: Node = city if city else get_parent()
+	specimen = Civilian.spawn(parent, Ragdoll.random_civilian(prng), Transform3D(Basis(Vector3.UP, rng.randf() * TAU), p + Vector3.UP * 0.05))
+	specimen.ragdoll.set_meta("specimen", true)
+	lock = 0.0
+
+
+## Is the specimen in the Reaper's grip (hands or mind)?
+func specimen_held() -> bool:
+	if not _alive(specimen) or _player == null:
+		return false
+	var r := specimen.ragdoll
+	var st := _player.get_node_or_null("Strength") as Strength
+	if st and is_instance_valid(st.held) and st.held is SegmentBody and (st.held as SegmentBody).ragdoll == r:
+		return true
+	var tk := _player.get_node_or_null("Telekinesis") as Telekinesis
+	if tk:
+		for h: Dictionary in tk.held:
+			if h.get("ragdoll") == r:
+				return true
+	return false
+
+
+func _alive(c: Civilian) -> bool:
+	return is_instance_valid(c) and is_instance_valid(c.ragdoll) and c.ragdoll.is_alive()
+
+
+func _specimen_step(dt: float) -> void:
+	if not _alive(specimen):
+		current.note("specimen_lost")
+		specimen = null
+		_drop_lock_beam()
+		return
+	var at := specimen.ragdoll.segment_position("torso_upper")
+	if specimen_held():
+		lock = minf(1.0, lock + dt / maxf(Tuning.number("assign.specimen_lock_s", 3.0), 0.1))
+		if _lock_beam == null or not is_instance_valid(_lock_beam):
+			_lock_beam = Beam.make(get_parent(), Vector3(at.x, at.y - 2.0, at.z), 120.0, 0.9, Color(1.0, 0.25, 0.3), 1.0)
+			Sfx.at(self, "tk_push", at, {"pitch": 0.5})
+		_lock_beam.global_position = Vector3(at.x, at.y - 2.0, at.z)
+		_lock_beam.target = 0.4 + lock * 1.4
+	else:
+		lock = maxf(0.0, lock - dt * 0.35)
+		_drop_lock_beam()
+	if lock >= 1.0:
+		_abduct()
+
+
+func _drop_lock_beam() -> void:
+	if _lock_beam and is_instance_valid(_lock_beam):
+		_lock_beam.fade(0.4)
+	_lock_beam = null
+
+
+## Taken: up the beam and gone, into the ship's tanks.
+func _abduct() -> void:
+	var r := specimen.ragdoll
+	var at := r.segment_position("torso_upper")
+	var v := Voyage.of(get_tree())
+	if v:
+		v.add_specimen(r.variant, r.look_seed)
+	var b := Beam.make(get_parent(), Vector3(at.x, at.y - 2.0, at.z), 120.0, 1.1, Color(1.0, 0.25, 0.3), 1.0)
+	b.target = 2.0
+	b.life = 1.6
+	Sfx.at(self, "tk_push", at, {"pitch": 0.35, "volume_db": 3.0})
+	var st := _player.get_node_or_null("Strength") as Strength if _player else null
+	if st and is_instance_valid(st.held) and st.held is SegmentBody and (st.held as SegmentBody).ragdoll == r:
+		st.held = null
+	var tk := _player.get_node_or_null("Telekinesis") as Telekinesis if _player else null
+	if tk:
+		tk.drop()
+	r.queue_free()
+	specimen = null
+	_drop_lock_beam()
+	current.note("abduct")
 
 
 ## The gang: a few metres apart around a spot on the pavement 35-70 m from you.
@@ -121,6 +241,8 @@ func _physics_process(dt: float) -> void:
 		return
 	if current.running():
 		current.tick(dt)
+		if current.running() and current.def.get("kind", "") == "specimen":
+			_specimen_step(dt)
 		_update_hud()
 	if not current.running() and not _shown:
 		_shown = true
@@ -131,9 +253,17 @@ func _update_hud() -> void:
 	if _hud == null:
 		return
 	_hud.objective = "%s  %s" % [current.title().to_upper(), current.clock_text()]
-	if current.def.get("kind", "") == "targets":
+	var kind := str(current.def.get("kind", ""))
+	if kind == "targets":
 		_hud.objective_sub = "Gang left %d   Innocents killed %d   Score %d" % [current.remaining(), int(current.counts.get("innocent_kill", 0)), current.score]
 		_hud.marker = _gang_centre()
+	elif kind == "quota":
+		_hud.objective_sub = "%s %d / %d   Score %d" % [str(current.def.get("count_label", "Harvested")), current.targets - current.remaining(), current.targets, current.score]
+		_hud.marker = Vector3.INF
+	elif kind == "specimen":
+		var held := specimen_held()
+		_hud.objective_sub = ("BEAM LOCK %d%%: hold on" % int(lock * 100.0)) if held or lock > 0.01 else "Take the marked one alive: grab them or lift them"
+		_hud.marker = specimen.ragdoll.segment_position("head") + Vector3.UP * 0.6 if _alive(specimen) else Vector3.INF
 	else:
 		_hud.objective_sub = "Score %d   Kills %d" % [current.score, int(current.counts.get("innocent_kill", 0)) + int(current.counts.get("police_kill", 0)) + int(current.counts.get("guilty_kill", 0))]
 		_hud.marker = Vector3.INF
@@ -170,7 +300,8 @@ func _finish() -> void:
 		_hud.objective = ""
 		_hud.objective_sub = ""
 		_hud.marker = Vector3.INF
-		_hud.toast(_last_result, 8.0)
+		if Voyage.of(get_tree()) == null:
+			_hud.toast(_last_result, 8.0)  # with a ship, the debrief shows it
 	Sfx.at(self, "scenario_end", Vector3.ZERO)
 	for g in gang:
 		if is_instance_valid(g) and is_instance_valid(g.ragdoll) and g.ragdoll.is_alive():
@@ -197,6 +328,9 @@ func result_text() -> String:
 
 
 func _end_cleanup() -> void:
+	_drop_lock_beam()
+	specimen = null
+	lock = 0.0
 	for g in gang:
 		if is_instance_valid(g) and is_instance_valid(g.ragdoll) and g.ragdoll.is_alive():
 			g.ragdoll.queue_free()

@@ -50,7 +50,7 @@ func _physics_process(dt: float) -> void:
 		return
 	_t = _rng.randf_range(Tuning.number("events.every_min_s", 45.0), Tuning.number("events.every_max_s", 90.0))
 	var sc := get_tree().get_first_node_in_group("scenario") as Scenario
-	if sc and sc.running():
+	if sc and sc.running() or Voyage.is_aboard(get_tree()):
 		return
 	start(KINDS[_rng.randi() % KINDS.size()])
 

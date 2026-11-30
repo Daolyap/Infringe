@@ -60,6 +60,8 @@ func _process(dt: float) -> void:
 		"amb_traffic": (1.0 - height * 0.8) if in_city else 0.0,
 		"amb_wind": maxf(0.25 + height * 0.75, rush * 1.6),
 	}
+	if Voyage.is_aboard(get_tree()):
+		want = {"amb_traffic": 0.0, "amb_wind": 0.0}
 	var k := 1.0 - exp(-dt * 1.5)
 	for ev: String in _beds:
 		_gain[ev] = lerpf(float(_gain[ev]), float(want[ev]), k)

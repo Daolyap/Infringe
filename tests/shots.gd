@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend"]
 
 
 static func names() -> PackedStringArray:
@@ -243,6 +243,8 @@ static func build(scenario: String, root: Node) -> Callable:
 			r.head.rotation.x = deg_to_rad(-4.0)
 			return func(_t: float) -> void:
 				r.health = maxf(r.health, 200.0)
+		if scenario == "city_specimen" or scenario == "city_descend":
+			return _assignment_shot(scenario, main, r, it)
 		return Callable()
 	if scenario == "dying":
 		# Four people lose a leg or an arm and go down, struggling.
@@ -278,6 +280,35 @@ static func build(scenario: String, root: Node) -> Callable:
 		r.head.rotation.x = deg_to_rad(-12.0)
 		return func(_t: float) -> void:
 			r.health = r.max_health
+	if scenario.begins_with("ship"):
+		# Aboard (tools/shot starts ship* shots aboard): from the beam pad, the
+		# table and the Eye with the planet through the window beyond.
+		var ship := main.voyage.ship
+		r.head.rotation.x = deg_to_rad(6.0)
+		if scenario == "ship_window":
+			r.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(20.0)), ship.at(Vector3(3.0, 0.1, -6.5)))
+			r.head.rotation.x = deg_to_rad(-8.0)
+		elif scenario == "ship_tanks":
+			var a: float = Mothership.TANKS[0]
+			var c := ship.at(Vector3(sin(a), 0, cos(a)) * (Mothership.TANK_R - 4.0))
+			r.global_transform = Transform3D(Basis(Vector3.UP, a + PI), c + Vector3.UP * 0.1)
+			r.head.rotation.x = deg_to_rad(4.0)
+		elif scenario == "ship_terminal":
+			r.global_transform = Transform3D(Basis(), ship.at(Vector3(0, 0.1, 3.2)))
+			main.voyage.terminal.open()
+		var said := [false]
+		return func(t: float) -> void:
+			if scenario == "ship" and t > 0.1 and not said[0]:
+				said[0] = true
+				var h := main.get_node("Handler") as Handler
+				h.speak("intro", "Below us is a world we have weighed. It is overripe.")
+	if scenario == "debrief":
+		var st := ScenarioState.new("harvest", 777)
+		st.corruption_start = 10.0
+		for i in st.targets:
+			st.note("innocent_kill" if i % 3 else "police_kill")
+		main.voyage.debrief.show_result(st, st.essence(), st.essence() + 340)
+		return Callable()
 	if scenario == "pause":
 		r.global_transform = Transform3D(Basis(), City.START)
 		main.city.build_all_now()
@@ -551,4 +582,31 @@ static func build(scenario: String, root: Node) -> Callable:
 			r.head.rotation.x = deg_to_rad(-25.0)
 		if OS.get_environment("LOD") == "off":
 			main.lod.enabled = false
+	return Callable()
+
+
+## Ship-flow shots in the city (called from the city block).
+static func _assignment_shot(scenario: String, main: Main, r: Reaper, it: Dictionary) -> Callable:
+	if scenario == "city_specimen":
+		# A specimen held by the Reaper while the beam locks on.
+		main.scenario.start("specimen", 11)
+		var sp := main.scenario.specimen
+		var at := r.global_position + Vector3(0, 0, -3.0)
+		sp.ragdoll.global_position = at
+		sp.ragdoll.home.origin = at
+		r.head.rotation.x = deg_to_rad(-14.0)
+		var grabbed := [false]
+		return func(t: float) -> void:
+			if t < 0.0:
+				return
+			if t > 0.3 and not grabbed[0]:
+				grabbed[0] = true
+				it["secondary"] = true
+				r.power = "strength"
+			if not is_instance_valid(sp) or main.scenario.current.state != "running":
+				return
+	if scenario == "city_descend":
+		main.voyage.board(true)
+		main.voyage.descend("harvest", 5)
+		return Callable()
 	return Callable()

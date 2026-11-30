@@ -62,6 +62,7 @@ func _environment() -> void:
 	sun.rotation_degrees = Vector3(-48.0, -35.0, 0.0)
 	sun.light_energy = 1.2
 	sun.shadow_enabled = true
+	sun.add_to_group("sun")
 	sun.directional_shadow_max_distance = 220.0
 	add_child(sun)
 	var env := Environment.new()
@@ -82,6 +83,7 @@ func _environment() -> void:
 	env.fog_light_color = Color(0.66, 0.7, 0.76)
 	var we := WorldEnvironment.new()
 	we.environment = env
+	we.add_to_group("world_env")
 	add_child(we)
 
 
