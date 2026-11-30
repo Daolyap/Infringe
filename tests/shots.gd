@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant"]
 
 
 static func names() -> PackedStringArray:
@@ -243,6 +243,24 @@ static func build(scenario: String, root: Node) -> Callable:
 			r.head.rotation.x = deg_to_rad(-4.0)
 			return func(_t: float) -> void:
 				r.health = maxf(r.health, 200.0)
+		if scenario == "city_hydrant":
+			# The nearest hydrant, knocked off, gushing.
+			var best: Array = []
+			for cc: Vector2i in main.city.chunks:
+				var ch1 := main.city.chunks[cc] as CityChunk
+				for it1: Dictionary in ch1.spec["props"]:
+					if it1["type"] == "hydrant":
+						var d1 := (it1["pos"] as Vector3).distance_to(r.global_position)
+						if best.is_empty() or d1 < float(best[0]):
+							best = [d1, ch1, it1["pos"]]
+			if best.is_empty():
+				return Callable()
+			var hp: Vector3 = best[2]
+			r.global_position = hp + Vector3(0, 0.1, 7.0)
+			r.rotation.y = 0.0
+			r.head.rotation.x = deg_to_rad(12.0)
+			((best[1] as CityChunk).get_node("PropBody") as PropBody).smash(hp, 0.5, Vector3(0, 0, -4), 1)
+			return Callable()
 		if scenario == "city_fire":
 			# Two cars on the road ahead: one burning, the other blowing up.
 			var street := main.city.nearest_street(r.global_position + Vector3(0, 0, -20))

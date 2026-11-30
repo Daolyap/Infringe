@@ -406,5 +406,9 @@
 		"player_damage": 90.0,
 		"lift_mps": 7.0,
 		"punch_j_per_dmg": 450.0
+	},
+	"props": {
+		"hydrant_s": 25.0,
+		"_doc": "Street props. hydrant_s: how long a broken hydrant gushes."
 	}
 }

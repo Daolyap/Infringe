@@ -63,3 +63,17 @@ func test_grab_rips_out_a_prop() -> void:
 	var body := ch.get_node("PropBody") as PropBody
 	var torn := body.rip(f[2]["pos"])
 	check(torn != null and torn is RigidBody3D, "ripped out: %s" % (torn.name if torn else "nothing"))
+
+
+func test_broken_hydrant_gushes() -> void:
+	var main := await _main()
+	for c: Vector2i in main.city.chunks:
+		var ch := main.city.chunks[c] as CityChunk
+		var props: Array = ch.spec["props"]
+		for i in props.size():
+			if props[i]["type"] == "hydrant":
+				(ch.get_node("PropBody") as PropBody).smash(props[i]["pos"], 0.5, Vector3.ZERO, 1)
+				await ticks(2)
+				check(ch.find_children("*", "WaterJet", false, false).size() > 0, "water gushes from the stump")
+				return
+	note("no hydrant in these blocks")

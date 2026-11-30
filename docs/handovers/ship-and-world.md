@@ -83,6 +83,7 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 - **Breakable street furniture and trees:**
   - A punch, slam or ram knocks trees over (they topple), and sends benches, bins, hydrants, bus shelters, traffic lights, planters, the plaza monument and containers flying.
   - **Grab (RMB with Strength) rips one out of the ground** to carry or throw.
+  - A broken hydrant gushes water for a while.
 - **Crowds react differently:**
   - those close dive out of the way;
   - some freeze in shock, some cower;

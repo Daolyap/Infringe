@@ -46,6 +46,8 @@ func smash(at: Vector3, radius: float, push: Vector3, max_items := 3) -> int:
 			var one: Array[RigidBody3D] = [rb]
 			lod.track("debris", rb, one, true)
 		Sfx.at(chunk, "impact_heavy", (h[2]["pos"] as Vector3) + Vector3.UP, {"volume_db": -4.0})
+		if StreetProps.type_of(h[1], h[2]) == "hydrant":
+			WaterJet.spawn(chunk, (h[2]["pos"] as Vector3) + Vector3(0, 0.15, 0))  # the stump gushes
 	if lod:
 		lod.wake_sphere(at, radius + 4.0)
 	chunk.rebuild_props.call_deferred()
