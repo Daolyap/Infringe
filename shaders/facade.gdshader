@@ -14,6 +14,7 @@ shader_type spatial;
 instance uniform vec3 tint : source_color = vec3(0.6, 0.58, 0.54);
 instance uniform float style = 0.0;
 uniform float floor_h = 3.5;
+global uniform float night;
 
 varying vec3 wp;
 varying vec3 wn;
@@ -37,6 +38,7 @@ void fragment() {
 	float rough = 0.85;
 	float metal = 0.0;
 	float ao = 1.0;
+	vec3 emit = vec3(0.0);
 	int st = int(style + 0.5);
 	if (n.y > 0.5) {
 		// Roofs: tar and gravel.
@@ -84,6 +86,10 @@ void fragment() {
 			ao = mix(0.45, 1.0, reveal);
 			rough = mix(0.8, 0.06, reveal);
 			metal = 0.3 * reveal;
+			// At night some windows are lit (warm, a few cold TV-blue), shops more.
+			float on = step(ground ? 0.35 : 0.58, hash(vec2(floor(u / bay_w) * 1.7, storey * 3.1) + floor(wp.xz * 0.013)));
+			vec3 lamp = mix(vec3(1.0, 0.7, 0.4), vec3(0.55, 0.7, 1.0), step(0.93, h));
+			emit = lamp * on * reveal * night * (ground ? 0.75 : 0.8);
 		} else if (din > -0.035) {
 			// The frame round the window.
 			col = st == 3 ? vec3(0.8, 0.78, 0.72) : mix(tint, vec3(0.15), 0.55);
@@ -107,4 +113,5 @@ void fragment() {
 	METALLIC = metal;
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.4;
+	EMISSION = emit;
 }

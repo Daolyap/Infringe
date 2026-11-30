@@ -328,5 +328,13 @@
 	"assign": {
 		"_doc": "Assignments (PLAN D25). specimen_lock_s: seconds you must hold the specimen while the beam locks on.",
 		"specimen_lock_s": 3.0
+	},
+	"day": {
+		"_doc": "Day and night (Daylight). hours_per_min: game hours per real minute (1 = a 24 minute day). night_people_k: share of the crowd out at night. lamp_lights: real lights on the nearest lamps at night.",
+		"enabled": 1.0,
+		"start_hour": 15.0,
+		"hours_per_min": 1.0,
+		"night_people_k": 0.55,
+		"lamp_lights": 8
 	}
 }

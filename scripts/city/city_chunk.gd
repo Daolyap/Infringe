@@ -107,19 +107,57 @@ func _slab(body: StaticBody3D, centre: Vector3, size: Vector3) -> MeshInstance3D
 	return mi
 
 
+## A street lamp (origin at the pole's middle, 3.15 m up): pole, arm and
+## head in metal, the head's lens and a pool of light on the pavement in the
+## night glow (lamp_glow.gdshader). Three surfaces, one MultiMesh per block.
+static func lamp_mesh() -> Mesh:
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.18, 0.19, 0.2)
+	metal.metallic = 0.6
+	metal.roughness = 0.5
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.07
+	cyl.bottom_radius = 0.1
+	cyl.height = 6.0
+	cyl.radial_segments = 8
+	st.append_from(cyl, 0, Transform3D.IDENTITY)
+	var arm := BoxMesh.new()
+	arm.size = Vector3(1.4, 0.08, 0.08)
+	st.append_from(arm, 0, Transform3D(Basis(), Vector3(0.65, 2.9, 0)))
+	var head := BoxMesh.new()
+	head.size = Vector3(0.55, 0.14, 0.28)
+	st.append_from(head, 0, Transform3D(Basis(), Vector3(1.3, 2.88, 0)))
+	st.generate_normals()
+	var mesh := st.commit()
+	mesh.surface_set_material(0, metal)
+	var glow_shader := preload("res://shaders/lamp_glow.gdshader")
+	var lens := ShaderMaterial.new()
+	lens.shader = glow_shader
+	var st2 := SurfaceTool.new()
+	st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lb := BoxMesh.new()
+	lb.size = Vector3(0.45, 0.03, 0.22)
+	st2.append_from(lb, 0, Transform3D(Basis(), Vector3(1.3, 2.8, 0)))
+	st2.commit(mesh)
+	mesh.surface_set_material(1, lens)
+	var pool := ShaderMaterial.new()
+	pool.shader = glow_shader
+	pool.set_shader_parameter("pool", true)
+	var st3 := SurfaceTool.new()
+	st3.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var q := PlaneMesh.new()
+	q.size = Vector2(9.0, 9.0)
+	st3.append_from(q, 0, Transform3D(Basis(), Vector3(1.3, -3.08, 0)))
+	st3.commit(mesh)
+	mesh.surface_set_material(2, pool)
+	return mesh
+
+
 func _lamps(points: Array) -> void:
 	if _lamp_mesh == null:
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.07
-		cyl.bottom_radius = 0.1
-		cyl.height = 6.0
-		cyl.radial_segments = 8
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.18, 0.19, 0.2)
-		m.metallic = 0.6
-		m.roughness = 0.5
-		cyl.material = m
-		_lamp_mesh = cyl
+		_lamp_mesh = lamp_mesh()
 	var mmi := MultiMeshInstance3D.new()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D

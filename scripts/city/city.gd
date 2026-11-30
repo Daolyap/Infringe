@@ -162,7 +162,7 @@ func _population() -> void:
 	for p in _people:
 		if p.ragdoll.is_alive():
 			alive += 1
-	var want := int(Tuning.number("city.people", 24))
+	var want := int(Tuning.number("city.people", 24) * Daylight.people_k())
 	var tries := 0
 	while alive < want and tries < 4:
 		tries += 1
