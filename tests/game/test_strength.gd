@@ -193,3 +193,30 @@ func test_body_thrown_into_a_wall_leaves_blood_and_breaks() -> void:
 	check(canvas.splat_log.size() > 0, "blood on the wall")
 	check(not p.is_alive(), "a 28 m/s wall impact kills")
 	check(p.damage.broken.size() + p.damage.severed.size() >= 2, "bones break / parts come off")
+
+
+## The harvest: someone living in your grip, hold E: they die (the head goes)
+## and it counts as yours.
+func test_harvest_someone_in_your_grip() -> void:
+	await _setup()
+	var cs := Conscience.new()
+	_w.add_child(cs)
+	var p := Ragdoll.spawn(_w, Ragdoll.DEFAULT_VARIANT, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 0)), {"role": "civilian"})
+	await ticks(30)
+	_aim(p.segment_position("torso_upper"))
+	_it["secondary"] = true
+	await ticks(20)
+	var st := _r.get_node("Strength") as Strength
+	check(st.held_alive() == p, "grabbed them alive")
+	var got := [false]
+	st.extracted.connect(func(_r2: Ragdoll) -> void: got[0] = true)
+	_it["use"] = true
+	for i in 120:
+		await ticks(1)
+		if got[0]:
+			break
+	await ticks(3)
+	check(got[0] and not p.is_alive() and p.damage.destroyed.has("head"), "harvested: the head gave way")
+	check(int(cs.morality.counts.get("innocent_kill", 0)) == 1, "on you")
+	_it["use"] = false
+	_it["secondary"] = false

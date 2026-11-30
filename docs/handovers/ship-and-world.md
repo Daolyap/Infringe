@@ -66,6 +66,10 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 - **From MARTIAL, a police helicopter** circles you with a searchlight (you see the beam at night) and a marksman in the door. Punch it, lift it, beam it or ram it and it comes down spinning; its crew die in the crash (on you).
 - **At TOTAL, the army:** soldiers in olive drab with rifles (better shots, harder hits) arrive four at a time in armoured trucks with an amber beacon.
 
+### The harvest (Strength)
+- Grab someone living (RMB) and **hold E**. They thrash, their skull gives way, and a glowing wisp of what the harvesters want flies into you.
+- It pays more essence than a kill, and weighs more on your corruption.
+
 ### Power 3: the ship's beam (key 3)
 - Hold LMB: a crimson column comes down where you aim and follows your aim with some weight.
 - People in it go limp and float up, turning slowly. Cars, debris and street furniture it tears out go up too.

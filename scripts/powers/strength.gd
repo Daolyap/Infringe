@@ -24,6 +24,9 @@ var _charge := 0.0
 var _primary_was := false
 var _secondary_was := false
 var _cooldown := 0.0
+## Harvesting the one in your grip (hold E): 0..1.
+var harvest := 0.0
+signal extracted(r: Ragdoll)
 
 
 func _ready() -> void:
@@ -65,6 +68,9 @@ func _physics_process(dt: float) -> void:
 		_throw()
 	if held:
 		_hold(dt)
+		_harvest_step(dt, bool(it.get("use", false)))
+	else:
+		harvest = 0.0
 	_primary_was = primary
 	_secondary_was = secondary
 
@@ -223,6 +229,84 @@ func _hold(dt: float) -> void:
 		for b: RigidBody3D in r.bodies.values():
 			if b != held and not b.freeze and b.collision_layer != 0:
 				b.linear_velocity = b.linear_velocity.lerp(want, blend * 0.85)
+
+
+## The person in your grip, if alive (the harvest needs them living).
+func held_alive() -> Ragdoll:
+	if is_instance_valid(held) and held is SegmentBody:
+		var r := (held as SegmentBody).ragdoll
+		if is_instance_valid(r) and r.is_alive():
+			return r
+	return null
+
+
+## Hold E with someone living in your grip: their skull gives way and what
+## the harvesters want streams out of them into you (essence, more than a
+## kill). Gruesome by design (owner: Destroy All Humans, more violent).
+func _harvest_step(dt: float, use: bool) -> void:
+	var r := held_alive()
+	if r == null or not use:
+		harvest = maxf(0.0, harvest - dt * 2.0)
+		return
+	harvest = minf(1.0, harvest + dt / maxf(Tuning.number("strength.harvest_s", 1.1), 0.1))
+	reaper.add_shake(0.004)
+	# They thrash in your grip as it starts.
+	var hb: RigidBody3D = r.bodies.get("head")
+	if hb and FxRng.randf() < 0.3:
+		hb.angular_velocity += Vector3(FxRng.randf_range(-3, 3), FxRng.randf_range(-3, 3), FxRng.randf_range(-3, 3))
+	if harvest >= 1.0:
+		_extract(r)
+
+
+func _extract(r: Ragdoll) -> void:
+	harvest = 0.0
+	var head := r.segment_position("head")
+	Conscience.blame(r)
+	r.take_hit("head", Tuning.number("strength.harvest_j", 14000.0), true, head, Vector3.UP, Vector3.UP * 20.0)
+	var v := Voyage.of(get_tree())
+	if v:
+		v.essence += int(Tuning.number("strength.harvest_essence", 12))
+		v.save_soon()
+	var cs := get_tree().get_first_node_in_group("conscience") as Conscience
+	if cs:
+		cs.morality.act("mutilate", 3.0)  # it weighs more than a plain kill
+	_essence_wisp(head)
+	_hitstop(90.0)
+	reaper.add_shake(0.05)
+	extracted.emit(r)
+	var h := get_tree().get_first_node_in_group("handler") as Handler
+	if h:
+		h.say("extract")
+
+
+## A glowing thread from the body into you.
+func _essence_wisp(from: Vector3) -> void:
+	var w := MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = 0.12
+	s.height = 0.24
+	w.mesh = s
+	var m := StandardMaterial3D.new()
+	m.emission_enabled = true
+	m.emission = Color(0.6, 1.0, 0.85)
+	m.emission_energy_multiplier = 6.0
+	m.albedo_color = Color(0.3, 0.6, 0.5)
+	w.material_override = m
+	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	reaper.get_parent().add_child(w)
+	w.global_position = from
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.5, 1.0, 0.8)
+	l.omni_range = 4.0
+	l.light_energy = 2.0
+	w.add_child(l)
+	var tw := w.create_tween()
+	tw.tween_method(func(k: float) -> void:
+		if is_instance_valid(reaper):
+			var to := reaper.camera.global_position + Vector3.DOWN * 0.3
+			w.global_position = from.lerp(to, k * k) + Vector3.UP * sin(k * PI) * 0.8
+			w.scale = Vector3.ONE * (1.0 - k * 0.7), 0.0, 1.0, 0.55)
+	tw.tween_callback(w.queue_free)
 
 
 ## A living person in your grip goes limp: their standing pose would fight

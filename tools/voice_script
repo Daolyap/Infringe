@@ -41,6 +41,7 @@ TRIGGERS = {
     "aboard": "You step back aboard the ship.",
     "terminal": "You open the assignment table.",
     "abduct": "Someone alive was taken up the beam.",
+    "extract": "You harvested someone in your grip (their skull gave way).",
 }
 
 

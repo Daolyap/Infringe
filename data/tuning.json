@@ -170,7 +170,10 @@
 		"slam_throw_mps": 16.0,
 		"thrown_ko_s": 3.0,
 		"thrown_impact_k": 6.0,
-		"prop_break_j": 1500.0
+		"prop_break_j": 1500.0,
+		"harvest_s": 1.1,
+		"harvest_j": 14000.0,
+		"harvest_essence": 12
 	},
 	"crowd": {
 		"run_min": 3.8,

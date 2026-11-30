@@ -220,6 +220,9 @@ func _crosshair() -> CanvasLayer:
 					Color(0.85, 0.1, 0.08, 0.95) if full else Color(1, 1, 1, 0.8), 3.0 if full else 2.0)
 		if st and st.held:
 			c.draw_arc(m, 10.0, 0.0, TAU, 24, Color(0.9, 0.8, 0.3, 0.9), 2.0)
+			# The harvest filling (hold E on someone living).
+			if st.harvest > 0.0:
+				c.draw_arc(m, 22.0, -PI * 0.5, -PI * 0.5 + TAU * st.harvest, 40, Color(0.5, 1.0, 0.8, 0.95), 3.0)
 		# Telekinesis: a violet ring while holding; the squeeze fills it red.
 		# The beam: a crimson ring for its charge, brighter while it's on.
 		var bm := player.get_node_or_null("AbductBeam") as AbductBeam if player else null

@@ -285,6 +285,25 @@
 				"Even now you feed us.",
 				"You say you defy us. You keep sending them up."
 			]
+		},
+		"extract": {
+			"corrupt": [
+				"Delicious.",
+				"More. Take more of them like that.",
+				"You do that so well now."
+			],
+			"neutral": [
+				"Extracted.",
+				"Essence received.",
+				"Clean. Efficient."
+			],
+			"cold": [
+				"That was not necessary. You did it anyway.",
+				"You are learning to enjoy it."
+			],
+			"hostile": [
+				"Look at your hands, saviour."
+			]
 		}
 	}
 }

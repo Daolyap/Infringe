@@ -63,6 +63,10 @@ func toast(text: String, seconds := 2.5) -> void:
 func _process(dt: float) -> void:
 	_toast_t = maxf(0.0, _toast_t - dt)
 	_seen_t = maxf(0.0, _seen_t - dt)
+	# In the city the only prompt is the harvest: someone living in your grip.
+	if not aboard and player:
+		var st := player.get_node_or_null("Strength") as Strength
+		prompt = "E  Harvest" if st and str(player.get("power")) == "strength" and st.held_alive() != null else ""
 	_sub_t = maxf(0.0, _sub_t - dt)
 	_sub_age += dt
 	var h := _health()

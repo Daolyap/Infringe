@@ -133,6 +133,7 @@ func read_intent() -> Dictionary:
 		"crouch": not menu_open and Input.is_action_pressed("crouch"),
 		"primary": not menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("primary"),
 		"secondary": not menu_open and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("secondary"),
+		"use": not menu_open and Input.is_action_pressed("interact"),
 		"power": 1 if Input.is_action_just_pressed("power_1") else (2 if Input.is_action_just_pressed("power_2") else (3 if Input.is_action_just_pressed("power_3") else 0)),
 	}
 
@@ -147,6 +148,7 @@ func _physics_process(dt: float) -> void:
 		it = it.duplicate()
 		it["primary"] = false
 		it["secondary"] = false
+		it["use"] = false
 		it["power"] = 0
 		it["crouch"] = false
 	intent = it
