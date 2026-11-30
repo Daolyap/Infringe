@@ -41,6 +41,10 @@ var _city_holo: MultiMeshInstance3D
 var _body: StaticBody3D
 var _hum: AudioStreamPlayer3D
 var _t := 0.0
+## Little drones that tend the bridge: [node, from, to, t, dur, scan_t, beam].
+var _drones: Array = []
+var _readouts: Array[Label3D] = []
+var _read_t := 0.0
 
 
 func _ready() -> void:
@@ -67,6 +71,8 @@ func _ready() -> void:
 	_planet()
 	_environment()
 	_hum_build()
+	_drones_build()
+	_readouts_build()
 
 
 ## World position of a point given in ship space.
@@ -525,6 +531,150 @@ func _hum_build() -> void:
 	add_child(_hum)
 
 
+## Places a drone visits: consoles under the window, the tanks, the table,
+## up near the Eye.
+func _stops() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for a: float in TANKS:
+		out.append(Vector3(sin(a), 0, cos(a)) * (TANK_R - 1.6) + Vector3(0, 2.2, 0))
+	for k in 5:
+		var a := PI + (k - 2) * 0.35
+		out.append(Vector3(sin(a), 0, cos(a)) * (R - 1.8) + Vector3(0, 1.8, 0))
+	out.append(TABLE + Vector3(1.6, 2.4, 0.6))
+	out.append(TABLE + Vector3(-1.4, 2.6, -1.0))
+	out.append(Vector3(2.0, 7.5, -1.0))
+	return out
+
+
+func _drones_build() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	var stops := _stops()
+	var shell := _hull.duplicate() as ShaderMaterial
+	shell.set_shader_parameter("plate", 0.18)
+	shell.set_shader_parameter("seam_share", 0.5)
+	for i in 5:
+		var d := Node3D.new()
+		d.name = "Drone%d" % i
+		add_child(d)
+		var body := SphereMesh.new()
+		body.radius = 0.22
+		body.height = 0.36
+		var mi := MeshInstance3D.new()
+		mi.mesh = body
+		mi.material_override = shell
+		d.add_child(mi)
+		var eye := SphereMesh.new()
+		eye.radius = 0.07
+		eye.height = 0.14
+		var em := MeshInstance3D.new()
+		em.mesh = eye
+		em.material_override = _emissive(TEAL if i % 2 == 0 else VIOLET, 5.0)
+		em.position = Vector3(0, -0.02, -0.2)
+		em.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		d.add_child(em)
+		var ring := TorusMesh.new()
+		ring.inner_radius = 0.26
+		ring.outer_radius = 0.3
+		var rm := MeshInstance3D.new()
+		rm.mesh = ring
+		rm.material_override = _emissive(TEAL, 1.5)
+		rm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		d.add_child(rm)
+		var l := OmniLight3D.new()
+		l.light_color = TEAL if i % 2 == 0 else VIOLET
+		l.omni_range = 2.5
+		l.light_energy = 0.6
+		d.add_child(l)
+		# A thin scanning beam, shown while it studies something.
+		var beam := MeshInstance3D.new()
+		var bc := CylinderMesh.new()
+		bc.top_radius = 0.01
+		bc.bottom_radius = 0.35
+		bc.height = 1.4
+		bc.cap_top = false
+		bc.cap_bottom = false
+		beam.mesh = bc
+		beam.material_override = _holo
+		beam.position = Vector3(0, -0.8, 0)
+		beam.visible = false
+		d.add_child(beam)
+		var a: Vector3 = stops[rng.randi() % stops.size()]
+		d.position = a
+		_drones.append([d, a, stops[rng.randi() % stops.size()], 0.0, rng.randf_range(3.0, 6.0), 0.0, beam, rng])
+
+
+func _drones_step(dt: float) -> void:
+	var stops := _stops()
+	for dr: Array in _drones:
+		var d: Node3D = dr[0]
+		var rng: RandomNumberGenerator = dr[7]
+		if float(dr[5]) > 0.0:
+			# Scanning: hover, the beam on, swaying a little.
+			dr[5] = float(dr[5]) - dt
+			(dr[6] as Node3D).visible = true
+			(dr[6] as Node3D).rotation.z = sin(_t * 2.0) * 0.3
+			d.position.y += sin(_t * 3.0 + d.position.x) * 0.002
+			if float(dr[5]) <= 0.0:
+				(dr[6] as Node3D).visible = false
+				dr[1] = d.position
+				dr[2] = stops[rng.randi() % stops.size()]
+				dr[3] = 0.0
+				dr[4] = rng.randf_range(3.0, 6.5)
+			continue
+		dr[3] = float(dr[3]) + dt
+		var k := smoothstep(0.0, 1.0, clampf(float(dr[3]) / float(dr[4]), 0.0, 1.0))
+		var from: Vector3 = dr[1]
+		var to: Vector3 = dr[2]
+		# An arc over the room, not a straight line through the table.
+		var p := from.lerp(to, k) + Vector3.UP * sin(k * PI) * 1.2
+		var heading := (to - from)
+		if heading.length() > 0.1:
+			d.rotation.y = lerp_angle(d.rotation.y, atan2(-heading.x, -heading.z), 1.0 - exp(-dt * 3.0))
+		d.position = p + Vector3.UP * sin(_t * 2.3 + float(dr[4])) * 0.05
+		if k >= 1.0:
+			dr[5] = rng.randf_range(2.0, 4.5)
+
+
+## The table's readouts: a ring of floating lines turning over the hologram.
+func _readouts_build() -> void:
+	for i in 3:
+		var l := Label3D.new()
+		l.font_size = 40
+		l.pixel_size = 0.0065
+		l.modulate = Color(TEAL * 1.4, 1.0)
+		l.outline_size = 0
+		l.shaded = false
+		l.double_sided = true
+		l.no_depth_test = false
+		var a := TAU * i / 3.0
+		l.position = TABLE + Vector3(sin(a) * 2.25, 2.0, cos(a) * 2.25)
+		l.rotation.y = a
+		add_child(l)
+		_readouts.append(l)
+
+
+func _readouts_step(dt: float) -> void:
+	_read_t -= dt
+	for i in _readouts.size():
+		var a := TAU * i / 3.0 + _t * 0.08
+		_readouts[i].position = TABLE + Vector3(sin(a) * 2.25, 2.0 + sin(_t + i) * 0.05, cos(a) * 2.25)
+		_readouts[i].rotation.y = a
+	if _read_t > 0.0:
+		return
+	_read_t = 1.0
+	var h := get_tree().get_first_node_in_group("handler") as Handler
+	var v := Voyage.of(get_tree())
+	var cs := get_tree().get_first_node_in_group("conscience") as Conscience
+	var lines := [
+		"HARVESTED  %d" % (h.harvested if h else 0),
+		"SPARED  %d      SPECIMENS  %d" % [h.spared if h else 0, specimens.size()],
+		"ESSENCE  %d      RESONANCE  %+.0f" % [v.essence if v else 0, cs.morality.value if cs else 0.0],
+	]
+	for i in _readouts.size():
+		_readouts[i].text = lines[i]
+
+
 ## Hum on while you're aboard.
 func set_active(on: bool) -> void:
 	visible = on
@@ -550,6 +700,8 @@ func _process(dt: float) -> void:
 	_eye_mat.emission_energy_multiplier = 3.0 + lvl * 9.0 + sin(_t * 1.3) * 0.5
 	_eye_light.light_energy = 1.0 + lvl * 3.0
 	_city_holo.rotate_y(dt * 0.1)
+	_drones_step(dt)
+	_readouts_step(dt)
 
 
 func _exit_tree() -> void:

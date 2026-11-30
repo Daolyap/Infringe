@@ -20,6 +20,7 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 - **The bridge:** you wake on the harvesters' bridge. It has a plated hull with glowing seams, and a long window onto the world below (a shader planet with continents, clouds, city lights on the night side, and an atmosphere).
   - At its centre is the **holo-table**, showing a hologram of the city.
   - Above it hangs **the Eye**, the handler's presence. It swells and pulses while it speaks.
+- **Drones** tend the bridge, drifting between the consoles, the table and the tanks and pausing to scan the specimens. Readouts turn over the table: what you've harvested and spared, your specimens, essence and resonance.
 - **Specimen tanks** line the walls. People you abduct end up floating in them, as real bodies. Two were taken before you woke.
 - **E at the table** opens the terminal:
   - Assignments, each with the handler's briefing, a reward, a seed to replay or share, and your best rank.
