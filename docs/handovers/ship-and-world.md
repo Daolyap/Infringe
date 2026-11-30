@@ -100,12 +100,18 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 - Descents now face you along the street.
 
 ## When you do play: what to try
-1. **Start a new game.** You wake aboard, and the intro plays at the table. Walk to the window. Open the terminal (E at the table), look at the augments, take Harvest, and walk into the beam at the back (E).
+1. **Start a new game.** You wake aboard, and the intro plays at the table.
+   - Watch the drones, walk to the window, and read the readouts over the table.
+   - Open the terminal (E at the table) and look at the augments.
+   - Take Harvest and walk into the beam at the back (E).
 2. **On Harvest:** use all three powers. Try the beam on a crowd: let go halfway, then hold it until they're taken. Read the debrief and beam up. Did the handler tell you a story beat on the way back?
 3. **Specimen:** find the marked person, grab them (RMB) and hold on through the beam lock. Back aboard, look at the tanks.
-4. **Raise the alert to TOTAL** and watch who comes: cruisers, then SWAT, then army trucks.
-5. **F1 > World > Time of day > Night:** walk the streets, then fight under the street lamps.
-6. **Punch a tree, rip out a bench, throw it,** and ram through a bus stop in flight.
+4. **Quietly:** kill someone where nobody can see (an empty side street at night) and watch for "UNSEEN". Then do it in front of a crowd.
+5. **Raise the alert to TOTAL** and watch who comes: cruisers, SWAT, the helicopter (knock it down), then army trucks.
+6. **Wreck a car:** throw it into a wall, or punch it until it burns, and stand back. Try a chain of parked cars.
+7. **F1 > World > Time of day > Night,** then **F1 > World > Weather > Rain now:** walk the wet streets under the lamps.
+8. **Punch a tree, rip out a bench, throw it, and break a hydrant.** Bring a building down, fly far away, come back: it's a ruin.
+9. **Panic:** make the city run without killing more than eight.
 
 ## What to send back (when you want to)
 - Does the ship feel like a place you want to come back to? What's missing: crew, other alien figures, more rooms?
