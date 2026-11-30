@@ -83,6 +83,11 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 - Hit a statue hard (a punch, a throw, telekinesis, a fall) and it shatters into ice and frozen meat.
 - It runs on a charge like heat vision.
 
+### Power 6: chain lightning (new)
+- Press 6, then hold LMB: a bolt leaps from your hand to whoever is nearest your aim, then jumps on to the next nearest, up to five.
+- People held in it jerk, scorch and die. Cars catch fire and carry the chain.
+- It runs on a charge.
+
 ### Rival supers (new)
 - Someone else with powers comes for you once the alert has been high a while. Which one depends on you:
   - lean towards Destroyer and **the Paragon** (a hero, white and blue) comes to stop you;
@@ -143,11 +148,13 @@ Final art, models, sound and voice come later, once the systems are right. Judge
 8. **F1 > World > Time of day > Night,** then **F1 > World > Weather > Rain now:** walk the wet streets under the lamps.
 9. **Punch a tree, rip out a bench, throw it, and break a hydrant.** Bring a building down, fly far away, come back: it's a ruin.
 10. **Heat vision (4):** sweep it across a crowd, then across a row of parked cars.
-11. **Frost (5):** freeze a group, then punch through them, or lift them with telekinesis and drop them.
-12. **A rival:** F1 > Rivals > Send one now (or the Put It Down assignment). Break it, kill it, absorb it. Is it a fight, or a punching bag?
-13. **Panic:** make the city run without killing more than eight.
+11. **Lightning (6):** into a crowd, then into a street of parked cars.
+12. **Frost (5):** freeze a group, then punch through them, or lift them with telekinesis and drop them.
+13. **A rival:** F1 > Rivals > Send one now (or the Put It Down assignment). Break it, kill it, absorb it. Is it a fight, or a punching bag?
+14. **Panic:** make the city run without killing more than eight.
 
 ## What to send back (when you want to)
+- The six powers: which do you reach for, and which feel weak or pointless?
 - The rival: too tough, too weak, too fast? Does it read as a super, or as a man running?
 - Does the ship feel like a place you want to come back to? What's missing: crew, other alien figures, more rooms?
 - The beam: is the weight right? Too slow, too fast, too strong?

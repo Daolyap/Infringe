@@ -262,6 +262,9 @@ func _crosshair() -> CanvasLayer:
 		var fr := player.get_node_or_null("Frost") as Frost if player else null
 		if fr and player.power == "frost" and fr.heat > 0.01:
 			c.draw_arc(m, 16.0, -PI * 0.5, -PI * 0.5 + TAU * fr.heat, 40, Color(0.5, 0.6, 0.8, 0.6) if fr.locked else Color(0.75, 0.92, 1.0, 0.95), 2.5)
+		var lt := player.get_node_or_null("Lightning") as Lightning if player else null
+		if lt and player.power == "lightning" and lt.heat > 0.01:
+			c.draw_arc(m, 16.0, -PI * 0.5, -PI * 0.5 + TAU * lt.heat, 40, Color(0.4, 0.45, 0.7, 0.6) if lt.locked else Color(0.75, 0.85, 1.0, 0.95), 2.5)
 		var tk := player.get_node_or_null("Telekinesis") as Telekinesis if player else null
 		if tk and tk.active():
 			c.draw_arc(m, 18.0, 0.0, TAU, 32, Color(0.62, 0.45, 1.0, 0.9 if tk.holding() else 0.35), 2.0 if tk.holding() else 1.0)
