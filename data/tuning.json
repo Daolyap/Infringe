@@ -469,7 +469,8 @@
 		"max_s": 5.0,
 		"cool_s": 2.5,
 		"shatter_dv": 5.5,
-		"shards": 22
+		"shards": 22,
+		"max_statues": 30
 	},
 	"lightning": {
 		"_doc": "Chain lightning (power 6, Lightning): reach of the first jump (a cone round the aim), jump_m between links, chain links; j_per_s into whoever is held; cars take car_dmg_per_s (Fires).",

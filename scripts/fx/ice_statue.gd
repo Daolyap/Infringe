@@ -66,6 +66,17 @@ static func make(r: Ragdoll) -> IceStatue:
 
 func _ready() -> void:
 	add_to_group("statues")
+	# Budget: past `frost.max_statues` the oldest shatters (it reads better
+	# than vanishing, and every statue is a mesh and a body).
+	var all := get_tree().get_nodes_in_group("statues")
+	if all.size() > int(Tuning.number("frost.max_statues", 30)):
+		var oldest: IceStatue = null
+		for n in all:
+			var s := n as IceStatue
+			if s != self and not s.is_queued_for_deletion() and (oldest == null or s._age > oldest._age):
+				oldest = s
+		if oldest:
+			oldest.shatter.call_deferred()
 
 
 func _physics_process(dt: float) -> void:
