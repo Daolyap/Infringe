@@ -74,6 +74,20 @@ static func rain() -> AudioStreamWAV:
 	return _cache["rain"]
 
 
+## An explosion: a sharp crack into a long, low, rolling rumble.
+static func boom() -> AudioStreamWAV:
+	if not _cache.has("boom"):
+		_cache["boom"] = _render(3.0, false, func(t: float, st: Dictionary) -> float:
+			var n := float(st["n"])
+			st["a"] = float(st.get("a", 0.0)) + (n - float(st.get("a", 0.0))) * 0.5
+			st["b"] = float(st.get("b", 0.0)) + (n - float(st.get("b", 0.0))) * 0.012
+			var crack := float(st["a"]) * exp(-t * 30.0)
+			var rumble := float(st["b"]) * 6.0 * exp(-t * 1.3) * (0.7 + 0.3 * sin(TAU * 3.0 * t))
+			var thump := sin(TAU * 38.0 * t * (1.0 - t * 0.15)) * exp(-t * 4.0) * 0.6
+			return clampf((crack + rumble + thump) * 0.9, -1.0, 1.0))
+	return _cache["boom"]
+
+
 static func sweep() -> AudioStreamWAV:
 	if not _cache.has("sweep"):
 		_cache["sweep"] = _render(1.6, false, func(t: float, st: Dictionary) -> float:

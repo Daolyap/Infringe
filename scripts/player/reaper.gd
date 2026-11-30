@@ -318,7 +318,10 @@ func _ram(v: Vector3) -> void:
 			var sb := col as SegmentBody
 			# Knocked flying, not burst (owner): bones may break, the gore
 			# comes from where they land (boosted impacts).
-			r.take_hit(sb.segment, minf(e, Tuning.number("flight.ram_hit_max_j", 2200.0)), true, sb.global_position, dir, Vector3.ZERO)
+			# The blow lands on the torso, whichever part the sweep found first:
+			# 2,200 J into a hand would tear it off (owner: knocked back, not burst).
+			var seg := "torso_upper" if r.bodies.has("torso_upper") and not r.damage.destroyed.has("torso_upper") else sb.segment
+			r.take_hit(seg, minf(e, Tuning.number("flight.ram_hit_max_j", 2200.0)), true, sb.global_position, dir, Vector3.ZERO)
 			r.knock_out(3.0)
 			r.boost_impacts(Tuning.number("strength.thrown_impact_k", 6.0), 2.5)
 			var throw_v := dir * speed * Tuning.number("flight.ram_throw_k", 0.75) + Vector3.UP * 4.0

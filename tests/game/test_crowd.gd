@@ -5,6 +5,8 @@ extends TestCase
 func test_civilians_flee_from_a_killing() -> void:
 	Tuning.reload()
 	Tuning.set_value("crowd.cower_chance", 0.0)  # cowering has its own test
+	for k in ["dive_chance", "stun_chance", "bold_chance", "kind_chance"]:
+		Tuning.set_value("crowd." + k, 0.0)  # reactions too (test_reactions_vary): here, they run
 	var w := world()
 	var f := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
@@ -85,11 +87,21 @@ func test_calm_people_walk_the_pavement_not_the_road() -> void:
 	var start := {}
 	for c in main.get_tree().get_nodes_in_group("civilians"):
 		start[c] = (c as Civilian).ragdoll.home.origin
-	await ticks(60 * 12)
+	# Judge only people who stayed calm throughout: anyone startled (a car, an
+	# event) may have run into the road and still be walking back.
+	var startled := {}
+	for sec in 12:
+		await ticks(60)
+		for c: Variant in start:
+			if is_instance_valid(c) and (c as Civilian).state != "calm":
+				startled[c] = true
 	var moved := 0
 	var in_road := 0
-	for c: Civilian in start:
-		if not is_instance_valid(c) or not is_instance_valid(c.ragdoll) or c.state != "calm":
+	for cv: Variant in start:  # untyped: a freed key must not be assigned to a typed var
+		if not is_instance_valid(cv):
+			continue
+		var c := cv as Civilian
+		if not is_instance_valid(c.ragdoll) or c.state != "calm" or startled.has(c):
 			continue
 		var p := c.ragdoll.home.origin
 		if p.distance_to(start[c]) > 3.0:

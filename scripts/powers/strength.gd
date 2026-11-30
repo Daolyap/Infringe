@@ -153,6 +153,10 @@ func punch(energy: float) -> bool:
 			# so heavy things fly instead of grinding along the floor.
 			var pd := Vector3(dir.x, maxf(dir.y, 0.0) + 0.25, dir.z).normalized()
 			rb.apply_impulse(pd * energy * Tuning.number("strength.prop_push_per_j", 1.3), at - rb.global_position)
+			# A car takes the blow too (Fires: enough and it burns, then blows).
+			var fires := get_tree().get_first_node_in_group("fires") as Fires
+			if fires and rb.is_in_group("cars"):
+				fires.hurt(rb, energy / Tuning.number("fire.punch_j_per_dmg", 450.0))
 		_hitstop(Tuning.number("strength.punch_hitstop_ms", 45.0) * 0.6)
 	var cs := get_tree().get_first_node_in_group("conscience") as Conscience
 	if cs:

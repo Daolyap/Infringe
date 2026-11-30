@@ -210,6 +210,7 @@ static func make_car(tint: int) -> RigidBody3D:
 			_car_mats.append(m)
 	var car := RigidBody3D.new()
 	car.name = "Car"
+	car.add_to_group("cars")  # Fires: wrecks burn and blow
 	car.mass = 1400.0
 	car.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	car.freeze = true

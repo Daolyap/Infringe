@@ -391,5 +391,20 @@
 		"rain_people_k": 0.6,
 		"rain_db": -10.0,
 		"fog_k": 0.8
+	},
+	"fire": {
+		"_doc": "Cars burn and explode (Fires). Loose cars take damage (dv beyond dv_free times dv_k per tick); ignite at ignite, explode at explode or after burn_s burning. Blast radius, energy into people, chain damage to other cars, damage to you at the centre.",
+		"dv_free": 7.0,
+		"dv_k": 2.0,
+		"ignite": 28.0,
+		"explode": 70.0,
+		"burn_s": 8.0,
+		"max_burning": 6,
+		"blast_m": 9.0,
+		"blast_j": 9000.0,
+		"chain_dmg": 60.0,
+		"player_damage": 90.0,
+		"lift_mps": 7.0,
+		"punch_j_per_dmg": 450.0
 	}
 }

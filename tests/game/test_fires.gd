@@ -1,0 +1,48 @@
+extends TestCase
+## Cars burn and explode: a crash or blows set a wreck burning, it blows
+## after a while, the blast throws people (on you), sets the next car going.
+
+
+func _main() -> Main:
+	Tuning.reload()
+	Profile.enabled = false
+	var main: Main = load("res://scenes/main.tscn").instantiate()
+	world().add_child(main)
+	await ticks(3)
+	main.player.intent_source = func() -> Dictionary: return {}
+	return main
+
+
+func test_crash_burns_then_explodes_and_chains() -> void:
+	var main := await _main()
+	var fires := main.get_node("Fires") as Fires
+	Tuning.set_value("fire.burn_s", 0.5)
+	var at := TestRange.GORE_PAD + Vector3(0, 0, -8)
+	var a := CityChunk.make_car(1)
+	a.transform = Transform3D(Basis(), at + Vector3(0, 6, 0))
+	main.world.add_child(a)
+	var b := CityChunk.make_car(2)
+	b.transform = Transform3D(Basis(), at + Vector3(4.5, 0.05, 0))
+	main.world.add_child(b)
+	var pad := (main.world as TestRange).get_node("GorePad") as GorePad
+	var who := pad.spawn_person(Transform3D(Basis(), at + Vector3(-3.5, 0.1, 0)))
+	who.set_meta("role", "civilian")
+	main.player.global_position = at + Vector3(0, 0.1, 30)
+	await ticks(2)
+	a.freeze = false
+	a.linear_velocity = Vector3(0, -30, 0)  # slammed into the ground
+	var burned := false
+	for i in 120:
+		await ticks(1)
+		if fires.burning() > 0:
+			burned = true
+			break
+	check(burned, "the crash set it burning")
+	var kills0 := int(main.conscience.morality.counts.get("innocent_kill", 0))
+	for i in 240:
+		await ticks(1)
+	check(a.get_node_or_null("Fire") != null and not a.is_in_group("cars"), "it exploded, a burning shell")
+	check(not who.is_alive(), "the blast killed someone nearby")
+	check(int(main.conscience.morality.counts.get("innocent_kill", 0)) > kills0, "on you")
+	check(not b.is_in_group("cars") or fires.burning() > 0, "the next car caught (chain)")
+	Tuning.reload()

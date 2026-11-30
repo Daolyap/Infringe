@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire"]
 
 
 static func names() -> PackedStringArray:
@@ -243,6 +243,31 @@ static func build(scenario: String, root: Node) -> Callable:
 			r.head.rotation.x = deg_to_rad(-4.0)
 			return func(_t: float) -> void:
 				r.health = maxf(r.health, 200.0)
+		if scenario == "city_fire":
+			# Two cars on the road ahead: one burning, the other blowing up.
+			var street := main.city.nearest_street(r.global_position + Vector3(0, 0, -20))
+			var road := Vector3(roundf(street.x / CityGen.CHUNK) * CityGen.CHUNK, 0.05, street.z)
+			var first := CityChunk.make_car(0)
+			first.transform = Transform3D(Basis(Vector3.UP, 0.3), road + Vector3(-2.0, 0, 0))
+			main.city.add_child(first)
+			var second := CityChunk.make_car(2)
+			second.transform = Transform3D(Basis(Vector3.UP, -0.2), road + Vector3(3.0, 0, -7.0))
+			main.city.add_child(second)
+			r.global_position = road + Vector3(0, 0.1, 16.0)
+			r.rotation.y = 0.0
+			r.head.rotation.x = deg_to_rad(4.0)
+			var fires := main.get_node("Fires") as Fires
+			var done := [false, false]
+			return func(t: float) -> void:
+				r.health = r.max_health
+				if t > 0.05 and not done[0]:
+					done[0] = true
+					first.freeze = false
+					fires.ignite(first)
+				if t > float(OS.get_environment("BLOW_AT") if OS.get_environment("BLOW_AT") != "" else "1.6") and not done[1]:
+					done[1] = true
+					second.freeze = false
+					fires.hurt(second, 200.0)
 		if scenario == "city_heli":
 			# The helicopter overhead, searchlight on you.
 			main.conscience.heat.add(4.0)

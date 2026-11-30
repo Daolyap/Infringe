@@ -94,6 +94,7 @@ func spawn_cruiser(goal: Vector3, arrive: Callable, truck := false) -> Car:
 static func make_truck() -> RigidBody3D:
 	var car := RigidBody3D.new()
 	car.name = "Truck"
+	car.add_to_group("cars")
 	car.mass = 7000.0
 	car.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	car.freeze = true
