@@ -42,6 +42,10 @@ func test_ignore_a_mugging_and_he_shoots() -> void:
 		await ticks(1)
 		if not ed.active():
 			break
+	var mg: Police = ed.get("_mugger")
+	if is_instance_valid(mg) and is_instance_valid(mg.ragdoll):
+		note("mugger %s tac %s morale %.2f cover %s sees %s foe %s at %.1f m, burst %d aim %.2f" % [mg.state, mg._tac, mg.morale, mg._cover, mg._sees,
+			mg.foe != null, mg.ragdoll.home.origin.distance_to(mg.foe.home.origin) if mg.foe else -1.0, mg._burst_left, mg._aim])
 	check(outcomes == ["too late"], "the victim was shot (%s)" % str(outcomes))
 	Tuning.reload()
 

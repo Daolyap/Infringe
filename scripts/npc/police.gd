@@ -444,6 +444,15 @@ func _tac_init() -> void:
 func _engage(dt: float, to: Vector3, d: float) -> void:
 	var me := ragdoll.home.origin
 	var tp := _tpos()
+	# An unarmed foe (a civilian held up, a bystander): no cover, no backing
+	# off; hold the gun on them and fire.
+	if foe != null and str(foe.get_meta("role", "")) not in ["police", "guilty"]:
+		_release_cover()
+		crouch_k = move_toward(crouch_k, 0.0, dt * 4.0)
+		_walk(Vector3.ZERO, 0.0, dt, to)
+		if _sees:
+			_shoot(dt, d)
+		return
 	# On top of them: no time for cover; back off firing.
 	if d < Tuning.number("police.tac_close_m", 6.0):
 		_release_cover()

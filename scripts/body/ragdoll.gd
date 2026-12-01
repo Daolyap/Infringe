@@ -825,6 +825,21 @@ func _prof_physics_process(delta: float) -> void:
 			var pelvis0: SegmentBody = bodies[ROOT_SEG]
 			home = Transform3D(home.basis, Vector3(pelvis0.global_position.x, home.origin.y, pelvis0.global_position.z))
 			go_kinematic(Tuning.number("body.get_up_blend_s", 0.5) * 0.6)
+		elif _stuck_anywhere():
+			# Neither lying flat nor standing: perched on a car roof, slumped
+			# against a wall, its anchor moved away. After a long still spell
+			# it stands up on whatever is under it.
+			var pel: SegmentBody = bodies[ROOT_SEG]
+			var q := PhysicsRayQueryParameters3D.create(pel.global_position, pel.global_position + Vector3.DOWN * 4.0, 1)
+			var own: Array[RID] = []
+			for b: RigidBody3D in bodies.values():
+				own.append(b.get_rid())
+			q.exclude = own
+			var hit := get_world_3d().direct_space_state.intersect_ray(q)
+			var floor_y: float = (hit["position"] as Vector3).y if not hit.is_empty() else home.origin.y
+			home = Transform3D(home.basis, Vector3(pel.global_position.x, floor_y, pel.global_position.z))
+			wants_get_up.emit()
+			go_kinematic(Tuning.number("body.get_up_blend_s", 0.5))
 		else:
 			_check_down(delta)
 	for seg in plan.order:
@@ -1329,6 +1344,13 @@ func _stuck_upright() -> bool:
 	var pelvis: SegmentBody = bodies[ROOT_SEG]
 	var stand_y := (rest_body[ROOT_SEG] as Transform3D).origin.y
 	return pelvis.global_position.y - home.origin.y > stand_y * 0.7 and pelvis.linear_velocity.length() < 1.5
+
+
+func _stuck_anywhere() -> bool:
+	if _phys_t < Tuning.number("body.stuck_s", 4.0) or strength < 0.5 or _knocked_out > 0.0 or _limb_lost(["thigh", "shin"]):
+		return false
+	var pelvis: SegmentBody = bodies[ROOT_SEG]
+	return pelvis.linear_velocity.length() < 0.5 and _down_t >= 0.0
 
 
 func _can_rejoin() -> bool:

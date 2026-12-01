@@ -148,6 +148,8 @@ func test_officer_dives_from_a_flying_car() -> void:
 
 func test_a_civilian_shelters_in_a_doorway() -> void:
 	var s := _setup()
+	for k in ["dive_chance", "stun_chance", "bold_chance", "kind_chance", "cower_chance", "trip_per_s"]:
+		Tuning.set_value("crowd." + k, 0.0)  # here they run (reactions have their own test)
 	var w: Node3D = s[0]
 	var civ := Civilian.spawn(w, Ragdoll.CIVILIANS[0], Transform3D(Basis(), Vector3(0, 0, 10)))
 	await ticks(30)
@@ -161,6 +163,7 @@ func test_a_civilian_shelters_in_a_doorway() -> void:
 		if not is_instance_valid(r):
 			break
 	check(not is_instance_valid(r), "ran in and hid")
+	Tuning.reload()
 
 
 func test_they_run_from_where_you_are_now() -> void:

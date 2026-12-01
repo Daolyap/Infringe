@@ -43,6 +43,11 @@ func _face_off(main: Main, d: float) -> Rival:
 ## a body teleported across the city can tumble into a building).
 func _place(main: Main, at: Vector3, face: Vector3) -> Rival:
 	var rd := main.get_node("RivalDirector") as RivalDirector
+	# A fresh one if it's gone or dead (between attacks it can fetch a car
+	# and be killed by its own throw or the wreck's blast).
+	if is_instance_valid(rd.active) and (not is_instance_valid(rd.active.ragdoll) or not rd.active.ragdoll.is_alive()):
+		rd.active.queue_free()
+		rd.active = null
 	if not is_instance_valid(rd.active):
 		rd.active = Rival.spawn_rival(main.city, at + Vector3.UP * 0.05, "carrion")
 	var r := rd.active
@@ -117,16 +122,25 @@ func test_haymaker_tells_lands_or_misses_and_opens() -> void:
 	h0 = pl.health
 	var dodged := false
 	var opened := false
-	for i in 120:
-		if not dodged and r.mode == "tell" and r.attack == "haymaker" and r._mode_t > Tuning.number("rival.haymaker_tell_s", 0.6) - 0.12:
+	var modes2: Array = []
+	# Room for it to finish recovering from the first swing before the
+	# forced one starts (force waits for the stalk).
+	for i in 240:
+		# Late in the wind-up, or (if a tick slipped past it) as the swing
+		# starts: the dodge's i-frames cover the first moments of the strike.
+		var late_tell := r.mode == "tell" and r._mode_t > Tuning.number("rival.haymaker_tell_s", 0.6) - 0.2
+		var swing_start := r.mode == "strike" and r._mode_t < 0.05
+		if not dodged and r.attack == "haymaker" and (late_tell or swing_start):
 			dodged = true
 			await _press(it, "dodge")
 		else:
 			await ticks(1)
 		opened = opened or r.is_open()
+		if i % 20 == 0:
+			modes2.append("%s:%s:%.1f:%s:alive %s" % [r.mode, r.attack, r.ragdoll.home.origin.distance_to(pl.global_position), r.ragdoll.kinematic, r.ragdoll.is_alive()])
 		if dodged and r.attack != "haymaker":
 			break
-	note("dodged %s, health %.0f -> %.0f, open %s" % [dodged, h0, pl.health, opened])
+	note("dodged %s, health %.0f -> %.0f, open %s %s" % [dodged, h0, pl.health, opened, str(modes2)])
 	check(dodged and pl.health >= h0 - 1.0, "dodged: it misses")
 	check(opened, "and it's open after swinging at nothing")
 

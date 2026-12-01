@@ -688,10 +688,23 @@ func _nearest_car(reach: float) -> RigidBody3D:
 		if c == null or c.is_in_group("helicopters") or c.is_queued_for_deletion():
 			continue
 		var d := c.global_position.distance_to(me)
-		if d < bd:
+		if d < bd and _reachable(c):
 			bd = d
 			best = c
 	return best
+
+
+## No building between it and the car (cars parked in the yards behind a
+## terrace are out of reach: it walked at the wall and stuck there).
+func _reachable(c: RigidBody3D) -> bool:
+	var from := ragdoll.home.origin + Vector3.UP * 1.2
+	var q := PhysicsRayQueryParameters3D.create(from, c.global_position + Vector3.UP * 0.8, 1)
+	var own: Array[RID] = [c.get_rid()]
+	for b: RigidBody3D in ragdoll.bodies.values():
+		own.append(b.get_rid())
+	q.exclude = own
+	var hit := ragdoll.get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.is_empty() or not (hit["collider"] is CityBuilding)
 
 
 func _fetch_step(pl: Reaper, dt: float) -> void:

@@ -89,6 +89,9 @@
 	},
 	"destruction": {
 		"shatter_dv": 6.0,
+		"slab_shatter_dv": 4.0,
+		"perch_s": 0.4,
+		"perch_m": 1.6,
 		"dust_merge_m": 6.0,
 		"dust_merge_ms": 900.0,
 		"panel_crumble": 0.55,

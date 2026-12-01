@@ -86,6 +86,7 @@ func shatter(p: RigidBody3D, push := Vector3.ZERO) -> void:
 	_supports.erase(p)
 	_loose.erase(p)
 	_last_v.erase(p)
+	_still_t.erase(p)
 	for q: RigidBody3D in _supports:
 		(_supports[q] as Array).erase(p)
 	p.queue_free()
@@ -112,7 +113,12 @@ func _prune_loose() -> void:
 func _physics_process(_dt: float) -> void:
 	if _loose.is_empty():
 		return
+	_keep_rubble_awake()
 	var dv_max := Tuning.number("destruction.shatter_dv", 6.0)
+	# A floor slab (tens of tonnes) breaks on a shorter drop than a column or
+	# a panel: landing on rubble it must still break and pancake on, not sit
+	# a storey up on a few lumps.
+	var dv_slab := Tuning.number("destruction.slab_shatter_dv", 4.0)
 	var smash: Array[RigidBody3D] = []
 	var gone := 0
 	for pv: Variant in _loose:  # untyped: Clear and eviction free loose pieces
@@ -123,8 +129,10 @@ func _physics_process(_dt: float) -> void:
 		var v := p.linear_velocity
 		var last: Vector3 = _last_v.get(p, v)
 		_last_v[p] = v
-		if (v - last).length() > dv_max:
+		if (v - last).length() > (dv_slab if p.get_meta("kind") == "slab" else dv_max):
 			smash.append(p)
+		elif p.get_meta("kind") == "slab" and _perched(p, v):
+			smash.append(p)  # crushed onto what it came to rest on
 	if gone > 0:
 		_prune_loose()
 	if smash.is_empty():
@@ -187,6 +195,44 @@ func _fail_weak_storeys() -> bool:
 			if is_instance_valid(p) and not _loose.has(p) and int(p.get_meta("storey")) == st and p.get_meta("kind") != "slab":
 				_release(p, Vector3(_rng.randf_range(-0.5, 0.5), -0.5, _rng.randf_range(-0.5, 0.5)))
 	return failed
+
+
+var _wake_ticks := 0
+var _still_t: Dictionary = {}  # loose slab -> seconds at rest
+
+
+## A loose floor slab come to rest well above the ground (on a few rubble
+## lumps, on the storey below's wreckage): tens of tonnes don't sit on a
+## lump, they crush it. After a short rest it breaks, and through the
+## pancake rule takes the storey above with it.
+func _perched(p: RigidBody3D, v: Vector3) -> bool:
+	if v.length() > 0.3:
+		_still_t.erase(p)
+		return false
+	var t: float = _still_t.get(p, 0.0) + get_physics_process_delta_time()
+	_still_t[p] = t
+	return t > Tuning.number("destruction.perch_s", 0.4) \
+			and p.global_position.y - global_position.y > Tuning.number("destruction.perch_m", 1.6)
+
+
+## While the collapse is still moving, keep what froze in the footprint
+## physical. Rubble from the ground floor spawns at rest and freezes within
+## half a second, before the storeys above land; frozen, it is solid ground
+## and the building hangs a storey up on it (seen once the yards changed the
+## ordering: the whole terrace stopped 2 m down).
+func _keep_rubble_awake() -> void:
+	_wake_ticks -= 1
+	if _wake_ticks > 0 or _lod == null:
+		return
+	_wake_ticks = 10
+	var falling := false
+	for pv: Variant in _loose:
+		if is_instance_valid(pv) and (pv as RigidBody3D).linear_velocity.length() > 1.5:
+			falling = true
+			break
+	if falling:
+		var span := Vector2(bays.x * BAY, bays.y * BAY)
+		_lod.wake_sphere(global_position + Vector3(span.x * 0.5, 1.0, span.y * 0.5), span.length() * 0.5 + 2.0)
 
 
 ## Breadth-first from the ground: anything not reached is unsupported.
