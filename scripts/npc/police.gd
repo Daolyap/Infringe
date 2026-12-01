@@ -76,15 +76,20 @@ func _ready() -> void:
 	add_to_group("police")
 	_run_speed = Tuning.number("police.run_speed", 4.6) * _rng.randf_range(0.9, 1.1)
 	_rest = _rng.randf_range(0.2, 1.0)
+	_tac_init()
 	_make_gun()
 	# Hit by the Reaper: whatever they were doing, now they fight you.
 	ragdoll.hit_taken.connect(func(_s: String, e: float, _p: Vector3, _d: Vector3) -> void:
+		if e > 40.0:
+			_lose_morale(Tuning.number("police.morale_hurt", 0.2))
 		if e > 40.0 and ragdoll.has_meta("blame_frame") and Engine.get_physics_frames() - int(ragdoll.get_meta("blame_frame")) < 30:
 			provoke())
 
 
 ## Police don't panic; violence only tells them where you are.
 func alarm(at: Vector3, _delay: float) -> void:
+	if state != "calm" and not _own_fire:
+		shaken(at)
 	if state == "calm":
 		_last_seen = at
 	if passive and is_instance_valid(ragdoll) and ragdoll.home.origin.distance_to(at) < 30.0:
@@ -210,19 +215,19 @@ func _hunt(dt: float) -> void:
 	var can_fight := ragdoll.bodies.has("hand_r") and not ragdoll.damage.severed.has("hand_r") \
 			and not ragdoll.damage.severed.has("forearm_r") and not ragdoll.damage.severed.has("upperarm_r") \
 			and not ragdoll.damage.destroyed.has("hand_r")
-	if _sees and d < _engage_m() and can_fight:
-		state = "engage"
-		# Close the gap a little if you're far, back off if you're on top of them.
-		var keep := Tuning.number("police.keep_m", 12.0)
-		var dir := Vector3.ZERO
-		var spd := 0.0
-		if d < keep * 0.5:
-			dir = -to.normalized()
-			spd = 1.4
-		# Back off (or hold) while keeping the gun on you.
-		_walk(dir, spd, dt, to)
-		_shoot(dt, d)
+	_morale_step(dt)
+	if _dive_check(dt):
 		return
+	if _rout_t > 0.0:
+		_rout(dt)
+		return
+	if not can_fight:
+		_release_cover()
+	if (_sees or _cover != Vector3.INF) and d < _engage_m() and can_fight:
+		state = "engage"
+		_engage(dt, to, d)
+		return
+	_release_cover()
 	_aim = 0.0
 	var goal := _last_seen if _last_seen != Vector3.INF else _tpos()
 	var go := goal - me
@@ -236,6 +241,8 @@ func _hunt(dt: float) -> void:
 
 
 func _leave(dt: float) -> void:
+	_release_cover()
+	crouch_k = 0.0
 	_aim = 0.0
 	if target == null:
 		_walk(Vector3.ZERO, 0.0, dt)
@@ -329,7 +336,9 @@ func fire(dist: float) -> bool:
 	Sfx.at(ragdoll, "rifle_shot" if heavy() else "police_shot", muzzle)
 	var crowd := get_tree().get_first_node_in_group("crowd") as Crowd
 	if crowd and _rng.randf() < 0.3:
+		_own_fire = true  # gunfire scares the street, not their own side
 		crowd.alarm(muzzle, 25.0)
+		_own_fire = false
 	return struck
 
 
@@ -394,3 +403,287 @@ func _place_gun() -> void:
 		return
 	dir = dir.normalized()
 	_gun.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT), hand + dir * 0.05)
+
+
+
+# --- Tactics (owner: "the way a hostile NPC fights ... improves immersion").
+# Officers in a gunfight take cover behind whatever stands between them and
+# you (parked cars, phone boxes, bins, bus shelters, corners), crouch behind
+# it, rise to fire a burst and drop again, reload down in cover, and move to
+# new cover when you outflank it. About one in three flanks: their cover is
+# picked off to the side of your line. Each holds a claim on its spot, so two
+# don't share a car. Morale falls with the violence around them (deaths and
+# gore nearby, being hit) and comes back slowly; broken, they run, then
+# regroup and come back. Heavies (SWAT, army) hold out longer. A car flying
+# at them: they throw themselves aside. Numbers: "police" tac_*, morale_*.
+
+static var _claims := {}
+static var _own_fire := false  ## Vector3i (0.5 m cells) -> officer instance id
+
+var _cover := Vector3.INF  ## feet position of the claimed spot
+var _cover_low := true  ## low cover: peek by standing; else step out to the side
+var _cover_side := Vector3.ZERO
+var _tac := ""  ## "move", "hide", "peek", "reload"
+var _tac_t := 0.0
+var _search_t := 0.0
+var _bursts := 0
+var _flanker := false
+var morale := 1.0
+var _rout_t := 0.0
+var _dive_t := 0.0
+
+
+func _tac_init() -> void:
+	_flanker = not passive and _rng.randf() < Tuning.number("police.tac_flank_share", 0.33)
+	morale = 1.0
+
+
+func _engage(dt: float, to: Vector3, d: float) -> void:
+	var me := ragdoll.home.origin
+	var tp := _tpos()
+	# On top of them: no time for cover; back off firing.
+	if d < Tuning.number("police.tac_close_m", 6.0):
+		_release_cover()
+		crouch_k = move_toward(crouch_k, 0.0, dt * 4.0)
+		_walk(-to.normalized() + _spacing(me) * 0.6, 1.6, dt, to)
+		_shoot(dt, d)
+		return
+	_search_t -= dt
+	if _cover != Vector3.INF and _search_t <= 0.0 and not _covers(_cover, tp):
+		_release_cover()  # you went round it
+	if _cover == Vector3.INF and _search_t <= 0.0:
+		_search_t = _rng.randf_range(1.0, 1.8)
+		_find_cover(me, tp, d)
+		if _cover != Vector3.INF:
+			_tac = "move"
+	if _cover == Vector3.INF:
+		# Nothing to hide behind: stand and fire, sidestepping now and then,
+		# and keep some space from the others.
+		crouch_k = move_toward(crouch_k, 0.0, dt * 4.0)
+		var side := Vector3(-to.z, 0, to.x).normalized() * sin(Time.get_ticks_msec() * 0.0008 + float(get_instance_id() % 7))
+		_walk((side * 0.5 + _spacing(me)).limit_length(1.0), 1.2, dt, to)
+		if _sees:
+			_shoot(dt, d)
+		return
+	var at := _cover - me
+	at.y = 0.0
+	if _tac == "move":
+		crouch_k = move_toward(crouch_k, 0.35, dt * 3.0)
+		if at.length() < 0.5:
+			_tac = "hide"
+			_tac_t = _rng.randf_range(0.6, 1.4)
+		else:
+			_walk(_steer(at.normalized()), _run_speed, dt)
+			return
+	# At the spot: keep it under the feet and the face toward you.
+	var hold := at.limit_length(1.0) * 1.5
+	_tac_t -= dt
+	match _tac:
+		"hide", "reload":
+			crouch_k = move_toward(crouch_k, 1.0 if _cover_low else 0.0, dt * 4.0)
+			_aim = 0.0
+			_walk(hold, 1.0, dt, to)
+			if _tac_t <= 0.0:
+				_tac = "peek"
+				_burst_left = 0
+				_rest = 0.0
+				_tac_t = _rng.randf_range(Tuning.number("police.tac_peek_min_s", 1.6), Tuning.number("police.tac_peek_max_s", 2.8))
+		"peek":
+			crouch_k = move_toward(crouch_k, 0.0, dt * 5.0)
+			var step := Vector3.ZERO if _cover_low else _cover_side * 1.1
+			_walk((_cover + step - me) * Vector3(1, 0, 1), 1.6, dt, to)
+			var bl := _burst_left
+			if _sees:
+				_shoot(dt, d)
+			if bl > 0 and _burst_left <= 0:
+				_bursts += 1
+			if _tac_t <= 0.0 or (bl > 0 and _burst_left <= 0 and _rng.randf() < 0.55):
+				if _bursts >= int(Tuning.number("police.tac_reload_every", 3)):
+					_bursts = 0
+					_tac = "reload"
+					_tac_t = Tuning.number("police.tac_reload_s", 2.2)
+					Sfx.at(ragdoll, "punch_whiff", _eye(), {"pitch": 0.7, "volume_db": -14.0})
+				else:
+					_tac = "hide"
+					_tac_t = _rng.randf_range(Tuning.number("police.tac_hide_min_s", 0.9), Tuning.number("police.tac_hide_max_s", 2.2)) / maxf(morale, 0.4)
+
+
+## Does something stand between `spot` and `tp` close in front of it (cover)?
+func _covers(spot: Vector3, tp: Vector3) -> bool:
+	var space := ragdoll.get_world_3d().direct_space_state
+	var from := spot + Vector3.UP * 0.8
+	var dir := (tp + Vector3.UP * 0.8 - from)
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir.normalized() * minf(3.0, dir.length() - 1.0), 1)
+	var hit := space.intersect_ray(q)
+	return not hit.is_empty() and hit["collider"] != target
+
+
+## Pick the best free spot with something between it and you: candidates
+## behind cars near them and on a ring round them; flankers want the side.
+func _find_cover(me: Vector3, tp: Vector3, d: float) -> void:
+	var space := ragdoll.get_world_3d().direct_space_state
+	var reach := Tuning.number("police.tac_search_m", 14.0)
+	var cands: Array[Vector3] = []
+	for n in get_tree().get_nodes_in_group("cars"):
+		var car := n as Node3D
+		if car == null or not is_instance_valid(car) or car.global_position.distance_to(me) > reach:
+			continue
+		var away := car.global_position - tp
+		away.y = 0.0
+		var side := Vector3(-away.z, 0, away.x).normalized()
+		var base := car.global_position + away.normalized() * 1.7
+		base.y = me.y
+		cands.append_array([base, base + side * 1.6, base - side * 1.6])
+	for i in 10:
+		var a := TAU * i / 10.0 + _rng.randf() * 0.3
+		var r := _rng.randf_range(3.0, reach * 0.7)
+		cands.append(me + Vector3(cos(a), 0, sin(a)) * r)
+	var line := (tp - me) * Vector3(1, 0, 1)
+	var lat := Vector3(-line.z, 0, line.x).normalized()
+	var best := Vector3.INF
+	var bs := -INF
+	var checks := 0
+	for c in cands:
+		var dt_ := c.distance_to(tp)
+		if dt_ < 7.0 or dt_ > _engage_m() * 0.95 or c.distance_to(me) > reach:
+			continue
+		if _claims.has(_cell(c)) and _claims[_cell(c)] != get_instance_id():
+			var owner_o := instance_from_id(int(_claims[_cell(c)]))
+			var holder := owner_o as Police
+			if holder != null and is_instance_valid(holder.ragdoll) and holder.ragdoll.is_alive():
+				continue
+		var score := -c.distance_to(me) * 0.25 - absf(dt_ - Tuning.number("police.keep_m", 12.0) * 1.2) * 0.1
+		if _flanker:
+			score += absf((c - me).dot(lat)) * 0.3
+		score += _spacing(c).length() * -3.0
+		if score <= bs:
+			continue
+		checks += 1
+		if checks > 8:
+			break
+		if not _covers(c, tp) or not Civilian.spot_is_clear(space, c):
+			continue
+		bs = score
+		best = c
+	if best == Vector3.INF:
+		return
+	_cover = best
+	_claims[_cell(best)] = get_instance_id()
+	# Low (a car, a bin): a clear look over it standing. Otherwise step out
+	# to whichever side is clear.
+	var head := PhysicsRayQueryParameters3D.create(best + Vector3.UP * 1.6, tp + Vector3.UP * 1.4, 1)
+	var hh := space.intersect_ray(head)
+	_cover_low = hh.is_empty() or hh["collider"] == target
+	_cover_side = Vector3.ZERO
+	if not _cover_low:
+		for sd: float in [1.0, -1.0]:
+			var p := best + lat * sd * 1.2
+			if not _covers(p, tp):
+				_cover_side = lat * sd
+				break
+
+
+func _release_cover() -> void:
+	if _cover != Vector3.INF and _claims.get(_cell(_cover), -1) == get_instance_id():
+		_claims.erase(_cell(_cover))
+	_cover = Vector3.INF
+	_tac = ""
+
+
+static func _cell(p: Vector3) -> Vector3i:
+	return Vector3i(roundi(p.x * 0.5), 0, roundi(p.z * 0.5))
+
+
+## A push away from officers standing within 3 m.
+func _spacing(at: Vector3) -> Vector3:
+	var push := Vector3.ZERO
+	for n in get_tree().get_nodes_in_group("police"):
+		var o := n as Police
+		if o == null or o == self or not is_instance_valid(o.ragdoll):
+			continue
+		var dv := at - o.ragdoll.home.origin
+		dv.y = 0.0
+		var l := dv.length()
+		if l < 3.0 and l > 0.01:
+			push += dv / l * (3.0 - l) / 3.0
+	return push
+
+
+## Something violent near them (Crowd.alarm reaches police too).
+func shaken(at: Vector3) -> void:
+	if not is_instance_valid(ragdoll) or passive and not _contact:
+		return
+	var dd := ragdoll.home.origin.distance_to(at)
+	if dd < Tuning.number("police.morale_near_m", 16.0):
+		_lose_morale(Tuning.number("police.morale_hit", 0.14) * (1.0 - dd / 20.0))
+
+
+func _lose_morale(amount: float) -> void:
+	var k := 0.45 if heavy() else (1.4 if passive else 1.0)
+	morale = maxf(0.0, morale - amount * k)
+	if morale < Tuning.number("police.morale_break", 0.25) and _rout_t <= 0.0:
+		_rout_t = _rng.randf_range(4.0, 7.0)
+		_release_cover()
+		crouch_k = 0.0
+		if _rng.randf() < 0.6:
+			Voices.scream(ragdoll)
+
+
+func _morale_step(dt: float) -> void:
+	morale = minf(1.0, morale + dt * Tuning.number("police.morale_regen", 0.03))
+
+
+## Broken: run from you, then regroup (morale half back) and return.
+func _rout(dt: float) -> void:
+	state = "rout"
+	_rout_t -= dt
+	_aim = 0.0
+	var away := ragdoll.home.origin - _tpos()
+	away.y = 0.0
+	_walk(_steer(away.normalized() if away.length() > 0.1 else Vector3.FORWARD), _run_speed * 1.05, dt)
+	if _rout_t <= 0.0:
+		morale = maxf(morale, 0.55)
+
+
+## A car (thrown or wrecked) coming at them fast: dive aside.
+func _dive_check(dt: float) -> bool:
+	_dive_t -= dt
+	if _dive_t > 0.0:
+		return false
+	_dive_t = 0.2
+	var me := ragdoll.home.origin + Vector3.UP
+	for n in get_tree().get_nodes_in_group("cars"):
+		var rb := n as RigidBody3D
+		if rb == null or rb.freeze or not is_instance_valid(rb):
+			continue
+		var v := rb.linear_velocity
+		if v.length() < Tuning.number("police.dive_speed", 7.0):
+			continue
+		var rel := me - rb.global_position
+		if rel.length() > 14.0:
+			continue
+		var t := rel.dot(v) / v.length_squared()
+		if t < 0.0 or t > 1.0:
+			continue
+		var miss := rel - v * t
+		if miss.length() > 2.6:
+			continue
+		var side := miss * Vector3(1, 0, 1)
+		if side.length() < 0.2:
+			side = v.cross(Vector3.UP)
+		dive(side.normalized())
+		return true
+	return false
+
+
+## Throw yourself `dir` (they get up again: Ragdoll).
+func dive(dir: Vector3) -> void:
+	_release_cover()
+	_dive_t = 1.5
+	ragdoll.go_physical()
+	ragdoll.wake()
+	ragdoll.knock_out(0.6)
+	for seg in ["torso_lower", "torso_upper"]:
+		if ragdoll.bodies.has(seg):
+			var b := ragdoll.bodies[seg] as RigidBody3D
+			ragdoll._pending_impulses.append([b, (dir * 5.5 + Vector3.UP * 2.0) * b.mass, Vector3.ZERO])

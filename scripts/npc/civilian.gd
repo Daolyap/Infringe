@@ -126,6 +126,9 @@ func alarm(at: Vector3, delay: float) -> void:
 				cs.terrified(ragdoll)
 		_screamed = false
 		_react = delay + _rng.randf_range(0.15, 0.6)
+		_will_hide = anim_role == "civilian" and _rng.randf() < Tuning.number("crowd.hide_chance", 0.5)
+		_shelter = Vector3.INF
+		_flee_axis = Vector3.ZERO
 		# Some freeze: crouched, hands to their head, before they find their legs.
 		var dist := ragdoll.home.origin.distance_to(at)
 		var close := dist < Tuning.number("crowd.cower_near_m", 8.0)
@@ -274,6 +277,8 @@ var _walk_speed := 1.3
 ## feel alive): "chat" (in a knot of 2-3, facing each other), "look" (window
 ## shopping, facing the shopfront). `_face_at` is what they face.
 var activity := ""
+## 0 standing .. 1 crouched (police in cover; AnimRig blends the crouch set).
+var crouch_k := 0.0
 var _act_t := 0.0
 var _face_at := Vector3.INF
 var _fidget := 0.0
@@ -445,23 +450,120 @@ func _panic(dt: float) -> void:
 		return
 	_panic_t += dt
 	var me := ragdoll.home.origin
+	_track_threat(dt)
 	var away := me - threat
 	away.y = 0.0
 	if away.length() < 0.1:
 		away = Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1))
-	var dir := away.normalized()
-	# Don't run into walls: feel ahead, and slide along what's there.
-	var space := ragdoll.get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(me + Vector3.UP, me + Vector3.UP + dir * 2.5, WALL_MASK)
-	var hit := space.intersect_ray(q)
-	if not hit.is_empty():
-		var n: Vector3 = hit["normal"]
-		n.y = 0.0
-		var along := dir - n * dir.dot(n)
-		dir = (along.normalized() if along.length() > 0.1 else n.cross(Vector3.UP)).normalized()
-	_walk(dir, _run_speed, dt)
+	# A shop door close by and away from the danger: in, and hide there.
+	_shelter_check -= dt
+	if _will_hide and _shelter == Vector3.INF and _shelter_check <= 0.0:
+		_shelter_check = 0.6
+		var city := get_tree().get_first_node_in_group("city") as City
+		if city:
+			_shelter = city.shelter_door(me, threat, Tuning.number("crowd.shelter_m", 18.0))
+	if _shelter != Vector3.INF:
+		var to := _shelter - me
+		to.y = 0.0
+		if to.length() < 0.9:
+			_hide()
+			return
+		_walk(_slide(to.normalized(), me), _run_speed, dt)
+		return
+	var dir := _flee_dir(away.normalized(), me)
+	# Now and then a look back at what they're running from (a few steps
+	# backward, facing it), then they turn and sprint.
+	_glance -= dt
+	var face := Vector3.ZERO
+	var spd := _run_speed
+	if _glance <= 0.0:
+		_glance = _rng.randf_range(3.0, 7.0)
+	elif _glance < 0.55 and away.length() > 8.0:
+		face = -away
+		spd *= 0.55
+	# Scrambling away close to it, some go down.
+	if away.length() < 15.0 and _rng.randf() < dt * Tuning.number("crowd.trip_per_s", 0.04):
+		_trip(dir)
+		return
+	_walk(dir, spd, dt, face)
 	if away.length() > Tuning.number("crowd.safe_m", 40.0) and _panic_t > Tuning.number("crowd.panic_min_s", 6.0):
 		state = "calm"
+
+
+var _shelter := Vector3.INF
+var _shelter_check := 0.0
+var _will_hide := false
+var _flee_axis := Vector3.ZERO
+var _glance := 2.0
+
+
+## The danger moves: if you're close and in plain sight (not disguised),
+## they run from where you are now, not from where it started.
+func _track_threat(dt: float) -> void:
+	var pl := get_tree().get_first_node_in_group("player") as Node3D
+	if pl == null or bool(pl.get("disguised")):
+		return
+	var d := pl.global_position.distance_to(ragdoll.home.origin)
+	if d < Tuning.number("crowd.track_m", 35.0):
+		threat = threat.lerp(pl.global_position, 1.0 - exp(-4.0 * dt))
+
+
+## Which way to run: down the street (the pavement axes) away from the
+## danger rather than straight at a shopfront, keeping to a chosen way
+## unless it turns toward the threat or a wall closes it.
+func _flee_dir(away: Vector3, me: Vector3) -> Vector3:
+	var best := away
+	var bs := -INF
+	for cand: Vector3 in [away, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
+		var sc := cand.dot(away)
+		if sc < -0.1:
+			continue
+		if _blocked_ahead(me, cand, 4.0):
+			sc -= 2.0
+		if _flee_axis != Vector3.ZERO and cand.dot(_flee_axis) > 0.95:
+			sc += 0.35  # keep running the way you chose
+		if cand != away:
+			sc += 0.15  # streets run on the axes
+		if sc > bs:
+			bs = sc
+			best = cand
+	_flee_axis = best
+	return _slide(best, me)
+
+
+func _blocked_ahead(me: Vector3, dir: Vector3, dist: float) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(me + Vector3.UP, me + Vector3.UP + dir * dist, WALL_MASK)
+	return not ragdoll.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## Slide along whatever is right in front.
+func _slide(dir: Vector3, me: Vector3) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(me + Vector3.UP, me + Vector3.UP + dir * 2.0, WALL_MASK)
+	var hit := ragdoll.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return dir
+	var n: Vector3 = hit["normal"]
+	n.y = 0.0
+	var along := dir - n * dir.dot(n)
+	return (along.normalized() if along.length() > 0.1 else n.cross(Vector3.UP)).normalized()
+
+
+## Into the shop and out of the story (City keeps the street peopled).
+func _hide() -> void:
+	Sfx.at(ragdoll, "punch_whiff", ragdoll.home.origin + Vector3.UP, {"pitch": 1.6, "volume_db": -12.0})
+	ragdoll.queue_free()
+
+
+## Down in the scramble: they sprawl forward and get up again (Ragdoll).
+func _trip(dir: Vector3) -> void:
+	ragdoll.go_physical()
+	ragdoll.wake()
+	ragdoll.knock_out(0.7)
+	for seg in ["torso_upper", "head"]:
+		if ragdoll.bodies.has(seg):
+			var b := ragdoll.bodies[seg] as RigidBody3D
+			ragdoll._pending_impulses.append([b, (dir * 3.5 + Vector3.DOWN * 0.5) * b.mass, Vector3.ZERO])
+	Voices.scream(ragdoll)
 
 
 ## Move along `dir` at `spd`; turn to walk that way, or to keep facing
@@ -499,6 +601,6 @@ func _drive(dt: float) -> void:
 	var yaw := ragdoll.home.basis.get_euler().y
 	var fwd := Vector3(sin(yaw), 0, cos(yaw))
 	var right := Vector3(-cos(yaw), 0, sin(yaw))
-	anim.set_move(Vector2(_vel.dot(right), _vel.dot(fwd)), 0.0)
+	anim.set_move(Vector2(_vel.dot(right), _vel.dot(fwd)), crouch_k)
 	anim.step(dt)
 	ragdoll.pose_params = {"anim": anim.r, "anim_root": anim.root}

@@ -120,6 +120,35 @@ func nearest_street(p: Vector3) -> Vector3:
 	return best
 
 
+## The nearest shop door to `p` within `max_d` that doesn't lie toward
+## `threat` (people run into shops to hide), or INF.
+func shelter_door(p: Vector3, threat: Vector3, max_d: float) -> Vector3:
+	var best := Vector3.INF
+	var bd := max_d
+	var cc := Vector2i(floori(p.x / CityGen.CHUNK), floori(p.z / CityGen.CHUNK))
+	var to_t := threat - p
+	to_t.y = 0.0
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var ch := chunks.get(cc + Vector2i(dx, dz)) as CityChunk
+			if ch == null:
+				continue
+			for door: Vector3 in ch.doors:
+				var off := door - p
+				off.y = 0.0
+				var d := off.length()
+				if d >= bd or d < 0.5:
+					continue
+				# Not toward the danger: the door must lie away from it, or to the side.
+				if to_t.length() > 0.5 and off.normalized().dot(to_t.normalized()) > 0.2:
+					continue
+				if door.distance_to(threat) < 8.0:
+					continue
+				bd = d
+				best = door
+	return best
+
+
 ## Is world point `p` in the range's reserved area (no city there)?
 func reserved_at(p: Vector3) -> bool:
 	return RESERVED.has_point(Vector2(p.x, p.z))

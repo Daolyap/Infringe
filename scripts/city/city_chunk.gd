@@ -17,6 +17,8 @@ var memory: Dictionary = {}
 static var _lamp_mesh: Mesh
 static var _trim_mat: StandardMaterial3D
 var _trim: MeshInstance3D
+## Shop doors on this block (from the rows' shop units): people flee into them.
+var doors: Array[Vector3] = []
 static var _car_mats: Array[StandardMaterial3D] = []
 
 
@@ -55,6 +57,15 @@ func build() -> void:
 		cb.global_position = (b["pos"] as Vector3) + Vector3(0, 0.15, 0)
 		cb.make_trim()
 		buildings.append(cb)
+		if b.has("shops") and b.has("front"):
+			var front: Vector3 = b["front"]
+			var sz: Vector3 = b["size"]
+			var half := (sz.z if absf(front.z) > 0.5 else sz.x) * 0.5
+			var t := Vector3(-front.z, 0, front.x)
+			for sh: Dictionary in b["shops"]:
+				if str(sh.get("type", "")) == "tolet":
+					continue
+				doors.append((b["pos"] as Vector3) + front * (half + 0.5) + t * float(sh["off"]) + Vector3(0, 0.16, 0))
 	rebuild_trim()
 	_lamps(spec["lamps"])
 	_props = StreetProps.build(self, spec)

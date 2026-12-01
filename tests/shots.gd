@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover"]
 
 
 static func names() -> PackedStringArray:
@@ -245,6 +245,19 @@ static func build(scenario: String, root: Node) -> Callable:
 			r.head.rotation.x = deg_to_rad(-4.0)
 			return func(_t: float) -> void:
 				r.health = maxf(r.health, 200.0)
+		if scenario == "city_cover":
+			# A gunfight down the high street: officers in cover behind the
+			# parked cars, one up and firing, the others down.
+			main.conscience.heat.add(2.2)
+			var prng := RandomNumberGenerator.new()
+			prng.seed = 4
+			for i in 4:
+				var cop := Police.spawn_officer(main.city, Transform3D(Basis(), cs0 + Vector3(-3 + i * 2, 0, -22 - i)), prng)
+				main.get_node("Dispatch").officers.append(cop)
+			r.global_transform = Transform3D(Basis(), cs0 + Vector3(0, 0, 2))
+			r.head.rotation.x = deg_to_rad(-3.0)
+			return func(_t: float) -> void:
+				r.health = maxf(r.health, 300.0)
 		if scenario == "city_lightning":
 			# A bolt chaining through a group on the pavement.
 			var spot := main.city.nearest_street(r.global_position + Vector3(0, 0, -12))
