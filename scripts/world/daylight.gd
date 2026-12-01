@@ -52,6 +52,8 @@ func _bind() -> void:
 		_env = we.get_meta("world_env") if we.has_meta("world_env") else we.environment
 	if _env and _env.sky and _env.sky.sky_material is ProceduralSkyMaterial:
 		_sky = _env.sky.sky_material
+		if _sky and _sky.sky_cover == null:
+			_sky.sky_cover = Daylight.clouds()
 	apply()
 
 
@@ -61,6 +63,32 @@ static func sun_height(h: float) -> float:
 
 
 ## How dark it is (0 day, 1 night) at hour `h`.
+static var _clouds: Texture2D
+
+
+## A cloud cover for the procedural sky (equirectangular): seamless fbm
+## noise through a ramp that keeps only the thick parts, as separate clouds.
+## Built natively (NoiseTexture2D, threaded), not pixel by pixel.
+static func clouds() -> Texture2D:
+	if _clouds == null:
+		var n := FastNoiseLite.new()
+		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n.frequency = 0.011
+		n.fractal_octaves = 5
+		n.seed = 7
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.52, 0.7, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1, 1, 1, 0.9), Color(1, 1, 1, 1)])
+		var t := NoiseTexture2D.new()
+		t.width = 1024
+		t.height = 512
+		t.seamless = true
+		t.noise = n
+		t.color_ramp = g
+		_clouds = t
+	return _clouds
+
+
 static func night_at(h: float) -> float:
 	return 1.0 - smoothstep(-0.12, 0.12, sun_height(h))
 
@@ -94,13 +122,13 @@ func apply() -> void:
 			_sun.rotation = Vector3(-elev, az, 0.0)
 		else:
 			_sun.rotation = Vector3(deg_to_rad(-38.0), deg_to_rad(150.0), 0.0)  # the moon
-		var sun_col := Color(1.0, 0.96, 0.9).lerp(Color(1.0, 0.55, 0.3), low * day)
+		var sun_col := Color(1.0, 0.92, 0.8).lerp(Color(1.0, 0.55, 0.3), low * day)
 		_sun.light_color = sun_col.lerp(Color(0.55, 0.65, 1.0), night)
-		_sun.light_energy = lerpf(0.3, 1.2, day) * (1.0 - low * 0.35 * day) * (1.0 - 0.6 * Weather.wet)
+		_sun.light_energy = lerpf(0.3, 1.45, day) * (1.0 - low * 0.35 * day) * (1.0 - 0.6 * Weather.wet)
 		_sun.shadow_enabled = true
 	if _sky:
-		var top_day := Color(0.32, 0.45, 0.66)
-		var hor_day := Color(0.68, 0.72, 0.76)
+		var top_day := Color(0.16, 0.36, 0.74)
+		var hor_day := Color(0.6, 0.74, 0.88)
 		var hor_low := Color(0.88, 0.62, 0.48)
 		var top_night := Color(0.03, 0.045, 0.1)
 		var hor_night := Color(0.13, 0.16, 0.27)  # a comic-book navy, not black (stylised look)
@@ -113,9 +141,14 @@ func apply() -> void:
 		_sky.sky_horizon_color = hor_night.lerp(hor, day2)
 		_sky.ground_horizon_color = _sky.sky_horizon_color.darkened(0.2)
 		_sky.ground_bottom_color = Color(0.06, 0.07, 0.11).lerp(Color(0.2, 0.18, 0.16), day2)
+		# Clouds: white by day, warm at dusk, a faint grey-blue at night, a
+		# heavy lid in rain.
+		var cl := Color(1, 1, 1).lerp(Color(1.0, 0.7, 0.55), low * day2).lerp(Color(0.2, 0.24, 0.34), night)
+		cl.a = lerpf(0.85, 1.0, Weather.wet)
+		_sky.sky_cover_modulate = cl
 	if _env:
 		var low2 := 1.0 - smoothstep(0.05, 0.45, absf(sun_height(hour)))
-		var fog := Color(0.66, 0.7, 0.76).lerp(Color(0.8, 0.62, 0.52), low2 * 0.45)
+		var fog := Color(0.66, 0.74, 0.84).lerp(Color(0.8, 0.62, 0.52), low2 * 0.45)
 		_env.fog_light_color = fog.lerp(Color(0.06, 0.07, 0.11), night)
 		_env.ambient_light_energy = lerpf(1.6, 1.0, 1.0 - night)  # night stays readable under ink
 		_env.glow_enabled = night > 0.05

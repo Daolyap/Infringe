@@ -83,9 +83,13 @@ func _environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.ssao_enabled = OS.get_environment("INF_FAST_RENDER") == ""
 	env.fog_enabled = true
-	# Enough haze that the city's streaming edge (~300 m) fades out, not pops.
-	env.fog_density = 0.0045
-	env.fog_light_color = Color(0.66, 0.7, 0.76)
+	# Light haze; distance takes on the sky's colour (aerial perspective), so
+	# the city reads deep and blue rather than grey. The Skyline hides the
+	# streaming edge.
+	env.fog_density = 0.0026
+	env.fog_aerial_perspective = 0.75
+	env.fog_sky_affect = 0.4
+	env.fog_light_color = Color(0.66, 0.74, 0.84)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	we.add_to_group("world_env")

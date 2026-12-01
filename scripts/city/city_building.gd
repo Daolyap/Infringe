@@ -70,7 +70,7 @@ func make_trim() -> void:
 	var mi := get_node_or_null("Mesh") as MeshInstance3D
 	if mi:
 		mi.set_instance_shader_parameter("style", float(style))
-	trim = BuildingTrim.boxes(global_position, size, tint, sd)
+	trim = BuildingTrim.boxes(global_position, size, tint, sd, style)
 	for b: Dictionary in trim:
 		if not b["solid"]:
 			continue

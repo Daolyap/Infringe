@@ -136,18 +136,52 @@ func rebuild_trim() -> void:
 		_trim_mat.roughness = 0.88
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var gst := SurfaceTool.new()
+	gst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var any := false
+	var any_glow := false
 	for cb in buildings:
 		if is_instance_valid(cb) and not cb.trim.is_empty():
-			BuildingTrim.emit(st, cb.trim, Vector3.ZERO)
+			BuildingTrim.emit(st, cb.trim, Vector3.ZERO, gst)
 			any = true
+			for b: Dictionary in cb.trim:
+				if bool(b.get("glow", false)):
+					any_glow = true
+					break
 	if _trim == null:
 		_trim = MeshInstance3D.new()
 		_trim.name = "Trim"
-		_trim.material_override = _trim_mat
 		_trim.visibility_range_end = 320.0
 		add_child(_trim)
-	_trim.mesh = st.commit() if any else null
+	if not any:
+		_trim.mesh = null
+		return
+	# Surface 0 the trim, surface 1 the lit parts (neon, billboards).
+	var mesh := st.commit()
+	mesh.surface_set_material(0, _trim_mat)
+	if any_glow:
+		gst.commit(mesh)
+		mesh.surface_set_material(1, glow_material())
+	_trim.mesh = mesh
+
+
+static var _glow_mat: ShaderMaterial
+
+
+## Lit signage: its own colour, glowing, much brighter at night.
+static func glow_material() -> ShaderMaterial:
+	if _glow_mat == null:
+		var sh := Shader.new()
+		sh.code = """shader_type spatial;
+global uniform float night;
+void fragment() {
+	ALBEDO = COLOR.rgb * 0.55;
+	EMISSION = COLOR.rgb * mix(0.35, 3.2, night);
+	ROUGHNESS = 0.4;
+}"""
+		_glow_mat = ShaderMaterial.new()
+		_glow_mat.shader = sh
+	return _glow_mat
 
 
 static var _grass_mat: ShaderMaterial

@@ -42,6 +42,9 @@ func _ready() -> void:
 	var rubble := Rubble.new()
 	rubble.name = "Rubble"
 	add_child(rubble)
+	var sky := Skyline.new()
+	sky.name = "Skyline"
+	add_child(sky)
 	traffic = Traffic.new()
 	traffic.name = "Traffic"
 	add_child(traffic)

@@ -12,8 +12,11 @@ const ROAD := 14.0       ## full road width (half on each side of the chunk edge
 const PAVEMENT := 4.0
 const FLOOR_H := 3.5
 ## Grounded facade palette (multiplied over the facade shader).
-const TINTS := [Color(0.62, 0.58, 0.52), Color(0.48, 0.47, 0.46), Color(0.66, 0.6, 0.5), Color(0.55, 0.42, 0.36),
-	Color(0.38, 0.4, 0.43), Color(0.7, 0.68, 0.64), Color(0.45, 0.36, 0.3), Color(0.58, 0.6, 0.62)]
+# A warm, varied city (owner: "dry"; GTA / Spider-Man streets): cream,
+# terracotta, sandstone, brick, slate blue, sea green, ochre, white stone.
+# Eight entries: the count feeds the random stream, so layouts don't change.
+const TINTS := [Color(0.84, 0.76, 0.62), Color(0.74, 0.43, 0.3), Color(0.8, 0.66, 0.46), Color(0.62, 0.31, 0.24),
+	Color(0.43, 0.52, 0.63), Color(0.47, 0.64, 0.58), Color(0.82, 0.62, 0.33), Color(0.88, 0.86, 0.81)]
 
 var seed_value: int
 
