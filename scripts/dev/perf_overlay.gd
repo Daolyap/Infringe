@@ -13,6 +13,10 @@ var _label: Label
 var _lines: Array[Dictionary] = []  # {label, fn: Callable -> String}
 var _ft_ms: Array[float] = []
 var _last_us := 0
+var _prof_text := ""
+var _prof_frames := 0
+var _render_cpu := 0.0
+var _render_gpu := 0.0
 
 
 func _ready() -> void:
@@ -31,10 +35,14 @@ func _ready() -> void:
 	_label.add_theme_color_override("font_color", Color(0.85, 0.95, 0.8))
 	panel.add_child(_label)
 	visible = false
+	visibility_changed.connect(_on_visibility)
 	DebugHook.toggle(self, "Performance", "V-Sync (off for benchmarks)", func() -> bool:
 		return DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED,
 		func(v: bool) -> void: DisplayServer.window_set_vsync_mode(
 			DisplayServer.VSYNC_ENABLED if v else DisplayServer.VSYNC_DISABLED))
+	DebugHook.toggle(self, "Performance", "Physics interpolation (compare)", func() -> bool:
+		return get_tree().physics_interpolation,
+		func(v: bool) -> void: get_tree().physics_interpolation = v)
 
 
 func add_line(label: String, fn: Callable) -> void:
@@ -46,6 +54,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		visible = not visible
 
 
+## While it shows: our scripts timed per system (Prof) and the renderer's own
+## CPU and GPU time per frame.
+func _on_visibility() -> void:
+	Prof.enabled = visible
+	Prof.reset()
+	_prof_frames = 0
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), visible)
+
+
 func _process(_dt: float) -> void:
 	var now := Time.get_ticks_usec()
 	if _last_us > 0:
@@ -53,8 +70,31 @@ func _process(_dt: float) -> void:
 		if _ft_ms.size() > 120:
 			_ft_ms.pop_front()
 	_last_us = now
+	if visible:
+		var vp := get_viewport().get_viewport_rid()
+		_render_cpu = lerpf(_render_cpu, RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu(), 0.1)
+		_render_gpu = lerpf(_render_gpu, RenderingServer.viewport_get_measured_render_time_gpu(vp), 0.1)
+		_prof_frames += 1
+		if _prof_frames >= 60:
+			_prof_text = _top_prof(_prof_frames)
+			Prof.reset()
+			_prof_frames = 0
 	if visible and Engine.get_process_frames() % 10 == 0:
 		_label.text = snapshot_text()
+
+
+## Our systems' average ms per frame, biggest first, and their sum.
+func _top_prof(frames: int) -> String:
+	var keys := Prof.totals.keys()
+	keys.sort_custom(func(a: Variant, b: Variant) -> bool: return float(Prof.totals[a]) > float(Prof.totals[b]))
+	var sum := 0.0
+	var parts := PackedStringArray()
+	for k: String in keys:
+		var ms := float(Prof.totals[k]) / 1000.0 / maxf(frames, 1)
+		sum += ms
+		if parts.size() < 6:
+			parts.append("%s %.2f" % [k, ms])
+	return "Scripts %.2f ms/frame: %s" % [sum, ", ".join(parts)]
 
 
 ## Current numbers as a dictionary (for benches and tests).
@@ -102,10 +142,11 @@ func snapshot_text() -> String:
 	var avg := frame_ms_avg()
 	var lines := PackedStringArray([
 		"FPS %d   frame %.1f ms avg / %.1f worst (last 2 s)" % [Engine.get_frames_per_second(), avg, frame_ms_worst()],
-		"CPU process %.2f ms   physics %.2f ms" % [c["process_ms"], c["physics_ms"]],
+		"Render CPU %.2f ms  GPU %.2f ms (per frame)" % [_render_cpu, _render_gpu],
+		_prof_text,
+		"Worst in the last second: process %.2f ms  physics %.2f ms" % [c["process_ms"], c["physics_ms"]],
 		"Main  draws %d  objects %d  prims %d" % [c["draw_calls"], c["objects"], c["primitives"]],
 		"Shadow draws %d  prims %d" % [c["shadow_draw_calls"], c["shadow_primitives"]],
-		"Physics step %.2f ms (simulating bodies: see LOD line)" % c["physics_ms"],
 		"Nodes %d   VRAM %.0f MB   RAM %.0f MB" % [c["nodes"], c["vram_mb"], c["static_mb"]],
 		"Renderer %s (%s)" % [RenderingServer.get_current_rendering_driver_name(), RenderingServer.get_video_adapter_name()],
 	])

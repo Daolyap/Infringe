@@ -818,6 +818,13 @@ func _prof_physics_process(delta: float) -> void:
 		_phys_t += delta
 		if _can_rejoin():
 			go_kinematic()
+		elif _stuck_upright():
+			# Knocked further than the rejoin reach but still on its feet (a
+			# heavy body shoved by a blow): stand where it is, not stooped
+			# forever between "down" and "home".
+			var pelvis0: SegmentBody = bodies[ROOT_SEG]
+			home = Transform3D(home.basis, Vector3(pelvis0.global_position.x, home.origin.y, pelvis0.global_position.z))
+			go_kinematic(Tuning.number("body.get_up_blend_s", 0.5) * 0.6)
 		else:
 			_check_down(delta)
 	for seg in plan.order:
@@ -1312,6 +1319,18 @@ func _drive_kinematic(delta: float) -> void:
 
 ## A staggered body may rejoin the animation once it is upright, steady and
 ## standing where it should be.
+## Loose a while, recovered, on its legs, just not near home or not upright.
+func _stuck_upright() -> bool:
+	if _phys_t < Tuning.number("body.rejoin_after_s", 1.0) or strength < 0.8 or _support() < 0.8:
+		return false
+	# The pelvis at standing height and settled is enough: a heavy torso can
+	# hang folded over its legs (the motors can't lift it), and blending back
+	# to the animation straightens it.
+	var pelvis: SegmentBody = bodies[ROOT_SEG]
+	var stand_y := (rest_body[ROOT_SEG] as Transform3D).origin.y
+	return pelvis.global_position.y - home.origin.y > stand_y * 0.7 and pelvis.linear_velocity.length() < 1.5
+
+
 func _can_rejoin() -> bool:
 	if _phys_t < Tuning.number("body.stagger_min_s", 0.45) or strength < 0.9:
 		return false

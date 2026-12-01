@@ -98,6 +98,7 @@
 		"storey_fail": 0.55
 	},
 	"body": {
+		"rejoin_after_s": 1.0,
 		"kinematic": 1.0,
 		"kin_blend_s": 0.3,
 		"stagger_min_s": 0.45,
@@ -501,6 +502,14 @@
 		"escape_open_s": 1.8,
 		"hurl_speed": 28.0,
 		"hurl_damage": 30.0,
+		"fly": 1.0,
+		"fly_above_m": 6.0,
+		"fly_speed": 40.0,
+		"fly_accel": 45.0,
+		"fly_pitch_deg": 70.0,
+		"fly_hit_m": 2.4,
+		"fly_hit_cd_s": 1.4,
+		"fly_damage": 35.0,
 		"from_stars": 3,
 		"every_s": 300.0,
 		"first_after_s": 120.0,

@@ -57,7 +57,10 @@ var _carry: Dictionary = {}   # dir, t, dist, hits, speed, slow
 var _qte := 0.0
 var _poise := 0.0
 var forced := ""              # the next attack, chosen from outside (debug menu, tests)
-var _slipped := false         # you dodged through this attack: it can't land now
+var _slipped := false
+var _fv := Vector3.ZERO       # flight velocity
+var _air_cd := 0.0
+var _smashed_fly: Dictionary = {}         # you dodged through this attack: it can't land now
 var _glow: OmniLight3D
 var _glow_want := 1.6
 var _ring: MeshInstance3D
@@ -236,7 +239,10 @@ func _prof_physics_process(dt: float) -> void:
 			_to_stalk(0.4)
 		_drive(dt)
 		return
+	if mode == "stalk" and _wants_air(pl):
+		_take_off()
 	match mode:
+		"fly": _fly_step(pl, dt)
 		"stalk": _stalk(pl, dt)
 		"tell": _tell(pl, dt)
 		"strike": _strike_step(pl, dt)
@@ -511,7 +517,7 @@ func _start_leap(pl: Reaper) -> void:
 	# Land a short step short of you (a body on top of yours is no fight).
 	if off.length() > 2.0:
 		to -= off.normalized() * 1.2
-	to.y = from.y
+	to.y = _floor_y(to, from.y)
 	var dist := Vector2(to.x - from.x, to.z - from.z).length()
 	_leap = {"from": from, "to": to, "t": 0.0, "dur": clampf(dist / 24.0, 0.8, 1.8), "h": clampf(dist * 0.35, 4.0, 16.0)}
 	_set_mode("leap")
@@ -577,6 +583,85 @@ func _slam(at: Vector3, pl: Reaper) -> void:
 	var lod := get_tree().get_first_node_in_group("physics_lod") as PhysicsLod
 	if lod:
 		lod.wake_sphere(at, radius)
+
+
+# --- Flight: it follows you into the air ------------------------------------
+
+## Fly when you do, or when you're well above it (a roof).
+func _wants_air(pl: Reaper) -> bool:
+	if Tuning.number("rival.fly", 1.0) < 0.5:
+		return false
+	return pl.flying or pl.global_position.y - ragdoll.home.origin.y > Tuning.number("rival.fly_above_m", 6.0)
+
+
+func _take_off() -> void:
+	_set_mode("fly")
+	_fv = Vector3.UP * 12.0
+	_smashed_fly.clear()
+	anim.play("roll", 0.5, "full", 0.08)
+	Sfx.at(self, "tk_push", ragdoll.home.origin, {"pitch": 0.5, "volume_db": 4.0})
+	var dust := get_tree().get_first_node_in_group("dust") as Dust
+	if dust:
+		dust.plume(ragdoll.home.origin, 4.0)
+
+
+## Heavy flight: accelerate toward you, carve, ram you when it reaches you.
+## Land (with a slam) when you're back on the ground.
+func _fly_step(pl: Reaper, dt: float) -> void:
+	_air_cd = maxf(0.0, _air_cd - dt)
+	var me := ragdoll.home.origin
+	var target := pl.global_position + Vector3.UP * 0.8
+	if _air_cd > 0.0:
+		target += (me - target).normalized() * 9.0 + Vector3.UP * 3.0  # wheel away, come round again
+	var want := (target - me).normalized() * Tuning.number("rival.fly_speed", 40.0)
+	_fv = _fv.move_toward(want, Tuning.number("rival.fly_accel", 45.0) * dt)
+	var step := _fv * dt
+	# Through buildings, not round them.
+	var space := ragdoll.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(me + Vector3.UP, me + Vector3.UP + step + _fv.normalized() * 1.5, 1)
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty() and hit["collider"] is CityBuilding:
+		var cb := hit["collider"] as CityBuilding
+		if not _smashed_fly.has(cb.get_instance_id()):
+			_smashed_fly[cb.get_instance_id()] = true
+			cb.damage(hit["position"], 3.0, _fv * 0.4)
+			Sfx.at(self, "impact_heavy", hit["position"])
+	elif not hit.is_empty() and float(hit["normal"].y) > 0.6 and _fv.y < 0.0:
+		_fv.y = 0.0  # skims the ground or a roof rather than sinking into it
+		step.y = maxf(step.y, 0.0)
+	# The body leans into the flight: up to `fly_pitch_deg` at full speed.
+	var flat := Vector3(_fv.x, 0, _fv.z)
+	var yaw := atan2(flat.x, flat.z) if flat.length() > 0.5 else ragdoll.home.basis.get_euler().y
+	var pitch := deg_to_rad(Tuning.number("rival.fly_pitch_deg", 70.0)) * clampf(_fv.length() / Tuning.number("rival.fly_speed", 40.0), 0.0, 1.0)
+	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+	ragdoll.home = Transform3D(b, me + step)
+	_vel = Vector3.ZERO
+	_glow_want = 3.0
+	# Reaching you: a ram (dodge it).
+	var to := pl.global_position + Vector3.UP - (me + Vector3.UP)
+	if _air_cd <= 0.0 and to.length() < Tuning.number("rival.fly_hit_m", 2.4):
+		_air_cd = Tuning.number("rival.fly_hit_cd_s", 1.4)
+		if pl.dodging():
+			pl.take_damage(40.0, me)
+		else:
+			pl.take_damage(Tuning.number("rival.fly_damage", 35.0), me)
+			pl.velocity += _fv * 0.6 + Vector3.UP * 4.0
+			pl.add_shake(0.22)
+			_hitstop(80.0)
+			Sfx.at(self, "punch_hit", pl.global_position + Vector3.UP, {"pitch": 0.6, "volume_db": 4.0})
+	if not _wants_air(pl) and _mode_t > 0.6:
+		# You're down: it comes down on you.
+		_set_mode("stalk")
+		ragdoll.home = Transform3D(Basis(Vector3.UP, yaw), ragdoll.home.origin)
+		_start_leap(pl)
+
+
+## Floor height under `p` (street, roof), else `fallback`.
+func _floor_y(p: Vector3, fallback: float) -> float:
+	var space := ragdoll.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 3.0, p + Vector3.DOWN * 60.0, 1)
+	var hit := space.intersect_ray(q)
+	return float((hit["position"] as Vector3).y) if not hit.is_empty() else fallback
 
 
 # --- Car throw: fetch it, lift it overhead (the tell), hurl it ---------------

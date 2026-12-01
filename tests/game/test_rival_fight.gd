@@ -234,3 +234,61 @@ func test_grab_without_mash_ends_in_a_hurl() -> void:
 	check(caught >= 0 and let_go > caught, "caught, then let go")
 	check(vmax > 15.0, "hurled")
 	check(pl.health < pl.max_health - 40.0, "it hurt")
+
+
+func test_a_hard_hit_staggers_then_it_stands_again() -> void:
+	var s: Array = await _setup()
+	var main: Main = s[0]
+	var r := _face_off(main, 4.0)
+	await _settled(r)
+	r = _face_off(main, 4.0)
+	await ticks(20)
+	var dir := (r.ragdoll.home.origin - main.player.global_position).normalized()
+	r.ragdoll.take_hit("torso_upper", 14000.0, true, r.ragdoll.segment_position("torso_upper"), dir, dir * 900.0)
+	await ticks(2)
+	check(not r.ragdoll.kinematic, "a heavy blow knocks it loose")
+	var back := -1
+	var tr: Array = []
+	for i in 300:
+		await ticks(1)
+		if i % 30 == 0:
+			var pv: RigidBody3D = r.ragdoll.bodies["torso_lower"]
+			tr.append("%.2f/%.2f/%.2f/%.2f/%s" % [pv.global_position.y - r.ragdoll.home.origin.y, pv.linear_velocity.length(), r.ragdoll.strength, r.ragdoll._down_t, r.ragdoll.pose_params.has("anim")])
+		if r.ragdoll.kinematic:
+			back = i
+			break
+	var up := r.ragdoll.segment_position("head").y - r.ragdoll.home.origin.y
+	note("back on its animation after %d ticks, head %.2f m up; pelvis dy/v/strength/down_t/anim %s" % [back, up, str(tr)])
+	check(back >= 0 and back < 240, "it stands and fights again (not stuck stooped)")
+
+
+func test_it_flies_after_you_and_lands_when_you_do() -> void:
+	var s: Array = await _setup()
+	var main: Main = s[0]
+	var it: Dictionary = s[1]
+	var pl := main.player
+	var r := _face_off(main, 12.0)
+	await _settled(r)
+	var ground := r.ragdoll.home.origin.y
+	# Up you go: hold yourself 20 m up, flying.
+	pl.set_flying(true)
+	var top := ground
+	var flew := false
+	for i in 240:
+		pl.global_position = Vector3(pl.global_position.x, ground + 20.0, pl.global_position.z)
+		pl.velocity = Vector3.ZERO
+		await ticks(1)
+		flew = flew or r.mode == "fly"
+		top = maxf(top, r.ragdoll.home.origin.y)
+	note("flew %s, rose to %.1f m above the street" % [flew, top - ground])
+	check(flew and top - ground > 8.0, "it takes to the air after you")
+	pl.set_flying(false)
+	pl.global_position = Vector3(pl.global_position.x, ground + 0.2, pl.global_position.z)
+	var landed := false
+	for i in 300:
+		await ticks(1)
+		if r.mode != "fly" and r.mode != "leap" and absf(r.ragdoll.home.origin.y - ground) < 1.0:
+			landed = true
+			break
+	check(landed, "and comes down when you do")
+	it.clear()

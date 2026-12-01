@@ -94,6 +94,9 @@ func _ready() -> void:
 		city.build_all_now()  # ground under your feet on the first frame
 	elif start == "ship":
 		city.streaming = false
+	var look := LookTest.new()
+	look.name = "LookTest"
+	player.camera.add_child(look)
 	perf = PerfOverlay.new()
 	perf.name = "PerfOverlay"
 	add_child(perf)
