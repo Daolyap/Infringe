@@ -68,7 +68,10 @@ func test_a_building_breaks_up_and_comes_down() -> void:
 	var p90 := ys[int(ys.size() * 0.9)] if not ys.is_empty() else 0.0
 	note("%d pieces at break-up, %d left; top %.1f -> highest %.1f m, 90%% below %.1f m; %d fell through the ground" % [pieces0, best.chunked.piece_count(), top, high, p90, below])
 	check(below == 0, "nothing falls through the street")
-	check(p90 < top - 8.0, "it came down")
+	# Came down: the pile below two-thirds of what stood (a British terrace
+	# is 7-18 m, so a fixed drop in metres would not fit every building).
+	var base := best.global_position.y
+	check(p90 < base + (top - base) * 0.65, "it came down")
 
 
 func test_blood_lands_as_decals_on_city_surfaces() -> void:

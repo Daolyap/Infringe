@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning"]
 
 
 static func names() -> PackedStringArray:
@@ -310,6 +310,22 @@ static func build(scenario: String, root: Node) -> Callable:
 			r.head.rotation.x = deg_to_rad(2.0)
 			return func(_t: float) -> void:
 				r.health = r.max_health
+		if scenario in ["city_homes", "city_high"]:
+			# A street of terraced houses (homes) or a high street (high),
+			# standing on the pavement looking along it.
+			var want := "residential" if scenario == "city_homes" else "downtown"
+			var bestc: CityChunk = null
+			for cc2: Vector2i in main.city.chunks:
+				var ch3 := main.city.chunks[cc2] as CityChunk
+				if ch3.spec.get("kind", "") == want and (bestc == null or (ch3.spec["origin"] as Vector3).distance_to(r.global_position) < (bestc.spec["origin"] as Vector3).distance_to(r.global_position)):
+					bestc = ch3
+			if bestc:
+				var o3: Vector3 = bestc.spec["origin"]
+				var eye3 := o3 + Vector3(30.0, 0.2, CityGen.ROAD * 0.5 + 1.0)
+				r.global_position = eye3
+				r.rotation.y = -PI * 0.5 + 0.35
+				r.head.rotation.x = deg_to_rad(4.0)
+			return Callable()
 		if scenario == "city_life":
 			# Street life up close: a pigeon flock on the pavement ahead and a
 			# knot of people talking beside it.

@@ -24,11 +24,13 @@ static var _item := ""
 ## Debris mass by type (kg); a type missing here doesn't break.
 const MASS := {"tree": 350.0, "bench": 60.0, "bin": 25.0, "hydrant": 90.0, "shelter": 180.0, "light": 120.0,
 	"planter": 700.0, "monument": 4000.0, "container": 2400.0, "cafe": 40.0, "newsbox": 45.0, "mailbox": 80.0,
-	"sign": 30.0, "kiosk": 400.0, "cone": 4.0, "barrier": 60.0, "bollard": 150.0, "manhole": 0.0}
+	"sign": 30.0, "kiosk": 400.0, "cone": 4.0, "barrier": 60.0, "bollard": 150.0, "manhole": 0.0,
+	"phonebox": 350.0, "beacon": 40.0, "zebra": 0.0, "yellow": 0.0, "wheelie": 20.0, "foodvan": 2400.0}
 ## Rough footprint radius by type, for what a blow reaches.
 const REACH := {"tree": 0.5, "bench": 1.0, "bin": 0.4, "hydrant": 0.3, "shelter": 1.9, "light": 0.3,
 	"planter": 0.9, "monument": 1.7, "container": 3.0, "cafe": 1.2, "newsbox": 0.4, "mailbox": 0.4,
-	"sign": 0.2, "kiosk": 1.6, "cone": 0.25, "barrier": 1.0, "bollard": 0.2, "manhole": 0.0}
+	"sign": 0.2, "kiosk": 1.6, "cone": 0.25, "barrier": 1.0, "bollard": 0.2, "manhole": 0.0,
+	"phonebox": 0.6, "beacon": 0.2, "zebra": 0.0, "yellow": 0.0, "wheelie": 0.4, "foodvan": 2.6}
 
 
 static func materials() -> Array[Material]:
@@ -244,9 +246,65 @@ static func _prop(st: SurfaceTool, body: PhysicsBody3D, p: Dictionary) -> void:
 			_box(st, at + b * Vector3(0, 0.75, 0.23), Vector3(0.36, 0.3, 0.02), yaw, Color(0.75, 0.8, 0.82))
 			_collider(body, at + Vector3(0, 0.55, 0), Vector3(0.5, 1.1, 0.45), yaw)
 		"mailbox":
-			_box(st, at + Vector3(0, 0.55, 0), Vector3(0.5, 1.1, 0.5), yaw, Color(0.12, 0.2, 0.45))
-			_box(st, at + Vector3(0, 1.15, 0), Vector3(0.5, 0.12, 0.5), yaw, Color(0.1, 0.17, 0.4))
-			_collider(body, at + Vector3(0, 0.6, 0), Vector3(0.5, 1.2, 0.5), yaw)
+			# A red pillar box: a round body, a domed cap, a black slot band.
+			var red := Color(0.72, 0.05, 0.05)
+			_prism(st, at, 0.27, 0.27, 1.25, 12, red)
+			_prism(st, at + Vector3(0, 1.25, 0), 0.31, 0.06, 0.22, 12, red * 0.9)
+			_prism(st, at + Vector3(0, 0.0, 0), 0.31, 0.31, 0.08, 12, Color(0.05, 0.05, 0.05))
+			_box(st, at + b * Vector3(0, 1.0, 0.27), Vector3(0.26, 0.04, 0.02), yaw, Color(0.03, 0.03, 0.03))
+			_collider(body, at + Vector3(0, 0.7, 0), Vector3(0.55, 1.4, 0.55), yaw)
+		"phonebox":
+			# The red telephone box: glazed sides, a crown roof, the lit sign.
+			var pr := Color(0.75, 0.04, 0.04)
+			for sx: float in [-0.5, 0.5]:
+				for sz: float in [-0.5, 0.5]:
+					_box(st, at + b * Vector3(sx, 1.25, sz), Vector3(0.1, 2.5, 0.1), yaw, pr)
+			for face in 4:
+				var fb := Basis(Vector3.UP, yaw + face * PI * 0.5)
+				_box(st, at + fb * Vector3(0, 1.3, 0.5), Vector3(0.9, 1.9, 0.03), yaw + face * PI * 0.5, Color(0.55, 0.62, 0.62))
+				for row in 6:
+					_box(st, at + fb * Vector3(0, 0.5 + row * 0.32, 0.51), Vector3(0.9, 0.04, 0.03), yaw + face * PI * 0.5, pr)
+				_box(st, at + fb * Vector3(0, 2.38, 0.5), Vector3(0.8, 0.16, 0.04), yaw + face * PI * 0.5, Color(0.92, 0.92, 0.86))
+			_box(st, at + Vector3(0, 0.1, 0), Vector3(1.05, 0.2, 1.05), yaw, pr)
+			_box(st, at + Vector3(0, 2.55, 0), Vector3(1.1, 0.12, 1.1), yaw, pr)
+			_prism(st, at + Vector3(0, 2.6, 0), 0.62, 0.3, 0.28, 4, pr)
+			_collider(body, at + Vector3(0, 1.3, 0), Vector3(1.05, 2.6, 1.05), yaw)
+		"beacon":
+			# A Belisha beacon: black and white pole, an amber globe.
+			for k in 6:
+				_prism(st, at + Vector3(0, k * 0.42, 0), 0.06, 0.06, 0.42, 8, Color(0.05, 0.05, 0.05) if k % 2 == 0 else Color(0.92, 0.92, 0.9))
+			_prism(st, at + Vector3(0, 2.52, 0), 0.2, 0.2, 0.3, 10, Color(1.0, 0.55, 0.05))
+			_prism(st, at + Vector3(0, 2.82, 0), 0.2, 0.05, 0.12, 10, Color(1.0, 0.6, 0.1))
+			_collider(body, at + Vector3(0, 1.4, 0), Vector3(0.15, 2.8, 0.15))
+		"zebra":
+			# Stripes across the road (`size`.z across, laid along yaw).
+			var across: float = (p["size"] as Vector3).z
+			var n := int(across / 1.0)
+			for k in n:
+				var zc := -across * 0.5 + 0.5 + k * 1.0
+				_box(st, at + b * Vector3(0, -0.13, zc), Vector3(2.8, 0.02, 0.5), yaw, Color(0.95, 0.95, 0.93))
+		"yellow":
+			# Double yellow lines along the kerb.
+			var ll: float = (p["size"] as Vector3).x
+			for zc2: float in [-0.08, 0.08]:
+				_box(st, at + b * Vector3(0, -0.135, zc2), Vector3(ll, 0.02, 0.09), yaw, Color(0.95, 0.75, 0.1))
+		"wheelie":
+			var wc: Color = [Color(0.08, 0.08, 0.08), Color(0.1, 0.35, 0.15), Color(0.15, 0.3, 0.55), Color(0.5, 0.32, 0.2)][absi(hash(at)) % 4]
+			_box(st, at + Vector3(0, 0.5, 0), Vector3(0.58, 1.0, 0.72), yaw, wc)
+			_box(st, at + Vector3(0, 1.03, 0), Vector3(0.62, 0.06, 0.78), yaw, wc * 0.85)
+			_collider(body, at + Vector3(0, 0.52, 0), Vector3(0.6, 1.05, 0.75), yaw)
+		"foodvan":
+			# A burger van at the kerb: hatch open, awning out, a menu board.
+			var vc: Color = [Color(0.92, 0.92, 0.88), Color(0.95, 0.8, 0.85), Color(0.75, 0.88, 0.95)][absi(hash(at)) % 3]
+			_box(st, at + Vector3(0, 1.5, 0), Vector3(2.1, 2.4, 4.6), yaw, vc)
+			_box(st, at + b * Vector3(0, 0.35, 0), Vector3(2.0, 0.5, 4.4), yaw, Color(0.12, 0.12, 0.13))
+			_box(st, at + b * Vector3(1.06, 1.75, -0.3), Vector3(0.03, 1.0, 2.6), yaw, Color(0.98, 0.9, 0.6))
+			_box(st, at + b * Vector3(1.5, 2.4, -0.3), Vector3(0.9, 0.06, 2.8), yaw, Color(0.75, 0.12, 0.1))
+			_box(st, at + b * Vector3(1.12, 2.15, -0.3), Vector3(0.05, 0.35, 2.4), yaw, Color(0.15, 0.15, 0.16))
+			for wz: float in [-1.4, 1.4]:
+				for wx: float in [-1.0, 1.0]:
+					_box(st, at + b * Vector3(wx, 0.35, wz), Vector3(0.25, 0.7, 0.7), yaw, Color(0.06, 0.06, 0.06))
+			_collider(body, at + Vector3(0, 1.4, 0), Vector3(2.1, 2.6, 4.6), yaw)
 		"sign":
 			_prism(st, at, 0.04, 0.04, 3.0, 6, METAL)
 			_box(st, at + Vector3(0, 2.85, 0), Vector3(1.1, 0.22, 0.03), yaw, Color(0.1, 0.38, 0.2))

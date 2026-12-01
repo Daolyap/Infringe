@@ -71,3 +71,4 @@ Godot Engine 4.7.2, MIT licence, (c) Godot Engine contributors; Jolt Physics, MI
 | Sounds: Park ambiences (`assets/sfx/{amb_wind}/*`) | opengameart.org/content/park-ambiences | Thimras | CC0 1.0 |
 | Sounds: 100 CC0 SFX #2 (`assets/sfx/{amb_traffic,car_hit,glass,impact_heavy,rumble}/*`) | opengameart.org/content/100-cc0-sfx-2 | rubberduck | CC0 1.0 |
 | Sounds: Low Rumbling (`assets/sfx/{rumble}/*`) | opengameart.org/content/low-rumbling | Musheran | CC0 1.0 |
+| Shop sign lettering (`assets/signs/signs.png`, rendered by `pipeline/signs/make_signs.py`; all shop names made up) | DejaVu Sans Bold / DejaVu Serif Bold (dejavu-fonts.github.io) | DejaVu fonts team (from Bitstream Vera) | Bitstream Vera / DejaVu licence (free, permissive); only the rendered image ships |

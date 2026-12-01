@@ -46,6 +46,7 @@ func build() -> void:
 		cb.size = b["size"]
 		cb.tint = b["tint"]
 		cb.spec_style = int(b.get("style", -1))
+		cb.spec = b
 		cb.material = facade_mat
 		add_child(cb)
 		cb.global_position = (b["pos"] as Vector3) + Vector3(0, 0.15, 0)
@@ -198,16 +199,20 @@ func rebuild_trim() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var gst := SurfaceTool.new()
 	gst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sst := SurfaceTool.new()
+	sst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var any := false
 	var any_glow := false
+	var any_sign := false
 	for cb in buildings:
 		if is_instance_valid(cb) and not cb.trim.is_empty():
-			BuildingTrim.emit(st, cb.trim, Vector3.ZERO, gst)
+			BuildingTrim.emit(st, cb.trim, Vector3.ZERO, gst, sst)
 			any = true
 			for b: Dictionary in cb.trim:
 				if bool(b.get("glow", false)):
 					any_glow = true
-					break
+				if b.has("sign"):
+					any_sign = true
 	if _trim == null:
 		_trim = MeshInstance3D.new()
 		_trim.name = "Trim"
@@ -221,8 +226,34 @@ func rebuild_trim() -> void:
 	mesh.surface_set_material(0, _trim_mat)
 	if any_glow:
 		gst.commit(mesh)
-		mesh.surface_set_material(1, glow_material())
+		mesh.surface_set_material(mesh.get_surface_count() - 1, glow_material())
+	if any_sign:
+		sst.commit(mesh)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, sign_material())
 	_trim.mesh = mesh
+
+
+static var _sign_mat: ShaderMaterial
+
+
+## Shop signs: the atlas (pipeline/signs/make_signs.py), lit a little by
+## day and glowing at night like a backlit fascia.
+static func sign_material() -> ShaderMaterial:
+	if _sign_mat == null:
+		var sh := Shader.new()
+		sh.code = """shader_type spatial;
+global uniform float night;
+uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic;
+void fragment() {
+	vec3 c = texture(atlas, UV).rgb;
+	ALBEDO = c;
+	EMISSION = c * mix(0.12, 1.3, night);
+	ROUGHNESS = 0.45;
+}"""
+		_sign_mat = ShaderMaterial.new()
+		_sign_mat.shader = sh
+		_sign_mat.set_shader_parameter("atlas", load("res://assets/signs/signs.png"))
+	return _sign_mat
 
 
 static var _glow_mat: ShaderMaterial
@@ -235,9 +266,13 @@ static func glow_material() -> ShaderMaterial:
 		sh.code = """shader_type spatial;
 global uniform float night;
 void fragment() {
-	ALBEDO = COLOR.rgb * 0.55;
-	EMISSION = COLOR.rgb * mix(0.35, 3.2, night);
-	ROUGHNESS = 0.4;
+	// COLOR.a < 1: shop glass (dark by day with the lit interior showing
+	// through, the shop's own light at night); else neon/billboards.
+	float glass = step(COLOR.a, 0.9);
+	ALBEDO = mix(COLOR.rgb * 0.55, vec3(0.025, 0.032, 0.04) + COLOR.rgb * 0.03, glass);
+	EMISSION = COLOR.rgb * mix(mix(0.35, 0.05, glass), mix(3.2, 0.5, glass), night);
+	ROUGHNESS = mix(0.4, 0.06, glass);
+	METALLIC = glass * 0.5;
 }"""
 		_glow_mat = ShaderMaterial.new()
 		_glow_mat.shader = sh

@@ -311,7 +311,8 @@
 	"traffic": {
 		"cars": 14,
 		"speed": 11.0,
-		"lane_m": 3.5,
+		"lane_m": 1.9,
+		"drive_left": 1.0,
 		"drop_m": 190.0,
 		"hit_k": 0.6
 	},

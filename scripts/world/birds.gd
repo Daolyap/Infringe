@@ -153,8 +153,10 @@ func _process(dt: float) -> void:
 				flap = 0.35 + 0.65 * maxf(0.0, sin(float(b["t"]) * 0.7))
 		b["pos"] = p
 		var hide := bool(b["gull"]) and night > 0.5
-		var sc := (0.0 if hide else (1.6 if bool(b["gull"]) else 1.0))
+		var sc := 1.6 if bool(b["gull"]) else 1.0
 		var xf := Transform3D(Basis(Vector3.UP, float(b["yaw"])).scaled(Vector3.ONE * sc), p)
+		if hide:
+			xf = Transform3D(Basis(), Vector3(0, -500, 0))  # gulls roost at night (a zero scale is a degenerate transform)
 		multimesh.set_instance_transform(i, xf)
 		multimesh.set_instance_custom_data(i, Color(flap, float(i) * 0.37, 0, 0))
 

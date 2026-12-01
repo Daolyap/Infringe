@@ -150,20 +150,28 @@ func _by_a_building(main: Main, out: float) -> Array:
 
 
 func _grab_setup(main: Main) -> Rival:
+	# The terraced row nearest the start: you on its pavement 1.5 m from the
+	# shopfront, the rival across the road (a British street, ~15.6 m wide).
 	var pl := main.player
-	var pick := _by_a_building(main, 6.0)
-	var b: CityBuilding = pick[0]
-	var p: Vector3 = pick[1]
+	var best: CityBuilding = null
+	var bd := INF
+	for n in main.get_tree().get_nodes_in_group("city_buildings"):
+		var b := n as CityBuilding
+		if b.chunked != null or not bool(b.spec.get("row", false)):
+			continue
+		var d := b.global_position.distance_to(City.START)
+		if d < bd:
+			bd = d
+			best = b
+	var front: Vector3 = best.spec["front"]
+	var half := (best.size.z if absf(front.z) > 0.5 else best.size.x) * 0.5
+	var p := best.global_position + front * (half + 1.5)
+	p.y = best.global_position.y
 	pl.global_position = p + Vector3.UP * 0.1
 	pl.velocity = Vector3.ZERO
-	var toward := b.global_position - p
-	toward.y = 0.0
-	# Face the rival, who stands on the far side, its back to the street:
-	# its charge runs at you and on into the building.
-	var at := p - toward.normalized() * 10.0
+	var at := p + front * 7.0
 	pl.look_at_from_position(pl.global_position, Vector3(at.x, pl.global_position.y, at.z))
-	at.y = p.y
-	return _place(main, at, toward)
+	return _place(main, at, -front)
 
 
 func _chunked(main: Main) -> int:

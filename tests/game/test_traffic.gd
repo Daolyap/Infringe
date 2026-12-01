@@ -4,6 +4,7 @@ extends TestCase
 
 
 func _main() -> Main:
+	Tuning.reload()  # earlier tests may have turned traffic off
 	var main: Main = load("res://scenes/main.tscn").instantiate()
 	world().add_child(main)
 	await ticks(3)
@@ -41,8 +42,9 @@ func test_cars_drive_in_lanes() -> void:
 		var m := fposmod(along, CityGen.CHUNK)
 		if m > 15.0 and m < CityGen.CHUNK - 15.0:
 			var o := _lane_offset(c)
-			worst = maxf(worst, absf(o - 3.5))
-			if absf(o - 3.5) > 1.2:
+			var lane := Tuning.number("traffic.lane_m", 1.9)
+			worst = maxf(worst, absf(o - lane))
+			if absf(o - lane) > 1.0:
 				off_lane += 1
 	note("moved %d, worst lane error %.2f m" % [moved, worst])
 	check(moved >= 6, "they drive")
@@ -55,10 +57,11 @@ func test_brakes_for_you_and_wrecks_when_punched() -> void:
 	tr.clear()
 	await ticks(1)
 	Tuning.set_value("traffic.cars", 0.0)
-	# A car heading +x on the road at z = 0 (lane at z = +3.5... right of +x is +z).
-	var p := Vector3(1030, 0, 3.5)
+	# A car heading +x on the road at z = 0, in its lane (the left: -z).
+	var lz := (Traffic.kerb_side(Vector3(1, 0, 0)) * Tuning.number("traffic.lane_m", 1.9)).z
+	var p := Vector3(1030, 0, lz)
 	var c := tr._add(p, Vector3(1, 0, 0), 0.0)
-	main.player.global_position = Vector3(1052, 0.2, 3.5)
+	main.player.global_position = Vector3(1052, 0.2, lz)
 	await ticks(240)
 	var gap := main.player.global_position.x - c.body.global_position.x
 	note("stopped %.1f m short, speed %.1f" % [gap, c.speed])
@@ -84,9 +87,10 @@ func test_runs_down_someone_in_the_road() -> void:
 	tr.clear()
 	Tuning.set_value("traffic.cars", 0.0)
 	await ticks(1)
-	var c := tr._add(Vector3(1020, 0, 3.5), Vector3(1, 0, 0), 0.0)
+	var lz := (Traffic.kerb_side(Vector3(1, 0, 0)) * Tuning.number("traffic.lane_m", 1.9)).z
+	var c := tr._add(Vector3(1020, 0, lz), Vector3(1, 0, 0), 0.0)
 	c.speed = 14.0
-	var v := Civilian.spawn(main.city, Ragdoll.CIVILIANS[0], Transform3D(Basis(), Vector3(1030, 0.05, 3.5)))
+	var v := Civilian.spawn(main.city, Ragdoll.CIVILIANS[0], Transform3D(Basis(), Vector3(1030, 0.05, lz)))
 	await ticks(90)
 	var pos := v.ragdoll.segment_position("torso_lower")
 	note("person thrown to %s, alive %s" % [pos, v.ragdoll.is_alive()])

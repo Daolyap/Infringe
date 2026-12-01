@@ -8,8 +8,11 @@ extends RefCounted
 ## a lot cut into buildings of varied footprint and height.
 
 const CHUNK := 100.0
-const ROAD := 14.0       ## full road width (half on each side of the chunk edge)
-const PAVEMENT := 4.0
+## A British town (owner: "why are the streets so wide?"): a 9.6 m road (a
+## lane each way plus a parked car at the kerb) and 3 m pavements, so ~15.6 m
+## between shopfronts (it was 22 m, an American avenue).
+const ROAD := 9.6        ## full road width (half on each side of the chunk edge)
+const PAVEMENT := 3.0
 const FLOOR_H := 3.5
 ## Grounded facade palette (multiplied over the facade shader).
 # A warm, varied city (owner: "dry"; GTA / Spider-Man streets): cream,
@@ -59,53 +62,22 @@ func chunk(cx: int, cz: int) -> Dictionary:
 	if kind == "park" or kind == "plaza":
 		_open_space(out, origin, inner, lot, kind, deco)
 
-	# Split the lot into a grid of 1-3 x 1-3 parcels, each a building (or a gap).
-	var nx := rng.randi_range(1, 3)
-	var nz := rng.randi_range(1, 3)
 	if kind == "industrial":
-		nx = mini(nx, 2)
-		nz = mini(nz, 2)
-	if kind == "park" or kind == "plaza":
-		nx = 0
-	var gap := 2.0
-	var pw := (lot - gap * (nx - 1)) / nx
-	var pd := (lot - gap * (nz - 1)) / nz
-	for ix in nx:
-		for iz in nz:
-			if rng.chance(0.08):
-				continue  # an empty plot
-			var w := pw * rng.randf_range(0.75, 1.0)
-			var d := pd * rng.randf_range(0.75, 1.0)
-			var floors := int(round(lerpf(2.0, 24.0, pow(rng.randf(), 1.6) * dist_k)))
-			floors = maxi(floors, 2)
-			var style := -1  # the building picks
-			if kind == "residential":
-				floors = clampi(floors, 2, 7)
-				style = 3 if deco.randf() < 0.6 else 0
-			elif kind == "industrial":
-				floors = clampi(floors / 4, 1, 3)
-				style = 0
-			var px := inner + ix * (pw + gap) + pw * 0.5
-			var pz := inner + iz * (pd + gap) + pd * 0.5
-			out["buildings"].append({
-				"pos": origin + Vector3(px, 0.0, pz),
-				"size": Vector3(w, floors * FLOOR_H, d),
-				"floors": floors,
-				"tint": TINTS[rng.randi_range(0, TINTS.size() - 1)],
-				"style": style,
-			})
+		_warehouses(out, origin, inner, lot, rng)
+	elif kind == "downtown" or kind == "residential":
+		_terraces(out, origin, inner, lot, kind, dist_k, rng, deco)
 	# Street lamps along the pavement, every ~25 m on two sides of the block.
 	for i in 4:
 		var t := (i + 0.5) / 4.0 * CHUNK
 		out["lamps"].append(origin + Vector3(t, 0.0, ROAD * 0.5 + 0.6))
 		out["lamps"].append(origin + Vector3(ROAD * 0.5 + 0.6, 0.0, t))
-	# Parked cars by the kerb.
+	# Parked cars by the kerb (clear of the lane: Traffic drives `lane_m` out).
 	for i in rng.randi_range(1, 4):
 		var t := rng.randf_range(10.0, CHUNK - 10.0)
 		if rng.chance(0.5):
-			out["cars"].append({"pos": origin + Vector3(t, 0.0, ROAD * 0.5 - 1.4), "yaw": PI * 0.5})
+			out["cars"].append({"pos": origin + Vector3(t, 0.0, ROAD * 0.5 - 0.95), "yaw": PI * 0.5})
 		else:
-			out["cars"].append({"pos": origin + Vector3(ROAD * 0.5 - 1.4, 0.0, t), "yaw": 0.0})
+			out["cars"].append({"pos": origin + Vector3(ROAD * 0.5 - 0.95, 0.0, t), "yaw": 0.0})
 	_street_life(out, origin, kind, deco)
 	# More street furniture from its own stream (layouts above unchanged).
 	_street_more(out, origin, kind, GameRng.new(seed_value).fork("more:%d,%d" % [cx, cz]))
@@ -169,7 +141,7 @@ func _street_more(out: Dictionary, origin: Vector3, kind: String, r: GameRng) ->
 	var back := ROAD * 0.5 + PAVEMENT - 0.9
 	for along_x in [true, false]:
 		var yaw := PI if along_x else -PI * 0.5
-		if kind in ["downtown", "residential", "plaza"] and r.chance(0.55):
+		if kind in ["downtown", "plaza"] and r.chance(0.35):
 			var u := r.randf_range(15.0, CHUNK - 25.0)
 			for k in r.randi_range(2, 4):
 				var p := origin + (Vector3(u + k * 2.4, 0.0, back) if along_x else Vector3(back, 0.0, u + k * 2.4))
@@ -189,6 +161,33 @@ func _street_more(out: Dictionary, origin: Vector3, kind: String, r: GameRng) ->
 		out["props"].append({"type": "bollard", "pos": corner + Vector3(2.5 + k * 1.4, 0, -0.4), "yaw": 0.0})
 	if kind == "plaza" or (kind == "downtown" and r.chance(0.3)):
 		out["props"].append({"type": "kiosk", "pos": origin + Vector3(r.randf_range(30.0, 70.0), 0.0, back - 0.6), "yaw": PI})
+	# British streets: a zebra crossing with Belisha beacons near a corner,
+	# double yellow lines along the kerb, a red phone box, wheelie bins out
+	# in front of houses, a burger van at the kerb now and then.
+	if r.chance(0.45):
+		var zx := r.randf_range(14.0, 22.0)
+		out["props"].append({"type": "zebra", "pos": origin + Vector3(zx, 0.0, 0.0), "yaw": 0.0, "size": Vector3(2.8, 0.02, ROAD - 0.6)})
+		for sz: float in [-1.0, 1.0]:
+			out["props"].append({"type": "beacon", "pos": origin + Vector3(zx + 1.8, 0.0, sz * (ROAD * 0.5 + 0.45)), "yaw": 0.0})
+	for along_x2 in [true, false]:
+		if r.chance(0.6):
+			var u3 := r.randf_range(8.0, 30.0)
+			var len3 := r.randf_range(15.0, 40.0)
+			var mid := u3 + len3 * 0.5
+			out["props"].append({"type": "yellow", "pos": origin + (Vector3(mid, 0.0, ROAD * 0.5 - 0.3) if along_x2 else Vector3(ROAD * 0.5 - 0.3, 0.0, mid)),
+				"yaw": 0.0 if along_x2 else PI * 0.5, "size": Vector3(len3, 0.02, 0.3)})
+	if kind != "park" and r.chance(0.3):
+		out["props"].append({"type": "phonebox", "pos": origin + Vector3(ROAD * 0.5 + PAVEMENT - 0.9, 0.0, r.randf_range(14.0, 30.0)), "yaw": -PI * 0.5})
+	if kind == "residential":
+		for k in r.randi_range(3, 7):
+			var u4 := r.randf_range(10.0, CHUNK - 10.0)
+			var along := r.chance(0.5)
+			var back2 := ROAD * 0.5 + PAVEMENT - 0.45
+			for j in r.randi_range(1, 3):
+				var p4 := origin + (Vector3(u4 + j * 0.7, 0.0, back2) if along else Vector3(back2, 0.0, u4 + j * 0.7))
+				out["props"].append({"type": "wheelie", "pos": p4, "yaw": 0.0 if along else PI * 0.5})
+	if (kind == "downtown" or kind == "plaza") and r.chance(0.22):
+		out["props"].append({"type": "foodvan", "pos": origin + Vector3(r.randf_range(25.0, 70.0), 0.0, ROAD * 0.5 - 1.25), "yaw": PI * 0.5})
 	if r.chance(0.18):
 		# Roadworks: a coned-off strip of gutter with a barrier (clear of the
 		# lanes, so traffic neither drives through nor queues behind it).
@@ -197,6 +196,114 @@ func _street_more(out: Dictionary, origin: Vector3, kind: String, r: GameRng) ->
 		for k in 5:
 			out["props"].append({"type": "cone", "pos": origin + Vector3(w + k * 1.6, 0.0, gutter), "yaw": 0.0})
 		out["props"].append({"type": "barrier", "pos": origin + Vector3(w + 3.2, 0.0, gutter - 0.5), "yaw": 0.0})
+
+
+## Industry: a couple of big sheds in their yard.
+func _warehouses(out: Dictionary, origin: Vector3, inner: float, lot: float, rng: GameRng) -> void:
+	var n := rng.randi_range(1, 2)
+	var pw := (lot - 6.0 * (n - 1)) / n
+	for i in n:
+		var w := pw * rng.randf_range(0.7, 0.95)
+		var d := lot * rng.randf_range(0.45, 0.8)
+		var floors := rng.randi_range(2, 4)
+		out["buildings"].append({"pos": origin + Vector3(inner + i * (pw + 6.0) + pw * 0.5, 0.0, inner + d * 0.5 + 2.0),
+			"size": Vector3(w, floors * FLOOR_H, d), "floors": floors,
+			"tint": TINTS[rng.randi_range(0, TINTS.size() - 1)], "style": 0})
+
+
+static var _shops: Dictionary = {}
+
+
+static func shop_types() -> Dictionary:
+	if _shops.is_empty():
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/shops.json"))
+		_shops = (d as Dictionary).get("types", {}) if d is Dictionary else {}
+	return _shops
+
+
+func _pick_shop(kind: String, r: GameRng) -> String:
+	var types := shop_types()
+	var total := 0.0
+	for k: String in types:
+		total += float((types[k]["weight"] as Dictionary).get(kind, 0.5))
+	var x := r.randf() * total
+	for k: String in types:
+		x -= float((types[k]["weight"] as Dictionary).get(kind, 0.5))
+		if x <= 0.0:
+			return k
+	return "corner"
+
+
+## A British block: terraced rows round the edge, fronts on the pavement,
+## backs on a yard. Each row is a few buildings (2-5 storeys; towns taller
+## in the middle of the city), and each building's ground floor is shop
+## units (the town centre) or houses with a shop on the corner (homes).
+## Some central blocks have a taller block in the yard. Building spec adds
+## "row": true, "front" (outward normal), "roof" (pitched|flat), "shops":
+## [{off, w, type, name}] (off along the front from the centre), "houses".
+func _terraces(out: Dictionary, origin: Vector3, inner: float, lot: float, kind: String, dist_k: float, rng: GameRng, deco: GameRng) -> void:
+	var home := kind == "residential"
+	var depth := rng.randf_range(10.0, 13.0) if home else rng.randf_range(11.0, 15.0)
+	var lo := inner
+	var hi := CHUNK - inner
+	# Sides: [front normal, along-axis is x?, fixed coordinate, from, to]
+	var sides := [
+		[Vector3(0, 0, -1), true, lo + depth * 0.5, lo, hi],
+		[Vector3(0, 0, 1), true, hi - depth * 0.5, lo, hi],
+		[Vector3(-1, 0, 0), false, lo + depth * 0.5, lo + depth, hi - depth],
+		[Vector3(1, 0, 0), false, hi - depth * 0.5, lo + depth, hi - depth],
+	]
+	var types := shop_types()
+	for sd: Array in sides:
+		var front: Vector3 = sd[0]
+		var along_x: bool = sd[1]
+		var t: float = sd[3]
+		var end: float = sd[4]
+		var first := true
+		while end - t > 5.0:
+			var seg := minf(rng.randf_range(16.0, 30.0) if home else rng.randf_range(12.0, 26.0), end - t)
+			if end - t - seg < 6.0:
+				seg = end - t  # no sliver left at the end
+			var floors := rng.randi_range(2, 3) if home else rng.randi_range(3, 4) + int(round(dist_k * rng.randf_range(0.0, 2.5)))
+			var c_along := t + seg * 0.5
+			var pos := origin + (Vector3(c_along, 0.0, sd[2]) if along_x else Vector3(sd[2], 0.0, c_along))
+			var size := Vector3(seg, floors * FLOOR_H, depth) if along_x else Vector3(depth, floors * FLOOR_H, seg)
+			var style: int = (3 if deco.randf() < 0.75 else 0) if home else [0, 1, 2, 3, 3][deco.randi_range(0, 4)]
+			# Ground floor units along the front.
+			var shops: Array = []
+			var houses := 0
+			var u := -seg * 0.5
+			var last := t + seg >= end - 0.01
+			while seg * 0.5 - u > 3.5:
+				var w := minf(rng.randf_range(5.0, 7.5), seg * 0.5 - u)
+				var corner_unit := (first and u == -seg * 0.5) or (last and seg * 0.5 - u - w < 3.5)
+				var is_shop := not home or (corner_unit and rng.chance(0.6))
+				if is_shop:
+					var ty := _pick_shop(kind, rng)
+					if bool((types[ty] as Dictionary).get("wide", false)) and seg * 0.5 - u > 11.0:
+						w = minf(rng.randf_range(10.0, 14.0), seg * 0.5 - u)
+					var names: Array = types[ty]["names"]
+					shops.append({"off": u + w * 0.5, "w": w, "type": ty, "name": names[rng.randi_range(0, names.size() - 1)]})
+				else:
+					houses += 1
+				u += w
+			out["buildings"].append({"pos": pos, "size": size, "floors": floors,
+				"tint": TINTS[rng.randi_range(0, TINTS.size() - 1)], "style": style,
+				"row": true, "front": front, "roof": "pitched" if home or (floors <= 3 and deco.chance(0.4)) else "flat",
+				"shops": shops, "houses": houses})
+			t += seg
+			first = false
+			if rng.chance(0.12) and end - t > 10.0:
+				t += rng.randf_range(1.5, 2.5)  # an alley between rows
+	# A taller block in the yard of some central blocks (the skyline).
+	if not home and dist_k > 0.6 and rng.chance(0.5):
+		var yard := lot - depth * 2.0 - 6.0
+		if yard > 14.0:
+			var w2 := rng.randf_range(14.0, minf(yard, 30.0))
+			var d2 := rng.randf_range(14.0, minf(yard, 30.0))
+			var floors2 := int(round(lerpf(7.0, 22.0, pow(rng.randf(), 1.3) * dist_k)))
+			out["buildings"].append({"pos": origin + Vector3(CHUNK * 0.5, 0.0, CHUNK * 0.5), "size": Vector3(w2, floors2 * FLOOR_H, d2),
+				"floors": floors2, "tint": TINTS[rng.randi_range(0, TINTS.size() - 1)], "style": [0, 1, 2][deco.randi_range(0, 2)]})
 
 
 func _tree(p: Vector3, r: GameRng, size_k := 1.0, kind := "") -> Dictionary:

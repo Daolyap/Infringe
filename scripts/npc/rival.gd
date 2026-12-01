@@ -491,11 +491,24 @@ func _dash_step(pl: Reaper, dt: float) -> void:
 
 
 ## Is there a wall right ahead? (it stops a dash rather than ghosting through)
+## A building right ahead stops a dash; street furniture in the way is
+## smashed aside (a super doesn't stop for a bin), and you aren't a wall.
 func _blocked(dir: Vector3) -> bool:
 	var space := ragdoll.get_world_3d().direct_space_state
 	var from := ragdoll.home.origin + Vector3.UP * 1.0
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 1.2, 1)
-	return not space.intersect_ray(q).is_empty()
+	var pl := _player()
+	if pl:
+		q.exclude = [pl.get_rid()]
+	var hit := space.intersect_ray(q)
+	if hit.is_empty():
+		return false
+	var col: Object = hit["collider"]
+	if col is PropBody:
+		(col as PropBody).smash(hit["position"], 1.2, dir * 8.0, 2)
+		return false
+	# Only a building stops it (lamp posts, kerbs, parked cars: through them).
+	return col is CityBuilding
 
 
 func _move_home(step: Vector3, face: Vector3) -> void:

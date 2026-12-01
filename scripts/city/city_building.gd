@@ -21,6 +21,8 @@ var trim: Array = []
 var style := 0
 ## The district's choice of facade (-1: the building picks from its seed).
 var spec_style := -1
+## The generator's spec (rows: front, roof, shops, houses: BuildingTrim._row).
+var spec: Dictionary = {}
 
 
 func _ready() -> void:
@@ -70,9 +72,21 @@ func make_trim() -> void:
 	var mi := get_node_or_null("Mesh") as MeshInstance3D
 	if mi:
 		mi.set_instance_shader_parameter("style", float(style))
-	trim = BuildingTrim.boxes(global_position, size, tint, sd, style)
+	trim = BuildingTrim.boxes(global_position, size, tint, sd, style, spec)
 	for b: Dictionary in trim:
-		if not b["solid"]:
+		if not bool(b.get("solid", false)):
+			continue
+		if b.has("roof"):
+			# A pitched roof you can stand on: its own prism, not a box.
+			var rs := CollisionShape3D.new()
+			var cv := ConvexPolygonShape3D.new()
+			var pts := PackedVector3Array()
+			for p: Vector3 in BuildingTrim.roof_points(Vector3.ZERO, (b["s"] as Vector3) * 0.5, str(b["roof"])):
+				pts.append(p)
+			cv.points = pts
+			rs.shape = cv
+			add_child(rs)
+			rs.global_position = b["c"]
 			continue
 		var cs := CollisionShape3D.new()
 		var box := BoxShape3D.new()

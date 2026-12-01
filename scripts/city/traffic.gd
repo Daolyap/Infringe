@@ -1,7 +1,7 @@
 class_name Traffic
 extends Node3D
 ## Cars driving the city's streets (M3/M4: a dense reactive world). A few
-## kinematic cars (`traffic.cars`) keep to the right-hand lane of the road
+## kinematic cars (`traffic.cars`) keep to their side of the road (the left: a British town)
 ## grid around you, steer through junctions (straight or a turn), brake for
 ## whatever is ahead (you, people, other cars) and run down people who are
 ## in the road. Touch one with a power (anything that unfreezes it) and it is
@@ -14,7 +14,7 @@ extends Node3D
 ## flashing, until dropped far away or wrecked.
 ##
 ## Roads run along x = k * CHUNK and z = k * CHUNK (CityGen); lanes sit
-## `traffic.lane_m` to the right of the centre line.
+## `traffic.lane_m` to the kerb side of the centre line (`kerb_side`).
 
 class Car:
 	var body: RigidBody3D
@@ -72,13 +72,12 @@ func spawn_cruiser(goal: Vector3, arrive: Callable, truck := false) -> Car:
 			continue
 		var toward := signf((goal.x if along_x else goal.z) - t)
 		var dir := Vector3(toward, 0, 0) if along_x else Vector3(0, 0, toward)
-		var right := dir.cross(Vector3.UP)
-		var p := (Vector3(t, 0.0, line) if along_x else Vector3(line, 0.0, t)) + right * Tuning.number("traffic.lane_m", 3.5)
+		var p := (Vector3(t, 0.0, line) if along_x else Vector3(line, 0.0, t)) + kerb_side(dir) * Tuning.number("traffic.lane_m", 1.9)
 		if city and city.reserved_at(p):
 			continue
 		if i < 10 and _seen(p):
 			continue
-		if not _lane_clear(p):
+		if not _lane_clear(p, dir):
 			continue
 		var c := _add(p, dir, line, make_truck() if truck else make_cruiser())
 		c.goal = goal
@@ -277,8 +276,7 @@ func spawn_near(eye: Vector3) -> Car:
 			continue
 		var s := 1.0 if _rng.randf() < 0.5 else -1.0
 		var dir := Vector3(s, 0, 0) if along_x else Vector3(0, 0, s)
-		var right := dir.cross(Vector3.UP)
-		var p := (Vector3(t, 0.0, line) if along_x else Vector3(line, 0.0, t)) + right * Tuning.number("traffic.lane_m", 3.5)
+		var p := (Vector3(t, 0.0, line) if along_x else Vector3(line, 0.0, t)) + kerb_side(dir) * Tuning.number("traffic.lane_m", 1.9)
 		var d := Vector2(p.x - eye.x, p.z - eye.z).length()
 		if d < 40.0 or d > 160.0:
 			continue
@@ -286,18 +284,20 @@ func spawn_near(eye: Vector3) -> Car:
 			continue
 		if i < 7 and _seen(p):
 			continue
-		if not _lane_clear(p):
+		if not _lane_clear(p, dir):
 			continue
 		return _add(p, dir, line)
 	return null
 
 
-func _lane_clear(p: Vector3) -> bool:
+## Room for a car at `p` heading `dir`: a car-sized box along the lane (a
+## British road is narrow: anything wider reaches the kerbside lamps).
+func _lane_clear(p: Vector3, dir: Vector3) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(3.0, 1.6, 7.0)
+	box.size = Vector3(2.2, 1.6, 7.0)
 	q.shape = box
-	q.transform = Transform3D(Basis(), p + Vector3.UP * 1.0)
+	q.transform = Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.z)), p + Vector3.UP * 1.0)
 	q.collision_mask = 1 | 2
 	# The road surface itself is in layer 1 but sits below the box.
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
@@ -320,22 +320,29 @@ func _add(p: Vector3, dir: Vector3, line: float, body: RigidBody3D = null) -> Ca
 	return c
 
 
+## The side of the road a car heading `dir` keeps to: the left (a British
+## town, `traffic.drive_left` 1), else the right.
+static func kerb_side(dir: Vector3) -> Vector3:
+	var right := dir.cross(Vector3.UP)
+	return -right if Tuning.number("traffic.drive_left", 1.0) > 0.5 else right
+
+
 func _lane_point(c: Car, ahead: float) -> Vector3:
 	var p := c.body.global_position
-	var right := c.dir.cross(Vector3.UP)
-	var lane := Tuning.number("traffic.lane_m", 3.5)
+	var side := kerb_side(c.dir)
+	var lane := Tuning.number("traffic.lane_m", 1.9)
 	var on := p + c.dir * ahead
 	if absf(c.dir.x) > 0.5:
-		on.z = c.line + right.z * lane
+		on.z = c.line + side.z * lane
 	else:
-		on.x = c.line + right.x * lane
+		on.x = c.line + side.x * lane
 	return on
 
 
 func _drive(c: Car, dt: float) -> void:
 	var p := c.body.global_position
 	var chunk := CityGen.CHUNK
-	var lane := Tuning.number("traffic.lane_m", 3.5)
+	var lane := Tuning.number("traffic.lane_m", 1.9)
 	# The next junction along the lane, and what to do there.
 	var along := p.x if absf(c.dir.x) > 0.5 else p.z
 	var sgn := signf(c.dir.x + c.dir.z)
@@ -357,7 +364,7 @@ func _drive(c: Car, dt: float) -> void:
 	var carrot: Vector3
 	if c.turn_to != c.dir and to_j < lane + 5.0:
 		# Turning: aim at the far lane past the junction.
-		var r2 := c.turn_to.cross(Vector3.UP)
+		var r2 := kerb_side(c.turn_to)
 		carrot = junction + r2 * lane + c.turn_to * 9.0
 		var dd := Vector2(carrot.x - p.x, carrot.z - p.z)
 		if (Vector2(c.turn_to.x, c.turn_to.z)).dot(Vector2(p.x - junction.x, p.z - junction.z)) > lane - 0.5 or dd.length() < 2.0:
