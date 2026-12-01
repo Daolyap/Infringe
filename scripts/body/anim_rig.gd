@@ -145,6 +145,12 @@ func set_locomotion(p_set: String) -> void:
 		_idle_clip = _pick(_set_def().get("idle", ["idle"]))
 
 
+## A different idle from the set (people standing about shift and look round).
+func reroll_idle() -> void:
+	_idle_clip = _pick(_set_def().get("idle", ["idle"]))
+	_idle_t = 0.0
+
+
 ## Play a one-shot: `what` is a role action ("attack", "hit", "get_up", ...) or
 ## a clip name. duration > 0 stretches it to fit; hold keeps the last frame.
 func play(what: String, duration := -1.0, mask := "full", fade := 0.12, hold := false) -> String:

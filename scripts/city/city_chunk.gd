@@ -54,8 +54,68 @@ func build() -> void:
 	rebuild_trim()
 	_lamps(spec["lamps"])
 	_props = StreetProps.build(self, spec)
+	_steam()
 	for car: Dictionary in spec["cars"]:
 		_car(car["pos"], car["yaw"])
+
+
+static var _steam_pm: ParticleProcessMaterial
+static var _steam_mesh: QuadMesh
+
+
+## Steam from some of the manholes (CityGen marks them), drawn near you only.
+func _steam() -> void:
+	if _steam_pm == null:
+		_steam_pm = ParticleProcessMaterial.new()
+		_steam_pm.direction = Vector3.UP
+		_steam_pm.spread = 12.0
+		_steam_pm.initial_velocity_min = 0.6
+		_steam_pm.initial_velocity_max = 1.2
+		_steam_pm.gravity = Vector3(0.25, 0.35, 0.1)
+		_steam_pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		_steam_pm.emission_sphere_radius = 0.3
+		_steam_pm.scale_min = 0.8
+		_steam_pm.scale_max = 1.4
+		var curve := Curve.new()
+		curve.add_point(Vector2(0, 0.4))
+		curve.add_point(Vector2(1, 2.2))
+		var ct := CurveTexture.new()
+		ct.curve = curve
+		_steam_pm.scale_curve = ct
+		var g := Gradient.new()
+		g.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(0.95, 0.95, 0.95, 0.3), Color(0.9, 0.9, 0.92, 0.0)])
+		g.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+		var gt := GradientTexture1D.new()
+		gt.gradient = g
+		_steam_pm.color_ramp = gt
+		_steam_mesh = QuadMesh.new()
+		_steam_mesh.size = Vector2(1.0, 1.0)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.vertex_color_use_as_albedo = true
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var rg := Gradient.new()
+		rg.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+		var rt := GradientTexture2D.new()
+		rt.gradient = rg
+		rt.fill = GradientTexture2D.FILL_RADIAL
+		rt.fill_from = Vector2(0.5, 0.5)
+		rt.fill_to = Vector2(0.5, 0.0)
+		m.albedo_texture = rt
+		_steam_mesh.material = m
+	for p: Dictionary in spec["props"]:
+		if p["type"] == "manhole" and bool(p.get("steam", false)):
+			var e := GPUParticles3D.new()
+			e.amount = 18
+			e.lifetime = 3.0
+			e.process_material = _steam_pm
+			e.draw_pass_1 = _steam_mesh
+			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			e.visibility_range_end = 90.0
+			e.visibility_aabb = AABB(Vector3(-3, -1, -3), Vector3(6, 8, 6))
+			e.position = (p["pos"] as Vector3) + Vector3(0, 0.05, 0) - global_position
+			add_child(e)
 
 
 ## The street props again, without what has been broken (PropBody.smash).

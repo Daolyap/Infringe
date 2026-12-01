@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning"]
 
 
 static func names() -> PackedStringArray:
@@ -310,6 +310,23 @@ static func build(scenario: String, root: Node) -> Callable:
 			r.head.rotation.x = deg_to_rad(2.0)
 			return func(_t: float) -> void:
 				r.health = r.max_health
+		if scenario == "city_life":
+			# Street life up close: a pigeon flock on the pavement ahead and a
+			# knot of people talking beside it.
+			var birds := main.get_tree().get_first_node_in_group("birds") as Birds
+			var placed := [false]
+			return func(t: float) -> void:
+				if placed[0] or t < 0.5 or birds == null:
+					return
+				var home: Vector3 = birds._flocks[0]["home"]
+				if home == Vector3.INF:
+					return
+				placed[0] = true
+				var eye := home + Vector3(7.5, 0, 0.0)
+				r.global_position = eye
+				r.rotation.y = atan2(-(home - eye).x, -(home - eye).z) - 0.35
+				r.head.rotation.x = deg_to_rad(-10.0)
+				main.city._spawn_group(home + Vector3(1.0, 0, -3.5), 3)
 		if scenario in ["city_rival_tell", "city_rival_leap", "city_rival_grab"]:
 			# The fight up close: a haymaker's tell (TELL=<attack> for others),
 			# a leap's landing ring, being driven through a building.

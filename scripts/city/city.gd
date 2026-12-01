@@ -45,6 +45,12 @@ func _ready() -> void:
 	var sky := Skyline.new()
 	sky.name = "Skyline"
 	add_child(sky)
+	var birds := Birds.new()
+	birds.name = "Birds"
+	add_child(birds)
+	var planes := SkyTraffic.new()
+	planes.name = "SkyTraffic"
+	add_child(planes)
 	traffic = Traffic.new()
 	traffic.name = "Traffic"
 	add_child(traffic)
@@ -217,9 +223,32 @@ func _population() -> void:
 		var spot := _spawn_spot(eye)
 		if spot == Vector3.INF:
 			break
+		# Some come as a knot of two or three, stood talking.
+		if _rng.randf() < Tuning.number("city.group_share", 0.25) and want - alive >= 2:
+			alive += _spawn_group(spot, 2 + int(_rng.randf() < 0.4))
+			continue
 		var who := Civilian.spawn(self, Ragdoll.random_civilian(_rng), Transform3D(Basis(Vector3.UP, _rng.randf_range(-PI, PI)), spot))
 		_people.append(who)
 		alive += 1
+
+
+## Two or three people stood round `centre`, facing in, talking a while.
+func _spawn_group(centre: Vector3, n: int) -> int:
+	var space := get_world_3d().direct_space_state
+	var made := 0
+	var a0 := _rng.randf() * TAU
+	var talk := _rng.randf_range(25.0, 70.0)
+	for k in n:
+		var a := a0 + TAU * k / n
+		var p := centre + Vector3(cos(a), 0, sin(a)) * 0.8
+		if not Civilian.spot_is_clear(space, p):
+			continue
+		var face := centre - p
+		var who := Civilian.spawn(self, Ragdoll.random_civilian(_rng), Transform3D(Basis(Vector3.UP, atan2(face.x, face.z)), p))
+		who.set_activity("chat", talk + _rng.randf_range(-5.0, 5.0), centre)
+		_people.append(who)
+		made += 1
+	return made
 
 
 func _spawn_spot(eye: Vector3) -> Vector3:

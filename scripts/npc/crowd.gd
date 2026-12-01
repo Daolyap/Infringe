@@ -22,6 +22,9 @@ func register(r: Ragdoll) -> void:
 
 func alarm(at: Vector3, radius: float) -> void:
 	var per_m := Tuning.number("crowd.delay_per_m", 0.03)
+	var birds := get_tree().get_first_node_in_group("birds") as Birds
+	if birds:
+		birds.scatter(at, maxf(radius * 1.5, 25.0))
 	# Armed people (police, gangs) hear it too: it tells them where you are.
 	for c: Civilian in get_tree().get_nodes_in_group("civilians") + get_tree().get_nodes_in_group("police"):
 		if not is_instance_valid(c.ragdoll):

@@ -23,10 +23,12 @@ static var _off := Vector3.ZERO
 static var _item := ""
 ## Debris mass by type (kg); a type missing here doesn't break.
 const MASS := {"tree": 350.0, "bench": 60.0, "bin": 25.0, "hydrant": 90.0, "shelter": 180.0, "light": 120.0,
-	"planter": 700.0, "monument": 4000.0, "container": 2400.0}
+	"planter": 700.0, "monument": 4000.0, "container": 2400.0, "cafe": 40.0, "newsbox": 45.0, "mailbox": 80.0,
+	"sign": 30.0, "kiosk": 400.0, "cone": 4.0, "barrier": 60.0, "bollard": 150.0, "manhole": 0.0}
 ## Rough footprint radius by type, for what a blow reaches.
 const REACH := {"tree": 0.5, "bench": 1.0, "bin": 0.4, "hydrant": 0.3, "shelter": 1.9, "light": 0.3,
-	"planter": 0.9, "monument": 1.7, "container": 3.0}
+	"planter": 0.9, "monument": 1.7, "container": 3.0, "cafe": 1.2, "newsbox": 0.4, "mailbox": 0.4,
+	"sign": 0.2, "kiosk": 1.6, "cone": 0.25, "barrier": 1.0, "bollard": 0.2, "manhole": 0.0}
 
 
 static func materials() -> Array[Material]:
@@ -223,6 +225,55 @@ static func _prop(st: SurfaceTool, body: PhysicsBody3D, p: Dictionary) -> void:
 			_box(st, at + Vector3(0, 6.4, 0), Vector3(1.6, 0.4, 1.6), yaw, STONE * 0.85)
 			_collider(body, at + Vector3(0, 0.6, 0), Vector3(3.2, 1.2, 3.2), yaw)
 			_collider(body, at + Vector3(0, 3.7, 0), Vector3(1.1, 5.0, 1.1), yaw)
+		"cafe":
+			# A café table out front: round top, two chairs, a striped umbrella.
+			var uc: Color = [Color(0.75, 0.15, 0.12), Color(0.1, 0.4, 0.3), Color(0.9, 0.75, 0.3), Color(0.15, 0.25, 0.55)][absi(hash(at)) % 4]
+			_prism(st, at, 0.04, 0.04, 0.72, 6, METAL)
+			_prism(st, at + Vector3(0, 0.72, 0), 0.38, 0.38, 0.04, 10, Color(0.85, 0.84, 0.8))
+			for sx: float in [-0.65, 0.65]:
+				var cp := at + b * Vector3(sx, 0, 0)
+				_box(st, cp + Vector3(0, 0.45, 0), Vector3(0.42, 0.05, 0.42), yaw, WOOD)
+				_box(st, cp + b * Vector3(sx * 0.3, 0.7, 0), Vector3(0.05, 0.5, 0.42), yaw, WOOD)
+				_box(st, cp + Vector3(0, 0.22, 0), Vector3(0.36, 0.45, 0.04), yaw, METAL)
+			_prism(st, at, 0.025, 0.025, 2.2, 6, METAL)
+			_prism(st, at + Vector3(0, 2.05, 0), 1.25, 0.05, 0.4, 8, uc)
+			_collider(body, at + Vector3(0, 0.4, 0), Vector3(1.6, 0.8, 0.8), yaw)
+		"newsbox":
+			var nc: Color = [Color(0.15, 0.3, 0.6), Color(0.7, 0.12, 0.1), Color(0.85, 0.7, 0.15)][absi(hash(at)) % 3]
+			_box(st, at + Vector3(0, 0.55, 0), Vector3(0.5, 1.1, 0.45), yaw, nc)
+			_box(st, at + b * Vector3(0, 0.75, 0.23), Vector3(0.36, 0.3, 0.02), yaw, Color(0.75, 0.8, 0.82))
+			_collider(body, at + Vector3(0, 0.55, 0), Vector3(0.5, 1.1, 0.45), yaw)
+		"mailbox":
+			_box(st, at + Vector3(0, 0.55, 0), Vector3(0.5, 1.1, 0.5), yaw, Color(0.12, 0.2, 0.45))
+			_box(st, at + Vector3(0, 1.15, 0), Vector3(0.5, 0.12, 0.5), yaw, Color(0.1, 0.17, 0.4))
+			_collider(body, at + Vector3(0, 0.6, 0), Vector3(0.5, 1.2, 0.5), yaw)
+		"sign":
+			_prism(st, at, 0.04, 0.04, 3.0, 6, METAL)
+			_box(st, at + Vector3(0, 2.85, 0), Vector3(1.1, 0.22, 0.03), yaw, Color(0.1, 0.38, 0.2))
+			_box(st, at + Vector3(0, 2.6, 0), Vector3(0.03, 0.22, 1.1), yaw, Color(0.1, 0.38, 0.2))
+			_collider(body, at + Vector3(0, 1.5, 0), Vector3(0.1, 3.0, 0.1))
+		"kiosk":
+			var kc: Color = [Color(0.2, 0.42, 0.3), Color(0.55, 0.15, 0.12)][absi(hash(at)) % 2]
+			_box(st, at + Vector3(0, 1.2, 0), Vector3(2.4, 2.4, 1.8), yaw, kc)
+			_box(st, at + b * Vector3(0, 1.3, 0.92), Vector3(1.8, 0.9, 0.05), yaw, Color(0.85, 0.82, 0.7))
+			_box(st, at + b * Vector3(0, 2.25, 1.3), Vector3(2.6, 0.08, 1.0), yaw, kc * 0.8)
+			_box(st, at + Vector3(0, 2.5, 0), Vector3(2.6, 0.2, 2.0), yaw, kc * 0.7)
+			_collider(body, at + Vector3(0, 1.2, 0), Vector3(2.4, 2.4, 1.8), yaw)
+		"cone":
+			_prism(st, at, 0.2, 0.02, 0.7, 8, Color(0.95, 0.4, 0.08))
+			_prism(st, at + Vector3(0, 0.35, 0), 0.115, 0.085, 0.12, 8, Color(0.95, 0.95, 0.92))
+			_collider(body, at + Vector3(0, 0.35, 0), Vector3(0.35, 0.7, 0.35))
+		"barrier":
+			_box(st, at + Vector3(0, 0.85, 0), Vector3(2.0, 0.25, 0.08), yaw, Color(0.9, 0.3, 0.1))
+			_box(st, at + Vector3(0, 0.55, 0), Vector3(2.0, 0.2, 0.08), yaw, Color(0.95, 0.95, 0.9))
+			for sx2: float in [-0.9, 0.9]:
+				_box(st, at + b * Vector3(sx2, 0.5, 0), Vector3(0.08, 1.0, 0.5), yaw, METAL)
+			_collider(body, at + Vector3(0, 0.6, 0), Vector3(2.0, 1.2, 0.4), yaw)
+		"bollard":
+			_prism(st, at, 0.13, 0.12, 0.95, 8, Color(0.18, 0.18, 0.2))
+			_collider(body, at + Vector3(0, 0.47, 0), Vector3(0.26, 0.95, 0.26))
+		"manhole":
+			_prism(st, at + Vector3(0, -0.13, 0), 0.4, 0.4, 0.02, 12, Color(0.12, 0.12, 0.12))
 		"container":
 			var cc: Color = [Color(0.45, 0.16, 0.1), Color(0.12, 0.25, 0.38), Color(0.35, 0.36, 0.3)][absi(hash(at)) % 3]
 			_box(st, at + Vector3(0, 1.3, 0), Vector3(6.0, 2.6, 2.4), yaw, cc)

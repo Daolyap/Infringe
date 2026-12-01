@@ -180,6 +180,7 @@
 		"harvest_essence": 12
 	},
 	"crowd": {
+		"window_shop": 0.15,
 		"run_min": 3.8,
 		"run_max": 5.6,
 		"lod_m": 45.0,
@@ -208,6 +209,7 @@
 		"mourn_m": 7.0
 	},
 	"city": {
+		"group_share": 0.25,
 		"radius_chunks": 3,
 		"storeys_per_frame": 4,
 		"people": 24,
@@ -422,6 +424,15 @@
 	"props": {
 		"hydrant_s": 25.0,
 		"_doc": "Street props. hydrant_s: how long a broken hydrant gushes."
+	},
+	"birds": {
+		"_doc": "City life overhead and underfoot (Birds, SkyTraffic). flocks x per_flock pigeons kept within keep_m of you, taking off when you come within flee_m or something violent happens; gulls circling high by day; an airliner every plane_every_s or so.",
+		"flocks": 6,
+		"per_flock": 10,
+		"gulls": 10,
+		"keep_m": 90.0,
+		"flee_m": 6.0,
+		"plane_every_s": 60.0
 	},
 	"render": {
 		"_doc": "Renderer budgets (main-thread draw cost). sun_shadow_m: how far the sun casts shadows; sun_shadow_splits: 2 or 4 (each split redraws the casters in it). Applied at start.",

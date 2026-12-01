@@ -115,6 +115,7 @@ func alarm(at: Vector3, delay: float) -> void:
 		return
 	threat = at
 	_panic_t = 0.0
+	activity = ""
 	if state != "panic":
 		state = "panic"
 		if not _terrified and anim_role == "civilian":
@@ -269,7 +270,59 @@ var _pause := 0.0
 var _walk_speed := 1.3
 
 
+## What a calm person is doing instead of walking (owner: the world should
+## feel alive): "chat" (in a knot of 2-3, facing each other), "look" (window
+## shopping, facing the shopfront). `_face_at` is what they face.
+var activity := ""
+var _act_t := 0.0
+var _face_at := Vector3.INF
+var _fidget := 0.0
+
+
+func set_activity(kind: String, seconds: float, face_at: Vector3) -> void:
+	activity = kind
+	_act_t = seconds
+	_face_at = face_at
+	_fidget = _rng.randf_range(2.0, 6.0)
+
+
+func _activity_step(dt: float) -> void:
+	_act_t -= dt
+	var face := _face_at - ragdoll.home.origin
+	face.y = 0.0
+	_walk(Vector3.ZERO, 0.0, dt, face if face.length() > 0.2 else Vector3.ZERO)
+	# Shift weight, look about: a fresh idle every few seconds.
+	_fidget -= dt
+	if _fidget <= 0.0 and anim:
+		_fidget = _rng.randf_range(3.0, 8.0)
+		anim.reroll_idle()
+	if _act_t <= 0.0:
+		activity = ""
+		_goal = Vector3.INF
+
+
+## The shopfront side of the pavement this person stands on (toward the
+## block's middle), or INF in a park.
+func _shop_side(me: Vector3) -> Vector3:
+	var c := CityGen.CHUNK
+	var lx := fposmod(me.x, c)
+	var lz := fposmod(me.z, c)
+	var band_hi := CityGen.ROAD * 0.5 + CityGen.PAVEMENT
+	if lx < band_hi:
+		return me + Vector3(4, 0, 0)
+	if lx > c - band_hi:
+		return me + Vector3(-4, 0, 0)
+	if lz < band_hi:
+		return me + Vector3(0, 0, 4)
+	if lz > c - band_hi:
+		return me + Vector3(0, 0, -4)
+	return Vector3.INF
+
+
 func _stroll(dt: float) -> void:
+	if activity != "":
+		_activity_step(dt)
+		return
 	if _pause > 0.0:
 		_pause -= dt
 		_walk(Vector3.ZERO, 0.0, dt)
@@ -279,6 +332,11 @@ func _stroll(dt: float) -> void:
 		if _goal != Vector3.INF:
 			_pause = _rng.randf_range(Tuning.number("crowd.pause_min_s", 1.0), Tuning.number("crowd.pause_max_s", 7.0))
 			_goal = Vector3.INF
+			# Now and then, stop and look in a shop window.
+			if _rng.randf() < Tuning.number("crowd.window_shop", 0.15):
+				var shop := _shop_side(me)
+				if shop != Vector3.INF:
+					set_activity("look", _rng.randf_range(5.0, 15.0), shop)
 			_walk(Vector3.ZERO, 0.0, dt)
 			return
 		_goal = _next_goal(me)

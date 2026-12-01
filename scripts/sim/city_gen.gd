@@ -107,6 +107,8 @@ func chunk(cx: int, cz: int) -> Dictionary:
 		else:
 			out["cars"].append({"pos": origin + Vector3(ROAD * 0.5 - 1.4, 0.0, t), "yaw": 0.0})
 	_street_life(out, origin, kind, deco)
+	# More street furniture from its own stream (layouts above unchanged).
+	_street_more(out, origin, kind, GameRng.new(seed_value).fork("more:%d,%d" % [cx, cz]))
 	# Where people stand: on the pavement.
 	for i in 6:
 		var t := rng.randf_range(6.0, CHUNK - 6.0)
@@ -156,6 +158,45 @@ func _open_space(out: Dictionary, origin: Vector3, inner: float, lot: float, kin
 			var bp := c + Vector3(cos(a + PI / n), 0, sin(a + PI / n)) * half * 0.45
 			out["props"].append({"type": "bench", "pos": bp, "yaw": -a - PI * 0.5})
 			out["spawns"].append(c + Vector3(cos(a), 0, sin(a)) * half * 0.3)
+
+
+## Owner: "the world should feel alive" (GTA, Spider-Man streets): café
+## tables outside shops, newsboxes and mailboxes at the kerb, a street-name
+## sign and bollards at the corner, a newsstand kiosk, manholes in the road
+## (some steam: CityChunk), now and then roadworks with cones and barriers.
+func _street_more(out: Dictionary, origin: Vector3, kind: String, r: GameRng) -> void:
+	var kerb := ROAD * 0.5 + 1.0
+	var back := ROAD * 0.5 + PAVEMENT - 0.9
+	for along_x in [true, false]:
+		var yaw := PI if along_x else -PI * 0.5
+		if kind in ["downtown", "residential", "plaza"] and r.chance(0.55):
+			var u := r.randf_range(15.0, CHUNK - 25.0)
+			for k in r.randi_range(2, 4):
+				var p := origin + (Vector3(u + k * 2.4, 0.0, back) if along_x else Vector3(back, 0.0, u + k * 2.4))
+				out["props"].append({"type": "cafe", "pos": p, "yaw": yaw})
+		for k in r.randi_range(0, 2):
+			var typ: String = ["newsbox", "mailbox", "newsbox"][r.randi_range(0, 2)]
+			var u2 := r.randf_range(10.0, CHUNK - 10.0)
+			out["props"].append({"type": typ, "pos": origin + (Vector3(u2, 0.0, kerb + 0.2) if along_x else Vector3(kerb + 0.2, 0.0, u2)), "yaw": yaw})
+		var m := r.randf_range(20.0, CHUNK - 20.0)
+		var lane := ROAD * 0.25 * (1.0 if r.chance(0.5) else -1.0)
+		out["props"].append({"type": "manhole", "pos": origin + (Vector3(m, 0.0, lane) if along_x else Vector3(lane, 0.0, m)), "yaw": 0.0,
+			"steam": r.chance(0.3)})
+	# The corner: a street sign and bollards.
+	var corner := origin + Vector3(ROAD * 0.5 + 1.2, 0.0, ROAD * 0.5 + 1.2)
+	out["props"].append({"type": "sign", "pos": corner + Vector3(1.0, 0, 0), "yaw": 0.0})
+	for k in 3:
+		out["props"].append({"type": "bollard", "pos": corner + Vector3(2.5 + k * 1.4, 0, -0.4), "yaw": 0.0})
+	if kind == "plaza" or (kind == "downtown" and r.chance(0.3)):
+		out["props"].append({"type": "kiosk", "pos": origin + Vector3(r.randf_range(30.0, 70.0), 0.0, back - 0.6), "yaw": PI})
+	if r.chance(0.18):
+		# Roadworks: a coned-off strip of gutter with a barrier (clear of the
+		# lanes, so traffic neither drives through nor queues behind it).
+		var w := r.randf_range(25.0, 70.0)
+		var gutter := ROAD * 0.5 - 0.6
+		for k in 5:
+			out["props"].append({"type": "cone", "pos": origin + Vector3(w + k * 1.6, 0.0, gutter), "yaw": 0.0})
+		out["props"].append({"type": "barrier", "pos": origin + Vector3(w + 3.2, 0.0, gutter - 0.5), "yaw": 0.0})
 
 
 func _tree(p: Vector3, r: GameRng, size_k := 1.0, kind := "") -> Dictionary:

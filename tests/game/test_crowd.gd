@@ -90,11 +90,14 @@ func test_calm_people_walk_the_pavement_not_the_road() -> void:
 	# Judge only people who stayed calm throughout: anyone startled (a car, an
 	# event) may have run into the road and still be walking back.
 	var startled := {}
+	var busy := {}  # standing talking or window shopping (City life): not walkers
 	for sec in 12:
 		await ticks(60)
 		for c: Variant in start:
 			if is_instance_valid(c) and (c as Civilian).state != "calm":
 				startled[c] = true
+			if is_instance_valid(c) and (c as Civilian).activity != "":
+				busy[c] = true
 	var moved := 0
 	var in_road := 0
 	var judged := 0
@@ -102,7 +105,7 @@ func test_calm_people_walk_the_pavement_not_the_road() -> void:
 		if not is_instance_valid(cv):
 			continue
 		var c := cv as Civilian
-		if not is_instance_valid(c.ragdoll) or c.state != "calm" or startled.has(c):
+		if not is_instance_valid(c.ragdoll) or c.state != "calm" or startled.has(c) or busy.has(c):
 			continue
 		var p := c.ragdoll.home.origin
 		judged += 1
@@ -113,7 +116,7 @@ func test_calm_people_walk_the_pavement_not_the_road() -> void:
 		var r := CityGen.ROAD * 0.5 - 0.3
 		if lx < r or lx > CityGen.CHUNK - r or lz < r or lz > CityGen.CHUNK - r:
 			in_road += 1
-	note("%d of %d (never startled) walked; %d in the road" % [moved, judged, in_road])
+	note("%d of %d (never startled, not busy: %d busy) walked; %d in the road" % [moved, judged, busy.size(), in_road])
 	check(judged == 0 or moved >= judged / 2, "people walk about")
 	check(in_road == 0, "nobody strolls into the road")
 
