@@ -65,7 +65,11 @@ func _run() -> void:
 		var out: String = args.get("out", "out.png")
 		var err := root.get_texture().get_image().save_png(out)
 		print("shot: %s %.2fs -> %s (%s, %s)" % [scenario, seconds, out, RenderingServer.get_current_rendering_driver_name(), error_string(err)])
+		# Quit outside the draw callback (quitting inside frame_post_draw
+		# can deadlock the shutdown; tools/shot also ends a hung exit).
+		await process_frame
 		quit(0 if err == OK else 1)
 	else:
 		print("record: %s %d frames -> %s" % [scenario, frames, frames_dir])
+		await process_frame
 		quit(0)

@@ -115,6 +115,7 @@ Reuse Second-Hand's 99 retargeted Mixamo clips (`assets/anim/mpfb_clips.glb` on 
 <!-- Add a line the moment you hit a pitfall. Future sessions read this first. -->
 - Screenshots need `xvfb-run -a` and Mesa lavapipe (`apt-get install -y mesa-vulkan-drivers`); without it Godot falls back to OpenGL. A 720p frame takes ~0.7 s here.
 - No audio device here: pass `--audio-driver Dummy`.
+- Godot can hang on exit after a shot/recording under lavapipe (2026-12-01: every `tests/shot.gd` run, even the range and pre-change commits, while the smoke test's quit stayed clean; main thread waits on a worker in shutdown). `tools/shot` and `tools/record` end the whole process tree (Godot, xvfb-run, Xvfb) 20 s after the "shot:"/"record:" line. Killed runs used to leave orphan Xvfb servers: check `ps` for stray `Xvfb` if renders slow down.
 - The `Debug` autoload IS loaded under `--script` runs (tests, smoke, shots): look it up at `/root/Debug` rather than adding a second one.
 - Release exports drop the debug menu unless the preset has the `dev_menu` custom feature (both presets do).
 - `InputSetup.ensure()` must run before anything reads actions; `Main._ready` and the Reaper tests call it.
