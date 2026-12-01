@@ -252,7 +252,7 @@ static func build(scenario: String, root: Node) -> Callable:
 			var prng := RandomNumberGenerator.new()
 			prng.seed = 4
 			for i in 4:
-				var cop := Police.spawn_officer(main.city, Transform3D(Basis(), cs0 + Vector3(-3 + i * 2, 0, -22 - i)), prng)
+				var cop := Police.spawn_officer(main.city, Transform3D(Basis(), cs0 + Vector3(-3 + i * 2, 0, -13 - i)), prng)
 				main.get_node("Dispatch").officers.append(cop)
 			r.global_transform = Transform3D(Basis(), cs0 + Vector3(0, 0, 2))
 			r.head.rotation.x = deg_to_rad(-3.0)
