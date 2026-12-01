@@ -3,7 +3,7 @@
 Your note: the ship isn't detailed enough and looks dry, the same with the streets and buildings, and the world should feel alive (RDR, GTA, Spider-Man, Destroy All Humans). This round goes after all of that, in the ink look you chose.
 
 ## Get it
-The zip sent with this page, `Infringe-windows-0.0.1-<commit>.zip`: unzip it and run `Infringe.exe`. It is also on the branch `claude/determined-mendel-lgrxjy`.
+The zip sent with this page, `Infringe-windows-0.0.1-79d3aff.zip`: unzip it and run `Infringe.exe`. It is also on the branch `claude/determined-mendel-lgrxjy`.
 
 ## The city
 - **Colour.** Buildings in cream, terracotta, sandstone, brick, slate blue, sea green, ochre and white stone, instead of greys.
