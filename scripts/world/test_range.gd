@@ -63,7 +63,12 @@ func _environment() -> void:
 	sun.light_energy = 1.2
 	sun.shadow_enabled = true
 	sun.add_to_group("sun")
-	sun.directional_shadow_max_distance = 220.0
+	# Shadows are drawn per split for everything in range: 4 splits over 220 m
+	# redrew most of the city several times a frame (main-thread cost). The
+	# stylised look doesn't need crisp far shadows. "render" tuning.
+	sun.directional_shadow_max_distance = Tuning.number("render.sun_shadow_m", 120.0)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if Tuning.number("render.sun_shadow_splits", 2) <= 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_blend_splits = true
 	add_child(sun)
 	var env := Environment.new()
 	var sky := Sky.new()

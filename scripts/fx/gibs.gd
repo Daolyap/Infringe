@@ -128,7 +128,9 @@ func _new_body() -> RigidBody3D:
 	var cs := CollisionShape3D.new()
 	cs.shape = SphereShape3D.new()
 	b.add_child(cs)
-	b.add_child(MeshInstance3D.new())
+	var mi := MeshInstance3D.new()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # small and fast: shadows cost draws, nobody sees them
+	b.add_child(mi)
 	b.angular_damp = 1.5
 	b.linear_damp = 0.1
 	b.contact_monitor = true

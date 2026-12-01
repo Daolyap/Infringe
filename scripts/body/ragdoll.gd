@@ -1440,12 +1440,34 @@ func _prof_process(_delta: float) -> void:
 	# Animation LOD: a far body's skeleton follows only when its pose changed.
 	if moving and lod_every > 1 and kinematic and not _wounds_dirty and not _vis_dirty:
 		return
+	# Visual LOD for loose bodies (falling, flung, settling): near ones every
+	# frame, far or unseen ones every few (skeleton + wound uploads are the
+	# bulk of a body's per-frame cost in a massacre).
+	if moving and not kinematic and not _wounds_dirty and not _vis_dirty:
+		var every := _visual_every()
+		if every > 1 and (Engine.get_process_frames() + _lod_phase) % every != 0:
+			return
 	_vis_dirty = false
 	for v in visuals:
 		if moving:
 			_drive(v)
 			_update_wounds(v)
 	_wounds_dirty = false
+
+
+func _visual_every() -> int:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or not bodies.has(ROOT_SEG):
+		return 1
+	var to := (bodies[ROOT_SEG] as Node3D).global_position - cam.global_position
+	if to.dot(-cam.global_basis.z) < -2.0:
+		return 6  # behind you
+	var d := to.length()
+	if d > Tuning.number("lod.visual_far_m", 45.0):
+		return 4
+	if d > Tuning.number("lod.visual_mid_m", 18.0):
+		return 2
+	return 1
 
 
 func _update_wounds(v: Dictionary) -> void:

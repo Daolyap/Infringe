@@ -102,8 +102,8 @@ func apply() -> void:
 		var top_day := Color(0.32, 0.45, 0.66)
 		var hor_day := Color(0.68, 0.72, 0.76)
 		var hor_low := Color(0.88, 0.62, 0.48)
-		var top_night := Color(0.015, 0.02, 0.05)
-		var hor_night := Color(0.08, 0.1, 0.16)
+		var top_night := Color(0.03, 0.045, 0.1)
+		var hor_night := Color(0.13, 0.16, 0.27)  # a comic-book navy, not black (stylised look)
 		var day2 := 1.0 - night
 		# Rain: an overcast lid, grey and low.
 		top_day = top_day.lerp(Color(0.36, 0.38, 0.41), Weather.wet)
@@ -112,12 +112,12 @@ func apply() -> void:
 		var hor := hor_day.lerp(hor_low, low * (1.0 - Weather.wet))
 		_sky.sky_horizon_color = hor_night.lerp(hor, day2)
 		_sky.ground_horizon_color = _sky.sky_horizon_color.darkened(0.2)
-		_sky.ground_bottom_color = Color(0.05, 0.05, 0.06).lerp(Color(0.2, 0.18, 0.16), day2)
+		_sky.ground_bottom_color = Color(0.06, 0.07, 0.11).lerp(Color(0.2, 0.18, 0.16), day2)
 	if _env:
 		var low2 := 1.0 - smoothstep(0.05, 0.45, absf(sun_height(hour)))
 		var fog := Color(0.66, 0.7, 0.76).lerp(Color(0.8, 0.62, 0.52), low2 * 0.45)
 		_env.fog_light_color = fog.lerp(Color(0.06, 0.07, 0.11), night)
-		_env.ambient_light_energy = lerpf(0.7, 1.0, 1.0 - night)
+		_env.ambient_light_energy = lerpf(1.6, 1.0, 1.0 - night)  # night stays readable under ink
 		_env.glow_enabled = night > 0.05
 		_env.glow_intensity = 0.6
 		_env.glow_hdr_threshold = 0.8

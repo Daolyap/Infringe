@@ -159,6 +159,19 @@ func _settings_box() -> VBoxContainer:
 		h.add_child(s)
 		h.add_child(val)
 		box.add_child(h)
+	var lh := HBoxContainer.new()
+	lh.add_theme_constant_override("separation", 12)
+	var ll := _label("Look", 15, Color(0.8, 0.8, 0.8))
+	ll.custom_minimum_size = Vector2(170, 0)
+	ll.autowrap_mode = TextServer.AUTOWRAP_OFF
+	lh.add_child(ll)
+	var ob := OptionButton.new()
+	for m: String in Stylise.MODES:
+		ob.add_item(m)
+	ob.selected = int(Settings.get_value("look"))
+	ob.item_selected.connect(func(i: int) -> void: Settings.set_value("look", i))
+	lh.add_child(ob)
+	box.add_child(lh)
 	for row2: Array in [["Fullscreen", "fullscreen"], ["V-sync", "vsync"]]:
 		var cb := CheckBox.new()
 		cb.text = row2[0]

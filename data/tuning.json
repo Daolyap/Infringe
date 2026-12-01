@@ -32,6 +32,8 @@
 		"hitstop_burst_ms": 160.0
 	},
 	"lod": {
+		"visual_mid_m": 18.0,
+		"visual_far_m": 45.0,
 		"checks_per_tick": 400,
 		"settle_lin": 0.2,
 		"settle_ang": 0.5,
@@ -420,6 +422,11 @@
 	"props": {
 		"hydrant_s": 25.0,
 		"_doc": "Street props. hydrant_s: how long a broken hydrant gushes."
+	},
+	"render": {
+		"_doc": "Renderer budgets (main-thread draw cost). sun_shadow_m: how far the sun casts shadows; sun_shadow_splits: 2 or 4 (each split redraws the casters in it). Applied at start.",
+		"sun_shadow_m": 120.0,
+		"sun_shadow_splits": 2
 	},
 	"dodge": {
 		"speed": 24.0,

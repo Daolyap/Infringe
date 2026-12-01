@@ -6,7 +6,7 @@ extends RefCounted
 ## Tools never read or write it (`enabled` false under --script runs).
 
 const PATH := "user://infringe_settings.json"
-const DEFAULTS := {"sensitivity": 1.0, "fov": 90.0, "master": 1.0, "sfx": 1.0, "voice": 1.0, "fullscreen": false, "vsync": true}
+const DEFAULTS := {"sensitivity": 1.0, "fov": 90.0, "master": 1.0, "sfx": 1.0, "voice": 1.0, "fullscreen": false, "vsync": true, "look": 1}
 
 static var enabled := true
 static var values: Dictionary = DEFAULTS.duplicate()
@@ -46,6 +46,10 @@ static func apply() -> void:
 		_base_sens = Tuning.number("player.mouse_sensitivity", 0.0022)
 	Tuning.set_value("player.mouse_sensitivity", _base_sens * float(get_value("sensitivity")))
 	Tuning.set_value("player.fov", float(get_value("fov")))
+	var tree := Engine.get_main_loop() as SceneTree
+	var st := tree.get_first_node_in_group("stylise") as Stylise if tree else null
+	if st:
+		st.set_mode(int(get_value("look")))
 	_bus("Master", float(get_value("master")))
 	_bus("Sfx", float(get_value("sfx")))
 	_bus("Handler", float(get_value("voice")))

@@ -18,6 +18,8 @@ static func build(scenario: String, root: Node) -> Callable:
 	var it := {"move": Vector2.ZERO, "look": Vector2.ZERO, "jump": false, "sprint": false, "crouch": false}
 	r.intent_source = func() -> Dictionary: return it
 	var vps: Dictionary = (main.world as TestRange).viewpoints
+	if OS.get_environment("F3") != "":
+		main.perf.visible = true  # any scenario with the perf overlay
 	match scenario:
 		"range":
 			r.global_transform = vps["spawn"]
