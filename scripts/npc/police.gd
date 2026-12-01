@@ -204,6 +204,7 @@ func _line_of_sight() -> bool:
 
 
 func _hunt(dt: float) -> void:
+	var was_engaged := state == "engage"
 	state = "respond"
 	var me := ragdoll.home.origin
 	var to := _target_point() - me
@@ -223,7 +224,9 @@ func _hunt(dt: float) -> void:
 		return
 	if not can_fight:
 		_release_cover()
-	if (_sees or _cover != Vector3.INF) and d < _engage_m() and can_fight:
+	# Once in the fight, a few metres of drift don't take them out of it.
+	var reach := _engage_m() * (1.15 if was_engaged else 1.0)
+	if (_sees or _cover != Vector3.INF) and d < reach and can_fight:
 		state = "engage"
 		_engage(dt, to, d)
 		return
@@ -461,7 +464,10 @@ func _engage(dt: float, to: Vector3, d: float) -> void:
 		# and keep some space from the others.
 		crouch_k = move_toward(crouch_k, 0.0, dt * 4.0)
 		var side := Vector3(-to.z, 0, to.x).normalized() * sin(Time.get_ticks_msec() * 0.0008 + float(get_instance_id() % 7))
-		_walk((side * 0.5 + _spacing(me)).limit_length(1.0), 1.2, dt, to)
+		var mv := side * 0.5 + _spacing(me)
+		if d > _engage_m() * 0.75:
+			mv += to.normalized()  # in the open at the edge of range: walk in
+		_walk(mv.limit_length(1.0), 1.2, dt, to)
 		if _sees:
 			_shoot(dt, d)
 		return

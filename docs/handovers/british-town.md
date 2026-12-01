@@ -21,7 +21,7 @@ The zip sent with this page, `Infringe-windows-0.0.1-<commit>.zip` (the CI artif
   - Shops have flats above, under pitched slate roofs with chimney stacks or flat roofs with parapets.
   - Residential streets have coloured front doors and bay windows.
   - Taller blocks stand in some central yards.
-- **Shops with names.** About 100 made-up parody names across 24 types:
+- **Shops with names.** 137 parody names across 24 types. The pubs are yours (The Brown Shit, The King's Knob, The Mate's Mate, The Swimming Nut, The Goth & Baddie, The Horsepower, The Fox & Fiddle & Fondle) plus The Royal Oaf, The Three Legless, The Spoons & Regret, The Nag's Bladder, The Dog's Dinner, The Pickled Ferret and The Coach & Hearses. The chains get the same treatment: Tesgo, Painsbury's, Asdont, Liddle, Kentucky Fraud Chicken, Greggors, Boats, Ladbloke's, Paddy Poorer, Pizza Hurt, Costalot Coffee, Pret A Mangle, Poundlad, Carphone Wearhouse, Cash Convertibles, the Westfeel Shopping Centre and more. Every name is in `data/shops.json`: edit them, then run `python3 -I pipeline/signs/make_signs.py`. Types:
   - corner shops, "bossman" chicken shops, supermarkets, vape shops, chippies;
   - kebab shops, cafés, pubs (painted ground floors and hanging signs);
   - barbers, bookies, charity shops, phone repair, launderettes, estate agents, takeaways and more;
