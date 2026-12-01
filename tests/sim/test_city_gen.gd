@@ -98,3 +98,50 @@ func test_town_plan_districts() -> void:
 			var ch := g.chunk(int(o[0]) + c2, int(o[1]) + r)
 			check(ch["buildings"].size() == 1 and (ch["buildings"][0] as Dictionary).get("landmark", "") == "mall", "the shopping centre stands in its block")
 			break
+
+
+## Behind the rows (owner: "what's with all this empty space?"): gardens
+## behind houses, service yards and a car park behind shops; inside the
+## block, clear of the buildings.
+func test_yards_fill_the_middle_of_terraced_blocks() -> void:
+	var g := CityGen.new(1337)
+	var o: Array = CityGen.plan()["origin_chunk"]
+	var rows: Array = CityGen.plan()["rows"]
+	var seen := {"residential": 0, "downtown": 0}
+	var types := {}
+	for r in rows.size():
+		for c in String(rows[r]).length():
+			var k := g.kind_at(int(o[0]) + c, int(o[1]) + r)
+			if not seen.has(k) or int(seen[k]) >= 40:
+				continue
+			seen[k] = int(seen[k]) + 1
+			var ch := g.chunk(int(o[0]) + c, int(o[1]) + r)
+			var org: Vector3 = ch["origin"]
+			var yard := 0
+			for p: Dictionary in ch["props"]:
+				var t := str(p["type"])
+				if p.has("size"):
+					var sz: Vector3 = p["size"]
+					check(sz.x >= 0.0 and sz.y >= 0.0 and sz.z >= 0.0, "%s %s has a real size %s" % [k, t, sz])
+				if t in ["lawn", "tarmac", "fence", "wall", "shed", "biffa", "bay", "plot", "garages", "washing", "skip", "bags", "pallets"]:
+					yard += 1
+					types[t] = true
+					var lp: Vector3 = (p["pos"] as Vector3) - org
+					check(lp.x > CityGen.ROAD * 0.5 + CityGen.PAVEMENT and lp.x < CityGen.CHUNK - CityGen.ROAD * 0.5 - CityGen.PAVEMENT
+						and lp.z > CityGen.ROAD * 0.5 + CityGen.PAVEMENT and lp.z < CityGen.CHUNK - CityGen.ROAD * 0.5 - CityGen.PAVEMENT,
+						"%s %s inside the lot" % [k, t])
+					# Never inside a row building.
+					for b: Dictionary in ch["buildings"]:
+						if not b.has("row"):
+							continue
+						var bp: Vector3 = b["pos"]
+						var bs: Vector3 = b["size"]
+						var inside: bool = absf((p["pos"] as Vector3).x - bp.x) < bs.x * 0.5 - 0.3 and absf((p["pos"] as Vector3).z - bp.z) < bs.z * 0.5 - 0.3
+						check(not inside, "%s %s not inside a building" % [k, t])
+			check(yard > 30, "%s block %d,%d has a filled yard (%d pieces)" % [k, c, r, yard])
+	note(str(types.keys()))
+	for t: String in ["lawn", "fence", "tarmac", "biffa", "wall"]:
+		check(types.has(t), "yards have %s" % t)
+	var a := CityGen.new(1337).chunk(int(o[0]) + 10, int(o[1]) + 20)
+	var b2 := CityGen.new(1337).chunk(int(o[0]) + 10, int(o[1]) + 20)
+	check(a["props"].size() == b2["props"].size(), "deterministic")

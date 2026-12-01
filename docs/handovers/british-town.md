@@ -44,6 +44,16 @@ The zip sent with this page, `Infringe-windows-0.0.1-<commit>.zip` (the CI artif
   - Fields lie beyond the plan.
   - Buildings get lower away from the centre.
 
+## Behind the rows
+Your note: "what's with all this empty space?" (the middle of every block behind the terraces was bare paving). Now:
+- **Behind houses:** a back garden per house, with fences between them, a lawn, and often a shed, a washing line or a tree. A back fence or brick wall with a gate opens onto a **back alley**.
+- **The middle of a housing block** is one of:
+  - **allotments**: soil plots with rows of veg, sheds and greenhouses;
+  - **lock-up garages**: two rows facing a tarmac court, a car or two;
+  - **a green**: grass, trees and benches.
+- **Behind shops:** walled **service yards** with big commercial bins, rubbish bags, pallets and the odd skip, then a **service road**, and a **car park** with marked bays, parked cars and a pay machine (or the tall block, where there is one).
+- Fences, walls, sheds, bins and skips are all breakable and throwable like the street props. The parked cars make cover for a fight.
+
 ## Vehicles
 - Built from real proportions in my own Blender script (no downloads), ten kinds:
   - **Cars:** hatchback, saloon, estate, SUV, black cab.

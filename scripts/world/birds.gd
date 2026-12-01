@@ -23,6 +23,8 @@ var _relocate_t := 0.0
 
 func _ready() -> void:
 	add_to_group("birds")
+	# Moved per frame in _process, not by physics: no interpolation.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_rng.seed = 4242
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D

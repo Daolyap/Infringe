@@ -25,12 +25,16 @@ static var _item := ""
 const MASS := {"tree": 350.0, "bench": 60.0, "bin": 25.0, "hydrant": 90.0, "shelter": 180.0, "light": 120.0,
 	"planter": 700.0, "monument": 4000.0, "container": 2400.0, "cafe": 40.0, "newsbox": 45.0, "mailbox": 80.0,
 	"sign": 30.0, "kiosk": 400.0, "cone": 4.0, "barrier": 60.0, "bollard": 150.0, "manhole": 0.0,
-	"phonebox": 350.0, "beacon": 40.0, "zebra": 0.0, "yellow": 0.0, "wheelie": 20.0, "foodvan": 2400.0, "platforms": 0.0}
+	"phonebox": 350.0, "beacon": 40.0, "zebra": 0.0, "yellow": 0.0, "wheelie": 20.0, "foodvan": 2400.0, "platforms": 0.0,
+	"fence": 45.0, "wall": 700.0, "shed": 250.0, "washing": 15.0, "biffa": 120.0, "bags": 25.0, "pallets": 90.0,
+	"skip": 1600.0, "garages": 9000.0, "greenhouse": 150.0, "paydisplay": 90.0, "lawn": 0.0, "tarmac": 0.0, "bay": 0.0, "plot": 0.0}
 ## Rough footprint radius by type, for what a blow reaches.
 const REACH := {"tree": 0.5, "bench": 1.0, "bin": 0.4, "hydrant": 0.3, "shelter": 1.9, "light": 0.3,
 	"planter": 0.9, "monument": 1.7, "container": 3.0, "cafe": 1.2, "newsbox": 0.4, "mailbox": 0.4,
 	"sign": 0.2, "kiosk": 1.6, "cone": 0.25, "barrier": 1.0, "bollard": 0.2, "manhole": 0.0,
-	"phonebox": 0.6, "beacon": 0.2, "zebra": 0.0, "yellow": 0.0, "wheelie": 0.4, "foodvan": 2.6, "platforms": 0.0}
+	"phonebox": 0.6, "beacon": 0.2, "zebra": 0.0, "yellow": 0.0, "wheelie": 0.4, "foodvan": 2.6, "platforms": 0.0,
+	"fence": 1.5, "wall": 1.5, "shed": 1.3, "washing": 1.0, "biffa": 0.8, "bags": 0.5, "pallets": 0.7,
+	"skip": 2.0, "garages": 6.0, "greenhouse": 1.2, "paydisplay": 0.3, "lawn": 0.0, "tarmac": 0.0, "bay": 0.0, "plot": 0.0}
 
 
 static func materials() -> Array[Material]:
@@ -350,6 +354,103 @@ static func _prop(st: SurfaceTool, body: PhysicsBody3D, p: Dictionary) -> void:
 					_box(st, at + Vector3(0, -0.05, tz + rz), Vector3(ps.x, 0.12, 0.08), yaw, Color(0.45, 0.42, 0.4))
 				for k3 in int(ps.x / 1.2):
 					_box(st, at + Vector3(-ps.x * 0.5 + k3 * 1.2, -0.12, tz), Vector3(0.25, 0.08, 2.4), yaw, Color(0.28, 0.2, 0.14))
+		"lawn":
+			_box(st, at + Vector3(0, 0.012, 0), p["size"], 0.0, Color(0.1, 0.19, 0.05) * (0.85 + float(absi(hash(at)) % 30) * 0.01))
+		"tarmac":
+			_box(st, at + Vector3(0, 0.01, 0), p["size"], 0.0, Color(0.06, 0.06, 0.065))
+		"bay":
+			_box(st, at + Vector3(0, 0.025, 0), p["size"], 0.0, Color(0.9, 0.9, 0.86))
+		"plot":
+			# An allotment: dark soil, rows of greens, a cane wigwam.
+			var ps2: Vector3 = p["size"]
+			_box(st, at + Vector3(0, 0.03, 0), ps2, 0.0, Color(0.075, 0.05, 0.03))
+			var pr := RandomNumberGenerator.new()
+			pr.seed = int(p.get("seed", 0))
+			var greens := [Color(0.22, 0.4, 0.14), Color(0.3, 0.45, 0.16), Color(0.35, 0.3, 0.12)]
+			for k in int(ps2.z / 1.1):
+				if pr.randf() < 0.75:
+					_box(st, at + Vector3(0, 0.12, -ps2.z * 0.5 + 0.6 + k * 1.1), Vector3(ps2.x - 0.8, 0.18 + pr.randf() * 0.2, 0.45), 0.0, greens[pr.randi() % 3])
+			if pr.randf() < 0.4:
+				_prism(st, at + Vector3(ps2.x * 0.3, 0.05, 0), 0.4, 0.02, 1.8, 4, Color(0.6, 0.5, 0.3))
+		"fence":
+			# Close-board panels between concrete posts.
+			var fs: Vector3 = p["size"]
+			_box(st, at + Vector3(0, fs.y * 0.5, 0), Vector3(fs.x, fs.y, 0.05), yaw, Color(0.3, 0.19, 0.11) * (0.85 + float(absi(hash(at)) % 30) * 0.01))
+			for k in int(fs.x / 1.8) + 1:
+				_box(st, at + b * Vector3(-fs.x * 0.5 + minf(k * 1.8, fs.x), fs.y * 0.5, 0), Vector3(0.1, fs.y + 0.05, 0.1), yaw, Color(0.6, 0.58, 0.55))
+			_collider(body, at + Vector3(0, fs.y * 0.5, 0), Vector3(fs.x, fs.y, 0.12), yaw)
+		"wall":
+			var ws: Vector3 = p["size"]
+			_box(st, at + Vector3(0, ws.y * 0.5, 0), Vector3(ws.x, ws.y, 0.24), yaw, Color(0.5, 0.26, 0.18) * (0.85 + float(absi(hash(at)) % 25) * 0.01))
+			_box(st, at + Vector3(0, ws.y + 0.04, 0), Vector3(ws.x, 0.08, 0.3), yaw, Color(0.55, 0.53, 0.5))
+			_collider(body, at + Vector3(0, ws.y * 0.5, 0), Vector3(ws.x, ws.y, 0.26), yaw)
+		"shed":
+			var sc: Color = [Color(0.38, 0.26, 0.16), Color(0.3, 0.4, 0.3), Color(0.5, 0.42, 0.3)][absi(hash(at)) % 3]
+			_box(st, at + Vector3(0, 1.0, 0), Vector3(2.4, 2.0, 1.8), yaw, sc)
+			_box(st, at + b * Vector3(0, 0.95, 0.91), Vector3(0.8, 1.8, 0.04), yaw, sc * 0.75)
+			_box(st, at + b * Vector3(0.75, 1.45, 0.91), Vector3(0.5, 0.4, 0.03), yaw, Color(0.25, 0.3, 0.35))
+			_box(st, at + Vector3(0, 2.1, 0), Vector3(2.6, 0.12, 2.0), yaw, Color(0.15, 0.15, 0.16))
+			_collider(body, at + Vector3(0, 1.05, 0), Vector3(2.4, 2.1, 1.8), yaw)
+		"washing":
+			# A line between two posts with the week's washing on it.
+			var ll2: float = (p["size"] as Vector3).x
+			for e: float in [-0.5, 0.5]:
+				_prism(st, at + b * Vector3(ll2 * e, 0, 0), 0.04, 0.04, 1.9, 5, METAL)
+				_collider(body, at + b * Vector3(ll2 * e, 0.95, 0), Vector3(0.1, 1.9, 0.1), yaw)
+			_box(st, at + Vector3(0, 1.85, 0), Vector3(ll2, 0.015, 0.015), yaw, Color(0.8, 0.8, 0.8))
+			var cloth := [Color(0.85, 0.85, 0.82), Color(0.25, 0.35, 0.6), Color(0.7, 0.2, 0.2), Color(0.9, 0.8, 0.4), Color(0.3, 0.3, 0.32)]
+			var hh := absi(hash(at))
+			for k in int(ll2 / 0.8):
+				if (hh >> k) % 3 != 0:
+					var cw := 0.4 + float((hh >> (k + 2)) % 3) * 0.12
+					_box(st, at + b * Vector3(-ll2 * 0.5 + 0.5 + k * 0.8, 1.6, 0), Vector3(cw, 0.5 + float((hh >> k) % 2) * 0.25, 0.02), yaw, cloth[(hh >> (k + 1)) % 5])
+		"biffa":
+			# A four-wheeled commercial bin.
+			var bc: Color = [Color(0.2, 0.32, 0.2), Color(0.35, 0.36, 0.38), Color(0.15, 0.25, 0.45), Color(0.55, 0.4, 0.1)][absi(hash(at)) % 4]
+			_box(st, at + Vector3(0, 0.75, 0), Vector3(1.3, 1.1, 1.0), yaw, bc)
+			_box(st, at + b * Vector3(0, 1.36, -0.05), Vector3(1.34, 0.1, 1.08), yaw, bc * 0.7)
+			for wx2: float in [-0.5, 0.5]:
+				for wz2: float in [-0.35, 0.35]:
+					_box(st, at + b * Vector3(wx2, 0.1, wz2), Vector3(0.12, 0.2, 0.12), yaw, METAL)
+			_collider(body, at + Vector3(0, 0.7, 0), Vector3(1.3, 1.4, 1.0), yaw)
+		"bags":
+			var br := RandomNumberGenerator.new()
+			br.seed = absi(hash(at))
+			for k in 3 + br.randi() % 4:
+				_lump(st, at + b * Vector3(br.randf_range(-0.6, 0.6), 0.25, br.randf_range(-0.4, 0.4)), br.randf_range(0.25, 0.38), Color(0.06, 0.06, 0.07), br)
+			_collider(body, at + Vector3(0, 0.3, 0), Vector3(1.4, 0.6, 1.0), yaw)
+		"pallets":
+			var n_p := 2 + absi(hash(at)) % 5
+			for k in n_p:
+				_box(st, at + Vector3(0, 0.07 + k * 0.15, 0), Vector3(1.2, 0.13, 1.0), yaw + (0.08 if k % 2 == 1 else 0.0), WOOD * 1.3)
+			_collider(body, at + Vector3(0, n_p * 0.075, 0), Vector3(1.2, n_p * 0.15, 1.0), yaw)
+		"skip":
+			# A builder's skip: yellow, tapered, half full of rubble.
+			var kc2 := Color(0.85, 0.62, 0.08)
+			_box(st, at + Vector3(0, 0.25, 0), Vector3(3.0, 0.5, 1.6), yaw, kc2)
+			_box(st, at + Vector3(0, 0.8, 0), Vector3(3.8, 0.7, 1.8), yaw, kc2)
+			var rr := RandomNumberGenerator.new()
+			rr.seed = absi(hash(at))
+			for k in 5:
+				_lump(st, at + b * Vector3(rr.randf_range(-1.3, 1.3), 1.15, rr.randf_range(-0.5, 0.5)), rr.randf_range(0.25, 0.45), [STONE * 0.8, WOOD, Color(0.5, 0.26, 0.18)][k % 3], rr)
+			_collider(body, at + Vector3(0, 0.6, 0), Vector3(3.8, 1.2, 1.8), yaw)
+		"garages":
+			# A row of lock-up garages: one block, up-and-over doors on the front.
+			var gs: Vector3 = p["size"]
+			_box(st, at + Vector3(0, gs.y * 0.5, 0), gs, yaw, Color(0.58, 0.55, 0.5))
+			_box(st, at + Vector3(0, gs.y + 0.06, 0), Vector3(gs.x + 0.2, 0.12, gs.z + 0.2), yaw, Color(0.2, 0.2, 0.22))
+			var dcol := [Color(0.25, 0.35, 0.5), Color(0.55, 0.15, 0.12), Color(0.3, 0.45, 0.3), Color(0.75, 0.75, 0.7), Color(0.4, 0.3, 0.2)]
+			for k in int(gs.x / 3.0):
+				_box(st, at + b * Vector3(-gs.x * 0.5 + 1.5 + k * 3.0, 1.05, gs.z * 0.5 + 0.02), Vector3(2.4, 2.0, 0.04), yaw, dcol[(absi(hash(at)) + k * 7) % 5])
+			_collider(body, at + Vector3(0, gs.y * 0.5, 0), gs, yaw)
+		"greenhouse":
+			_box(st, at + Vector3(0, 0.9, 0), Vector3(2.0, 1.8, 1.4), yaw, Color(0.72, 0.82, 0.8))
+			_box(st, at + Vector3(0, 1.85, 0), Vector3(2.1, 0.1, 1.5), yaw, Color(0.85, 0.88, 0.85))
+			_collider(body, at + Vector3(0, 0.95, 0), Vector3(2.0, 1.9, 1.4), yaw)
+		"paydisplay":
+			_box(st, at + Vector3(0, 0.75, 0), Vector3(0.45, 1.5, 0.35), yaw, Color(0.15, 0.2, 0.4))
+			_box(st, at + b * Vector3(0, 1.2, 0.18), Vector3(0.3, 0.25, 0.02), yaw, Color(0.8, 0.75, 0.2))
+			_collider(body, at + Vector3(0, 0.75, 0), Vector3(0.45, 1.5, 0.35), yaw)
 		"container":
 			var cc: Color = [Color(0.45, 0.16, 0.1), Color(0.12, 0.25, 0.38), Color(0.35, 0.36, 0.3)][absi(hash(at)) % 3]
 			_box(st, at + Vector3(0, 1.3, 0), Vector3(6.0, 2.6, 2.4), yaw, cc)

@@ -96,6 +96,11 @@ func chunk(cx: int, cz: int) -> Dictionary:
 	_street_life(out, origin, kind, deco)
 	# More street furniture from its own stream (layouts above unchanged).
 	_street_more(out, origin, kind, GameRng.new(seed_value).fork("more:%d,%d" % [cx, cz]))
+	# Behind the rows: gardens, service yards, alleys, the middle filled.
+	if out.has("yard"):
+		var y: Dictionary = out["yard"]
+		out.erase("yard")
+		_yards(out, origin, inner, float(y["depth"]), bool(y["home"]), y["tower"], GameRng.new(seed_value).fork("yard:%d,%d" % [cx, cz]))
 	# Where people stand: on the pavement.
 	for i in 6:
 		var t := rng.randf_range(6.0, CHUNK - 6.0)
@@ -310,6 +315,7 @@ func _terraces(out: Dictionary, origin: Vector3, inner: float, lot: float, kind:
 			first = false
 			if rng.chance(0.12) and end - t > 10.0:
 				t += rng.randf_range(1.5, 2.5)  # an alley between rows
+	out["yard"] = {"depth": depth, "home": home, "tower": Vector3.ZERO}
 	# A taller block in the yard of some central blocks (the skyline).
 	if not home and dist_k > 0.6 and rng.chance(0.5):
 		var yard := lot - depth * 2.0 - 6.0
@@ -319,6 +325,7 @@ func _terraces(out: Dictionary, origin: Vector3, inner: float, lot: float, kind:
 			var floors2 := int(round(lerpf(7.0, 22.0, pow(rng.randf(), 1.3) * dist_k)))
 			out["buildings"].append({"pos": origin + Vector3(CHUNK * 0.5, 0.0, CHUNK * 0.5), "size": Vector3(w2, floors2 * FLOOR_H, d2),
 				"floors": floors2, "tint": TINTS[rng.randi_range(0, TINTS.size() - 1)], "style": [0, 1, 2][deco.randi_range(0, 2)]})
+			out["yard"]["tower"] = Vector3(w2, 0.0, d2)
 
 
 static var _plan: Dictionary = {}
@@ -453,3 +460,143 @@ func _street_life(out: Dictionary, origin: Vector3, kind: String, r: GameRng) ->
 ## Chunk coordinate containing world point `p`.
 static func coord_of(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x / CHUNK), floori(p.z / CHUNK))
+
+
+
+## Behind the rows (owner: "what's with all this empty space?"). Homes: a
+## back garden behind every house (fences between, a lawn, maybe a shed, a
+## washing line, a tree; a back fence or wall with a gate), a back alley
+## inside them, and the middle as allotments, lock-up garages or a green.
+## Shops: walled service yards (big bins, rubbish bags, pallets, a skip),
+## a service road, and a car park (or the tall block) in the middle. From
+## its own stream and appended after everything else, so older layouts and
+## saved damage (prop and tree indices) stay where they were.
+func _yards(out: Dictionary, origin: Vector3, inner: float, depth: float, home: bool, tower: Vector3, r: GameRng) -> void:
+	var a := inner + depth
+	var b := CHUNK - inner - depth
+	if b - a < 24.0:
+		return
+	var g := r.randf_range(10.0, 13.0) if home else r.randf_range(7.0, 9.0)
+	var lane := 3.0 if home else 4.0
+	var props: Array = out["props"]
+	# [row back (fixed coordinate), inward sign, along x?, from, to]
+	var sides := [[a, 1.0, true, a, b], [b, -1.0, true, a, b], [a, 1.0, false, a + g, b - g], [b, -1.0, false, a + g, b - g]]
+	for sd: Array in sides:
+		var back: float = sd[0]
+		var sg: float = sd[1]
+		var ax: bool = sd[2]
+		var far := back + sg * g
+		var yaw_div := PI * 0.5 if ax else 0.0  # dividers run across the band
+		var yaw_row := 0.0 if ax else PI * 0.5  # the back fence runs along the row
+		var t: float = sd[3]
+		var t1: float = sd[4]
+		while t1 - t > 2.5:
+			var w := minf(r.randf_range(4.8, 6.2) if home else r.randf_range(6.0, 9.0), t1 - t)
+			if t1 - t - w < 2.5:
+				w = t1 - t
+			var c := t + w * 0.5
+			# Divider at the start of the plot (the corner plots close on the walls).
+			if t > float(sd[3]) + 0.1:
+				props.append({"type": "fence" if home else "wall", "pos": _yat(origin, ax, t, back + sg * g * 0.5),
+					"yaw": yaw_div, "size": Vector3(g, 1.8 if home else 2.2, 0.1)})
+			# The back boundary with a gate (a wider one for the shops' yards).
+			var gate := 1.0 if home else 2.6
+			if w - gate < 1.0:
+				gate = 0.0  # too narrow for a gate: a closed back
+			var wall_home := home and r.chance(0.35)
+			props.append({"type": "wall" if (wall_home or not home) else "fence", "pos": _yat(origin, ax, t + (w - gate) * 0.5, far),
+				"yaw": yaw_row, "size": Vector3(w - gate, 1.8 if home else 2.2, 0.1)})
+			if home:
+				var lawn_d := g - 2.2
+				if r.chance(0.78):
+					props.append({"type": "lawn", "pos": _yat(origin, ax, c, back + sg * (1.6 + lawn_d * 0.5)),
+						"size": Vector3(w - 0.3, 0.02, lawn_d) if ax else Vector3(lawn_d, 0.02, w - 0.3)})
+				if r.chance(0.4):
+					props.append({"type": "shed", "pos": _yat(origin, ax, c + (w * 0.5 - 1.5) * (1.0 if r.chance(0.5) else -1.0), far - sg * 1.3),
+						"yaw": yaw_row + (0.0 if sg > 0.0 else PI)})
+				elif r.chance(0.15):
+					out["trees"].append(_tree(_yat(origin, ax, c, far - sg * 2.2), r, 0.7))
+				if r.chance(0.3):
+					props.append({"type": "washing", "pos": _yat(origin, ax, c, back + sg * g * 0.45), "yaw": yaw_div, "size": Vector3(g * 0.5, 0, 0)})
+			else:
+				var n_bins := r.randi_range(0, 2)
+				for k in n_bins:
+					props.append({"type": "biffa", "pos": _yat(origin, ax, t + 1.0 + k * 1.5, back + sg * 1.1), "yaw": yaw_row})
+				if r.chance(0.55):
+					props.append({"type": "bags", "pos": _yat(origin, ax, c + 0.8, back + sg * 1.0), "yaw": r.randf_range(0.0, TAU)})
+				if r.chance(0.3):
+					props.append({"type": "pallets", "pos": _yat(origin, ax, t + w - 1.2, back + sg * (g * 0.5)), "yaw": yaw_row})
+				if w > 6.5 and r.chance(0.14):
+					props.append({"type": "skip", "pos": _yat(origin, ax, c, far - sg * 2.0), "yaw": yaw_row})
+			t += w
+		# The back alley / service road just inside the gardens or yards.
+		var l0 := a + g if ax else a + g + lane
+		var l1 := b - g if ax else b - g - lane
+		props.append({"type": "tarmac", "pos": _yat(origin, ax, (l0 + l1) * 0.5, far + sg * lane * 0.5),
+			"size": Vector3(l1 - l0, 0.02, lane) if ax else Vector3(lane, 0.02, l1 - l0)})
+	# The middle.
+	var m0 := a + g + lane
+	var m1 := b - g - lane
+	var ms := m1 - m0
+	if ms < 8.0:
+		return
+	var mc := origin + Vector3((m0 + m1) * 0.5, 0.0, (m0 + m1) * 0.5)
+	if not home:
+		props.append({"type": "tarmac", "pos": mc, "size": Vector3(ms, 0.02, ms)})
+		if tower != Vector3.ZERO:
+			for k in r.randi_range(1, 3):
+				props.append({"type": "skip" if r.chance(0.4) else "biffa", "pos": mc + Vector3(tower.x * 0.5 + 2.5, 0, (k - 1) * 3.0), "yaw": PI * 0.5})
+			return
+		# A car park: rows of bays facing a central aisle, cars in some.
+		var bay_w := 2.5
+		var bay_d := 5.0
+		var rows := maxi(1, int((ms - 1.0) / (bay_d * 2.0 + 6.0)))
+		for row in rows:
+			var zc := m0 + 0.5 + row * (bay_d * 2.0 + 6.0)
+			for side_i in 2:
+				var bz := zc + (bay_d * 0.5 if side_i == 0 else bay_d * 1.5 + 6.0)
+				var nb := int((ms - 2.0) / bay_w)
+				for k in nb + 1:
+					var bx := m0 + 1.0 + k * bay_w
+					props.append({"type": "bay", "pos": origin + Vector3(bx, 0, bz), "size": Vector3(0.1, 0.02, bay_d)})
+					if k < nb and r.chance(0.35):
+						out["cars"].append({"pos": origin + Vector3(bx + bay_w * 0.5, 0.15, bz), "yaw": 0.0 if side_i == 0 else PI})
+		props.append({"type": "paydisplay", "pos": mc + Vector3(-ms * 0.5 + 0.6, 0, 0), "yaw": PI * 0.5})
+		return
+	var roll := r.randf()
+	if roll < 0.35:
+		# Allotments: soil plots in a grid, sheds, a greenhouse or two, water butts.
+		var px := 5.0
+		var pz := 8.0
+		var nx := int(ms / (px + 1.0))
+		var nz := int(ms / (pz + 1.0))
+		for i in nx:
+			for j in nz:
+				var pc := origin + Vector3(m0 + (i + 0.5) * (ms / nx), 0, m0 + (j + 0.5) * (ms / nz))
+				props.append({"type": "plot", "pos": pc, "size": Vector3(px, 0.05, pz), "seed": r.randi_range(0, 1 << 20)})
+				var extra := r.randf()
+				if extra < 0.22:
+					props.append({"type": "shed", "pos": pc + Vector3(0, 0, pz * 0.5 - 0.6), "yaw": PI})
+				elif extra < 0.32:
+					props.append({"type": "greenhouse", "pos": pc + Vector3(0, 0, pz * 0.5 - 0.9), "yaw": 0.0})
+				elif extra < 0.45:
+					props.append({"type": "bin", "pos": pc + Vector3(px * 0.5 - 0.3, 0, -pz * 0.5 + 0.3)})
+	elif roll < 0.7:
+		# Lock-up garages in two rows across a tarmac court.
+		props.append({"type": "tarmac", "pos": mc, "size": Vector3(ms, 0.02, ms)})
+		for sgn: float in [-1.0, 1.0]:
+			props.append({"type": "garages", "pos": mc + Vector3(0, 0, sgn * (ms * 0.5 - 3.0)), "yaw": 0.0 if sgn < 0.0 else PI,
+				"size": Vector3(minf(ms - 2.0, 36.0), 2.5, 5.6)})
+		for k in r.randi_range(0, 2):
+			out["cars"].append({"pos": mc + Vector3(r.randf_range(-ms * 0.3, ms * 0.3), 0.15, r.randf_range(-2.0, 2.0)), "yaw": PI * 0.5})
+	else:
+		# A green: grass, trees, benches.
+		props.append({"type": "lawn", "pos": mc, "size": Vector3(ms, 0.02, ms)})
+		for k in r.randi_range(3, 6):
+			out["trees"].append(_tree(mc + Vector3(r.randf_range(-ms * 0.4, ms * 0.4), 0, r.randf_range(-ms * 0.4, ms * 0.4)), r))
+		for k in 2:
+			props.append({"type": "bench", "pos": mc + Vector3((k * 2 - 1) * ms * 0.2, 0, 0), "yaw": float(k) * PI})
+
+
+func _yat(origin: Vector3, along_x: bool, along: float, across: float) -> Vector3:
+	return origin + (Vector3(along, 0.0, across) if along_x else Vector3(across, 0.0, along))

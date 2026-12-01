@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards"]
 
 
 static func names() -> PackedStringArray:
@@ -323,6 +323,39 @@ static func build(scenario: String, root: Node) -> Callable:
 			r.head.rotation.x = deg_to_rad(2.0)
 			return func(_t: float) -> void:
 				r.health = r.max_health
+		if scenario == "city_yards":
+			# Over a block's back yards: YARD=homes (gardens, alley,
+			# allotments/garages/green) or shops (service yards, car park).
+			# The nearest such block on the plan without a tall middle block.
+			var wantk := "residential" if OS.get_environment("YARD") == "homes" else "downtown"
+			var sc0 := Vector2i(floori(cs0.x / CityGen.CHUNK), floori(cs0.z / CityGen.CHUNK))
+			var pick := sc0
+			var found := false
+			for rad in 12:
+				for dx in range(-rad, rad + 1):
+					for dz in range(-rad, rad + 1):
+						if found or maxi(absi(dx), absi(dz)) != rad:
+							continue
+						var cc6 := sc0 + Vector2i(dx, dz)
+						if main.city.gen.kind_at(cc6.x, cc6.y) != wantk:
+							continue
+						var spec6 := main.city.gen.chunk(cc6.x, cc6.y)
+						var tall := false
+						for bb: Dictionary in spec6["buildings"]:
+							tall = tall or not bb.has("row")
+						if not tall:
+							pick = cc6
+							found = true
+			r.set_flying(true)
+			var o5 := Vector3(pick.x * CityGen.CHUNK, 0.0, pick.y * CityGen.CHUNK)
+			r.global_position = o5 + Vector3(CityGen.CHUNK * 0.5, 30.0, 18.0)
+			main.city.build_all_now()
+			r.rotation.y = PI
+			r.head.rotation.x = deg_to_rad(-42.0)
+			var hold5 := r.global_position
+			return func(_t: float) -> void:
+				r.global_position = hold5
+				r.velocity = Vector3.ZERO
 		if scenario == "city_aerial":
 			# Over the town centre looking east: the high street, the
 			# shopping centre, the offices, the river (data/map/town.json).
