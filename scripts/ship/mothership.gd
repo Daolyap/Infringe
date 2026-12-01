@@ -73,6 +73,9 @@ func _ready() -> void:
 	_hum_build()
 	_drones_build()
 	_readouts_build()
+	var detail := ShipDetail.new()
+	detail.name = "Detail"
+	add_child(detail)
 
 
 ## World position of a point given in ship space.
@@ -209,9 +212,9 @@ func _walls() -> void:
 	var g := _multi(glass, panes, gm)
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_multi(sill, sills, _hull)
-	var scr := BoxMesh.new()
-	scr.size = Vector3(1.6, 0.04, 0.6)
-	var sm := _multi(scr, screens, _holo)
+	var scr := PlaneMesh.new()  # full 0..1 UVs for the glyph screens (a box splits them)
+	scr.size = Vector2(1.6, 0.6)
+	var sm := _multi(scr, screens, ShipDetail.screen_material(TEAL))
 	sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# A glowing band along the top of the wall.
 	var band := TorusMesh.new()
@@ -464,12 +467,14 @@ func _lights() -> void:
 	spot.spot_angle = 40.0
 	spot.light_energy = 2.0
 	spot.shadow_enabled = true
+	spot.light_volumetric_fog_energy = 2.5
 	spot.transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 9.2, 0))
 	add_child(spot)
 	# Earthshine through the window: cold blue on everything facing it.
 	var earth := DirectionalLight3D.new()
 	earth.light_color = Color(0.45, 0.6, 1.0)
 	earth.light_energy = 0.35
+	earth.light_volumetric_fog_energy = 4.0
 	earth.rotation = Vector3(deg_to_rad(25.0), 0.0, 0.0)  # from -Z, low
 	earth.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	earth.name = "Earthshine"
@@ -518,6 +523,14 @@ func _environment() -> void:
 	env.glow_hdr_threshold = 0.9
 	env.ssao_enabled = OS.get_environment("INF_FAST_RENDER") == ""
 	env.fog_enabled = false
+	# Haze in the air: light from the window and the Eye falls in shafts.
+	if Tuning.number("render.ship_haze", 1.0) > 0.5:
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.018
+		env.volumetric_fog_albedo = Color(0.55, 0.6, 0.8)
+		env.volumetric_fog_emission = Color(0.04, 0.03, 0.07)
+		env.volumetric_fog_anisotropy = 0.5
+		env.volumetric_fog_length = 40.0
 
 
 ## A low hum for the bridge (Synth).

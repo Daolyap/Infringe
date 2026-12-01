@@ -437,7 +437,8 @@
 	"render": {
 		"_doc": "Renderer budgets (main-thread draw cost). sun_shadow_m: how far the sun casts shadows; sun_shadow_splits: 2 or 4 (each split redraws the casters in it). Applied at start.",
 		"sun_shadow_m": 120.0,
-		"sun_shadow_splits": 2
+		"sun_shadow_splits": 2,
+		"ship_haze": 1.0
 	},
 	"dodge": {
 		"speed": 24.0,
