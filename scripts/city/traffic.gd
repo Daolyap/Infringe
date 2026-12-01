@@ -91,43 +91,8 @@ func spawn_cruiser(goal: Vector3, arrive: Callable, truck := false) -> Car:
 ## An army truck (the top alert): olive drab cab and covered cargo bed,
 ## an amber beacon; heavy. Same driving as a cruiser.
 static func make_truck() -> RigidBody3D:
-	var car := RigidBody3D.new()
+	var car := Vehicles.make("lorry")
 	car.name = "Truck"
-	car.add_to_group("cars")
-	car.mass = 7000.0
-	car.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
-	car.freeze = true
-	var olive := StandardMaterial3D.new()
-	olive.albedo_color = Color(0.2, 0.23, 0.14)
-	olive.roughness = 0.75
-	var canvas := StandardMaterial3D.new()
-	canvas.albedo_color = Color(0.27, 0.28, 0.19)
-	canvas.roughness = 0.95
-	var black := StandardMaterial3D.new()
-	black.albedo_color = Color(0.05, 0.05, 0.05)
-	black.roughness = 0.8
-	# [size, position, material, collides]
-	var parts := [[Vector3(2.4, 1.0, 6.6), Vector3(0, 0.95, 0.4), olive, true],
-		[Vector3(2.3, 1.4, 2.2), Vector3(0, 2.1, -1.9), olive, true],
-		[Vector3(2.4, 1.8, 4.2), Vector3(0, 2.35, 1.5), canvas, true]]
-	for wz: float in [-2.2, 0.9, 2.5]:
-		for wx: float in [-1.15, 1.15]:
-			parts.append([Vector3(0.35, 1.0, 1.0), Vector3(wx, 0.5, wz), black, false])
-	for part: Array in parts:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = part[0]
-		mi.mesh = bm
-		mi.material_override = part[2]
-		mi.position = part[1]
-		car.add_child(mi)
-		if part[3]:
-			var cs := CollisionShape3D.new()
-			var box := BoxShape3D.new()
-			box.size = part[0]
-			cs.shape = box
-			cs.position = part[1]
-			car.add_child(cs)
 	var beacon := MeshInstance3D.new()
 	var bb := BoxMesh.new()
 	bb.size = Vector3(0.25, 0.18, 0.25)
@@ -138,13 +103,13 @@ static func make_truck() -> RigidBody3D:
 	bm2.emission = Color(1.0, 0.55, 0.1)
 	bm2.emission_energy_multiplier = 4.0
 	beacon.material_override = bm2
-	beacon.position = Vector3(0, 2.9, -1.9)
+	beacon.position = Vector3(0, 3.0, -2.6)
 	car.add_child(beacon)
 	var l := OmniLight3D.new()
 	l.name = "Flash"
 	l.omni_range = 12.0
 	l.light_energy = 0.0
-	l.position = Vector3(0, 3.2, -1.9)
+	l.position = Vector3(0, 3.3, -2.6)
 	car.add_child(l)
 	car.set_meta("cruiser", true)
 	car.set_meta("truck", true)
@@ -152,26 +117,15 @@ static func make_truck() -> RigidBody3D:
 	return car
 
 
-## A cruiser: dark blue body, white cabin, a red/blue light bar that flashes
-## (and lights the street round it).
+## A police car: the Battenberg estate (Vehicles "police") with its light
+## bar flashing red/blue (and lighting the street round it).
 static func make_cruiser() -> RigidBody3D:
-	var car := CityChunk.make_car(0)
-	var body_m := StandardMaterial3D.new()
-	body_m.albedo_color = Color(0.05, 0.07, 0.14)
-	body_m.metallic = 0.6
-	body_m.roughness = 0.3
-	var cab_m := StandardMaterial3D.new()
-	cab_m.albedo_color = Color(0.85, 0.86, 0.88)
-	cab_m.metallic = 0.4
-	cab_m.roughness = 0.35
-	var meshes := car.find_children("*", "MeshInstance3D", false, false)
-	if meshes.size() >= 2:
-		(meshes[0] as MeshInstance3D).material_override = body_m
-		(meshes[1] as MeshInstance3D).material_override = cab_m
+	var car := Vehicles.make("police")
+	var top := float((Vehicles.meta().get("police", {}).get("size", [1.8, 1.5, 4.75]) as Array)[1])
 	var sh := preload("res://shaders/lightbar.gdshader")
 	for side in 2:
 		var bm := BoxMesh.new()
-		bm.size = Vector3(0.55, 0.16, 0.3)
+		bm.size = Vector3(0.5, 0.1, 0.26)
 		var mi := MeshInstance3D.new()
 		mi.mesh = bm
 		var m := ShaderMaterial.new()
@@ -179,13 +133,13 @@ static func make_cruiser() -> RigidBody3D:
 		m.set_shader_parameter("side", float(side))
 		mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.position = Vector3(-0.3 + side * 0.6, 1.66, -0.2)
+		mi.position = Vector3(-0.3 + side * 0.6, top + 0.16, 0.12)
 		car.add_child(mi)
 	var l := OmniLight3D.new()
 	l.name = "Flash"
 	l.omni_range = 14.0
 	l.light_energy = 0.0
-	l.position = Vector3(0, 2.0, -0.2)
+	l.position = Vector3(0, top + 0.5, 0.1)
 	car.add_child(l)
 	car.set_meta("cruiser", true)
 	car.set_meta("police_vehicle", true)
@@ -226,6 +180,7 @@ func _prof_physics_process(dt: float) -> void:
 		if c.arrived:
 			continue
 		_drive(c, dt)
+		Vehicles.spin(c.body, c.speed * dt)
 
 
 func _manage() -> void:

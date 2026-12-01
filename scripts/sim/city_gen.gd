@@ -422,7 +422,8 @@ func _tree(p: Vector3, r: GameRng, size_k := 1.0, kind := "") -> Dictionary:
 func _street_life(out: Dictionary, origin: Vector3, kind: String, r: GameRng) -> void:
 	var kerb := ROAD * 0.5 + 1.1
 	var back := ROAD * 0.5 + PAVEMENT - 0.7
-	var tree_gap := {"downtown": 22.0, "residential": 12.0, "industrial": 0.0, "park": 11.0, "plaza": 14.0}[kind] as float
+	var tree_gap := float({"downtown": 22.0, "residential": 12.0, "industrial": 0.0, "park": 11.0, "plaza": 14.0,
+		"estate": 12.0, "offices": 18.0, "mall": 16.0, "station": 0.0, "fields": 0.0, "water": 16.0}.get(kind, 14.0))
 	for along_x in [true, false]:
 		var t := 9.0
 		while tree_gap > 0.0 and t < CHUNK - 9.0:

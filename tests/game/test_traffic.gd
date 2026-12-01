@@ -60,7 +60,7 @@ func test_brakes_for_you_and_wrecks_when_punched() -> void:
 	# A car heading +x on the road at z = 0, in its lane (the left: -z).
 	var lz := (Traffic.kerb_side(Vector3(1, 0, 0)) * Tuning.number("traffic.lane_m", 1.9)).z
 	var p := Vector3(1030, 0, lz)
-	var c := tr._add(p, Vector3(1, 0, 0), 0.0)
+	var c := tr._add(p, Vector3(1, 0, 0), 0.0, Vehicles.make("hatch"))  # a known car: a van is twice the mass
 	main.player.global_position = Vector3(1052, 0.2, lz)
 	await ticks(240)
 	var gap := main.player.global_position.x - c.body.global_position.x
