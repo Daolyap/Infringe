@@ -24,6 +24,8 @@
 		"pawn": {"names": ["Cash 4 Gold", "Quick Cash Loans"], "bg": "#ffcc00", "fg": "#1a1a1a", "font": "bold", "light": "#fff8d0", "awning": "", "weight": {"downtown": 0.6, "residential": 0.3}},
 		"chemist": {"names": ["High Street Pharmacy", "Greenwell Chemist"], "bg": "#ffffff", "fg": "#00843d", "font": "bold", "light": "#f0fff4", "awning": "", "weight": {"downtown": 0.7, "residential": 0.5}},
 		"supermarket": {"names": ["Pricewise", "FreshFare", "Value Mart", "Greengate Foods"], "bg": "#00703c", "fg": "#ffffff", "font": "bold", "light": "#f4fff0", "awning": "", "wide": true, "weight": {"downtown": 0.7, "residential": 0.5}},
+		"mall": {"names": ["Kingsgate Shopping Centre", "The Parade Shopping Centre"], "bg": "#1b1b2f", "fg": "#ffffff", "font": "bold", "light": "#fff4e0", "awning": "", "weight": {"downtown": 0.0, "residential": 0.0}},
+		"station": {"names": ["Central Station"], "bg": "#8a1c1c", "fg": "#ffffff", "font": "bold", "light": "#fff4e0", "awning": "", "weight": {"downtown": 0.0, "residential": 0.0}},
 		"tolet": {"names": ["TO LET"], "bg": "#f4f4f4", "fg": "#c8102e", "font": "bold", "light": "#000000", "awning": "", "weight": {"downtown": 0.4, "residential": 0.2}}
 	}
 }

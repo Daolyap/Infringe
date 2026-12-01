@@ -98,6 +98,8 @@ func test_cutting_above_an_earlier_cut_makes_no_duplicate_piece() -> void:
 		for i in skel.get_bone_count():
 			if not (v["segs"] as Dictionary).has(bone_seg[i]):
 				continue
+			if skel.get_bone_name(i) == "Root":
+				continue  # the armature root sits at the feet, ~1 m below the pelvis that drives it: not a visible part
 			var bone_w := skel.global_transform * skel.get_bone_global_pose(i)
 			var drv: String = (v["drivers"] as PackedStringArray)[i]
 			var d := bone_w.origin.distance_to(r.segment_position(drv))

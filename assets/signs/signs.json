@@ -1,6 +1,6 @@
 {
  "cols": 4,
- "rows": 24,
+ "rows": 25,
  "cell": [
   512,
   64
@@ -100,6 +100,9 @@
   "FreshFare": 91,
   "Value Mart": 92,
   "Greengate Foods": 93,
-  "TO LET": 94
+  "Kingsgate Shopping Centre": 94,
+  "The Parade Shopping Centre": 95,
+  "Central Station": 96,
+  "TO LET": 97
  }
 }

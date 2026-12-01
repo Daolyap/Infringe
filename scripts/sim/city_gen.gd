@@ -41,31 +41,46 @@ func chunk(cx: int, cz: int) -> Dictionary:
 	var lot := CHUNK - inner * 2.0
 	var out := {"coord": Vector2i(cx, cz), "origin": origin, "buildings": [], "lamps": [], "cars": [], "spawns": [],
 		"trees": [], "props": [], "kind": "downtown"}
-	# Downtown is taller near the city's centre, lower further out (varied skyline).
-	var dist_k := clampf(1.0 - Vector2(cx, cz).length() / 25.0, 0.25, 1.0)
-	# District (its own random stream, so the rest of the block's layout is
-	# unchanged by adding kinds): parks and plazas anywhere, homes and
-	# industry further out, towers downtown (owner: "build out the world").
-	var kr := GameRng.new(seed_value).fork("kind:%d,%d" % [cx, cz])
-	var roll := kr.randf()
-	var kind := "downtown"
-	if roll < 0.1:
-		kind = "park"
-	elif roll < 0.16:
-		kind = "plaza"
-	elif dist_k < 0.5 and roll > 0.75:
-		kind = "industrial"
-	elif dist_k < 0.8 and roll > 0.4:
-		kind = "residential"
+	# Taller near the town centre (the start), lower further out.
+	var centre_c := Vector2(10.0, 0.0)
+	var dist_k := clampf(1.0 - Vector2(cx, cz).distance_to(centre_c) / 18.0, 0.25, 1.0)
+	# The district comes from the town plan (data/map/town.json, a letter
+	# per block); outside the plan, fields. Without a plan (tests that build
+	# their own generator), the old random districts.
+	var kind := kind_at(cx, cz)
+	if kind == "":
+		var kr := GameRng.new(seed_value).fork("kind:%d,%d" % [cx, cz])
+		var roll := kr.randf()
+		kind = "downtown"
+		if roll < 0.1:
+			kind = "park"
+		elif roll < 0.16:
+			kind = "plaza"
+		elif dist_k < 0.5 and roll > 0.75:
+			kind = "industrial"
+		elif dist_k < 0.8 and roll > 0.4:
+			kind = "residential"
 	out["kind"] = kind
 	var deco := GameRng.new(seed_value).fork("deco:%d,%d" % [cx, cz])
-	if kind == "park" or kind == "plaza":
-		_open_space(out, origin, inner, lot, kind, deco)
-
-	if kind == "industrial":
-		_warehouses(out, origin, inner, lot, rng)
-	elif kind == "downtown" or kind == "residential":
-		_terraces(out, origin, inner, lot, kind, dist_k, rng, deco)
+	match kind:
+		"park", "plaza":
+			_open_space(out, origin, inner, lot, kind, deco)
+		"industrial":
+			_warehouses(out, origin, inner, lot, rng)
+		"downtown", "residential":
+			_terraces(out, origin, inner, lot, kind, dist_k, rng, deco)
+		"offices":
+			_towers(out, origin, inner, lot, dist_k, rng, deco)
+		"estate":
+			_estate(out, origin, inner, lot, rng, deco)
+		"mall":
+			_mall(out, origin, inner, lot, cx, cz, rng)
+		"station":
+			_station(out, origin, inner, lot, rng)
+		"fields":
+			_fields(out, origin, inner, lot, deco)
+		"water":
+			pass  # CityChunk: water between embankments; the roads cross on bridges
 	# Street lamps along the pavement, every ~25 m on two sides of the block.
 	for i in 4:
 		var t := (i + 0.5) / 4.0 * CHUNK
@@ -304,6 +319,97 @@ func _terraces(out: Dictionary, origin: Vector3, inner: float, lot: float, kind:
 			var floors2 := int(round(lerpf(7.0, 22.0, pow(rng.randf(), 1.3) * dist_k)))
 			out["buildings"].append({"pos": origin + Vector3(CHUNK * 0.5, 0.0, CHUNK * 0.5), "size": Vector3(w2, floors2 * FLOOR_H, d2),
 				"floors": floors2, "tint": TINTS[rng.randi_range(0, TINTS.size() - 1)], "style": [0, 1, 2][deco.randi_range(0, 2)]})
+
+
+static var _plan: Dictionary = {}
+const PLAN_KINDS := {"H": "downtown", "R": "residential", "E": "estate", "O": "offices", "S": "plaza", "P": "park",
+	"I": "industrial", "~": "water", "M": "mall", "T": "station", ".": "fields"}
+## Off for generators that want the old random districts (some tests).
+var use_plan := true
+
+
+static func plan() -> Dictionary:
+	if _plan.is_empty():
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/map/town.json"))
+		_plan = d if d is Dictionary else {"rows": []}
+	return _plan
+
+
+## The district of block (cx, cz) from the town plan; "fields" outside it;
+## "" if there is no plan.
+func kind_at(cx: int, cz: int) -> String:
+	if not use_plan:
+		return ""
+	var p := plan()
+	var rows: Array = p.get("rows", [])
+	if rows.is_empty():
+		return ""
+	var o: Array = p.get("origin_chunk", [0, 0])
+	var c := cx - int(o[0])
+	var r := cz - int(o[1])
+	if r < 0 or r >= rows.size() or c < 0 or c >= String(rows[r]).length():
+		return "fields"
+	return String(PLAN_KINDS.get(String(rows[r])[c], "residential"))
+
+
+## Offices: glass and stone towers on a plaza-like lot.
+func _towers(out: Dictionary, origin: Vector3, inner: float, lot: float, dist_k: float, rng: GameRng, deco: GameRng) -> void:
+	var n := rng.randi_range(1, 2)
+	var pw := lot / n
+	for i in n:
+		for j in n:
+			if rng.chance(0.15):
+				continue
+			var w := pw * rng.randf_range(0.55, 0.85)
+			var d := pw * rng.randf_range(0.55, 0.85)
+			var floors := int(round(lerpf(8.0, 30.0, pow(rng.randf(), 1.2) * dist_k)))
+			out["buildings"].append({"pos": origin + Vector3(inner + pw * (i + 0.5), 0.0, inner + pw * (j + 0.5)),
+				"size": Vector3(w, floors * FLOOR_H, d), "floors": floors,
+				"tint": TINTS[rng.randi_range(0, TINTS.size() - 1)], "style": [1, 2, 2, 0][deco.randi_range(0, 3)]})
+	out["kind_ground"] = "plaza"
+
+
+## A tower-block estate: two or three slab blocks in grass, trees between.
+func _estate(out: Dictionary, origin: Vector3, inner: float, lot: float, rng: GameRng, deco: GameRng) -> void:
+	var n := rng.randi_range(2, 3)
+	for i in n:
+		var along_x := rng.chance(0.5)
+		var floors := rng.randi_range(10, 17)
+		var size := Vector3(rng.randf_range(26.0, 36.0), floors * FLOOR_H, rng.randf_range(11.0, 14.0))
+		if not along_x:
+			size = Vector3(size.z, size.y, size.x)
+		var p := origin + Vector3(inner + lot * (0.25 + 0.5 * float(i % 2)), 0.0, inner + lot * (0.22 + 0.56 * float(i / 2) + (0.25 if n == 2 and i == 1 else 0.0)))
+		out["buildings"].append({"pos": p, "size": size, "floors": floors,
+			"tint": [Color(0.72, 0.7, 0.66), Color(0.62, 0.5, 0.42), Color(0.8, 0.78, 0.74)][rng.randi_range(0, 2)], "style": 0})
+	for i in rng.randi_range(5, 10):
+		out["trees"].append(_tree(origin + Vector3(inner + deco.randf_range(4.0, lot - 4.0), 0.0, inner + deco.randf_range(4.0, lot - 4.0)), deco, 0.8, "leafy"))
+	out["kind_ground"] = "park"
+
+
+## The shopping centre: one big low building with glazed entrances and its
+## name in lights; two blocks of the plan make two halves (named once).
+func _mall(out: Dictionary, origin: Vector3, inner: float, lot: float, cx: int, cz: int, rng: GameRng) -> void:
+	var names: Array = (shop_types().get("mall", {}) as Dictionary).get("names", ["Kingsgate Shopping Centre"])
+	out["buildings"].append({"pos": origin + Vector3(CHUNK * 0.5, 0.0, CHUNK * 0.5), "size": Vector3(lot - 2.0, 3 * FLOOR_H + 2.0, lot - 2.0),
+		"floors": 3, "tint": Color(0.86, 0.84, 0.8), "style": 2, "landmark": "mall",
+		"name": names[absi(cx * 7 + cz * 13) % names.size()]})
+
+
+## The railway station: a long hall with a clock and its name, platforms
+## and a canopy behind, rails along the block.
+func _station(out: Dictionary, origin: Vector3, inner: float, lot: float, rng: GameRng) -> void:
+	var names: Array = (shop_types().get("station", {}) as Dictionary).get("names", ["Central Station"])
+	out["buildings"].append({"pos": origin + Vector3(CHUNK * 0.5, 0.0, inner + 9.0), "size": Vector3(lot - 10.0, 9.0, 16.0),
+		"floors": 2, "tint": Color(0.66, 0.34, 0.26), "style": 3, "landmark": "station", "name": names[0],
+		"front": Vector3(0, 0, -1)})
+	out["props"].append({"type": "platforms", "pos": origin + Vector3(CHUNK * 0.5, 0.0, inner + 30.0), "yaw": 0.0, "size": Vector3(lot, 1.0, 30.0)})
+
+
+## Fields past the edge of town: grass, hedges, a few trees.
+func _fields(out: Dictionary, origin: Vector3, inner: float, lot: float, deco: GameRng) -> void:
+	for i in deco.randi_range(2, 6):
+		out["trees"].append(_tree(origin + Vector3(inner + deco.randf_range(3.0, lot - 3.0), 0.0, inner + deco.randf_range(3.0, lot - 3.0)), deco, 0.9))
+	out["kind_ground"] = "park"
 
 
 func _tree(p: Vector3, r: GameRng, size_k := 1.0, kind := "") -> Dictionary:

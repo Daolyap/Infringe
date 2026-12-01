@@ -25,12 +25,12 @@ static var _item := ""
 const MASS := {"tree": 350.0, "bench": 60.0, "bin": 25.0, "hydrant": 90.0, "shelter": 180.0, "light": 120.0,
 	"planter": 700.0, "monument": 4000.0, "container": 2400.0, "cafe": 40.0, "newsbox": 45.0, "mailbox": 80.0,
 	"sign": 30.0, "kiosk": 400.0, "cone": 4.0, "barrier": 60.0, "bollard": 150.0, "manhole": 0.0,
-	"phonebox": 350.0, "beacon": 40.0, "zebra": 0.0, "yellow": 0.0, "wheelie": 20.0, "foodvan": 2400.0}
+	"phonebox": 350.0, "beacon": 40.0, "zebra": 0.0, "yellow": 0.0, "wheelie": 20.0, "foodvan": 2400.0, "platforms": 0.0}
 ## Rough footprint radius by type, for what a blow reaches.
 const REACH := {"tree": 0.5, "bench": 1.0, "bin": 0.4, "hydrant": 0.3, "shelter": 1.9, "light": 0.3,
 	"planter": 0.9, "monument": 1.7, "container": 3.0, "cafe": 1.2, "newsbox": 0.4, "mailbox": 0.4,
 	"sign": 0.2, "kiosk": 1.6, "cone": 0.25, "barrier": 1.0, "bollard": 0.2, "manhole": 0.0,
-	"phonebox": 0.6, "beacon": 0.2, "zebra": 0.0, "yellow": 0.0, "wheelie": 0.4, "foodvan": 2.6}
+	"phonebox": 0.6, "beacon": 0.2, "zebra": 0.0, "yellow": 0.0, "wheelie": 0.4, "foodvan": 2.6, "platforms": 0.0}
 
 
 static func materials() -> Array[Material]:
@@ -332,6 +332,24 @@ static func _prop(st: SurfaceTool, body: PhysicsBody3D, p: Dictionary) -> void:
 			_collider(body, at + Vector3(0, 0.47, 0), Vector3(0.26, 0.95, 0.26))
 		"manhole":
 			_prism(st, at + Vector3(0, -0.13, 0), 0.4, 0.4, 0.02, 12, Color(0.12, 0.12, 0.12))
+		"platforms":
+			# Two platforms either side of two tracks, a canopy on posts.
+			var ps: Vector3 = p["size"]
+			var len := ps.x - 6.0
+			for k in 2:
+				var pz := -ps.z * 0.5 + 4.0 + k * (ps.z - 8.0)
+				_box(st, at + Vector3(0, 0.45, pz), Vector3(len, 0.9, 5.0), yaw, Color(0.6, 0.58, 0.55))
+				_box(st, at + Vector3(0, 0.91, pz + (2.3 if k == 0 else -2.3)), Vector3(len, 0.02, 0.3), yaw, Color(0.95, 0.85, 0.1))
+				_collider(body, at + Vector3(0, 0.45, pz), Vector3(len, 0.9, 5.0), yaw)
+				_box(st, at + Vector3(0, 4.2, pz), Vector3(len * 0.7, 0.2, 5.6), yaw, Color(0.75, 0.15, 0.12))
+				for k2 in 6:
+					_box(st, at + Vector3(-len * 0.33 + k2 * len * 0.132, 2.5, pz), Vector3(0.25, 3.4, 0.25), yaw, METAL)
+			for tr in 2:
+				var tz := -4.0 + tr * 8.0 + (ps.z - 30.0) * 0.0
+				for rz: float in [-0.72, 0.72]:
+					_box(st, at + Vector3(0, -0.05, tz + rz), Vector3(ps.x, 0.12, 0.08), yaw, Color(0.45, 0.42, 0.4))
+				for k3 in int(ps.x / 1.2):
+					_box(st, at + Vector3(-ps.x * 0.5 + k3 * 1.2, -0.12, tz), Vector3(0.25, 0.08, 2.4), yaw, Color(0.28, 0.2, 0.14))
 		"container":
 			var cc: Color = [Color(0.45, 0.16, 0.1), Color(0.12, 0.25, 0.38), Color(0.35, 0.36, 0.3)][absi(hash(at)) % 3]
 			_box(st, at + Vector3(0, 1.3, 0), Vector3(6.0, 2.6, 2.4), yaw, cc)

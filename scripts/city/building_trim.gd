@@ -28,6 +28,9 @@ static func boxes(centre: Vector3, size: Vector3, tint: Color, seed_value: int, 
 	if bool(spec.get("row", false)):
 		_row(out, centre, size, tint, rng, style, spec)
 		return out
+	if spec.has("landmark"):
+		_landmark(out, centre, size, tint, rng, spec)
+		return out
 	var w := size.x
 	var d := size.z
 	var h := size.y
@@ -262,6 +265,51 @@ static func _row(out: Array, centre: Vector3, size: Vector3, tint: Color, rng: R
 		u += w
 	# The back: pipes and boxes (and a fire escape on some brick backs).
 	_life(out, centre, size, tint, rng, style, Color(), [back])
+
+
+## The shopping centre and the station: their names big and lit.
+static func _landmark(out: Array, centre: Vector3, size: Vector3, tint: Color, rng: RandomNumberGenerator, spec: Dictionary) -> void:
+	var faces := [Vector3(0, 0, -1), Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(1, 0, 0)]
+	var name := str(spec.get("name", ""))
+	var h := size.y
+	# Parapet all round.
+	for f: Vector3 in faces:
+		var fx := absf(f.z) > 0.5
+		var fl := size.x if fx else size.z
+		var c := centre + Vector3(f.x * (size.x * 0.5 - 0.2), h + 0.6, f.z * (size.z * 0.5 - 0.2))
+		out.append({"c": c, "s": Vector3(fl, 1.2, 0.4) if fx else Vector3(0.4, 1.2, fl), "col": tint * 0.85, "solid": true})
+	if spec["landmark"] == "mall":
+		for f: Vector3 in faces:
+			var fx := absf(f.z) > 0.5
+			var fl := size.x if fx else size.z
+			var t := Vector3(-f.z, 0, f.x)
+			# A glazed ground floor all along, lit inside.
+			var glass := Color(1.0, 0.95, 0.85, 0.5)
+			_on_face(out, centre, size, f, 0.0, 2.2, 0.04, fl * 0.92, 4.0, 0.08, glass, true)
+			# The entrance: a tall glass box under a canopy, the name above.
+			_on_face(out, centre, size, f, 0.0, 3.6, 0.6, 12.0, 7.0, 1.2, glass, true)
+			_on_face(out, centre, size, f, 0.0, 7.4, 2.6, 16.0, 0.35, 5.0, Color(0.85, 0.86, 0.88))
+			var sc := centre + f * ((size.z if fx else size.x) * 0.5 + 0.25) + Vector3.UP * (h - 2.2)
+			out.append({"sign": name, "c": sc, "w": minf(fl * 0.6, 24.0), "h": 2.4, "n": f, "t": t})
+			for px: float in [-7.0, 7.0]:
+				_on_face(out, centre, size, f, px, 3.6, 2.6, 0.4, 7.2, 0.4, Color(0.6, 0.62, 0.66))
+		_roof_life(out, centre + Vector3(0, h, 0), size, rng)
+	else:
+		var f2: Vector3 = spec.get("front", Vector3(0, 0, -1))
+		var fx2 := absf(f2.z) > 0.5
+		var fl2 := size.x if fx2 else size.z
+		var t2 := Vector3(-f2.z, 0, f2.x)
+		var glass2 := Color(1.0, 0.92, 0.75, 0.5)
+		_on_face(out, centre, size, f2, 0.0, 2.6, 0.05, 14.0, 5.0, 0.1, glass2, true)
+		_on_face(out, centre, size, f2, 0.0, 5.4, 2.0, 18.0, 0.3, 4.0, Color(0.15, 0.16, 0.18))
+		var sc2 := centre + f2 * ((size.z if fx2 else size.x) * 0.5 + 0.25) + Vector3.UP * (h - 1.6)
+		out.append({"sign": name, "c": sc2, "w": minf(fl2 * 0.5, 18.0), "h": 2.0, "n": f2, "t": t2})
+		# A clock face up on the front.
+		_on_face(out, centre, size, f2, fl2 * 0.35, h - 1.8, 0.15, 1.8, 1.8, 0.2, Color(0.95, 0.94, 0.88), true)
+		_on_face(out, centre, size, f2, fl2 * 0.35, h - 1.6, 0.27, 0.08, 0.7, 0.04, Color(0.05, 0.05, 0.05))
+		_on_face(out, centre, size, f2, fl2 * 0.35 + 0.25, h - 1.8, 0.27, 0.5, 0.08, 0.04, Color(0.05, 0.05, 0.05))
+		# Gable-ish stepped top.
+		_on_face(out, centre, size, f2, 0.0, h + 1.5, 0.0, 10.0, 3.0, 0.4, tint * 0.9)
 
 
 ## One shop unit: fascia with its name (atlas sign), glass front lit from

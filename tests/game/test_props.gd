@@ -39,7 +39,14 @@ func test_a_blow_fells_a_tree() -> void:
 	var pos: Vector3 = f[2]["pos"]
 	var body := ch.get_node("PropBody") as PropBody
 	var shapes := body.get_child_count()
-	var n := body.smash(pos + Vector3.UP, 0.5, Vector3(6, 0, 0), 1)
+	# Push it toward the nearest road (a kerbside tree on a narrow British
+	# pavement pushed the other way just leans on the shopfront).
+	var lx := fposmod(pos.x, CityGen.CHUNK)
+	var lz := fposmod(pos.z, CityGen.CHUNK)
+	var dx := lx if lx < CityGen.CHUNK * 0.5 else lx - CityGen.CHUNK
+	var dz := lz if lz < CityGen.CHUNK * 0.5 else lz - CityGen.CHUNK
+	var push := Vector3(-signf(dx) * 6.0, 0, 0) if absf(dx) < absf(dz) else Vector3(0, 0, -signf(dz) * 6.0)
+	var n := body.smash(pos + Vector3.UP, 0.5, push, 1)
 	check(n == 1, "one thing broke")
 	var deb := body.last_debris
 	check(deb != null and deb.mass >= 100.0, "a heavy loose tree")

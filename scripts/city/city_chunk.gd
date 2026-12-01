@@ -28,10 +28,13 @@ func build() -> void:
 	add_child(ground)
 	var c := CityGen.CHUNK
 	var raise := CityGen.ROAD * 0.5
-	_slab(ground, o + Vector3(c * 0.5, -0.25, c * 0.5), Vector3(c, 0.5, c))
-	var lot_slab := _slab(ground, o + Vector3(c * 0.5, 0.075, c * 0.5), Vector3(c - raise * 2.0, 0.15, c - raise * 2.0))
-	if spec.get("kind", "") == "park":
-		lot_slab.material_override = _grass()
+	if spec.get("kind", "") == "water":
+		_river(ground, o)
+	else:
+		_slab(ground, o + Vector3(c * 0.5, -0.25, c * 0.5), Vector3(c, 0.5, c))
+		var lot_slab := _slab(ground, o + Vector3(c * 0.5, 0.075, c * 0.5), Vector3(c - raise * 2.0, 0.15, c - raise * 2.0))
+		if spec.get("kind", "") == "park" or spec.get("kind_ground", "") == "park":
+			lot_slab.material_override = _grass()
 	if memory.has("broken"):
 		spec["broken"] = (memory["broken"] as Dictionary).duplicate()
 	var ruined: Dictionary = memory.get("ruined", {})
@@ -277,6 +280,65 @@ void fragment() {
 		_glow_mat = ShaderMaterial.new()
 		_glow_mat.shader = sh
 	return _glow_mat
+
+
+## A river block (the town plan's "~"): the roads and pavements round the
+## edge stay (between river blocks they are the bridges), the middle drops
+## to a riverbed under water inside stone embankments with railings.
+func _river(ground: StaticBody3D, o: Vector3) -> void:
+	var c := CityGen.CHUNK
+	var raise := CityGen.ROAD * 0.5
+	var inner := raise + CityGen.PAVEMENT
+	# Road ring.
+	_slab(ground, o + Vector3(c * 0.5, -0.25, raise * 0.5), Vector3(c, 0.5, raise))
+	_slab(ground, o + Vector3(c * 0.5, -0.25, c - raise * 0.5), Vector3(c, 0.5, raise))
+	_slab(ground, o + Vector3(raise * 0.5, -0.25, c * 0.5), Vector3(raise, 0.5, c - raise * 2.0))
+	_slab(ground, o + Vector3(c - raise * 0.5, -0.25, c * 0.5), Vector3(raise, 0.5, c - raise * 2.0))
+	# Pavement ring (raised like every block's).
+	var pw := CityGen.PAVEMENT
+	_slab(ground, o + Vector3(c * 0.5, 0.0, raise + pw * 0.5), Vector3(c - raise * 2.0, 0.3, pw))
+	_slab(ground, o + Vector3(c * 0.5, 0.0, c - raise - pw * 0.5), Vector3(c - raise * 2.0, 0.3, pw))
+	_slab(ground, o + Vector3(raise + pw * 0.5, 0.0, c * 0.5), Vector3(pw, 0.3, c - inner * 2.0))
+	_slab(ground, o + Vector3(c - raise - pw * 0.5, 0.0, c * 0.5), Vector3(pw, 0.3, c - inner * 2.0))
+	# Riverbed and water.
+	var w := c - inner * 2.0
+	_slab(ground, o + Vector3(c * 0.5, -3.25, c * 0.5), Vector3(w, 0.5, w))
+	var water := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(w, w)
+	water.mesh = pm
+	water.material_override = StreetProps.materials()[1]
+	water.position = o + Vector3(c * 0.5, -1.3, c * 0.5)
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(water)
+	# Embankment walls down to the bed, railings along the top.
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.55, 0.52, 0.47)
+	stone.roughness = 0.95
+	var rail := StandardMaterial3D.new()
+	rail.albedo_color = Color(0.08, 0.09, 0.1)
+	rail.metallic = 0.6
+	for side in 4:
+		var along_x := side < 2
+		var off := inner + 0.25 if side % 2 == 0 else c - inner - 0.25
+		var centre := o + (Vector3(c * 0.5, -1.45, off) if along_x else Vector3(off, -1.45, c * 0.5))
+		var size := Vector3(w + 0.5, 3.4, 0.5) if along_x else Vector3(0.5, 3.4, w + 0.5)
+		var wall := _slab(ground, centre, size)
+		wall.material_override = stone
+		var rc := centre + Vector3(0, 2.6, 0) - (Vector3(0, 0, 0.0))
+		var rm := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(size.x, 0.06, 0.06) if along_x else Vector3(0.06, 0.06, size.z)
+		rm.mesh = bm
+		rm.material_override = rail
+		rm.position = rc
+		add_child(rm)
+		var rail_cs := CollisionShape3D.new()
+		var rb := BoxShape3D.new()
+		rb.size = Vector3(size.x, 1.0, 0.1) if along_x else Vector3(0.1, 1.0, size.z)
+		rail_cs.shape = rb
+		ground.add_child(rail_cs)
+		rail_cs.global_position = centre + Vector3(0, 2.2, 0)
 
 
 static var _grass_mat: ShaderMaterial
