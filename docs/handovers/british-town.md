@@ -9,7 +9,7 @@ Your notes:
 All four are in this build.
 
 ## Get it
-The zip sent with this page, `Infringe-windows-0.0.1-<commit>.zip` (the CI artifact `Infringe-windows` on the PR has the same build). Unzip it and run `Infringe.exe`. The source is on the branch `claude/determined-mendel-lgrxjy`.
+The zip sent with this page, `Infringe-windows-0.0.1-d2f5779.zip` (the CI artifact `Infringe-windows` on the PR has the same build). Unzip it and run `Infringe.exe`. The source is on the branch `claude/determined-mendel-lgrxjy`.
 
 ## The town
 - **British proportions.**
@@ -89,8 +89,14 @@ Your note: "what's with all this empty space?" (the middle of every block behind
   - SWAT and soldiers hold out longer; gang members break sooner.
 - **They throw themselves aside** from a car flying at them (thrown or wrecked).
 
+## Also fixed
+- **Buildings now come all the way down.** Rubble from a smashed ground floor could freeze under a building and hold the whole thing up a couple of metres. Falling floors now crush through what they land on and pancake to the ground.
+- **The rival only throws cars it can reach.** It used to walk at the back wall of a terrace for a car parked behind it.
+- **People don't get stuck half-up.** Someone left perched on a car or slumped against a wall now stands up where they are.
+- **A mugger no longer takes cover from the person he's robbing.** Officers only hide from people who can shoot back.
+
 ## What to try
-1. **The town.** Start aboard, descend, and walk the high street. Read the shop names.
+1. **The town.** Start aboard, descend, and walk the high street. Read the shop names. Fly up and look into the back of a block: gardens, alleys, allotments, garages, car parks.
 2. **The map.** Fly up high (double-tap jump) and look for the river, the station and the shopping centre. The centre's name is lit at night (F1 > World > Time of day > Night).
 3. **Vehicles.** Watch the traffic, then punch and throw a few different kinds.
 4. **Civilians fleeing.** Punch someone in a busy part of the high street. Watch where people run: down the street, into shops, looking back. Then run round in front of a fleeing group.
@@ -101,7 +107,7 @@ Your note: "what's with all this empty space?" (the middle of every block behind
 6. **Performance (F3).** Watch the numbers on the high street and in a gunfight with 6+ officers. The cover search is light (a few rays per officer every second or two), but your numbers are what count.
 
 ## What to send back
-- **The town:** does it read as a British town? Which shop names land, and which don't? What's missing (interiors, more shop types, chain-parody names, a market)?
+- **The town:** does it read as a British town? Which shop names land, and which don't? Do the backs of the blocks feel full enough now? What's missing (interiors, more shop types, chain-parody names, a market)?
 - **The map:** is 4 × 4 km big enough, and does the layout work? You can redraw `data/map/town.json` yourself if you want a different town.
 - **Vehicles:** do they look right? Anything you want added (motorbikes, a tram, scaffold lorries, ice-cream vans)?
 - **Civilians:** does the fleeing look believable? Too many hiding? Too much tripping?
