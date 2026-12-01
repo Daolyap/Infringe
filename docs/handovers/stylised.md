@@ -3,7 +3,7 @@
 You chose stylised 3D. I took **ink** as the base: soft bands of light and inked outlines, with blood kept full red. It suits the "grounded and brutal" brief (comic-book violence, as in The Boys) and keeps wounds readable. Pixel stays available as an option. You said you're not home, so this is ready for whenever you are.
 
 ## Get it
-The zip sent with this page (`Infringe-windows-0.0.1-<commit>.zip`): unzip it and run `Infringe.exe`. It is also on the branch `claude/determined-mendel-lgrxjy`.
+The zip sent with this page (`Infringe-windows-0.0.1-d9e4edb.zip`): unzip it and run `Infringe.exe`. It is also on the branch `claude/determined-mendel-lgrxjy`.
 
 ## What changed
 - **The look is part of the game now, not a test overlay:**
