@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash", "city_inside"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash", "city_inside", "lineup"]
 
 
 static func names() -> PackedStringArray:
@@ -871,6 +871,25 @@ static func build(scenario: String, root: Node) -> Callable:
 		r.head.rotation.x = deg_to_rad(-8.0)
 		main.perf.visible = true
 		return Callable()
+	if scenario == "lineup":
+		# Look checks: three cars and four people side by side on the gore
+		# pad, at eye level 6 m off (pixel detail on vehicles and clothes).
+		var padl := (main.world as TestRange).get_node("GorePad") as GorePad
+		var cl := TestRange.GORE_PAD + Vector3(0, 0.1, 0)
+		var kinds := ["hatch", "police", "van"]
+		for i in 3:
+			var car := Vehicles.make(kinds[i], i * 3)
+			car.transform = Transform3D(Basis(Vector3.UP, PI * 0.5), cl + Vector3(-5.5 + i * 2.6, 0.05, -3.5))
+			main.world.add_child(car)
+		for i in 4:
+			var who2 := padl.spawn_person(Transform3D(Basis(Vector3.UP, 0.0), cl + Vector3(-2.4 + i * 1.6, 0, 0.5)))
+			who2.set_meta("role", "civilian")
+		var close := OS.get_environment("CLOSE") != ""
+		return func(_t: float) -> void:
+			r.global_position = cl + (Vector3(-1.5, 0, 0.0) if close else Vector3(0, 0, 5.5))
+			r.velocity = Vector3.ZERO
+			r.rotation.y = 0.35 if close else 0.0
+			r.head.rotation.x = deg_to_rad(-14.0 if close else -6.0)
 	if scenario == "baked":
 		# Left pair: baked corpses (static meshes). Right pair: live frozen ragdolls.
 		var pad8 := (main.world as TestRange).get_node("GorePad") as GorePad

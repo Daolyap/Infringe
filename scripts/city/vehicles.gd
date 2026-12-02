@@ -80,6 +80,7 @@ static func make(kind: String, paint := -1) -> RigidBody3D:
 		car.add_child(inst)
 		if paint >= 0:
 			_repaint(inst, paint)
+		_detail(inst)
 		var wl: Array = []
 		for n in inst.find_children("wheel_*", "Node3D", true, false):
 			wl.append(n)
@@ -106,6 +107,52 @@ static func _repaint(root: Node, paint: int) -> void:
 			var sm := mi.mesh.surface_get_material(i)
 			if sm and sm.resource_name == "paint":
 				mi.set_surface_override_material(i, _paints[paint % _paints.size()])
+
+
+## Swap each part's material for the vehicle shader (the same colour, metal
+## and gloss) so pixel-art mode can lay the authored detail for its kind on
+## it: paint, glass, tyre, chrome. Cached per source material.
+static var _detailed: Dictionary = {}
+const TILES := {"paint": 0, "glass": 1, "tyre": 2, "chrome": 3, "rim": 3, "trim": 0, "grey": 0, "white": 0}
+
+
+static func _detail(root: Node) -> void:
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var src := mi.get_surface_override_material(i)
+			var nm := ""
+			var base := mi.mesh.surface_get_material(i)
+			if base:
+				nm = base.resource_name
+			if src == null:
+				src = base
+			var sm := src as StandardMaterial3D
+			if sm == null:
+				continue
+			mi.set_surface_override_material(i, detail_material(sm, nm))
+
+
+static func detail_material(sm: StandardMaterial3D, kind: String) -> Material:
+	var key := sm.get_instance_id()
+	if _detailed.has(key):
+		return _detailed[key]
+	if sm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		_detailed[key] = sm
+		return sm
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/vehicle.gdshader")
+	m.set_shader_parameter("albedo", sm.albedo_color)
+	m.set_shader_parameter("metallic", sm.metallic)
+	m.set_shader_parameter("roughness", sm.roughness)
+	if sm.emission_enabled:
+		m.set_shader_parameter("emission", sm.emission)
+		m.set_shader_parameter("emission_k", sm.emission_energy_multiplier)
+	m.set_shader_parameter("tile", int(TILES.get(kind, -1)))
+	_detailed[key] = m
+	return m
 
 
 ## Turn the wheels for `dist` metres travelled.

@@ -27,8 +27,9 @@ pal({
   e: "#2d2a30",                                            // reveal shadow
   b: "#a88d64", y: "#c9ad7e", Y: "#ddc596",                // sand: wet, dry, sunlit
   S: "#1d4652", Q: "#2a6370", K: "#4a8c92", E: "#b4dcd6",   // sea: deep -> foam
+  "0": "#404040", "6": "#666666", "7": "#7a7a7a", "8": "#8c8c8c", "9": "#a8a8a8", // detail greys (x2 multiply, 128 = 1)
 })
-ramps("qrRs", "mM", "nNwW", "oO", "gGhH", "zZ", "pPlL", "aAiI", "xXj", "dDtT", "12345", "uU", "byY", "SQKE")
+ramps("qrRs", "mM", "nNwW", "oO", "gGhH", "zZ", "pPlL", "aAiI", "xXj", "dDtT", "12345", "uU", "byY", "SQKE", "06789")
 
 // ---- helpers -------------------------------------------------------------
 
@@ -297,4 +298,60 @@ sprite("sea", { w: 32, h: 32 }, (c) => {
       if ((x + r * 3) % 9 === 0) c.px(x, (y + 31) % 32, "K")
     }
   c.px(5, 3, "E"); c.px(21, 13, "E"); c.px(12, 26, "E")
+})
+
+
+// ---- vehicles: multiplicative detail (grey: #808080 leaves the colour) ---
+// Projected in the car's own space at 16 px/m (2 m a tile): the game
+// multiplies the material's colour by 2x this, in pixel-art mode only.
+
+// Paint: a door seam, a swage crease along the side, a handle. (Flake
+// speckle read as mould spots at 16 px/m.)
+sprite("car_paint", { w: 32, h: 32 }, (c) => {
+  c.rect(0, 0, 32, 32, "8")
+  c.vline(15, 0, 32, "0")                                 // door shut line
+  c.vline(16, 0, 32, "9")                                 // its lit edge
+  c.hline(0, 11, 32, "9")                                 // swage line catching the light
+  c.hline(0, 12, 32, "7")
+  c.rect(20, 17, 3, 1, "6")                               // a door handle
+})
+
+// Glass: dark with two clean diagonal glints.
+sprite("car_glass", { w: 32, h: 32 }, (c) => {
+  c.rect(0, 0, 32, 32, "7")
+  for (let y = 0; y < 32; y++)
+    for (let x = 0; x < 32; x++) {
+      const d = (x + y) % 32
+      if (d >= 6 && d < 9) c.px(x, y, "9")
+      if (d === 12) c.px(x, y, "9")
+    }
+})
+
+// Tyre: tread blocks.
+sprite("car_tyre", { w: 32, h: 32 }, (c) => {
+  c.rect(0, 0, 32, 32, "8")
+  for (let y = 0; y < 32; y += 4)
+    for (let x = (y / 4) % 2 * 2; x < 32; x += 4) c.rect(x, y, 2, 2, "6")
+})
+
+// Chrome and rims: bright with dark banding.
+sprite("car_chrome", { w: 32, h: 32 }, (c) => {
+  c.rect(0, 0, 32, 32, "9")
+  for (let y = 0; y < 32; y += 6) c.hline(0, y, 32, "6")
+  for (let y = 2; y < 32; y += 6) c.hline(0, y, 32, "8")
+})
+
+
+// ---- people: cloth detail (multiplicative, like the vehicles) -----------
+// Folds and weave for clothes, tiled over the body's UVs in pixel mode.
+sprite("cloth", { w: 32, h: 32 }, (c) => {
+  c.rect(0, 0, 32, 32, "8")
+  for (let y = 0; y < 32; y += 2)
+    for (let x = (y / 2) % 2; x < 32; x += 2) c.px(x, y, "7")    // weave
+  // Two soft folds: a lit ridge over a shadowed crease.
+  for (const [x0, y0] of [[4, 3], [18, 17]]) {
+    c.line(x0, y0, x0 + 8, y0 + 10, "9")
+    c.line(x0 + 1, y0, x0 + 9, y0 + 10, "6")
+  }
+  c.hline(0, 30, 32, "7")                                  // a seam
 })

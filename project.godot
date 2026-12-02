@@ -69,6 +69,10 @@ px_pavement={
 "type": "sampler2D",
 "value": "res://assets/pixel/pavement.png"
 }
+px_vehicle={
+"type": "sampler2D",
+"value": "res://assets/pixel/vehicle.png"
+}
 px_sand={
 "type": "sampler2D",
 "value": "res://assets/pixel/sand.png"

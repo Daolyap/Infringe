@@ -12,6 +12,8 @@ uniform bool has_normal = false;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float roughness_base = 0.6;
 uniform bool is_cloth = false;
+global uniform float pixel_art;
+global uniform sampler2D px_vehicle : filter_nearest_mipmap_anisotropic, repeat_enable;
 uniform bool alpha_clip = false;
 // Wounds in this mesh's model space: xyz = centre, w = radius (m).
 uniform vec4 wounds[16];
@@ -39,6 +41,17 @@ void fragment() {
 		discard;
 	}
 	vec3 col = base.rgb;
+	if (pixel_art > 0.5) {
+		// Pixel art: colours snap to a few tones per channel (sRGB-ish) and
+		// clothes take the authored fold/weave detail (tile 4 of px_vehicle).
+		vec3 g = pow(col, vec3(1.0 / 2.2));
+		g = floor(g * 9.0 + 0.5) / 9.0;
+		col = pow(g, vec3(2.2));
+		if (is_cloth) {
+			vec2 cell = fract(UV * 6.0);
+			col *= texture(px_vehicle, vec2((cell.x + 4.0) * 0.2, cell.y)).rgb * 2.0;
+		}
+	}
 	if (tallyman > 0.5 && !is_cloth) {
 		// Pallid, waxy, faintly yellowed: meat kept warm, not alive.
 		float l = dot(col, vec3(0.3, 0.55, 0.15));

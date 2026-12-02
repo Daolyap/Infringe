@@ -21,5 +21,10 @@ blood = Image.new("RGBA", (128, 32), (0, 0, 0, 0))
 for i in range(4):
     blood.paste(Image.open(os.path.join(sprites, "blood_%d.png" % i)).convert("RGBA"), (i * 32, 0))
 blood.save(os.path.join(dst, "blood.png"))
+# Detail tiles, side by side (car paint, glass, tyre, chrome; cloth): 160 x 32.
+veh = Image.new("RGBA", (160, 32), (128, 128, 128, 255))
+for i, n in enumerate(["car_paint", "car_glass", "car_tyre", "car_chrome", "cloth"]):
+    veh.paste(Image.open(os.path.join(sprites, n + ".png")).convert("RGBA"), (i * 32, 0))
+veh.save(os.path.join(dst, "vehicle.png"))
 shutil.copy(os.path.join(src, "signs", "signs.png"), os.path.join(dst, "signs.png"))
 print("pixel assets ->", dst)
