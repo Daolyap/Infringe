@@ -1107,7 +1107,7 @@ func make_still() -> bool:
 		return false
 	# In the skeleton's space: the wound shader places wounds in model space.
 	var space: Transform3D = (visuals[0]["skeleton"] as Node3D).global_transform
-	var mi := CorpseKeeper.posed_mesh(self, space)
+	var mi := CorpseKeeper.posed_mesh(self, space, false)
 	if mi == null:
 		return false
 	still_view = mi

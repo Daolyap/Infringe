@@ -81,7 +81,7 @@
 		"corpse_hard_cap_k": 3.0,
 		"corpse_restores_per_check": 2,
 		"corpse_hard_cap_min": 40,
-		"stills_per_check": 2,
+		"stills_per_check": 1,
 		"still_shadow_m": 20.0,
 		"corpse_static": 1.0,
 		"anim_near_m": 22.0,

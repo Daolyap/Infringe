@@ -78,7 +78,9 @@ func _prof_physics_process(dt: float) -> void:
 		if over - done <= 0 or done >= per:
 			break
 		if r.segment_position("torso_lower").distance_to(eye) > far_m:
+			var t3 := Prof.t0()
 			bake(r)
+			Prof.add("ck.bake", t3)
 			done += 1
 	# Hard cap: if far too many lie near you, the farthest go anyway.
 	var hard := maxi(int(Tuning.number("lod.budget.corpse.frozen", 24) * Tuning.number("lod.corpse_hard_cap_k", 3.0)),
@@ -97,16 +99,24 @@ func _prof_physics_process(dt: float) -> void:
 	for r in frozen:
 		if stills >= int(Tuning.number("lod.stills_per_check", 2)):
 			break
-		if is_instance_valid(r) and not r.is_queued_for_deletion() and r.still_view == null and r.make_still():
-			stills += 1
+		if is_instance_valid(r) and not r.is_queued_for_deletion() and r.still_view == null:
+			var t0 := Prof.t0()
+			var ok := r.make_still()
+			Prof.add("ck.make_still", t0)
+			if ok:
+				stills += 1
 	# Settled corpses cast shadows only up close (a shadow costs a draw per cascade).
 	var sh_m := Tuning.number("lod.still_shadow_m", 20.0)
 	for r in frozen:
 		if is_instance_valid(r) and r.still_view:
 			var near := r.still_view.global_position.distance_to(eye) < sh_m or r.segment_position("torso_lower").distance_to(eye) < sh_m
 			r.still_view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var t1 := Prof.t0()
 	_restore_near(eye)
+	Prof.add("ck.restore", t1)
+	var t2 := Prof.t0()
 	_shadows()
+	Prof.add("ck.shadows", t2)
 	var too_many := _baked.size() - int(Tuning.number("lod.budget.corpse.baked", 400))
 	for i in maxi(too_many, 0):
 		var b: Node3D = _baked.pop_front()
@@ -152,7 +162,7 @@ func bake(r: Ragdoll) -> Node3D:
 ## The body as it lies now, as ONE static mesh (one surface per material,
 ## distance LODs) in the space of `space` (world transform). Uses the body's
 ## own materials, so wounds and blood age keep updating. Null if nothing shows.
-static func posed_mesh(r: Ragdoll, space: Transform3D) -> MeshInstance3D:
+static func posed_mesh(r: Ragdoll, space: Transform3D, lods := true) -> MeshInstance3D:
 	# Pieces of the same look (texture, cloth/clip flags, shader) share ONE
 	# material carrying every wound on the body in this mesh's space (the
 	# wound shader works in model space): ~40 surfaces become ~8.
@@ -201,7 +211,8 @@ static func posed_mesh(r: Ragdoll, space: Transform3D) -> MeshInstance3D:
 		var st: SurfaceTool = merged[m]
 		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
 		mats.append(m)
-	im.generate_lods(25.0, 60.0, [])
+	if lods:
+		im.generate_lods(25.0, 60.0, [])  # costly: only for bakes seen from afar
 	var out := MeshInstance3D.new()
 	out.name = "Mesh"
 	out.mesh = im.get_mesh()
