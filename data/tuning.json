@@ -680,5 +680,9 @@
 		"max_per_burst": 160,
 		"life_s": 7.0,
 		"far_m": 120.0
+	},
+	"interior": {
+		"_doc": "Walk-in rooms: fill = how much each surface lights itself (the ceiling panels' even light), no point lights.",
+		"fill": 0.35
 	}
 }

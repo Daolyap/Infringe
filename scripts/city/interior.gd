@@ -132,12 +132,28 @@ func _build(inside: Array, main_cs: CollisionShape3D, occluder: OccluderInstance
 	var mi := MeshInstance3D.new()
 	mi.name = "Rooms"
 	mi.mesh = _st.commit()
-	mi.material_override = StreetProps.materials()[0]
+	mi.material_override = room_material()
 	mi.visibility_range_end = 70.0
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	mi.global_transform = Transform3D.IDENTITY
 	_st = null
+
+
+static var _room_mat: ShaderMaterial
+
+
+## The props' vertex-colour material plus an even fill (`interior.fill`):
+## rooms lit evenly by their ceiling panels, no point-light rings.
+static func room_material() -> ShaderMaterial:
+	if _room_mat == null:
+		var base := StreetProps.materials()[0] as ShaderMaterial
+		var sh := Shader.new()
+		sh.code = base.shader.code.replace("\tALBEDO = c;", "\tALBEDO = c;\n\tEMISSION += c * room_fill;").replace("varying vec3 wp;", "uniform float room_fill = 0.35;\nvarying vec3 wp;")
+		_room_mat = ShaderMaterial.new()
+		_room_mat.shader = sh
+		_room_mat.set_shader_parameter("room_fill", Tuning.number("interior.fill", 0.35))
+	return _room_mat
 
 
 # --- Placement helpers (t along the front, f toward the street, y up) -------
@@ -456,19 +472,8 @@ func _process(dt: float) -> void:
 
 
 func _staff() -> void:
-	# The rooms' lights (only near: hundreds of rooms stand in a town).
-	for r: Dictionary in rooms:
-		var l := OmniLight3D.new()
-		l.light_color = Color(1.0, 0.85, 0.62) if r["cat"] != "arcade" else Color(0.8, 0.4, 1.0)
-		# Even light through the room: no distance fall-off and a range well
-		# past the walls (a fall-off drew rings on the walls in the banded looks).
-		l.light_energy = 0.9
-		l.omni_range = float(r["light_range"]) * 2.8
-		l.omni_attenuation = 0.0
-		l.shadow_enabled = false
-		add_child(l)
-		l.global_position = r["light"]
-		_lights.append(l)
+	# No point lights: the room is lit evenly by its material's fill (a
+	# light's fall-off drew rings on the walls in the banded looks).
 	var city := get_tree().get_first_node_in_group("city") as City
 	var parent: Node = city if city else get_parent()
 	var space := building.get_world_3d().direct_space_state
