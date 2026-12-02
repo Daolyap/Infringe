@@ -135,6 +135,9 @@ func _ready() -> void:
 	var rivals := RivalDirector.new()
 	rivals.name = "RivalDirector"
 	add_child(rivals)
+	var clash := Clash.new()
+	clash.name = "Clash"
+	add_child(clash)
 	var burning := Burning.new()
 	burning.name = "Burning"
 	add_child(burning)

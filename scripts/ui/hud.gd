@@ -77,6 +77,9 @@ func _process(dt: float) -> void:
 		var rd := get_tree().get_first_node_in_group("rival_director") as RivalDirector
 		if rd and rd.can_absorb(player as Node3D):
 			prompt = "E  Absorb its power"
+		var cl := get_tree().get_first_node_in_group("clash") as Clash
+		if cl and cl.target(player as Reaper) != null:
+			prompt = "E  Takedown"
 	_sub_t = maxf(0.0, _sub_t - dt)
 	_sub_age += dt
 	var h := _health()
@@ -127,6 +130,7 @@ func _draw_hud() -> void:
 	if prompt != "":
 		_draw_prompt(s, font)
 	_draw_rival(s, font)
+	_draw_clash(s, font)
 	# Health.
 	var h := _health()
 	if h >= 0.0:
@@ -178,6 +182,25 @@ func _draw_rival(s: Vector2, font: Font) -> void:
 		_c.draw_rect(qb.grow(3), Color(0, 0, 0, 0.7))
 		_c.draw_rect(Rect2(qb.position, Vector2(qb.size.x * r.qte_progress(), qb.size.y)), Color(1.0, 0.85, 0.3, 0.95))
 		_text(font, "MASH  E  TO BREAK FREE", c + jit + Vector2(0, -12), 20, Color(1, 0.92, 0.6, 1.0))
+
+
+## A Clash's quick-time prompt: a big key cap at the centre with a ring
+## closing round it (the time left), what it does underneath.
+func _draw_clash(s: Vector2, font: Font) -> void:
+	var cl := get_tree().get_first_node_in_group("clash") as Clash
+	if cl == null or cl.prompt_key == "":
+		return
+	var c := s * 0.5 + Vector2(0, -40)
+	var left := cl.prompt_left()
+	var pulse := 1.0 + 0.06 * sin(Time.get_ticks_msec() * 0.03)
+	var w := (64.0 if cl.prompt_key.length() <= 3 else 110.0) * pulse
+	var r := Rect2(c - Vector2(w, 64.0 * pulse) * 0.5, Vector2(w, 64.0 * pulse))
+	_c.draw_circle(c, 70.0, Color(0, 0, 0, 0.35))
+	_c.draw_arc(c, 62.0, -PI * 0.5, -PI * 0.5 + TAU * left, 64, Color(1.0, 0.82, 0.3, 0.95), 6.0)
+	_c.draw_rect(r, Color(0.08, 0.06, 0.04, 0.9))
+	_c.draw_rect(r, Color(1.0, 0.82, 0.3, 1.0), false, 3.0)
+	_text(font, cl.prompt_key, c + Vector2(0, 10), 26, Color(1.0, 0.92, 0.7, 1.0))
+	_text(font, cl.prompt_text, c + Vector2(0, 100), 24, Color(1.0, 0.92, 0.7, 1.0))
 
 
 ## The key prompt: a teal key cap and what it does, under the crosshair.

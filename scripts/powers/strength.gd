@@ -345,7 +345,7 @@ func _on_land(speed: float) -> void:
 
 
 ## People and things around `centre` take a blast that falls off with distance.
-func shockwave(centre: Vector3, speed: float, scale: float) -> void:
+func shockwave(centre: Vector3, speed: float, scale: float, spare: Ragdoll = null) -> void:
 	var radius := (Tuning.number("strength.slam_radius", 3.0) + speed * 0.08) * sqrt(scale)
 	var peak := speed * Tuning.number("strength.slam_j_per_mps", 300.0) * scale
 	reaper.add_shake(0.04 * scale + speed * 0.0015 * scale)
@@ -382,6 +382,8 @@ func shockwave(centre: Vector3, speed: float, scale: float) -> void:
 			rb.sleeping = false
 			rb.apply_central_impulse((off.normalized() + Vector3.UP * 0.6).normalized() * peak * k * 0.25)
 	for r: Ragdoll in nearest:
+		if r == spare:
+			continue
 		var sb: SegmentBody = nearest[r][0]
 		var d: float = nearest[r][1]
 		var k := pow(clampf(1.0 - d / radius, 0.0, 1.0), 2.0)

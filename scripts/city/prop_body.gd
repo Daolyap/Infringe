@@ -25,8 +25,8 @@ func smash(at: Vector3, radius: float, push: Vector3, max_items := 3) -> int:
 				continue
 			var it: Dictionary = list[i]
 			var typ := StreetProps.type_of(key, it)
-			if not StreetProps.MASS.has(typ):
-				continue
+			if float(StreetProps.MASS.get(typ, 0.0)) <= 0.0:
+				continue  # flat things (lawns, lines, bays, manholes) don't break off
 			var p: Vector3 = it["pos"]
 			var d := Vector2(p.x - at.x, p.z - at.z).length() - float(StreetProps.REACH.get(typ, 0.5))
 			if d < radius and absf(at.y - p.y) < 8.0:

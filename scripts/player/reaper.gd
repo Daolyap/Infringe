@@ -89,6 +89,9 @@ var _dodge_roll := 0.0
 ## Held by a rival (its grab): you don't move yourself (it places you), you
 ## can look, and every press of E counts toward breaking free (`mash`).
 var carried := false
+## This tick's intent before carried/restrained/down filtered it (a Clash
+## reads its key prompts here while you're held).
+var raw_intent: Dictionary = {}
 var mash := 0
 var _use_was_held := false
 const POWERS := ["strength", "telekinesis", "beam", "laser", "frost", "lightning", "fire", "mind", "radiation", "poison"]
@@ -197,6 +200,7 @@ func _slide() -> void:
 
 func _physics_process(dt: float) -> void:
 	var it := read_intent()
+	raw_intent = it
 	if down:
 		it = {"look": it.get("look", Vector2.ZERO)}
 	if input_locked:

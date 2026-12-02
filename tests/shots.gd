@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash"]
 
 
 static func names() -> PackedStringArray:
@@ -356,6 +356,40 @@ static func build(scenario: String, root: Node) -> Callable:
 			return func(_t: float) -> void:
 				r.global_position = hold5
 				r.velocity = Vector3.ZERO
+		if scenario == "city_clash":
+			# A takedown: E on an open rival, prompts answered after a beat.
+			# CLASH=apex holds at the top (the RMB prompt up, the rival
+			# upside down); CLASH=impact answers it (the crater, it's down).
+			Tuning.set_value("traffic.cars", 0)
+			Tuning.set_value("rival.stalk_min_s", 30.0)
+			Tuning.set_value("rival.stalk_max_s", 30.0)
+			r.global_position = Vector3(City.START.x + 30.0, 0.1, 100.0)
+			r.rotation.y = -PI * 0.5
+			var rd8 := main.get_node("RivalDirector") as RivalDirector
+			rd8.active = Rival.spawn_rival(main.city, r.global_position + Vector3(2.5, 0.05, 0), "paragon")
+			var rv8 := rd8.active
+			rv8.ragdoll.home = Transform3D(Basis(Vector3.UP, -PI * 0.5), r.global_position + Vector3(2.5, 0.0, 0))
+			var cl8 := main.get_node("Clash") as Clash
+			var hold_apex := OS.get_environment("CLASH") != "impact"
+			var state8 := {"wait": 0, "last": ""}
+			var acts8 := {"LMB": "primary", "RMB": "secondary", "SPACE": "jump", "E": "use"}
+			return func(t: float) -> void:
+				for k8: String in acts8:
+					it[acts8[k8]] = false
+				if t < 0.0:
+					return
+				if t > 0.4 and not cl8.active() and int(state8["wait"]) == 0 and rv8.ragdoll.kinematic:
+					rv8.open_for(3.0)
+					state8["wait"] = 1
+					cl8.begin_piledriver(rv8)
+					return
+				if cl8.prompt_key != "" and cl8.prompt_key != str(state8["last"]):
+					state8["last"] = cl8.prompt_key
+					state8["wait"] = 1
+				if cl8.prompt_key != "":
+					state8["wait"] = int(state8["wait"]) + 1
+					if int(state8["wait"]) > 14 and not (hold_apex and cl8.prompt_key == "RMB"):
+						it[acts8[cl8.prompt_key]] = true
 		if scenario == "city_at":
 			# Hold a view anywhere: AT="x,y,z,yaw_deg,pitch_deg" (default: on
 			# the prom by the pier, looking out along the beach).

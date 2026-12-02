@@ -64,6 +64,7 @@ var _car: RigidBody3D = null  # being fetched/lifted
 var _thrown: Array = []       # [body, until, hit]
 var _carry: Dictionary = {}   # dir, t, dist, hits, speed, slow
 var _qte := 0.0
+var _immune_until := -1.0     # a Clash's slam: its own landing doesn't count again
 var _poise := 0.0
 var forced := ""              # the next attack, chosen from outside (debug menu, tests)
 var _slipped := false
@@ -145,8 +146,8 @@ func qte_progress() -> float:
 
 
 func _on_armoured_hit(seg: String, energy: float, p: Vector3) -> void:
-	if broken:
-		return
+	if broken or _t < _immune_until:
+		return  # (a Clash already counted this landing)
 	if scripted != "" and energy > 200.0:
 		scripted = ""  # you hit it: it's you it fights now
 		_to_stalk(0.2)
@@ -270,6 +271,7 @@ func _prof_physics_process(dt: float) -> void:
 		"lift": _lift_step(pl, dt)
 		"charge": _charge_step(pl, dt)
 		"carry": _carry_step(pl, dt)
+		"held": pass  # in a Clash: placed by it every tick
 		"open":
 			_walk(Vector3.ZERO, 0.0, dt, _flat_to(pl))
 			if _t > _open_until:
@@ -947,7 +949,14 @@ func _carry_step(pl: Reaper, dt: float) -> void:
 		or float(_carry["dist"]) > Tuning.number("rival.carry_m", 60.0) \
 		or int(_carry["hits"]) >= int(Tuning.number("rival.carry_walls", 3))
 	if done:
-		_hurl(pl, dir)
+		# Sometimes it leaps with you and pounds you into the street
+		# (a Clash: one prompt to reverse it); otherwise it hurls you on.
+		var clash := get_tree().get_first_node_in_group("clash") as Clash
+		if clash and not clash.active() and _rng.randf() < Tuning.number("rival.pound_chance", 0.45) and _open_sky(hold):
+			_release_player()
+			clash.begin_pound(self)
+		else:
+			_hurl(pl, dir)
 
 
 ## Anything you're driven into: buildings burst open, props and cars too.
@@ -1039,6 +1048,50 @@ func _hurl(pl: Reaper, dir: Vector3) -> void:
 	anim.play("throw", 0.6, "full", 0.05)
 	Sfx.at(self, "throw", ragdoll.segment_position("torso_upper"), {"pitch": 0.5, "volume_db": 6.0})
 	_to_stalk(0.8)
+
+
+## Nothing overhead for a leap (`clash.leap_h` up from `at`)?
+func _open_sky(at: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 2.5, at + Vector3.UP * (Tuning.number("clash.leap_h", 14.0) + 2.0), 1)
+	return ragdoll.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## A Clash has it (true) or lets it go (false).
+func hold_for_clash(on: bool) -> void:
+	_drop_car()
+	_hide_ring()
+	if on:
+		_carry = {}
+		_qte = 0.0
+		attack = ""
+		_set_mode("held")
+		_glow_want = 5.0
+	elif mode == "held":
+		_to_stalk(0.6)
+		# Back upright wherever it was left.
+		var o := ragdoll.home.origin
+		ragdoll.home = Transform3D(Basis(Vector3.UP, ragdoll.home.basis.get_euler().y), o)
+
+
+## A blow from a Clash: its pool takes it (no open bonus: the move is the
+## bonus); a broken rival
+## takes it for real, in the head.
+func clash_damage(j: float, at: Vector3) -> void:
+	if broken:
+		Conscience.blame(ragdoll)
+		ragdoll.take_hit("head" if ragdoll.bodies.has("head") else "torso_upper", j, true, at, Vector3.DOWN, Vector3.DOWN * 20.0)
+		return
+	health = maxf(0.0, health - j)
+	_immune_until = _t + 1.2
+	if health <= 0.0:
+		_break()
+
+
+## Open for `seconds` from now (0 closes it).
+func open_for(seconds: float) -> void:
+	_open_until = _t + seconds
+	if seconds > 0.0 and mode == "stalk":
+		_set_mode("open")
 
 
 func _release_player() -> void:
