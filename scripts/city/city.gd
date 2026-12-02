@@ -193,6 +193,9 @@ func _district(here: Vector2i) -> void:
 	if here == _last_block:
 		return
 	_last_block = here
+	if reserved(here):
+		_last_district = ""
+		return  # the range
 	var nm := gen.district_name(here.x, here.y)
 	if nm == "" or nm == _last_district:
 		return
