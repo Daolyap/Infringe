@@ -40,7 +40,7 @@ const REACH := {"tree": 0.5, "bench": 1.0, "bin": 0.4, "hydrant": 0.3, "shelter"
 	"beachhut": 1.2, "deckchair": 0.6, "windbreak": 1.2, "lifeguard": 1.0, "baytree": 0.5, "bikes": 1.2,
 	"boat": 4.0, "crates": 0.8, "pots": 0.6, "railing": 2.0}
 ## Paintwork for beach huts, boats and deckchair stripes.
-const PASTELS := [Color(0.85, 0.35, 0.4), Color(0.3, 0.55, 0.8), Color(0.95, 0.8, 0.3), Color(0.4, 0.7, 0.5),
+const PASTELS := [Color(0.85, 0.35, 0.4), Color(0.3, 0.55, 0.8), Color(0.95, 0.8, 0.3), Color(0.45, 0.75, 0.66),
 	Color(0.95, 0.6, 0.35), Color(0.6, 0.45, 0.75), Color(0.92, 0.92, 0.9), Color(0.25, 0.6, 0.65)]
 ## Bulbs: a vertex alpha below 0.5 glows (brighter at night).
 const BULB_A := 0.3
