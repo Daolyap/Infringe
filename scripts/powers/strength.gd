@@ -145,9 +145,7 @@ func punch(energy: float) -> bool:
 	elif col is RigidBody3D:
 		var rb := col as RigidBody3D
 		var building := rb.get_parent() as BenchBuilding
-		if building is ChunkedBuilding and energy >= Tuning.number("strength.shatter_j", 6000.0):
-			(building as ChunkedBuilding).smash_at(at, 0.8 + energy / 10000.0, dir * 8.0)
-		elif building and energy >= Tuning.number("strength.shatter_j", 6000.0):
+		if building and energy >= Tuning.number("strength.shatter_j", 6000.0):
 			building.shatter(rb, dir * 8.0)
 			building.call("_cascade")
 		else:
@@ -182,6 +180,11 @@ func grab() -> bool:
 		var torn := (t["collider"] as PropBody).rip(t["position"])
 		if torn:
 			t = {"collider": torn, "position": torn.global_position}
+	elif not t.is_empty() and t["collider"] is CityBuilding:
+		# Tear a lump out of the wall (the first grab breaks it into blocks).
+		var lump := (t["collider"] as CityBuilding).rip(t["position"])
+		if lump:
+			t = {"collider": lump, "position": lump.global_position}
 	if t.is_empty() or not (t["collider"] is RigidBody3D):
 		return false
 	var rb := t["collider"] as RigidBody3D

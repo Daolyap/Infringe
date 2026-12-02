@@ -98,13 +98,22 @@ func _build() -> void:
 	dim.color = Color(0.0, 0.02, 0.03, 0.7)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(dim)
+	root.theme = Organ.theme()
+	# A membrane behind the verdict, breathing.
+	var back := PanelContainer.new()
+	Organ.dress_panel(back, 9.0)
+	back.set_anchors_preset(Control.PRESET_CENTER)
+	back.custom_minimum_size = Vector2(840, 0)
+	back.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	back.grow_vertical = Control.GROW_DIRECTION_BOTH
+	root.add_child(back)
 	var col := VBoxContainer.new()
 	col.set_anchors_preset(Control.PRESET_CENTER)
 	col.custom_minimum_size = Vector2(760, 0)
 	col.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	col.grow_vertical = Control.GROW_DIRECTION_BOTH
 	col.add_theme_constant_override("separation", 8)
-	root.add_child(col)
+	back.add_child(col)
 	_head = _label("", 18, TEAL)
 	col.add_child(_head)
 	_title = _label("", 30, Color(0.95, 0.97, 0.96))
@@ -120,12 +129,12 @@ func _build() -> void:
 	row.add_theme_constant_override("separation", 20)
 	_up = Button.new()
 	_up.text = "  Beam up  [E]  "
-	_up.add_theme_font_size_override("font_size", 20)
+	Organ.dress_button(_up, 26)
 	_up.pressed.connect(_beam_up)
 	row.add_child(_up)
 	var stay := Button.new()
 	stay.text = "  Stay down  [Esc]  "
-	stay.add_theme_font_size_override("font_size", 20)
+	Organ.dress_button(stay, 26)
 	stay.pressed.connect(close)
 	row.add_child(stay)
 	col.add_child(row)
@@ -135,7 +144,6 @@ func _label(t: String, size: int, c: Color) -> Label:
 	var l := Label.new()
 	l.text = t
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", c)
+	Organ.dress_label(l, size + 3, c, "bold" if size >= 24 else "semibold")
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l

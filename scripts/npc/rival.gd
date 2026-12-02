@@ -988,11 +988,7 @@ func _carry_smash(pl: Reaper, at: Vector3, dir: Vector3) -> void:
 			(col as PropBody).smash(at + dir, 1.4, dir * 8.0, 2)
 		elif col is RigidBody3D:
 			var rb := col as RigidBody3D
-			var building := rb.get_parent() as ChunkedBuilding
-			if building:
-				building.smash_at(rb.global_position, 2.0, dir * 10.0)
-				hit_wall = _first_time(building) or hit_wall
-			elif rb.is_in_group("cars") or (rb.collision_layer & 1) != 0:
+			if rb.is_in_group("cars") or (rb.collision_layer & 1) != 0:
 				rb.freeze = false
 				rb.sleeping = false
 				rb.apply_central_impulse((dir + Vector3.UP * 0.3).normalized() * rb.mass * 9.0)

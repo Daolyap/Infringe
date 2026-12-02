@@ -1,9 +1,11 @@
 class_name Hud
 extends CanvasLayer
-## The in-play HUD (PLAN D21), kept sparse: health (bottom left), heat
-## stars (top right), a subtle corruption mark under the stars, and the
-## scenario line (top centre) while one runs. Drawn with draw calls: no
-## textures, nothing to load.
+## The in-play HUD (PLAN D21), kept sparse: health (bottom left), the alert
+## (top right), a corruption mark under it, the powers (bottom right) and the
+## scenario line (top centre) while one runs. Living, not flat (owner: "the
+## UI looked quite AI generated"; STORY.md: biomechanical, glyphs that grow,
+## pulse and tear): drawn every frame with the Organ kit (sinew, pods,
+## decoding words, Jeimubian runes). No textures.
 
 var conscience: Conscience
 var player: Node
@@ -29,6 +31,10 @@ var _place_t := 0.0
 var _sub := ""
 var _sub_t := 0.0
 var _sub_age := 0.0
+var _toast_age := 0.0
+var _power := ""
+var _power_age := 9.0
+var _hp_lost := 0.0  # recent damage, for the torn sinew
 
 
 func _ready() -> void:
@@ -69,6 +75,7 @@ func subtitle(text: String, seconds: float) -> void:
 func toast(text: String, seconds := 2.5) -> void:
 	_toast = text
 	_toast_t = seconds
+	_toast_age = 0.0
 
 
 func _process(dt: float) -> void:
@@ -87,9 +94,16 @@ func _process(dt: float) -> void:
 			prompt = "E  Takedown"
 	_sub_t = maxf(0.0, _sub_t - dt)
 	_sub_age += dt
+	_toast_age += dt
+	_power_age += dt
+	if player and "power" in player and str(player.get("power")) != _power:
+		_power = str(player.get("power"))
+		_power_age = 0.0
+	_hp_lost = maxf(0.0, _hp_lost - dt * 0.5)
 	var h := _health()
 	if _last_health >= 0.0 and h < _last_health - 0.5:
 		_flash = minf(1.0, _flash + (_last_health - h) / 40.0 + 0.2)
+		_hp_lost = minf(1.0, _hp_lost + (_last_health - h) / 30.0 + 0.3)
 	_last_health = h
 	_flash = maxf(0.0, _flash - dt * 1.6)
 	_c.queue_redraw()
@@ -115,6 +129,19 @@ func _draw_hud() -> void:
 		_c.draw_polygon(PackedVector2Array([Vector2(s.x - w, 0), Vector2(s.x, 0), Vector2(s.x, s.y), Vector2(s.x - w, s.y)]), PackedColorArray([clear, col, col, clear]))
 		_c.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(s.x, 0), Vector2(s.x, hh), Vector2(0, hh)]), PackedColorArray([col, col, clear, clear]))
 		_c.draw_polygon(PackedVector2Array([Vector2(0, s.y - hh), Vector2(s.x, s.y - hh), Vector2(s.x, s.y), Vector2(0, s.y)]), PackedColorArray([clear, clear, col, col]))
+		# Veins creep in from the edges with the hurt.
+		var t := Organ.now()
+		for i in 10:
+			var side := i % 4
+			var u := fposmod(i * 0.371 + 0.13, 1.0)
+			var from := [Vector2(0, s.y * u), Vector2(s.x, s.y * u), Vector2(s.x * u, 0), Vector2(s.x * u, s.y)][side] as Vector2
+			var inward := [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP][side] as Vector2
+			var line := PackedVector2Array()
+			var reach := s.y * 0.22 * _flash
+			for k in 8:
+				var f := k / 7.0
+				line.append(from + inward * reach * f + inward.orthogonal() * sin(f * 6.0 + i * 1.7 + t * 2.0) * 10.0 * f)
+			_c.draw_polyline(line, Color(0.45, 0.0, 0.02, 0.7 * _flash), 2.5 * (1.0 - 0.5 * float(i % 3) / 2.0), true)
 	if not aboard and player and bool(player.get("disguised")):
 		# A faint teal edge while you wear their shape, and the suspicion of
 		# whoever's studying you as a red arc at the crosshair.
@@ -140,10 +167,20 @@ func _draw_hud() -> void:
 	var h := _health()
 	if h >= 0.0:
 		var maxh := float(player.get("max_health")) if "max_health" in player else 100.0
-		var r := Rect2(28, s.y - 46, 260, 12)
-		_c.draw_rect(r.grow(2), Color(0, 0, 0, 0.55))
 		var f := clampf(h / maxf(maxh, 1.0), 0.0, 1.0)
-		_c.draw_rect(Rect2(r.position, Vector2(r.size.x * f, r.size.y)), Color(0.85, 0.85, 0.82) if f > 0.35 else Color(0.9, 0.2, 0.15))
+		var t := Organ.now()
+		var jit := Vector2(FxRng.randf_range(-3, 3), FxRng.randf_range(-2, 2)) * _hp_lost
+		var r := Rect2(Vector2(58, s.y - 50) + jit, Vector2(250, 14))
+		var col := Color(0.86, 0.78, 0.68).lerp(Color(0.85, 0.12, 0.1), clampf((0.5 - f) * 2.5, 0.0, 1.0))
+		Organ.sinew(_c, r, f, col, t, 1.0)
+		# The heart that drives it: beats faster as you weaken.
+		var hb := Organ.beat(t, 60.0 + (1.0 - f) * 90.0)
+		var hc := Vector2(36, s.y - 43) + jit
+		_c.draw_circle(hc, 13.0 + hb * 3.0, Color(Organ.DARK, 0.8))
+		_c.draw_circle(hc, 7.0 + hb * 3.5, Color(col.darkened(0.2), 0.95))
+		_c.draw_arc(hc, 11.0 + hb * 3.0, 0.0, TAU, 24, Color(col, 0.5), 1.5, true)
+		Organ.glyphs(_c, "vitae", Vector2(58, s.y - 76) + jit, 11.0, Color(Organ.BILE, 0.45), t)
+		Organ.tear(_c, r.grow(4.0), _hp_lost, floorf(t * 8.0))
 	_draw_powers(s, font)
 	if conscience:
 		_draw_heat(s)
@@ -151,78 +188,76 @@ func _draw_hud() -> void:
 	if marker != Vector3.INF:
 		_draw_marker(s, font)
 	if objective != "":
-		_text(font, objective, Vector2(s.x * 0.5, 40), 22, Color(1, 1, 1, 0.95))
+		_text(font, objective, Vector2(s.x * 0.5, 40), 26, Color(Organ.BONE, 0.97))
 		if objective_sub != "":
-			_text(font, objective_sub, Vector2(s.x * 0.5, 66), 17, Color(0.85, 0.85, 0.85, 0.9))
+			_text(font, objective_sub, Vector2(s.x * 0.5, 66), 19, Color(Organ.BONE, 0.75))
 	_draw_words(s, font)
 
 
 ## A rival's health across the top while it lives; the absorb ring.
-func _draw_rival(s: Vector2, font: Font) -> void:
+func _draw_rival(s: Vector2, _font: Font) -> void:
 	var rd := get_tree().get_first_node_in_group("rival_director") as RivalDirector
 	if rd == null:
 		return
+	var t := Organ.now()
 	if rd.absorb_progress() > 0.0:
-		_c.draw_arc(s * 0.5, 26.0, -PI * 0.5, -PI * 0.5 + TAU * rd.absorb_progress(), 48, Color(1.0, 0.85, 0.4, 0.95), 4.0)
+		# Its essence drawn in: a ring of runes closing round the crosshair.
+		var n := 18
+		for i in int(n * rd.absorb_progress()):
+			var a := -PI * 0.5 + TAU * i / n
+			Organ.rune(_c, 900 + i, s * 0.5 + Vector2(cos(a), sin(a)) * 34.0 - Vector2(4, 6), 12.0, Color(1.0, 0.85, 0.4, 0.95), t)
 	var r := rd.active
 	if not is_instance_valid(r) or not is_instance_valid(r.ragdoll) or not r.ragdoll.is_alive():
 		return
 	var w := minf(s.x * 0.42, 560.0)
-	var y := 104.0 if objective != "" else 46.0
-	var box := Rect2(s.x * 0.5 - w * 0.5, y, w, 10)
+	var y := 108.0 if objective != "" else 50.0
+	var box := Rect2(s.x * 0.5 - w * 0.5, y, w, 12)
 	var col: Color = Rival.KINDS[r.rival_kind]["glow"]
 	var tag := "   BROKEN" if r.broken else ("   OPEN" if r.is_open() else "")
-	_text(font, r.title() + tag, Vector2(s.x * 0.5, y - 8.0), 15, Color(col, 0.95))
-	_c.draw_rect(box.grow(2), Color(0, 0, 0, 0.6))
+	Organ.text_c(_c, r.title().to_upper() + tag, Vector2(s.x * 0.5, y - 12.0), 20, Color(col.lerp(Organ.BONE, 0.3), 0.97), "bold")
 	var f := clampf(r.health / maxf(r.max_health, 1.0), 0.0, 1.0)
-	_c.draw_rect(Rect2(box.position, Vector2(box.size.x * f, box.size.y)), Color(col, 0.9))
+	Organ.sinew(_c, box, f, col, t, 7.0, 6)
 	if r.is_open() and not r.broken:
-		# An opening: the bar's edge flickers white (blows count extra now).
-		_c.draw_rect(box.grow(3), Color(1, 1, 1, 0.35 + 0.35 * absf(sin(Time.get_ticks_msec() * 0.02))), false, 2.0)
+		# An opening: the sheath splits and glows (blows count extra now).
+		var o := Organ.outline(box.grow(9.0), t, 3.0, 2.5)
+		o.append(o[0])
+		_c.draw_polyline(o, Color(1, 1, 1, 0.35 + 0.35 * absf(sin(t * 20.0))), 2.0, true)
 	if r.grabbing():
-		# Its grip: a bar under the crosshair that your presses fill.
-		var c := s * 0.5 + Vector2(0, 90)
-		var jit := Vector2(FxRng.randf_range(-2, 2), FxRng.randf_range(-2, 2))
-		var qb := Rect2(c - Vector2(150, 0) + jit, Vector2(300, 14))
-		_c.draw_rect(qb.grow(3), Color(0, 0, 0, 0.7))
-		_c.draw_rect(Rect2(qb.position, Vector2(qb.size.x * r.qte_progress(), qb.size.y)), Color(1.0, 0.85, 0.3, 0.95))
-		_text(font, "MASH  E  TO BREAK FREE", c + jit + Vector2(0, -12), 20, Color(1, 0.92, 0.6, 1.0))
+		# Its grip: a sinew under the crosshair that your presses knit.
+		var c := s * 0.5 + Vector2(0, 92)
+		var jit := Vector2(FxRng.randf_range(-3, 3), FxRng.randf_range(-3, 3))
+		Organ.sinew(_c, Rect2(c - Vector2(160, 0) + jit, Vector2(320, 16)), r.qte_progress(), Color(1.0, 0.8, 0.3), t, 4.0, 6)
+		Organ.pod(_c, c + Vector2(-196, 8) + jit, "E", t * 3.0, Color(1.0, 0.8, 0.3), 20.0, -1.0, absf(sin(t * 14.0)))
+		Organ.text_c(_c, "BREAK FREE", c + jit + Vector2(0, -14), 24, Color(1, 0.92, 0.65, 1.0), "bold")
 
 
-## A Clash's quick-time prompt: a big key cap at the centre with a ring
-## closing round it (the time left), what it does underneath.
-func _draw_clash(s: Vector2, font: Font) -> void:
+## A Clash's quick-time prompt: a big pod at the centre with a ring of thorns
+## that wither as the window closes, what it does underneath.
+func _draw_clash(s: Vector2, _font: Font) -> void:
 	var cl := get_tree().get_first_node_in_group("clash") as Clash
 	if cl == null or cl.prompt_key == "":
 		return
 	var c := s * 0.5 + Vector2(0, -40)
-	var left := cl.prompt_left()
-	var pulse := 1.0 + 0.06 * sin(Time.get_ticks_msec() * 0.03)
-	var w := (64.0 if cl.prompt_key.length() <= 3 else 110.0) * pulse
-	var r := Rect2(c - Vector2(w, 64.0 * pulse) * 0.5, Vector2(w, 64.0 * pulse))
-	_c.draw_circle(c, 70.0, Color(0, 0, 0, 0.35))
-	_c.draw_arc(c, 62.0, -PI * 0.5, -PI * 0.5 + TAU * left, 64, Color(1.0, 0.82, 0.3, 0.95), 6.0)
-	_c.draw_rect(r, Color(0.08, 0.06, 0.04, 0.9))
-	_c.draw_rect(r, Color(1.0, 0.82, 0.3, 1.0), false, 3.0)
-	_text(font, cl.prompt_key, c + Vector2(0, 10), 26, Color(1.0, 0.92, 0.7, 1.0))
-	_text(font, cl.prompt_text, c + Vector2(0, 100), 24, Color(1.0, 0.92, 0.7, 1.0))
+	var t := Organ.now()
+	var gold := Color(1.0, 0.78, 0.3)
+	_c.draw_circle(c, 96.0, Color(0, 0, 0, 0.3))
+	Organ.pod(_c, c, cl.prompt_key, t * 2.0, gold, 40.0 if cl.prompt_key.length() <= 3 else 34.0, cl.prompt_left(), 1.0 - cl.prompt_left())
+	Organ.decode(_c, cl.prompt_text, c + Vector2(0, 118), 30, Color(1.0, 0.92, 0.72, 1.0), 9.0, 45.0, true, "bold")
 
 
-## The key prompt: a teal key cap and what it does, under the crosshair.
-func _draw_prompt(s: Vector2, font: Font) -> void:
+## The key prompt: a pod with the key and what it does, under the crosshair.
+func _draw_prompt(s: Vector2, _font: Font) -> void:
 	var parts := prompt.split("  ", false, 1)
 	var key := parts[0] if parts.size() > 1 else ""
 	var what := parts[1] if parts.size() > 1 else prompt
-	var c := Vector2(s.x * 0.5, s.y * 0.5 + 64.0)
-	var tw := font.get_string_size(what, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	var x0 := c.x - (tw + (34.0 if key != "" else 0.0)) * 0.5
+	var c := Vector2(s.x * 0.5, s.y * 0.5 + 70.0)
+	var t := Organ.now()
+	var tw := Organ.width(what, 22)
+	var x0 := c.x - (tw + (40.0 if key != "" else 0.0)) * 0.5
 	if key != "":
-		var r := Rect2(x0, c.y - 15, 26, 26)
-		_c.draw_rect(r, Color(0.05, 0.12, 0.12, 0.8))
-		_c.draw_rect(r, Color(TECH, 0.9), false, 1.5)
-		_text(font, key, r.get_center() + Vector2(0, 6), 16, Color(TECH, 1.0))
-		x0 += 34.0
-	_c.draw_string(font, Vector2(x0, c.y + 4), what, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.92, 0.95, 0.94, 0.95))
+		Organ.pod(_c, Vector2(x0 + 14.0, c.y - 6.0), key, t, Organ.BILE, 15.0)
+		x0 += 40.0
+	Organ.text(_c, what, Vector2(x0, c.y + 1.0), 22, Color(Organ.BONE, 0.97))
 
 
 func place(name: String, town: String) -> void:
@@ -231,71 +266,102 @@ func place(name: String, town: String) -> void:
 	_place_t = 3.5
 
 
-func _draw_place(s: Vector2, font: Font) -> void:
+## The district card: the name decodes out of runes, the runes stay under it.
+func _draw_place(s: Vector2, _font: Font) -> void:
 	if _place_t <= 0.0 or _place == "":
 		return
-	var a := clampf(minf(_place_t, 3.5 - _place_t) * 2.0, 0.0, 1.0)
+	var age := 3.5 - _place_t
+	var a := clampf(minf(_place_t, age + 0.4) * 2.0, 0.0, 1.0)
 	var y := s.y * 0.22
-	_text(font, _place.to_upper(), Vector2(s.x * 0.5 + 1, y + 1), 30, Color(0, 0, 0, 0.6 * a))
-	_text(font, _place.to_upper(), Vector2(s.x * 0.5, y), 30, Color(1.0, 0.93, 0.78, a))
+	Organ.decode(_c, _place.to_upper(), Vector2(s.x * 0.5, y), 44, Color(1.0, 0.93, 0.8, a), age, 30.0, true, "bold")
+	var gw := 13.0 * 0.78 * _place.length()
+	Organ.glyphs(_c, _place, Vector2(s.x * 0.5 - gw * 0.5, y + 10.0), 13.0, Color(Organ.BILE, 0.5 * a), age, clampf(age * 1.5, 0.0, 1.0))
 	if _place_sub != "" and _place_sub != _place:
-		_text(font, _place_sub, Vector2(s.x * 0.5, y + 28), 15, Color(0.85, 0.85, 0.85, 0.85 * a))
+		Organ.text_c(_c, _place_sub, Vector2(s.x * 0.5, y + 46), 20, Color(Organ.BONE, 0.75 * a), "medium")
 
 
 func _draw_words(s: Vector2, font: Font) -> void:
 	_draw_place(s, font)
 	if _toast_t > 0.0 and _toast != "" and aboard:
 		var ta := clampf(_toast_t * 2.0, 0.0, 1.0)
-		_text(font, _toast, Vector2(s.x * 0.5, s.y * 0.28), 24, Color(TECH, ta))
+		Organ.decode(_c, _toast, Vector2(s.x * 0.5, s.y * 0.28), 28, Color(Organ.BILE, ta), _toast_age)
 	if objective != "" and aboard:
-		_text(font, objective, Vector2(s.x * 0.5, 40), 20, Color(1.0, 0.5, 0.5, 0.95))
+		_text(font, objective, Vector2(s.x * 0.5, 40), 24, Color(1.0, 0.55, 0.5, 0.95))
 		if objective_sub != "":
-			_text(font, objective_sub, Vector2(s.x * 0.5, 64), 16, Color(0.85, 0.85, 0.85, 0.9))
+			_text(font, objective_sub, Vector2(s.x * 0.5, 64), 18, Color(Organ.BONE, 0.8))
 	if _sub_t > 0.0 and _sub != "":
-		var shown := _sub.substr(0, mini(_sub.length(), int(_sub_age * 38.0)))
+		# The handler: her words decode out of runes; her eye opens over them.
 		var a := clampf(_sub_t * 1.5, 0.0, 1.0)
 		var y := s.y - 120.0
-		_text(font, "HANDLER", Vector2(s.x * 0.5, y - 24.0), 12, Color(0.75, 0.25, 0.2, 0.8 * a))
-		_text(font, shown, Vector2(s.x * 0.5, y), 21, Color(0.92, 0.9, 0.86, a))
-	if _toast_t > 0.0 and _toast != "":
+		var t := Organ.now()
+		var ec := Vector2(s.x * 0.5, y - 40.0)
+		var open := clampf(_sub_age * 3.0, 0.0, 1.0) * (0.75 + 0.25 * Organ.beat(t, 48.0))
+		var lid := PackedVector2Array()
+		for k in 17:
+			var f := k / 16.0
+			lid.append(ec + Vector2((f - 0.5) * 34.0, -sin(f * PI) * 8.0 * open))
+		for k in range(16, -1, -1):
+			var f := k / 16.0
+			lid.append(ec + Vector2((f - 0.5) * 34.0, sin(f * PI) * 8.0 * open))
+		_c.draw_colored_polygon(lid, Color(0.25, 0.02, 0.03, 0.85 * a))
+		_c.draw_circle(ec, 4.0 * open, Color(0.95, 0.25, 0.18, a))
+		Organ.text_c(_c, "J-RV7XBH", ec + Vector2(0, -14), 13, Color(0.85, 0.3, 0.25, 0.8 * a), "medium")
+		Organ.decode(_c, _sub, Vector2(s.x * 0.5, y), 25, Color(Organ.BONE, a), _sub_age, 38.0, true, "medium")
+	if _toast_t > 0.0 and _toast != "" and not aboard:
 		var a := clampf(_toast_t * 2.0, 0.0, 1.0)
 		var lines := _toast.split("\n")
 		for i in lines.size():
-			_text(font, lines[i], Vector2(s.x * 0.5, s.y * 0.32 + i * 38), 30 if i == 0 else 20, Color(1, 1, 1, a))
+			Organ.decode(_c, lines[i], Vector2(s.x * 0.5, s.y * 0.32 + i * 42), 38 if i == 0 else 24, Color(Organ.BONE, a), _toast_age - i * 0.2, 50.0, true, "bold" if i == 0 else "semibold")
 
 
-## Bottom right: the power on the mouse buttons (1 / 2 to switch).
-func _draw_powers(s: Vector2, font: Font) -> void:
+## Bottom right: the powers as a spine of nodes (keys 1-0). The one on the
+## mouse buttons swells into a pod in its colour and its name decodes beside
+## it; locked ones are closed husks.
+func _draw_powers(s: Vector2, _font: Font) -> void:
 	if player == null or not ("power" in player):
 		return
-	var names := {"strength": "1  STRENGTH", "telekinesis": "2  TELEKINESIS", "beam": "3  BEAM", "laser": "4  HEAT VISION", "frost": "5  FROST", "lightning": "6  LIGHTNING",
-		"fire": "7  FIRE", "mind": "8  MIND CONTROL", "radiation": "9  RADIATION", "poison": "0  POISON"}
+	var names := {"strength": "STRENGTH", "telekinesis": "TELEKINESIS", "beam": "BEAM", "laser": "HEAT VISION", "frost": "FROST", "lightning": "LIGHTNING",
+		"fire": "FIRE", "mind": "MIND CONTROL", "radiation": "RADIATION", "poison": "POISON"}
+	var keys := {"strength": "1", "telekinesis": "2", "beam": "3", "laser": "4", "frost": "5", "lightning": "6", "fire": "7", "mind": "8", "radiation": "9", "poison": "0"}
 	var cols := {"strength": Color(0.95, 0.85, 0.7), "telekinesis": Color(0.7, 0.55, 1.0), "beam": Color(1.0, 0.4, 0.55), "laser": Color(1.0, 0.55, 0.25), "frost": Color(0.7, 0.9, 1.0), "lightning": Color(0.75, 0.8, 1.0),
 		"fire": Color(1.0, 0.5, 0.2), "mind": Color(0.75, 0.45, 1.0), "radiation": Color(0.55, 1.0, 0.35), "poison": Color(0.75, 0.85, 0.3)}
-	var y := s.y - 40.0
-	var i := 0
-	if bool(player.get("flying")):
-		var v: Vector3 = player.get("velocity")
-		var t := "FLYING  %d m/s" % int(v.length())
-		var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-		_c.draw_string(font, Vector2(s.x - 30 - w, y - 12 * 26), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.75, 0.85, 1.0, 0.9))
-	# Time bend's charge, above the list (T).
+	var t := Organ.now()
+	var x := s.x - 40.0
+	var y0 := s.y - 44.0
+	var step := 25.0
+	var order := ["strength", "telekinesis", "beam", "laser", "frost", "lightning", "fire", "mind", "radiation", "poison"]
+	# The spine.
+	var spine := PackedVector2Array()
+	for i in order.size() + 1:
+		spine.append(Vector2(x + sin(i * 0.9 + t * 0.8) * 2.0, y0 - i * step))
+	_c.draw_polyline(spine, Color(Organ.FLESH.lightened(0.2), 0.55), 3.0, true)
+	for i in order.size():
+		var k: String = order[i]
+		var p := spine[i]
+		var on := str(player.get("power")) == k
+		var open := Voyage.power_open(get_tree(), k)
+		var col: Color = cols[k]
+		if on:
+			var grow := clampf(_power_age * 5.0, 0.0, 1.0)
+			Organ.pod(_c, p, keys[k], t, col, 9.0 + 6.0 * grow, -1.0, 0.3)
+			Organ.decode(_c, names[k], Vector2(p.x - 26.0 - Organ.width(names[k], 26, "bold"), p.y + 9.0), 26, Color(col.lerp(Organ.BONE, 0.35), 1.0), _power_age, 40.0, false, "bold")
+		elif open:
+			_c.draw_circle(p, 6.0, Color(Organ.DARK, 0.85))
+			_c.draw_arc(p, 6.0, 0.0, TAU, 16, Color(col, 0.55), 1.5, true)
+			Organ.text(_c, keys[k], p + Vector2(-20.0, 6.0), 15, Color(Organ.BONE, 0.45), "medium")
+		else:
+			# A husk: closed, a crack across it.
+			_c.draw_circle(p, 5.0, Color(0.12, 0.1, 0.1, 0.8))
+			_c.draw_line(p + Vector2(-4, -3), p + Vector2(4, 3), Color(0.4, 0.35, 0.33, 0.7), 1.2)
+	var top := y0 - (order.size() + 1) * step
 	var tb := player.get_node_or_null("TimeBend") as TimeBend
 	if tb:
 		var tt := "T  TIME %d%%%s" % [int(tb.charge * 100.0), "  ON" if tb.on else ""]
-		var tw := font.get_string_size(tt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-		_c.draw_string(font, Vector2(s.x - 30 - tw, y - 11 * 26), tt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.55, 0.75, 1.0, 0.95 if tb.on else 0.5))
-	for k: String in ["poison", "radiation", "mind", "fire", "lightning", "frost", "laser", "beam", "telekinesis", "strength"]:
-		var on := str(player.get("power")) == k
-		var t: String = names[k]
-		if not Voyage.power_open(get_tree(), k):
-			t = t.split("  ")[0] + "  LOCKED"
-		var size := 18 if on else 14
-		var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-		var col: Color = cols[k] if on else Color(1, 1, 1, 0.35)
-		_c.draw_string(font, Vector2(s.x - 30 - w + 1, y - i * 26 + 1), t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.6))
-		_c.draw_string(font, Vector2(s.x - 30 - w, y - i * 26), t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
-		i += 1
+		Organ.text(_c, tt, Vector2(s.x - 30 - Organ.width(tt, 17), top), 17, Color(0.6, 0.78, 1.0, 0.95 if tb.on else 0.55))
+	if bool(player.get("flying")):
+		var v: Vector3 = player.get("velocity")
+		var ft := "FLYING  %d m/s" % int(v.length())
+		Organ.text(_c, ft, Vector2(s.x - 30 - Organ.width(ft, 18), top - 26.0), 18, Color(0.75, 0.85, 1.0, 0.9))
 
 
 ## The Reaper device's Alert readout (owner: play into the alien tech, not a
@@ -325,17 +391,22 @@ func _draw_heat(s: Vector2) -> void:
 		for k in 7:
 			var a := lerpf(a1, a0, k / 6.0)
 			pts.append(c + Vector2(cos(a), sin(a)) * (r - 9.0))
-		var fill := Color(col, 0.9 if lit and not flicker else 0.12)
+		# Chitin plates that breathe: each swells on its own beat when lit.
+		var sw := 1.0 + (0.06 * Organ.beat(t + i * 0.13, 70.0 + lvl * 18.0) if lit else 0.0)
+		for k in pts.size():
+			pts[k] = c + (pts[k] - c) * sw
+		var fill := Color(col, 0.9 if lit and not flicker else 0.14)
 		if lit:
 			fill.a *= 0.75 + 0.25 * sin(t * 4.0 + i)
 		_c.draw_colored_polygon(pts, fill)
 		pts.append(pts[0])
-		_c.draw_polyline(pts, Color(TECH, 0.35), 1.0)
+		_c.draw_polyline(pts, Color(Organ.FLESH.lightened(0.3), 0.6), 1.5, true)
 		if i == lvl and heat.value > 0.0 and lvl < 5:
 			var a := lerpf(a0, a1, heat.partial())
 			_c.draw_line(c + Vector2(cos(a), sin(a)) * (r - 10.0), c + Vector2(cos(a), sin(a)) * (r + 1.0), Color(col, 0.9), 2.0)
-	var font := ThemeDB.fallback_font
-	_text(font, "ALERT  " + ALERT_NAMES[lvl], c + Vector2(0, 6), 12, Color(TECH if lvl < 3 else Color(1.0, 0.35, 0.3), 0.85))
+	_c.draw_arc(c, r + 5.0, PI * 1.05, PI * 1.95, 32, Color(Organ.FLESH.lightened(0.2), 0.45), 2.0, true)
+	Organ.text_c(_c, ALERT_NAMES[lvl], c + Vector2(0, 8), 19, Color(TECH if lvl < 3 else Color(1.0, 0.35, 0.3), 0.95), "bold")
+	Organ.glyphs(_c, "alert", c + Vector2(-20, 14), 9.0, Color(TECH, 0.4), t)
 
 
 ## The device's resonance with its makers (corruption): a thin line under the
@@ -344,18 +415,18 @@ func _draw_corruption(s: Vector2) -> void:
 	var v := conscience.morality.value
 	var x0 := s.x - 152.0
 	var w := 120.0
-	var y := 92.0
+	var y := 98.0
 	_c.draw_line(Vector2(x0, y), Vector2(x0 + w, y), Color(TECH, 0.2), 2.0)
 	var t := (v + 100.0) / 200.0
 	var col := Color(0.55, 0.75, 1.0).lerp(Color(0.6, 0.6, 0.6), clampf(t * 2.0, 0.0, 1.0))
 	if t > 0.5:
 		col = Color(0.6, 0.6, 0.6).lerp(Color(0.85, 0.1, 0.08), (t - 0.5) * 2.0)
 	_c.draw_rect(Rect2(x0 + w * t - 2.0, y - 5.0, 4.0, 10.0), Color(col, 0.9))
-	_text(ThemeDB.fallback_font, "RESONANCE", Vector2(x0 + w * 0.5, y + 16.0), 10, Color(TECH, 0.45))
+	Organ.text_c(_c, "RESONANCE", Vector2(x0 + w * 0.5, y + 22.0), 13, Color(TECH, 0.5), "medium")
 	if _seen_t > 0.0:
 		var a := clampf(_seen_t * 2.0, 0.0, 1.0)
 		var tag_col := Color(TECH, a) if _seen_tag == "UNSEEN" else Color(1.0, 0.4, 0.35, a)
-		_text(ThemeDB.fallback_font, _seen_tag, Vector2(x0 + w * 0.5, y + 34.0), 13, tag_col)
+		Organ.text_c(_c, _seen_tag, Vector2(x0 + w * 0.5, y + 42.0), 17, tag_col, "bold")
 
 
 ## A diamond over the target, or at the screen edge pointing to it, with the distance.
@@ -391,8 +462,5 @@ func _star(c: Vector2, r: float, col: Color) -> void:
 	_c.draw_colored_polygon(pts, col)
 
 
-func _text(font: Font, t: String, centre: Vector2, size: int, col: Color) -> void:
-	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var p := centre - Vector2(w * 0.5, 0)
-	_c.draw_string(font, p + Vector2(2, 2), t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, col.a * 0.7))
-	_c.draw_string(font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+func _text(_font: Font, t: String, centre: Vector2, size: int, col: Color) -> void:
+	Organ.text_c(_c, t, centre, size, col)

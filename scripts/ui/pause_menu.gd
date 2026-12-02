@@ -3,7 +3,8 @@ extends CanvasLayer
 ## Esc: the game stops and this opens. Resume, recall to the ship (where
 ## assignments are taken, PLAN D25; a running one is abandoned), abandon the
 ## running assignment, the controls, quit. Quick-start of any assignment is
-## F1 > Scenario. Our own plain UI: a dark panel, no theme assets.
+## F1 > Scenario. Drawn with the Organ kit: a living membrane, words for
+## buttons.
 
 var _root: Control
 var _recall: Button
@@ -60,16 +61,9 @@ func _build() -> void:
 	dim.color = Color(0, 0, 0, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(dim)
+	_root.theme = Organ.theme()
 	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.06, 0.07, 0.94)
-	sb.border_color = Color(0.5, 0.12, 0.1)
-	sb.border_width_left = 3
-	sb.content_margin_left = 28
-	sb.content_margin_right = 28
-	sb.content_margin_top = 22
-	sb.content_margin_bottom = 22
-	panel.add_theme_stylebox_override("panel", sb)
+	Organ.dress_panel(panel, 2.0)
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(560, 0)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -189,8 +183,7 @@ func _best() -> Dictionary:
 func _label(t: String, size: int, c: Color) -> Label:
 	var l := Label.new()
 	l.text = t
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", c)
+	Organ.dress_label(l, size + 3, c, "bold" if size >= 24 else "semibold")
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 
@@ -198,8 +191,7 @@ func _label(t: String, size: int, c: Color) -> Label:
 func _button(t: String, fn: Callable) -> Button:
 	var b := Button.new()
 	b.text = t
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.add_theme_font_size_override("font_size", 17)
+	Organ.dress_button(b, 22)
 	b.focus_mode = Control.FOCUS_ALL
 	b.pressed.connect(func() -> void: Sfx.at(self, "ui_click"))
 	b.pressed.connect(fn)

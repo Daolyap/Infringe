@@ -324,14 +324,14 @@ func saved(at: Vector3) -> void:
 
 ## A building lost a piece. Heat per building is throttled; a building that
 ## loses most of itself counts as a collapse once.
-func on_shattered(b: BenchBuilding, at: Vector3) -> void:
+func on_shattered(b: Node, at: Vector3) -> void:
 	var id := b.get_instance_id()
 	violence(at, 12.0, 20.0)  # falling structure: whoever it crushes is on you
 	var st: Dictionary = _buildings.get(id, {"t": -9.0, "collapsed": false})
 	if _clock - float(st["t"]) > 2.0:
 		st["t"] = _clock
 		_act("property", null, at)
-	if not st["collapsed"] and b.piece_count() > 0 and float(b.loose_count()) / float(b.piece_count() + b.loose_count()) > 0.35:
+	if not st["collapsed"] and int(b.call("piece_count")) > 0 and float(b.call("loose_count")) / float(int(b.call("piece_count")) + int(b.call("loose_count"))) > 0.35:
 		st["collapsed"] = true
 		_act("collapse", null, at)
 		Sfx.at(self, "rumble", at)

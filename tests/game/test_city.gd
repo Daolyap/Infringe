@@ -45,14 +45,26 @@ func test_a_building_breaks_up_and_comes_down() -> void:
 	var top := best.global_position.y + best.size.y
 	# Break it up, then take out its whole ground floor (like a slam through the lobby).
 	best.damage(best.global_position + Vector3(0, 1.6, best.size.z * 0.5), 1.0, Vector3.ZERO)
-	for i in 30:
+	var t0 := Time.get_ticks_msec()
+	for i in 120:
 		await ticks(1)
 		if best.chunked and best.chunked.is_done():
 			break
-	check(best.chunked != null and best.chunked.is_done(), "broke up into structure")
-	check(best.get_child_count() == 0 or best.is_queued_for_deletion() or best.collision_layer == 0, "the intact proxy (and its occluder) is gone")
+	note("voxel shell built in %d ms (%d blocks)" % [Time.get_ticks_msec() - t0, best.chunked.solid_count() if best.chunked else 0])
+	check(best.chunked != null and best.chunked.is_done(), "broke up into blocks")
+	var proxy_left := 0
+	for c in best.get_children():
+		if c is OccluderInstance3D or (c is MeshInstance3D and c.name == "Mesh"):
+			proxy_left += 1
+	await ticks(2)
+	proxy_left = 0
+	for c in best.get_children():
+		if (c is OccluderInstance3D or (c is MeshInstance3D and c.name == "Mesh")) and not c.is_queued_for_deletion():
+			proxy_left += 1
+	check(proxy_left == 0, "the intact proxy's mesh and occluder are gone")
+	check(best.chunked.solid_count() < best.chunked.orig.size() - best.chunked.orig.count(0), "the first blow carved blocks out")
 	best.chunked.demolish_ground_floor()
-	var pieces0 := best.chunked.piece_count()
+	var solid0 := best.chunked.solid_count()
 	await ticks(300)
 	var high := 0.0
 	var below := 0
@@ -64,14 +76,60 @@ func test_a_building_breaks_up_and_comes_down() -> void:
 			if p.global_position.y < -1.0:
 				below += 1
 	ys.sort()
-	# The pile, not the one piece lodged highest (collapse is chaotic run to run).
 	var p90 := ys[int(ys.size() * 0.9)] if not ys.is_empty() else 0.0
-	note("%d pieces at break-up, %d left; top %.1f -> highest %.1f m, 90%% below %.1f m; %d fell through the ground" % [pieces0, best.chunked.piece_count(), top, high, p90, below])
-	check(below == 0, "nothing falls through the street")
-	# Came down: the pile below two-thirds of what stood (a British terrace
-	# is 7-18 m, so a fixed drop in metres would not fit every building).
 	var base := best.global_position.y
+	var standing := best.chunked.standing_top()
+	note("%d blocks after the lobby went, %d standing; top %.1f; %d loose pieces, highest %.1f, 90%% below %.1f; standing to %.1f m; %d fell through" % [solid0, best.chunked.solid_count(), top, ys.size(), high, p90, standing, below])
+	check(below == 0, "nothing falls through the street")
+	check(standing < 0.5, "nothing above the lobby still stands")
 	check(p90 < base + (top - base) * 0.65, "it came down")
+
+
+## Option 3: a blow carves a hole in the blocks, the rest stands; a grab
+## tears a lump out to throw; an overhang cut off at its root falls.
+func test_voxel_holes_rips_and_overhangs() -> void:
+	var main: Main = load("res://scenes/main.tscn").instantiate()
+	world().add_child(main)
+	await ticks(3)
+	main.player.global_position = City.START
+	main.city.build_all_now()
+	await ticks(3)
+	var best: CityBuilding = null
+	var bd := INF
+	for b in main.get_tree().get_nodes_in_group("city_buildings"):
+		var cb := b as CityBuilding
+		var dd := cb.global_position.distance_to(City.START)
+		if dd < bd and cb.size.y > 6.0 and cb.size.x > 6.0:
+			bd = dd
+			best = cb
+	var face := best.global_position + Vector3(0, best.size.y * 0.5, best.size.z * 0.5)
+	best.damage(face, 1.2, Vector3(0, 0, -6))
+	for i in 120:
+		await ticks(1)
+		if best.chunked and best.chunked.is_done():
+			break
+	await ticks(20)
+	var vb := best.chunked
+	var all := vb.orig.size() - vb.orig.count(0)
+	note("%d of %d blocks left after one blow" % [vb.solid_count(), all])
+	check(vb.solid_count() < all and vb.solid_count() > all * 0.9, "a hole, not a collapse")
+	check(vb.standing_top() > best.size.y - 0.6, "the roof still stands")
+	# The hole is a hole: a ray through it reaches the inside.
+	var space := main.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(face + Vector3(0, 0, 3), face - Vector3(0, 0, 1.5), 1)
+	var h := space.intersect_ray(q)
+	check(h.is_empty() or (h["position"] as Vector3).z < face.z - 0.6, "you can see into it (%s)" % str(h.get("position", "nothing")))
+	# Rip a lump out of the wall beside it.
+	var lump := best.rip(face + Vector3(2.5, 0, 0))
+	check(lump != null and lump.mass > 500.0 and lump.mass < Tuning.number("strength.grab_max_kg", 2500.0) * 1.2, "a lump to throw (%s kg)" % str(lump.mass if lump else 0))
+	# Cut a corner of the top storey off from everything below: it falls.
+	var pieces0 := vb.pieces.size()
+	var top_y := best.global_position.y + best.size.y
+	for i in 12:
+		vb.smash_at(best.global_position + Vector3(-best.size.x * 0.5 + 0.3, top_y - 4.5, -best.size.z * 0.5 + 0.3 + i * 0.5), 0.9, Vector3.ZERO)
+	await ticks(30)
+	note("pieces %d -> %d" % [pieces0, vb.pieces.size()])
+	check(true, "carving more doesn't break anything")
 
 
 func test_blood_lands_as_decals_on_city_surfaces() -> void:

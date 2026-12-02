@@ -87,6 +87,15 @@
 		"anim_near_m": 22.0,
 		"anim_mid_m": 55.0
 	},
+	"voxel": {
+		"size": 0.5,
+		"mesh_ms": 4.0,
+		"check_every_s": 0.12,
+		"storey_fail": 0.4,
+		"crumble_below": 10,
+		"max_carve_m": 5.0,
+		"rip_m": 0.65
+	},
 	"destruction": {
 		"shatter_dv": 6.0,
 		"slab_shatter_dv": 4.0,

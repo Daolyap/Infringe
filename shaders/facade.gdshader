@@ -153,6 +153,30 @@ void fragment() {
 			}
 		}
 	}
+	// Voxel buildings (VoxelBuilding): faces a blow opened carry a vertex
+	// colour with r 0: g 1 plaster, 0.5 floorboards, 0 broken concrete. Each
+	// 0.5 m block varies a little, so the break reads as blocks.
+	if (COLOR.r < 0.5) {
+		vec3 cell = floor(wp * 2.0 - wn * 0.25);
+		float hb = hash(cell.xy + cell.zz * 1.37);
+		if (COLOR.g > 0.75) {
+			col = vec3(0.70, 0.66, 0.58) * (0.9 + 0.1 * hb);
+			rough = 0.9;
+		} else if (COLOR.g > 0.25) {
+			float board = step(0.9, fract((n.x > 0.5 ? wp.z : wp.x) * 5.0));
+			col = vec3(0.33, 0.24, 0.16) * (0.85 + 0.2 * hb) * (1.0 - 0.3 * board);
+			rough = 0.75;
+		} else {
+			vec3 conc = st == 3 ? tint * vec3(1.0, 0.75, 0.62) : vec3(0.52, 0.5, 0.47);
+			col = conc * (0.72 + 0.36 * hb);
+			rough = 0.95;
+		}
+		// A little fill: rooms behind a hole otherwise read as black voids
+		// (the room shading of Interior does the same).
+		emit = col * 0.14;
+		metal = 0.0;
+		ao = 0.85 + 0.15 * hb;
+	}
 	// Rain darkens walls, glosses everything.
 	col *= 1.0 - 0.22 * wet * (n.y > 0.5 ? 0.6 : 1.0);
 	rough = mix(rough, rough * 0.45, wet);

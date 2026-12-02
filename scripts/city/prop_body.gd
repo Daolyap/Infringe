@@ -46,6 +46,7 @@ func smash(at: Vector3, radius: float, push: Vector3, max_items := 3) -> int:
 			var one: Array[RigidBody3D] = [rb]
 			lod.track("debris", rb, one, true)
 		Sfx.at(chunk, "impact_heavy", (h[2]["pos"] as Vector3) + Vector3.UP, {"volume_db": -4.0})
+		_cubes(rb, push)
 		if StreetProps.type_of(h[1], h[2]) == "hydrant":
 			WaterJet.spawn(chunk, (h[2]["pos"] as Vector3) + Vector3(0, 0.15, 0))  # the stump gushes
 	if lod:
@@ -60,3 +61,32 @@ func rip(at: Vector3) -> RigidBody3D:
 	if smash(at, 1.2, Vector3.ZERO, 1) > 0:
 		return last_debris
 	return null
+
+
+## The break throws blocks in the prop's own colours (option 3: things
+## break into blocks), from its mesh's vertex colours.
+func _cubes(rb: RigidBody3D, push: Vector3) -> void:
+	var vx := get_tree().get_first_node_in_group("voxels") as Voxels
+	if vx == null or rb == null:
+		return
+	var mi: MeshInstance3D = null
+	for c in rb.get_children():
+		if c is MeshInstance3D:
+			mi = c
+			break
+	if mi == null or mi.mesh == null or mi.mesh.get_surface_count() == 0:
+		return
+	var cols: PackedColorArray = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var box := mi.get_aabb()
+	var col := Color(0.5, 0.5, 0.5)
+	if not cols.is_empty():
+		var sum := Color(0, 0, 0, 0)
+		var step := maxi(1, cols.size() / 64)
+		var n := 0
+		for i in range(0, cols.size(), step):
+			sum += cols[i]
+			n += 1
+		col = sum / float(n)
+		col.a = 1.0
+	var vol := box.size.x * box.size.y * box.size.z
+	vx.burst(rb.global_position + box.get_center() + mi.position, box.size * 0.45, col, int(clampf(vol * 30.0, 8.0, 60.0)), push * 0.5 + Vector3.UP * 2.0, 0.12)

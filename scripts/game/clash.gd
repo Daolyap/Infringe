@@ -504,7 +504,7 @@ func _wall_ray(pl: Reaper, from: Vector3) -> bool:
 		if h.is_empty():
 			return false
 		var col: Object = h["collider"]
-		if col is CityBuilding or (col is Node and (col as Node).get_parent() is ChunkedBuilding):
+		if col is CityBuilding:
 			return true
 		ex.append(h["rid"])
 	return false
@@ -526,15 +526,13 @@ func _drive_step(pl: Reaper, dt: float, ms: int) -> void:
 	var hit: Object = null
 	for h in pl.get_world_3d().direct_space_state.intersect_shape(q, 16):
 		var col: Object = h["collider"]
-		if col is CityBuilding or (col is Node and (col as Node).get_parent() is ChunkedBuilding):
+		if col is CityBuilding:
 			hit = col
 			break
 	if hit == null and ms < 900:
 		return
 	if hit is CityBuilding:
 		(hit as CityBuilding).damage(at + _fwd, Tuning.number("clash.wall_hole_m", 3.0), _fwd * 14.0)
-	elif hit is Node and (hit as Node).get_parent() is ChunkedBuilding:
-		((hit as Node).get_parent() as ChunkedBuilding).smash_at(at + _fwd, 3.0, _fwd * 14.0)
 	var dust := get_tree().get_first_node_in_group("dust") as Dust
 	if dust:
 		dust.plume(at, 7.0)

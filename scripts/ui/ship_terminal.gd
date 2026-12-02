@@ -199,7 +199,7 @@ func _card(v: Voyage, id: String) -> Control:
 			v.save()
 			Sfx.at(self, "tk_push", Vector3.ZERO, {"pitch": 1.6})
 		_refresh_augments())
-	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_font_size_override("font_size", 16)
 	b.disabled = c < 0 or v.essence < c or not open
 	card.add_child(b)
 	return card
@@ -227,15 +227,9 @@ func _build() -> void:
 	dim.color = Color(0.0, 0.03, 0.04, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(dim)
+	root.theme = Organ.theme()
 	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.02, 0.07, 0.08, 0.92)
-	sb.border_color = Color(TEAL, 0.7)
-	sb.set_border_width_all(1)
-	sb.border_width_top = 3
-	sb.set_content_margin_all(20)
-	sb.corner_radius_top_left = 2
-	panel.add_theme_stylebox_override("panel", sb)
+	Organ.dress_panel(panel, 5.0, Color(0.12, 0.3, 0.28))
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(1060, 0)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -296,7 +290,7 @@ func _build() -> void:
 	seed_row.add_child(_seed)
 	detail.add_child(seed_row)
 	_accept = _button("Accept", _accept_pressed)
-	_accept.add_theme_font_size_override("font_size", 20)
+	_accept.add_theme_font_size_override("font_size", 28)
 	detail.add_child(_accept)
 	_tree_box = VBoxContainer.new()
 	_tree_box.visible = false
@@ -312,8 +306,7 @@ func _build() -> void:
 func _label(t: String, size: int, c: Color) -> Label:
 	var l := Label.new()
 	l.text = t
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", c)
+	Organ.dress_label(l, size + 3, c, "bold" if size >= 20 else "semibold")
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 
@@ -321,25 +314,7 @@ func _label(t: String, size: int, c: Color) -> Label:
 func _button(t: String, fn: Callable) -> Button:
 	var b := Button.new()
 	b.text = t
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.add_theme_font_size_override("font_size", 16)
-	var n := StyleBoxFlat.new()
-	n.bg_color = Color(0.03, 0.12, 0.12, 0.9)
-	n.border_color = Color(TEAL, 0.35)
-	n.set_border_width_all(1)
-	n.set_content_margin_all(6)
-	var h := n.duplicate() as StyleBoxFlat
-	h.bg_color = Color(0.06, 0.22, 0.2, 0.95)
-	h.border_color = Color(TEAL, 0.9)
-	var p := h.duplicate() as StyleBoxFlat
-	p.border_width_left = 4
-	b.add_theme_stylebox_override("normal", n)
-	b.add_theme_stylebox_override("hover", h)
-	b.add_theme_stylebox_override("pressed", p)
-	b.add_theme_stylebox_override("focus", h)
-	b.add_theme_stylebox_override("disabled", n)
-	b.add_theme_color_override("font_color", Color(0.85, 0.95, 0.92))
-	b.add_theme_color_override("font_disabled_color", Color(0.4, 0.5, 0.5))
+	Organ.dress_button(b, 20)
 	b.pressed.connect(func() -> void: Sfx.at(self, "ui_click"))
 	b.pressed.connect(fn)
 	return b

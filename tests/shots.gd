@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash", "city_inside", "lineup"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash", "city_inside", "lineup", "city_voxel"]
 
 
 static func names() -> PackedStringArray:
@@ -117,7 +117,14 @@ static func build(scenario: String, root: Node) -> Callable:
 					best.damage(face + Vector3(0, 1.6, 0), 2.5, Vector3(0, 0, -6))
 				if hits[0] and not hits[1] and best.chunked and best.chunked.is_done():
 					hits[1] = true
-					best.chunked.demolish_ground_floor()
+					if OS.get_environment("HOLES") != "":
+						# Punched full of holes, still standing (voxel check).
+						var rng := RandomNumberGenerator.new()
+						rng.seed = 3
+						for i in 9:
+							best.damage(face + Vector3(rng.randf_range(-best.size.x * 0.4, best.size.x * 0.4), rng.randf_range(1.0, best.size.y - 1.0), 0), rng.randf_range(0.8, 2.2), Vector3(0, 0, -6))
+					else:
+						best.chunked.demolish_ground_floor()
 				if OS.get_environment("DBG_DUST") != "" and absf(t - 1.0) < 0.01:
 					(main.get_node("Dust") as Dust).plume(r.camera.global_position - r.camera.global_basis.z * 15.0, 20.0)
 				if OS.get_environment("DBG_DUST") != "" and absf(t - 2.0) < 0.01:
@@ -434,6 +441,52 @@ static func build(scenario: String, root: Node) -> Callable:
 			return func(_t: float) -> void:
 				r.global_position = hold2
 				r.velocity = Vector3.ZERO
+		if scenario == "city_voxel":
+			# Option 3: a terrace punched full of holes from the street
+			# (COLLAPSE=1: then its ground floor goes; INSIDE_VIEW=1: stand in a hole).
+			main.city.build_all_now()
+			var vb_best: CityBuilding = null
+			var vbd := INF
+			for n4 in main.get_tree().get_nodes_in_group("city_buildings"):
+				var cb4 := n4 as CityBuilding
+				if cb4.spec.has("front") and cb4.size.y > 9.0 and cb4.global_position.distance_to(City.START) < vbd:
+					vbd = cb4.global_position.distance_to(City.START)
+					vb_best = cb4
+			var fr: Vector3 = vb_best.spec["front"]
+			var half4 := (vb_best.size.z if absf(fr.z) > 0.5 else vb_best.size.x) * 0.5
+			var wall4 := vb_best.global_position + fr * half4
+			var side4 := Vector3(-fr.z, 0, fr.x)
+			var eye4 := wall4 + fr * 13.0 + side4 * 4.0 + Vector3.UP * 1.7
+			if OS.get_environment("INSIDE_VIEW") != "":
+				eye4 = wall4 - fr * 1.5 + Vector3.UP * 5.6
+			r.set_flying(true)
+			r.global_position = eye4
+			var look4 := wall4 + Vector3.UP * vb_best.size.y * 0.45
+			if OS.get_environment("INSIDE_VIEW") != "":
+				look4 = wall4 - fr * 8.0 + side4 * 6.0 + Vector3.UP * 4.0
+			var d4 := look4 - eye4
+			r.rotation.y = atan2(-d4.x, -d4.z)
+			r.head.rotation.x = atan2(d4.y, Vector2(d4.x, d4.z).length())
+			var hold4 := eye4
+			var stage := [0]
+			return func(t: float) -> void:
+				r.global_position = hold4
+				r.velocity = Vector3.ZERO
+				if t > 0.1 and stage[0] == 0:
+					stage[0] = 1
+					vb_best.damage(wall4 + Vector3.UP * 2.0, 1.6, -fr * 6.0)
+				if stage[0] == 1 and vb_best.chunked and vb_best.chunked.is_done():
+					stage[0] = 2
+					var rng4 := RandomNumberGenerator.new()
+					rng4.seed = 5
+					for i in 10:
+						var along := rng4.randf_range(-6.0, 6.0)
+						vb_best.damage(wall4 + side4 * along + Vector3.UP * rng4.randf_range(1.5, vb_best.size.y - 1.5), rng4.randf_range(0.9, 2.4), -fr * 6.0)
+					if OS.get_environment("INSIDE_VIEW") != "":
+						vb_best.damage(wall4 + Vector3.UP * 5.6, 2.6, -fr * 6.0)
+				if stage[0] == 2 and t > 1.2 and OS.get_environment("COLLAPSE") != "":
+					stage[0] = 3
+					vb_best.chunked.demolish_ground_floor()
 		if scenario == "city_aerial":
 			# Over the town centre looking east: the high street, the
 			# shopping centre, the offices, the river (data/map/town.json).

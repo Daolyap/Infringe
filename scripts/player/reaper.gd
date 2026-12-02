@@ -434,15 +434,10 @@ func _ram(v: Vector3) -> void:
 			if _clock - float(_rammed.get(key, -9.0)) < 0.5:
 				continue
 			_rammed[key] = _clock
-			var building := rb.get_parent() as BenchBuilding
-			if building is ChunkedBuilding:
-				(building as ChunkedBuilding).smash_at(rb.global_position, 1.5, dir * 8.0)
-				velocity *= 0.8
-			else:
-				rb.freeze = false
-				rb.sleeping = false
-				rb.apply_central_impulse(dir * minf(e * 0.25, rb.mass * speed * 0.8))
-				Sfx.at(self, "car_hit", rb.global_position)
+			rb.freeze = false
+			rb.sleeping = false
+			rb.apply_central_impulse(dir * minf(e * 0.25, rb.mass * speed * 0.8))
+			Sfx.at(self, "car_hit", rb.global_position)
 			rammed.emit(rb, e, rb.global_position)
 			hit_any = true
 	if hit_any:
