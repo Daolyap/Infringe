@@ -346,8 +346,10 @@ func _physics_process(dt: float) -> void:
 			_player.restrained = false
 	if aboard and _hud and not busy:
 		_hud.prompt = ""
-		if not terminal.visible:
-			if ship.near_table(_player.global_position):
+		if not terminal.visible and not ship.nuke_pad.visible:
+			if ship.near_nuke(_player.global_position):
+				_hud.prompt = "E  Arming panel"
+			elif ship.near_table(_player.global_position):
 				_hud.prompt = "E  Assignments and augments"
 			elif ship.on_pad(_player.global_position):
 				_hud.prompt = "E  Descend: " + ScenarioState.load_def(str(pending["id"])).get("title", "") if not pending.is_empty() else "E  Descend (free roam)"
@@ -360,10 +362,13 @@ func _physics_process(dt: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not aboard or busy or _player == null or terminal.visible:
+	if not aboard or busy or _player == null or terminal.visible or ship.nuke_pad.visible:
 		return
 	if event.is_action_pressed("interact"):
-		if ship.near_table(_player.global_position):
+		if ship.near_nuke(_player.global_position):
+			ship.nuke_pad.open()
+			get_viewport().set_input_as_handled()
+		elif ship.near_table(_player.global_position):
 			terminal.open()
 			get_viewport().set_input_as_handled()
 		elif ship.on_pad(_player.global_position):

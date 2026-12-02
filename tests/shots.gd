@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke"]
 
 
 static func names() -> PackedStringArray:
@@ -628,6 +628,20 @@ static func build(scenario: String, root: Node) -> Callable:
 			var c := ship.at(Vector3(sin(a), 0, cos(a)) * (Mothership.TANK_R - 4.0))
 			r.global_transform = Transform3D(Basis(Vector3.UP, a + PI), c + Vector3.UP * 0.1)
 			r.head.rotation.x = deg_to_rad(4.0)
+		elif scenario == "ship_exhibits":
+			# The left-hand tanks: dolphin, octopus, the nuke and its panel.
+			r.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(80.0)), ship.at(Vector3(-2.5, 0.1, -1.0)))
+			r.head.rotation.x = deg_to_rad(4.0)
+		elif scenario == "ship_dog":
+			# The right-hand tanks: the person, the dog, the unknown species.
+			r.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(-80.0)), ship.at(Vector3(2.5, 0.1, -1.0)))
+			r.head.rotation.x = deg_to_rad(4.0)
+		elif scenario == "ship_nuke":
+			# At the panel, 1337 typed in: the long shot, the flash, the card.
+			r.global_transform = Transform3D(Basis(), ship.nuke_at() + Vector3.UP * 0.1)
+			ship.nuke_pad.open()
+			for k in ["1", "3", "3", "7"]:
+				ship.nuke_pad.press(k)
 		elif scenario == "ship_terminal":
 			r.global_transform = Transform3D(Basis(), ship.at(Vector3(0, 0.1, 3.2)))
 			main.voyage.terminal.open()

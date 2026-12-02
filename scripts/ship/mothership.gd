@@ -30,6 +30,8 @@ const CRIMSON := Color(1.0, 0.25, 0.3)
 var env: Environment
 var pad_beam: Beam
 var specimens: Array[Ragdoll] = []
+var specimens_node: ShipSpecimens
+var nuke_pad: NukePad
 var _hull: ShaderMaterial
 var _holo: ShaderMaterial
 var _eye: Node3D
@@ -67,6 +69,18 @@ func _ready() -> void:
 	_eye_build()
 	_pad()
 	_tanks()
+	specimens_node = ShipSpecimens.new()
+	specimens_node.name = "Specimens"
+	add_child(specimens_node)
+	var centres: Array[Vector3] = []
+	for a: float in TANKS:
+		centres.append(Vector3(sin(a), 0, cos(a)) * TANK_R)
+	specimens_node.build(centres)
+	nuke_pad = NukePad.new()
+	nuke_pad.name = "NukePad"
+	add_child(nuke_pad)
+	nuke_pad.armed.connect(func() -> void: NukeEnding.play(self))
+	_keypad_stand()
 	_lights()
 	_planet()
 	_environment()
@@ -91,6 +105,46 @@ func spawn_transform() -> Transform3D:
 func near_table(p: Vector3) -> bool:
 	var d := p - at(TABLE)
 	return Vector2(d.x, d.z).length() < 3.4 and absf(d.y) < 3.0
+
+
+## The nuke's tank (the last of TANKS) and its keypad stand, toward the room.
+func nuke_at() -> Vector3:
+	var a: float = TANKS[TANKS.size() - 1]
+	return at(Vector3(sin(a), 0, cos(a)) * (TANK_R - 1.9))
+
+
+func near_nuke(p: Vector3) -> bool:
+	var d := p - nuke_at()
+	return Vector2(d.x, d.z).length() < 1.6 and absf(d.y) < 3.0
+
+
+## Which exhibit's tank you're standing at ("" if none).
+func exhibit_near(p: Vector3) -> String:
+	for i in TANKS.size():
+		var a: float = TANKS[i]
+		var d := p - at(Vector3(sin(a), 0, cos(a)) * (TANK_R - 1.9))
+		if Vector2(d.x, d.z).length() < 1.8 and absf(d.y) < 3.0:
+			return ShipSpecimens.EXHIBITS[i] if i < ShipSpecimens.EXHIBITS.size() else ""
+	return ""
+
+
+## A waist-high console in front of the nuke's tank with an amber keypad.
+func _keypad_stand() -> void:
+	var stand := BoxMesh.new()
+	stand.size = Vector3(0.6, 1.05, 0.4)
+	var c := nuke_at() - ORIGIN
+	var a: float = TANKS[TANKS.size() - 1]
+	var face := Basis(Vector3.UP, a)
+	_mesh(stand, Transform3D(face, c + Vector3(0, 0.52, 0)), _hull)
+	var pad := BoxMesh.new()
+	pad.size = Vector3(0.42, 0.3, 0.04)
+	var amber := StandardMaterial3D.new()
+	amber.albedo_color = Color(0.25, 0.18, 0.05)
+	amber.emission_enabled = true
+	amber.emission = Color(1.0, 0.75, 0.2)
+	amber.emission_energy_multiplier = 1.2
+	_mesh(pad, Transform3D(face * Basis(Vector3.RIGHT, -0.6), c + Vector3(0, 1.08, 0) - face.z * 0.12), amber, false)
+	_box_shape(Vector3(0.6, 1.05, 0.4), Transform3D(face, c + Vector3(0, 0.52, 0)))
 
 
 func on_pad(p: Vector3) -> bool:
@@ -433,7 +487,8 @@ func fill_tanks(list: Array) -> void:
 		if is_instance_valid(s):
 			(s as Node).queue_free()
 	specimens.clear()
-	for i in mini(list.size(), TANKS.size()):
+	# Tank 0 holds your latest abductee; the rest are the exhibits (ShipSpecimens).
+	for i in mini(list.size(), 1):
 		var d: Dictionary = list[i]
 		var a: float = TANKS[i]
 		var c := at(Vector3(sin(a), 0, cos(a)) * TANK_R)
