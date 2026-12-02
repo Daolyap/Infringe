@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time"]
 
 
 static func names() -> PackedStringArray:
@@ -667,6 +667,34 @@ static func build(scenario: String, root: Node) -> Callable:
 				if (b as Button).text == "Settings":
 					(b as Button).pressed.emit()
 		return Callable()
+	if scenario.begins_with("power_"):
+		# A group on the gore pad and a power held on them (POWER_S seconds).
+		var padp := (main.world as TestRange).get_node("GorePad") as GorePad
+		var cp := TestRange.GORE_PAD + Vector3(0, 0.1, -5)
+		var ppl: Array[Ragdoll] = []
+		for i in 6:
+			var pr := padp.spawn_person(Transform3D(Basis(Vector3.UP, PI), cp + Vector3(-2.5 + i, 0, (i % 2) * 0.8)))
+			pr.set_meta("role", "civilian")
+			ppl.append(pr)
+		r.global_position = cp + Vector3(0, 0, 6.5)
+		r.head.rotation.x = deg_to_rad(-10.0)
+		var pw := scenario.substr(6)
+		r.power = pw if pw != "time" else "strength"
+		var hold := float(OS.get_environment("POWER_S")) if OS.has_environment("POWER_S") else 1.5
+		var started := [false]
+		return func(t: float) -> void:
+			if t < 0.0:
+				return
+			if pw == "mind" and not started[0] and t > 0.2:
+				started[0] = true
+				var mc := r.get_node("MindControl") as MindControl
+				mc.enthral(ppl[2])
+				mc.enthral(ppl[3])
+			elif pw == "time" and not started[0] and t > 0.2:
+				started[0] = true
+				ppl[0].take_hit("head", 9000.0, true, ppl[0].segment_position("head"), Vector3.BACK, Vector3.BACK * 20.0)
+				(r.get_node("TimeBend") as TimeBend).toggle()
+			it["primary"] = pw != "mind" and pw != "time" and t > 0.2 and t < 0.2 + hold
 	if scenario == "tk_lift" or scenario == "tk_squeeze":
 		# Telekinesis on the gore pad: lift a group; tk_squeeze then pulls them apart.
 		var pad13 := (main.world as TestRange).get_node("GorePad") as GorePad

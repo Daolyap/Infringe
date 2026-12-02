@@ -121,6 +121,30 @@ static func sweep() -> AudioStreamWAV:
 
 
 ## Render `seconds` of mono 16-bit sound from `fn(t, state) -> -1..1`.
+## A pub-rock loop for street concerts (EventDirector "concert"): 8 s at
+## 120 bpm, four-on-the-floor kick, snare on 2 and 4, eighth hats, a root-
+## fifth bass that walks I-IV-V-I.
+static func gig() -> AudioStreamWAV:
+	if not _cache.has("gig"):
+		_cache["gig"] = _render(8.0, true, func(t: float, st: Dictionary) -> float:
+			var beat := t / 0.5
+			var bt := fmod(t, 0.5)
+			var kick := sin(TAU * (55.0 + 90.0 * exp(-bt * 30.0)) * bt) * exp(-bt * 9.0)
+			var bar_beat := int(beat) % 4
+			var snare := 0.0
+			if bar_beat == 1 or bar_beat == 3:
+				snare = float(st["n"]) * exp(-bt * 18.0) * 0.6 + sin(TAU * 190.0 * bt) * exp(-bt * 25.0) * 0.3
+			var ht := fmod(t, 0.25)
+			var hat := float(st["n"]) * exp(-ht * 60.0) * 0.18
+			var roots := [55.0, 73.4, 82.4, 55.0]
+			var root: float = roots[int(t / 2.0) % 4]
+			var note := root * (1.5 if int(beat * 2.0) % 4 == 3 else 1.0)
+			var bass := (fmod(t * note, 1.0) * 2.0 - 1.0) * 0.22 * (0.6 + 0.4 * exp(-fmod(t, 0.25) * 8.0))
+			var gtr := signf(sin(TAU * note * 2.0 * t)) * 0.07 * (1.0 if int(beat) % 2 == 0 else 0.6)
+			return clampf((kick * 0.8 + snare + hat + bass + gtr) * 0.8, -1.0, 1.0))
+	return _cache["gig"]
+
+
 static func _render(seconds: float, loop: bool, fn: Callable) -> AudioStreamWAV:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1234

@@ -37,6 +37,13 @@ const TELL := Color(1.0, 0.35, 0.1)
 var rival_kind := "carrion"
 ## How many times you have taken this kind's power before (its tier: tougher, faster).
 var tier := 0
+## Scripted by an event (EventDirector): "pose" (a public appearance: faces
+## `scripted_face`, plays to the crowd), "spar" (fighting `spar_with`, another
+## rival). A blow from you ends it: it turns on you.
+var scripted := ""
+var scripted_face := Vector3.INF
+var spar_with: Rival
+var _script_t := 0.0
 var health := 1.0
 var max_health := 1.0
 var broken := false
@@ -140,6 +147,9 @@ func qte_progress() -> float:
 func _on_armoured_hit(seg: String, energy: float, p: Vector3) -> void:
 	if broken:
 		return
+	if scripted != "" and energy > 200.0:
+		scripted = ""  # you hit it: it's you it fights now
+		_to_stalk(0.2)
 	var k := Tuning.number("rival.open_k", 2.5) if is_open() else 1.0
 	health = maxf(0.0, health - energy * k)
 	if health <= 0.0:
@@ -233,6 +243,10 @@ func _prof_physics_process(dt: float) -> void:
 		_walk(Vector3.ZERO, 0.0, dt)
 		_drive(dt)
 		return
+	if scripted != "" and ragdoll.kinematic:
+		_scripted_step(dt)
+		_drive(dt)
+		return
 	if not ragdoll.kinematic:
 		# Knocked down or staggered by a heavy blow: it gets up on its own
 		# (Ragdoll); whatever it was doing is lost.
@@ -261,6 +275,64 @@ func _prof_physics_process(dt: float) -> void:
 			if _t > _open_until:
 				_to_stalk(0.2)
 	_drive(dt)
+
+
+func _scripted_step(dt: float) -> void:
+	_script_t -= dt
+	match scripted:
+		"pose":
+			var to := scripted_face - ragdoll.home.origin if scripted_face != Vector3.INF else Vector3.ZERO
+			to.y = 0.0
+			_walk(Vector3.ZERO, 0.0, dt, to)
+			if _script_t <= 0.0:
+				_script_t = _rng.randf_range(2.5, 5.0)
+				anim.play(["taunt_battlecry", "taunt_chest"][_rng.randi() % 2], 2.2, "full", 0.15)
+				scripted_face = ragdoll.home.origin + Vector3(cos(_rng.randf() * TAU), 0, sin(_rng.randf() * TAU)) * 5.0
+		"spar":
+			if not is_instance_valid(spar_with) or not is_instance_valid(spar_with.ragdoll) or not spar_with.ragdoll.is_alive():
+				scripted = ""
+				return
+			var me := ragdoll.home.origin
+			var to2 := spar_with.ragdoll.segment_position("torso_lower") - me
+			to2.y = 0.0
+			var d := to2.length()
+			if d > 2.4:
+				_walk(to2.normalized(), _run_speed * 0.8, dt, to2)
+				return
+			_walk(Vector3.ZERO, 0.0, dt, to2)
+			if _script_t > 0.0:
+				return
+			_script_t = _rng.randf_range(1.4, 2.6)
+			anim.play(["zombie_punch", "zombie_punch_2", "zombie_headbutt", "kick"][_rng.randi() % 4], 0.6, "full", 0.05)
+			_spar_hit.call_deferred(to2.normalized())
+
+
+## A blow lands on the other rival: it's thrown (into whatever is behind it).
+func _spar_hit(dir: Vector3) -> void:
+	if not is_instance_valid(spar_with) or not is_instance_valid(spar_with.ragdoll):
+		return
+	var o := spar_with.ragdoll
+	o.go_physical()
+	o.knock_out(0.9)
+	var push := (dir * Tuning.number("events.spar_push", 9.0) + Vector3.UP * 3.0)
+	for seg in ["torso_upper", "torso_lower"]:
+		if o.bodies.has(seg):
+			var b := o.bodies[seg] as RigidBody3D
+			o._pending_impulses.append([b, push * b.mass, Vector3.ZERO])
+	var at := o.segment_position("torso_upper")
+	Sfx.at(o, "impact_heavy", at, {"pitch": 0.7, "volume_db": 6.0})
+	var dust := get_tree().get_first_node_in_group("dust") as Dust
+	if dust:
+		dust.plume(at, 4.0)
+	# Through the shopfront behind them.
+	var space := o.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(at, at + dir * 6.0, 1)
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty() and hit["collider"] is CityBuilding:
+		(hit["collider"] as CityBuilding).damage(hit["position"], 1.0, dir * 8.0)
+	var pl := _player()
+	if pl and pl.global_position.distance_to(at) < 40.0:
+		pl.add_shake(0.08)
 
 
 ## Make `what` its next attack (as soon as it's stalking again).

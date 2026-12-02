@@ -111,8 +111,8 @@ func hurt() -> void:
 
 ## Violence at `at`, heard after `delay` seconds.
 func alarm(at: Vector3, delay: float) -> void:
-	if not ragdoll.is_alive():
-		return
+	if not ragdoll.is_alive() or state == "brawl" or state == "thrall":
+		return  # too drunk or too far gone to run
 	threat = at
 	_panic_t = 0.0
 	activity = ""
@@ -256,6 +256,9 @@ func _prof_physics_process(dt: float) -> void:
 		return
 	var step := _think_acc
 	_think_acc = 0.0
+	if _filming and _phone and ragdoll.bodies.has("head"):
+		var hd := ragdoll.segment_position("head")
+		_phone.global_transform = Transform3D(ragdoll.home.basis, hd - ragdoll.home.basis.z * -0.32 + Vector3.DOWN * 0.05)
 	if calling > 0.0:
 		_call_step(step)
 	else:
@@ -304,6 +307,20 @@ func start_call(seconds: float, at: Vector3) -> void:
 		ragdoll.add_child(_call_tag)
 	_phone.visible = true
 	_call_tag.visible = true
+
+
+## Filming something on a phone (a supe, a concert, a fight): phone held up
+## in front of the face, no call tag.
+func film(on: bool) -> void:
+	if on and _phone == null:
+		start_call(0.0, ragdoll.home.origin)
+	if _phone:
+		_phone.visible = on
+		_call_tag.visible = false
+	_filming = on
+
+
+var _filming := false
 
 
 func end_call() -> void:
