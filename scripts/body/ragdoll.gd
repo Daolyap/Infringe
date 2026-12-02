@@ -1544,10 +1544,22 @@ func _update_wounds(v: Dictionary) -> void:
 	var inv := skel.global_transform.affine_inverse()
 	var down := (inv.basis * Vector3.DOWN).normalized()
 	var by_seg: Dictionary = v["by_seg"]
+	if not v.has("wound_last"):
+		v["wound_last"] = {}
+	var last: Dictionary = v["wound_last"]
 	for seg: String in wounds:
 		if not by_seg.has(seg) or not (v["segs"] as Dictionary).has(seg):
 			continue
 		var w := inv * (bodies[seg] as SegmentBody).get_global_transform_interpolated()
+		# Unchanged since the last upload (same place, same wounds): skip it.
+		var nw := (wounds[seg] as Array).size()
+		if last.has(seg) and not _wounds_dirty:
+			var prev: Array = last[seg]
+			if int(prev[1]) == nw and (prev[0] as Transform3D).origin.distance_squared_to(w.origin) < 0.000004 \
+					and (prev[0] as Transform3D).basis.x.distance_squared_to(w.basis.x) < 0.000004 \
+					and (prev[0] as Transform3D).basis.y.distance_squared_to(w.basis.y) < 0.000004:
+				continue
+		last[seg] = [w, nw]
 		var pos := PackedVector4Array()
 		var dirs := PackedVector4Array()
 		for wd: Dictionary in wounds[seg]:
