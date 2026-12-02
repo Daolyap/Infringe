@@ -19,6 +19,19 @@ var _mats := {}
 var _rng := RandomNumberGenerator.new()
 
 
+## Organs thrown when a part bursts (Blender: pipeline/blender/make_organs.py).
+const ORGANS_IN := {
+	"torso_upper": ["heart", "lung_l", "lung_r"],
+	"torso_lower": ["liver", "stomach", "kidney", "kidney"],
+	"head": ["brain_l", "brain_r", "eye", "eye"],
+}
+const ORGAN_COLS := {
+	"heart": Color(0.42, 0.05, 0.06), "lung_l": Color(0.62, 0.3, 0.32), "lung_r": Color(0.62, 0.3, 0.32),
+	"liver": Color(0.26, 0.05, 0.04), "stomach": Color(0.55, 0.3, 0.28), "kidney": Color(0.33, 0.07, 0.06),
+	"brain_l": Color(0.7, 0.55, 0.55), "brain_r": Color(0.7, 0.55, 0.55), "eye": Color(1, 1, 1),
+}
+
+
 func _ready() -> void:
 	add_to_group("gibs")
 	_bouncy.bounce = 0.25
@@ -47,7 +60,11 @@ func register(r: Ragdoll) -> void:
 			spawn("chunk", p, (dd + Vector3(_rng.randf_range(-0.7, 0.7), _rng.randf_range(0.1, 0.8), _rng.randf_range(-0.7, 0.7))).normalized() * _rng.randf_range(3.0, 8.0))
 		if seg == "torso_upper":
 			for i in 5:
-				spawn("rib", p, (dd + Vector3(_rng.randf_range(-0.8, 0.8), _rng.randf_range(0.0, 0.9), _rng.randf_range(-0.8, 0.8))).normalized() * _rng.randf_range(3.0, 9.0)))
+				spawn("rib", p, (dd + Vector3(_rng.randf_range(-0.8, 0.8), _rng.randf_range(0.0, 0.9), _rng.randf_range(-0.8, 0.8))).normalized() * _rng.randf_range(3.0, 9.0))
+		# What was inside, recognisable (owner: "organs"): what each part holds.
+		for o: String in ORGANS_IN.get(seg, []):
+			if _meshes.has(o):
+				spawn(o, p, (dd + Vector3(_rng.randf_range(-0.7, 0.7), _rng.randf_range(0.2, 1.0), _rng.randf_range(-0.7, 0.7))).normalized() * _rng.randf_range(2.5, 7.0)))
 
 
 func _on_sever(r: Ragdoll, seg: String) -> void:
@@ -271,6 +288,24 @@ func _build_meshes() -> void:
 		"spring": [_spring(0.008, 0.04, 6)],
 		"ice": [_shard(0.14, 21), _lump(0.07, 22, Vector3(1.3, 0.7, 1.0)), _shard(0.2, 23), _lump(0.05, 24)],
 	}
+	# The organs: sculpted meshes with vertex-coloured detail (fat, folds,
+	# the iris), in a wet material each.
+	var org := load("res://assets/gore/organs.glb") as PackedScene
+	if org:
+		var root := org.instantiate()
+		for mi in root.find_children("*", "MeshInstance3D", true, false):
+			var nm := String(mi.name)
+			if not ORGAN_COLS.has(nm):
+				continue
+			var m := StandardMaterial3D.new()
+			m.vertex_color_use_as_albedo = true
+			m.albedo_color = ORGAN_COLS[nm] * 1.6 if nm != "eye" else Color(1, 1, 1)
+			m.roughness = 0.12
+			m.clearcoat_enabled = true
+			m.clearcoat = 0.6
+			_meshes[nm] = [(mi as MeshInstance3D).mesh]
+			_mats[nm] = m
+		root.free()
 
 
 func _lump(radius: float, seed_value: int, scale := Vector3.ONE) -> Mesh:

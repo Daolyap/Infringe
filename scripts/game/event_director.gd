@@ -23,7 +23,7 @@ extends Node
 signal started(kind: String, at: Vector3)
 signal ended(kind: String, outcome: String)
 
-const KINDS := ["mugging", "shootout", "police_raid", "crash", "brawl", "robbery", "chase", "appearance", "supe_fight", "concert"]
+const KINDS := ["mugging", "shootout", "police_raid", "crash", "brawl", "robbery", "chase", "appearance", "supe_fight", "concert", "night_out"]
 
 var kind := ""
 var site := Vector3.INF
@@ -40,6 +40,7 @@ var _crowd: Array[Civilian] = []
 var _stage: Node3D
 var _music: AudioStreamPlayer3D
 var _robbery_cops_due := 0.0
+var _night_fight_t := -1.0
 
 
 func _ready() -> void:
@@ -72,7 +73,8 @@ func _physics_process(dt: float) -> void:
 
 func _pick_kind() -> String:
 	var w := {"mugging": 1.0, "shootout": 0.7, "police_raid": 0.7, "crash": 0.8, "brawl": 0.6 + 2.0 * Daylight.night,
-		"robbery": 0.8, "chase": 0.9, "appearance": 0.7 * (1.0 - Daylight.night), "supe_fight": 0.5, "concert": 0.5 + Daylight.night}
+		"robbery": 0.8, "chase": 0.9, "appearance": 0.7 * (1.0 - Daylight.night), "supe_fight": 0.5, "concert": 0.5 + Daylight.night,
+		"night_out": 2.2 * Daylight.night}
 	var total := 0.0
 	for k: String in w:
 		total += float(w[k])
@@ -223,6 +225,25 @@ func start(what: String) -> bool:
 				r2.spar_with = r1
 				_ring(8, 14.0, site, true)
 				hint = "Two supes are fighting in the street"
+		"night_out":
+			# Outside a pub at night: knots of drinkers swaying and talking
+			# over each other; at closing time it may turn into a brawl.
+			var pub := _pub_door()
+			if pub != Vector3.INF:
+				site = pub
+			for g in _rng.randi_range(2, 3):
+				var centre := site + Vector3(_rng.randf_range(-4.0, 4.0), 0, _rng.randf_range(-1.0, 1.0))
+				for i in _rng.randi_range(2, 4):
+					var a := TAU * i / 3.0 + g
+					var c := Civilian.spawn(_parent(), Ragdoll.random_civilian(_rng), _xf(centre + Vector3(cos(a), 0, sin(a)) * 0.8, centre))
+					c.drunk = true
+					if c.anim:
+						c.anim.set_locomotion("drunk")
+					c.set_activity("chat", 1.0e6, centre)
+					actors.append(c.ragdoll)
+					_crowd.append(c)
+			_night_fight_t = _rng.randf_range(15.0, 35.0) if _rng.randf() < Tuning.number("events.night_fight_chance", 0.55) else -1.0
+			hint = "Chucking-out time at the pub"
 		"concert":
 			_build_stage(site)
 			for i in 3:
@@ -345,6 +366,12 @@ func _update(_dt: float) -> void:
 				end_event("over")
 		"crash":
 			if _age > Tuning.number("events.crash_s", 40.0):
+				end_event("over")
+		"night_out":
+			if _night_fight_t > 0.0 and _age > _night_fight_t:
+				_night_fight_t = -1.0
+				_night_brawl()
+			if _age > Tuning.number("events.show_s", 90.0):
 				end_event("over")
 		"brawl":
 			if not _brawl_step(_dt) or _age > Tuning.number("events.brawl_s", 50.0):
@@ -578,3 +605,47 @@ func _process(_delta: float) -> void:
 			if l:
 				l.light_energy = 2.0 + 6.0 * pow(1.0 - beat, 3.0) * (1.0 if (int(Time.get_ticks_msec() / 500.0) + i) % 2 == 0 else 0.4)
 				l.rotation.y = sin(Time.get_ticks_msec() * 0.001 + i) * 0.4
+
+
+## The door of the nearest pub or bar 30-120 m away, on its pavement; INF if none.
+func _pub_door() -> Vector3:
+	var pl := _player()
+	if pl == null:
+		return Vector3.INF
+	var best := Vector3.INF
+	var bd := INF
+	for n in get_tree().get_nodes_in_group("city_buildings"):
+		var b := n as CityBuilding
+		if b == null or not b.spec.has("front"):
+			continue
+		for sh: Dictionary in b.spec.get("shops", []):
+			if str(CityGen.INSIDE.get(str(sh["type"]), "")) != "bar":
+				continue
+			var f: Vector3 = b.spec["front"]
+			var half := (b.size.z if absf(f.z) > 0.5 else b.size.x) * 0.5
+			var t := Vector3(-f.z, 0, f.x)
+			var p := b.global_position + f * (half + 1.6) + t * float(sh.get("door_x", sh["off"]))
+			p.y = 0.0
+			var d := p.distance_to(Vector3(pl.global_position.x, 0, pl.global_position.z))
+			if d > 30.0 and d < 120.0 and d < bd:
+				bd = d
+				best = p
+	return best
+
+
+## Closing time: two of the drinkers square up, their mates pile in.
+func _night_brawl() -> void:
+	var living: Array[Civilian] = []
+	for c in _crowd:
+		if is_instance_valid(c) and is_instance_valid(c.ragdoll) and c.ragdoll.is_alive() and c.state != "panic":
+			living.append(c)
+	if living.size() < 2:
+		return
+	for i in mini(living.size(), _rng.randi_range(2, 4)):
+		var c := living[i]
+		c.activity = ""
+		c.state = "brawl"
+		_brawlers.append([c, i % 2, _rng.randf_range(0.3, 1.2)])
+	kind = "brawl"
+	_age = 0.0
+	_hint("A fight's broken out outside the pub")

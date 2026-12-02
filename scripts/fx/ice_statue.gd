@@ -104,6 +104,9 @@ func shatter(push := Vector3.ZERO) -> void:
 			var p := global_transform * off
 			var v := (off.normalized() * randf_range(3.0, 7.0)) + Vector3.UP * randf_range(1.0, 4.0) + push * 0.3
 			gibs.spawn("ice" if i % 3 != 0 else "chunk", p, v)
+	var vx := get_tree().get_first_node_in_group("voxels") as Voxels
+	if vx:
+		vx.burst(at, _size * 0.45, Color(0.7, 0.88, 1.0), 120, push + Vector3.UP * 3.0, 0.11)
 	Sfx.at(self, "glass", at, {"volume_db": 4.0})
 	Sfx.at(self, "shatter", at, {"pitch": 1.3})
 	var lod := get_tree().get_first_node_in_group("physics_lod") as PhysicsLod

@@ -318,6 +318,9 @@ func _impact(pl: Reaper) -> void:
 	if dust:
 		dust.plume(at, 9.0)
 	_crater(at)
+	var vx := get_tree().get_first_node_in_group("voxels") as Voxels
+	if vx:
+		vx.burst(at, Vector3(1.6, 0.1, 1.6), Color(0.07, 0.07, 0.08), 150, Vector3.UP * 14.0, 0.2)
 	pl.add_shake(0.6)
 	_hitstop(170.0)
 	Sfx.at(self, "impact_heavy", at, {"volume_db": 8.0, "pitch": 0.7})

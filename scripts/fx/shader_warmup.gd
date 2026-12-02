@@ -57,6 +57,9 @@ func _build(room: Node) -> void:
 	var dust := room.get_tree().get_first_node_in_group("dust") as Dust
 	if dust and not dust._emitters.is_empty():
 		_copy_emitter(dust._emitters[0])
+	var vx := room.get_tree().get_first_node_in_group("voxels") as Voxels
+	if vx and not vx._emitters.is_empty():
+		_copy_emitter(vx._emitters[0])
 	var grade := room.get_tree().get_first_node_in_group("desensitisation") as Desensitisation
 	if grade:
 		grade.warm(FRAMES + 2)

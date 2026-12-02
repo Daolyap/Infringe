@@ -438,6 +438,14 @@ func sea_z() -> float:
 	return INF
 
 
+## The district's name for the card you see entering it ("" for none).
+func district_name(cx: int, cz: int) -> String:
+	var k := kind_at(cx, cz)
+	if k == "":
+		return ""
+	return str((plan().get("names", {}) as Dictionary).get(k, ""))
+
+
 ## Is there a road along the block edge through `p` (a point on a grid line)?
 ## Not if a block beside it is sea, nor between two beach blocks (sand).
 func road_at(p: Vector3) -> bool:

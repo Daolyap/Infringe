@@ -21,6 +21,10 @@ var _flash := 0.0        ## damage flash 0..1
 var _last_health := -1.0
 var _toast := ""
 var _toast_t := 0.0
+## The district card (City._district): its name, the town under it.
+var _place := ""
+var _place_sub := ""
+var _place_t := 0.0
 ## The handler's words (Handler): typed on, then fading.
 var _sub := ""
 var _sub_t := 0.0
@@ -69,6 +73,7 @@ func toast(text: String, seconds := 2.5) -> void:
 
 func _process(dt: float) -> void:
 	_toast_t = maxf(0.0, _toast_t - dt)
+	_place_t = maxf(0.0, _place_t - dt)
 	_seen_t = maxf(0.0, _seen_t - dt)
 	# In the city the only prompt is the harvest: someone living in your grip.
 	if not aboard and player:
@@ -220,7 +225,25 @@ func _draw_prompt(s: Vector2, font: Font) -> void:
 	_c.draw_string(font, Vector2(x0, c.y + 4), what, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.92, 0.95, 0.94, 0.95))
 
 
+func place(name: String, town: String) -> void:
+	_place = name
+	_place_sub = town
+	_place_t = 3.5
+
+
+func _draw_place(s: Vector2, font: Font) -> void:
+	if _place_t <= 0.0 or _place == "":
+		return
+	var a := clampf(minf(_place_t, 3.5 - _place_t) * 2.0, 0.0, 1.0)
+	var y := s.y * 0.22
+	_text(font, _place.to_upper(), Vector2(s.x * 0.5 + 1, y + 1), 30, Color(0, 0, 0, 0.6 * a))
+	_text(font, _place.to_upper(), Vector2(s.x * 0.5, y), 30, Color(1.0, 0.93, 0.78, a))
+	if _place_sub != "" and _place_sub != _place:
+		_text(font, _place_sub, Vector2(s.x * 0.5, y + 28), 15, Color(0.85, 0.85, 0.85, 0.85 * a))
+
+
 func _draw_words(s: Vector2, font: Font) -> void:
+	_draw_place(s, font)
 	if _toast_t > 0.0 and _toast != "" and aboard:
 		var ta := clampf(_toast_t * 2.0, 0.0, 1.0)
 		_text(font, _toast, Vector2(s.x * 0.5, s.y * 0.28), 24, Color(TECH, ta))

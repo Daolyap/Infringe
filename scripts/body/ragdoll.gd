@@ -484,6 +484,17 @@ func _finish_visual(v: Dictionary) -> void:
 	v["drivers"] = drivers
 	v["offsets"] = offsets
 	v["root"] = root
+	# Only bones whose driver differs from their parent's need setting each
+	# frame: the rest ride their parent at the rest offset (off_p^-1 * off_c
+	# is the rest local pose), so the skeleton carries them (a ~3.5x cut).
+	var skel: Skeleton3D = v["skeleton"]
+	var roots := PackedInt32Array()
+	for i in _bone_order:
+		var par := skel.get_bone_parent(i)
+		if par < 0 or drivers[par] != drivers[i]:
+			roots.append(i)
+	v["roots"] = roots
+	v["primed"] = false
 	_apply_visibility(v)
 
 
@@ -1499,8 +1510,12 @@ func _prof_process(_delta: float) -> void:
 	_vis_dirty = false
 	for v in visuals:
 		if moving:
+			var t0 := Prof.t0()
 			_drive(v)
+			Prof.add("ragdoll.vis.drive", t0)
+			var t1 := Prof.t0()
 			_update_wounds(v)
+			Prof.add("ragdoll.vis.wounds", t1)
 	_wounds_dirty = false
 
 
@@ -1562,7 +1577,13 @@ func _drive(v: Dictionary) -> void:
 	var drivers: PackedStringArray = v["drivers"]
 	var offsets: Array[Transform3D] = v["offsets"]
 	var cache := {}
-	for i in _bone_order:
+	# The first time every bone (their local poses settle at rest offsets),
+	# afterwards only the bones that start a segment.
+	var order: PackedInt32Array = _bone_order
+	if bool(v.get("primed", false)) and v.has("roots"):
+		order = v["roots"]
+	v["primed"] = true
+	for i in order:
 		var d := drivers[i]
 		var w: Transform3D
 		if cache.has(d):

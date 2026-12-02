@@ -13,6 +13,8 @@ const RESERVED := Rect2(-300, -300, 600, 600)
 const START := Vector3(1000.0, 0.2, 50.0)
 
 var gen: CityGen
+var _last_block := Vector2i(999999, 999999)
+var _last_district := ""
 var chunks: Dictionary = {}  # Vector2i -> CityChunk
 var _queue: Array[Vector2i] = []
 var _facade: ShaderMaterial
@@ -175,6 +177,7 @@ func _prof_process(dt: float) -> void:
 		_population()
 	# The block under you can't wait its turn (a long leap outruns the queue).
 	var here := CityGen.coord_of(_eye())
+	_district(here)
 	if not chunks.has(here) and not reserved(here):
 		_build(here)
 		_queue.erase(here)
@@ -183,6 +186,20 @@ func _prof_process(dt: float) -> void:
 		var c: Vector2i = _queue.pop_front()
 		if not chunks.has(c):
 			_build(c)
+
+
+## A title card when you walk (or fly) into a new district.
+func _district(here: Vector2i) -> void:
+	if here == _last_block:
+		return
+	_last_block = here
+	var nm := gen.district_name(here.x, here.y)
+	if nm == "" or nm == _last_district:
+		return
+	_last_district = nm
+	var hud := get_tree().get_first_node_in_group("hud") as Hud
+	if hud and not Voyage.is_aboard(get_tree()):
+		hud.place(nm, str(CityGen.plan().get("town", "")))
 
 
 func _plan() -> void:

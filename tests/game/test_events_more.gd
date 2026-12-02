@@ -92,3 +92,23 @@ func test_supes_and_a_gig() -> void:
 	await ticks(120)
 	ed.end_event("cancelled")
 	Tuning.reload()
+
+
+## A night out (owner: "nights out"): drinkers outside a pub, swaying and
+## talking; at closing time some of them square up.
+func test_night_out_turns_into_a_brawl() -> void:
+	var main := await _main()
+	var ed := main.get_node("EventDirector") as EventDirector
+	Tuning.set_value("events.night_fight_chance", 1.0)
+	check(ed.start("night_out"), "a night out starts")
+	check(ed._crowd.size() >= 4, "a few knots of drinkers (%d)" % ed._crowd.size())
+	var drunk := 0
+	for c in ed._crowd:
+		if c.drunk and c.activity == "chat":
+			drunk += 1
+	check(drunk == ed._crowd.size(), "all drunk and talking")
+	ed._night_fight_t = 0.5
+	await ticks(60)
+	check(ed.kind == "brawl" and ed._brawlers.size() >= 2, "closing time: a fight (%s, %d)" % [ed.kind, ed._brawlers.size()])
+	ed.end_event("cancelled")
+	Tuning.reload()

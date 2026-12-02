@@ -222,6 +222,10 @@ func _explode(c: RigidBody3D) -> void:
 		cs.violence(at, radius + 2.0, 6.0)  # whoever this kills is on you
 		if c.has_meta("police_vehicle"):
 			cs.vehicle_destroyed(at)
+	var vx := get_tree().get_first_node_in_group("voxels") as Voxels
+	if vx:
+		vx.burst(at, Vector3(0.9, 0.5, 2.0), Color(0.08, 0.08, 0.09), 110, Vector3.UP * 12.0, 0.14)
+		vx.burst(at + Vector3.UP * 0.4, Vector3(0.8, 0.3, 1.6), Color(0.55, 0.7, 0.75), 60, Vector3.UP * 9.0, 0.08)
 	# The shell: charred, thrown up and over.
 	c.remove_from_group("cars")
 	c.remove_from_group("siren_car")

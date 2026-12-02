@@ -42,5 +42,30 @@
   "...W~~AAAAAAAAQQ",
   "..WWWBBJBBBBBWWW",
   "WWWWWWWWWWWWWWWW"
- ]
+ ],
+ "town": "Slackton-on-Sea",
+ "names": {
+  "downtown": "The High Street",
+  "residential": "",
+  "estate": "Concrete Gardens Estate",
+  "offices": "Canary Dwarf",
+  "plaza": "Market Square",
+  "park": "Victorious Park",
+  "industrial": "The Works",
+  "water": "The River Sludge",
+  "mall": "",
+  "station": "Slackton Central",
+  "fields": "The Green Belt",
+  "sea": "The Brown Sea",
+  "beach": "Slackton Sands",
+  "pier": "Slackton Pier",
+  "harbour": "Fish & Ships Harbour",
+  "seafront": "The Tarnished Mile",
+  "curry": "The Curry Mile",
+  "chinatown": "Chinatown",
+  "caribbean": "Notting Hell",
+  "georgian": "The Royal Crescent-ish",
+  "student": "Freshers' Quarter"
+ },
+ "_names_doc": "District names shown as you enter one (ironic spins; never a real place's name). Empty: no card."
 }

@@ -67,6 +67,13 @@ var _queue: Array = []  # bursts waiting for this frame's spawn budget
 
 
 func burst(at: Vector3, size: Vector3, push: Vector3, tint := Color(0.6, 0.58, 0.54), facade: Material = null, style := 0) -> void:
+	# The spray of cubes (Voxels): the building's colour, by the piece's size.
+	var vx := get_tree().get_first_node_in_group("voxels") as Voxels
+	if vx:
+		var vol := size.x * size.y * size.z
+		var vc := tint * 0.85
+		vc.a = 1.0
+		vx.burst(at, size * 0.45, vc, int(vol * Tuning.number("voxels.per_m3", 22.0)) + 6, push, 0.16 + minf(vol, 6.0) * 0.015)
 	var n := clampi(int(size.x * size.y * size.z * Tuning.number("destruction.rubble_per_m3", 0.8)), 1, int(Tuning.number("destruction.rubble_max", 5)))
 	var cam := get_viewport().get_camera_3d()
 	if cam and cam.global_position.distance_to(at) > Tuning.number("destruction.rubble_far_m", 45.0):

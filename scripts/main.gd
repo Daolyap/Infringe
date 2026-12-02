@@ -34,6 +34,9 @@ func _ready() -> void:
 	var dust := Dust.new()
 	dust.name = "Dust"
 	add_child(dust)
+	var voxels := Voxels.new()
+	voxels.name = "Voxels"
+	add_child(voxels)
 	var voices := Voices.new()
 	voices.name = "Voices"
 	add_child(voices)
