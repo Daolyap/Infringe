@@ -1333,7 +1333,10 @@ func go_physical() -> void:
 		if not (visuals[0]["segs"] as Dictionary).has(seg):
 			continue
 		b.freeze = false
-		b.linear_velocity = _kin_vel.get(seg, Vector3.ZERO)
+		# The pose's own speed, but no more than a person moves: a pose that
+		# jumped (animation LOD, a shove, a teleport) reads as 20-30 m/s and
+		# the body went limp into the ground at that.
+		b.linear_velocity = (_kin_vel.get(seg, Vector3.ZERO) as Vector3).limit_length(Tuning.number("body.handoff_cap_mps", 7.0))
 		b.angular_velocity = Vector3.ZERO
 
 

@@ -523,14 +523,26 @@ func _brawl_step(dt: float) -> bool:
 		var bc := _brawler_of(best)
 		if bc and bc.anim:
 			bc.anim.play("hit", -1.0, "upper", 0.05)
-		best.home.origin += dir * 0.3
 		var id := best.get_instance_id()
 		_brawl_hits[id] = int(_brawl_hits.get(id, 0)) + 1
 		if int(_brawl_hits[id]) >= _rng.randi_range(4, 7) and bc:
+			# Out cold on the cobbles. No shove on this blow: moving the
+			# kinematic body and going limp in one tick hands every segment
+			# the jump as speed (18 m/s into the ground broke legs).
 			best.go_physical()
-			best.knock_out(6.0)  # out cold on the cobbles
+			best.knock_out(6.0)
 			bc.state = "calm"
 			bc.hurt()
+			# The others step over them, not through them: an animated leg
+			# kicking a limp body flings it (Jolt gives the pose infinite mass).
+			for o: Array in _brawlers:
+				var oc := o[0] as Civilian
+				if oc != bc and is_instance_valid(oc) and is_instance_valid(oc.ragdoll):
+					for a: RigidBody3D in best.bodies.values():
+						for b2: RigidBody3D in oc.ragdoll.bodies.values():
+							a.add_collision_exception_with(b2)
+		else:
+			best.home.origin += dir * 0.12
 	return alive[0] > 0 and alive[1] > 0
 
 

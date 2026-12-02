@@ -31,6 +31,24 @@ func setup(p_ragdoll: Ragdoll, p_segment: String) -> void:
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if freeze:
+		# Driven by its animation (alive and standing): its velocity is the
+		# pose being set, not motion (it reported 160-380 m/s "impacts" and
+		# killed brawlers). Blows to the living come from the attacker's code.
+		return
+	# A living (kinematic) body's limbs have no mass to speak of to Jolt: one
+	# walking or punching into a limp body launched it (96 kJ landings, the
+	# brawl "massacres", corpses flung round crowds). Touching one caps how
+	# fast this piece can be going: pushed aside, not fired off.
+	for i in state.get_contact_count():
+		var o := state.get_contact_collider_object(i)
+		if o is SegmentBody and (o as RigidBody3D).freeze and ragdoll and ragdoll.impact_boost <= 1.0:
+			var cap := Tuning.number("body.kick_cap_mps", 5.0)
+			if state.linear_velocity.length() > cap:
+				state.linear_velocity = state.linear_velocity.limit_length(cap)
+			if state.angular_velocity.length() > 12.0:
+				state.angular_velocity = state.angular_velocity.limit_length(12.0)
+			break
 	if _grace > 0.0:
 		_grace -= state.step
 		return
