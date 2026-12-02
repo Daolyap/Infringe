@@ -213,6 +213,39 @@ func beat_ready(when: Dictionary) -> bool:
 	return true
 
 
+## What a beat waits for, in words, with progress ("harvest 40 (12 so far)").
+func condition_text(when: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	if when.has("harvested"):
+		parts.append("harvest %d (%d so far)" % [int(when["harvested"]), harvested])
+	if when.has("spared"):
+		parts.append("spare %d (%d so far)" % [int(when["spared"]), spared])
+	if when.has("specimens"):
+		var v := Voyage.of(get_tree())
+		var n := (v.specimens() as Array).size() if v else 0
+		parts.append("%d specimens in the tanks (%d so far)" % [int(when["specimens"]), n])
+	if when.has("stage"):
+		parts.append("be " + " or ".join(PackedStringArray(when["stage"])))
+	return ", ".join(parts) if not parts.is_empty() else "soon"
+
+
+## The campaign so far: [beats told, beats in all, the next beat or {}].
+func progress() -> Array:
+	var told := 0
+	for b: Dictionary in _story:
+		if beats_seen.has(b["id"]):
+			told += 1
+	return [told, _story.size(), next_beat(true)]
+
+
+## The beat with this id ({} if none).
+func beat(id: String) -> Dictionary:
+	for b: Dictionary in _story:
+		if str(b["id"]) == id:
+			return b
+	return {}
+
+
 ## Tell a beat: its lines in order, remembered, its assignment unlocked.
 func tell(beat: Dictionary) -> float:
 	beats_seen.append(beat["id"])

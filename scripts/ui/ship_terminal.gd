@@ -111,6 +111,16 @@ func _accept_pressed() -> void:
 func _refresh() -> void:
 	for c in _list.get_children():
 		c.queue_free()
+	# The campaign: how far the story has come, and what moves it on.
+	var hh := get_tree().get_first_node_in_group("handler") as Handler
+	if hh:
+		var pr := hh.progress()
+		var nb: Dictionary = pr[2]
+		var line := "CAMPAIGN  %d / %d" % [pr[0], pr[1]]
+		if not nb.is_empty():
+			line += "\nNext: " + hh.condition_text(nb.get("when", {}))
+		var cl := _label(line, 13, Color(0.85, 0.7, 1.0))
+		_list.add_child(cl)
 	var best: Dictionary = Profile.read().get("best", {})
 	for id in ordered_ids():
 		var d := ScenarioState.load_def(id)
@@ -124,7 +134,8 @@ func _refresh() -> void:
 		var h := get_tree().get_first_node_in_group("handler") as Handler
 		var locked := lock != "" and h != null and not h.beat_seen(lock)
 		if locked:
-			t = str(d.get("title", id)) + "   [sealed]"
+			var why := h.condition_text(h.beat(lock).get("when", {})) if h else ""
+			t = str(d.get("title", id)) + "   [sealed: " + why + "]"
 		var b := _button(t, func() -> void: select(sid))
 		b.disabled = locked
 		b.toggle_mode = true
