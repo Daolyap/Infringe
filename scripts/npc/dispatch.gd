@@ -70,13 +70,22 @@ func _process(dt: float) -> void:
 	if alive() + coming < wanted():
 		# Most arrive by car (two to a cruiser); some on foot from round a corner.
 		if traffic and _rng.randf() < Tuning.number("police.cruiser_share", 0.6) and wanted() - alive() - coming >= 2:
-			if send_cruiser(player.global_position) == null:
+			if send_cruiser(focus()) == null:
 				spawn_near()
 		else:
 			spawn_near()
 
 
 ## One officer at street level around the player, preferably out of view.
+## Where they respond to: the last report or sighting (Conscience.last_known),
+## else you.
+func focus() -> Vector3:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if _conscience and _conscience.last_known != Vector3.INF:
+		return _conscience.last_known
+	return player.global_position if player else Vector3.ZERO
+
+
 func spawn_near() -> Police:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null:
@@ -87,7 +96,7 @@ func spawn_near() -> Police:
 	for i in 12:
 		var a := _rng.randf() * TAU
 		var r := _rng.randf_range(Tuning.number("police.spawn_min_m", 55.0), Tuning.number("police.spawn_max_m", 95.0))
-		var p := player.global_position + Vector3(cos(a), 0, sin(a)) * r
+		var p := focus() + Vector3(cos(a), 0, sin(a)) * r
 		var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, player.global_position.y + 80.0, p.z), Vector3(p.x, -20.0, p.z), 1)
 		var hit := space.intersect_ray(q)
 		if hit.is_empty() or (hit["normal"] as Vector3).y < 0.9:
@@ -178,6 +187,13 @@ func _unload(car: RigidBody3D) -> void:
 ## Who answers: from `police.swat_from_stars` more and more SWAT, from
 ## `police.army_from_stars` mostly soldiers. `force` picks the unit.
 func _officer(parent: Node, xf: Transform3D, force := "") -> Police:
+	var cop := _officer_unit(parent, xf, force)
+	if cop and _conscience and _conscience.last_known != Vector3.INF:
+		cop.set("_last_seen", _conscience.last_known)
+	return cop
+
+
+func _officer_unit(parent: Node, xf: Transform3D, force := "") -> Police:
 	var stars := _conscience.heat.stars() if _conscience else 0
 	var unit := force
 	if unit == "":

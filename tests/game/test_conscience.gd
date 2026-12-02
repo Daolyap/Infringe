@@ -35,7 +35,7 @@ func test_innocent_death_corrupts_and_heats() -> void:
 	c.ragdoll.take_hit("head", 12000.0, true, c.ragdoll.segment_position("head"), Vector3.BACK, Vector3.ZERO)
 	await ticks(5)
 	check(cs.morality.value >= Morality.base_delta("innocent_kill") - 0.01, "innocent kill corrupts (%.2f)" % cs.morality.value)
-	check(cs.heat.value > 0.0, "and draws heat, if little with nobody watching (%.2f)" % cs.heat.value)
+	check(cs.heat.value == 0.0 and cs._unfound.size() == 1, "nobody saw it: no alert until the body is found (%.2f)" % cs.heat.value)
 	check(felt.size() == 1 and felt[0] < -0.9, "a clean Reaper feels it as wrong (%s)" % str(felt))
 	var early := desens.drain()
 	await ticks(30)
@@ -102,28 +102,79 @@ func test_corruption_round_trips_through_the_profile() -> void:
 	check(not Profile.enabled, "tests never write the profile")
 
 
-## The alert rises with who saw it: a kill nobody sees barely registers; the
-## same kill in front of people raises it several times as much.
-func test_witnesses_raise_the_alert() -> void:
+## They must call it in or see you (owner, 2026-12-02): a kill civilians
+## see makes one of them phone 999; the alert rises when the call ends, and
+## only if they finish it. A kill nobody sees waits for someone to find the
+## body. An officer who sees it raises the alert at once.
+func test_reports_calls_and_sightings() -> void:
 	Tuning.reload()
 	var w := world()
 	_floor(w)
 	var cs := Conscience.new()
 	w.add_child(cs)
 	await ticks(2)
-	var lone := Civilian.spawn(w, Ragdoll.CIVILIANS[0], Transform3D(Basis(), Vector3(0, 0, 0)))
-	await ticks(10)
-	Conscience.blame(lone.ragdoll)
-	lone.ragdoll.take_hit("head", 12000.0, true, lone.ragdoll.segment_position("head"), Vector3.BACK, Vector3.ZERO)
-	await ticks(5)
-	var unseen := cs.heat.value
-	cs.heat.clear()
-	var victim := Civilian.spawn(w, Ragdoll.CIVILIANS[1], Transform3D(Basis(), Vector3(60, 0, 0)))
+	var call_ticks := int(Tuning.number("heat.call_s", 7.0) * 60.0) + 20
+	# Seen by people: one calls; the alert rises when the call ends.
+	var victim := Civilian.spawn(w, Ragdoll.CIVILIANS[1], Transform3D(Basis(), Vector3(0, 0, 0)))
+	var seers: Array[Civilian] = []
 	for i in 3:
-		Civilian.spawn(w, Ragdoll.CIVILIANS[i], Transform3D(Basis(), Vector3(60 + 3 + i * 2, 0, 4)))
+		seers.append(Civilian.spawn(w, Ragdoll.CIVILIANS[i], Transform3D(Basis(), Vector3(3 + i * 2, 0, 4))))
 	await ticks(10)
 	Conscience.blame(victim.ragdoll)
 	victim.ragdoll.take_hit("head", 12000.0, true, victim.ragdoll.segment_position("head"), Vector3.BACK, Vector3.ZERO)
 	await ticks(5)
-	note("unseen %.3f, seen by three %.3f" % [unseen, cs.heat.value])
-	check(unseen > 0.0 and cs.heat.value > unseen * 3.0, "witnesses raise the alert")
+	var callers := 0
+	for c in seers:
+		if c.calling > 0.0:
+			callers += 1
+	check(callers == 1, "one of them is calling 999 (%d)" % callers)
+	check(cs.heat.value == 0.0, "no alert yet (%.2f)" % cs.heat.value)
+	var cut := [0]
+	cs.call_cut.connect(func(_a: Vector3) -> void: cut[0] += 1)
+	for c in seers:
+		if c.calling > 0.0:
+			note("caller kinematic %s alive %s reports %d" % [c.ragdoll.kinematic, c.ragdoll.is_alive(), cs.reports.size()])
+	await ticks(call_ticks)
+	note("cut %d reports %d" % [cut[0], cs.reports.size()])
+	check(cs.heat.value > 0.0, "the call went through: the alert rises (%.2f)" % cs.heat.value)
+	check(cs.last_known.distance_to(Vector3.ZERO) < 3.0, "and the police know where it happened")
+	cs.clear_heat()
+	cs.heat.clear()
+	# Stop the caller and nothing comes.
+	var v2 := Civilian.spawn(w, Ragdoll.CIVILIANS[2], Transform3D(Basis(), Vector3(60, 0, 0)))
+	var c2 := Civilian.spawn(w, Ragdoll.CIVILIANS[3], Transform3D(Basis(), Vector3(64, 0, 3)))
+	await ticks(10)
+	Conscience.blame(v2.ragdoll)
+	v2.ragdoll.take_hit("head", 12000.0, true, v2.ragdoll.segment_position("head"), Vector3.BACK, Vector3.ZERO)
+	await ticks(5)
+	check(c2.calling > 0.0, "the witness is calling")
+	Conscience.blame(c2.ragdoll)
+	c2.ragdoll.take_hit("head", 12000.0, true, c2.ragdoll.segment_position("head"), Vector3.BACK, Vector3.ZERO)
+	await ticks(call_ticks)
+	check(cs.heat.value == 0.0, "cut off: no report (%.2f)" % cs.heat.value)
+	# Nobody sees it: found later by someone walking past.
+	cs.clear_heat()
+	cs.heat.clear()
+	var lone := Civilian.spawn(w, Ragdoll.CIVILIANS[4], Transform3D(Basis(), Vector3(-60, 0, 0)))
+	await ticks(10)
+	Conscience.blame(lone.ragdoll)
+	lone.ragdoll.take_hit("head", 12000.0, true, lone.ragdoll.segment_position("head"), Vector3.BACK, Vector3.ZERO)
+	await ticks(5)
+	check(cs.heat.value == 0.0 and cs._unfound.size() == 1, "unseen: waiting to be found")
+	var finder := Civilian.spawn(w, Ragdoll.CIVILIANS[5], Transform3D(Basis(), Vector3(-60, 0, 5)))
+	await ticks(90)
+	check(finder.calling > 0.0, "someone finds the body and calls it in")
+	await ticks(call_ticks)
+	check(cs.heat.value > 0.0, "found and reported (%.2f)" % cs.heat.value)
+	# An officer sees it: at once.
+	cs.clear_heat()
+	cs.heat.clear()
+	var v4 := Civilian.spawn(w, Ragdoll.CIVILIANS[6], Transform3D(Basis(), Vector3(0, 0, 60)))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	Police.spawn_officer(w, Transform3D(Basis(), Vector3(4, 0, 64)), rng)
+	await ticks(10)
+	Conscience.blame(v4.ragdoll)
+	v4.ragdoll.take_hit("head", 12000.0, true, v4.ragdoll.segment_position("head"), Vector3.BACK, Vector3.ZERO)
+	await ticks(5)
+	check(cs.heat.value > 0.0, "seen by an officer: the alert rises at once (%.2f)" % cs.heat.value)

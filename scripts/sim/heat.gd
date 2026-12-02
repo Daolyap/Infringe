@@ -52,6 +52,11 @@ func tick(dt: float) -> void:
 		_update()
 
 
+## Keep it from cooling (police can see you).
+func hold() -> void:
+	_quiet = 0.0
+
+
 func stars() -> int:
 	return _stars
 

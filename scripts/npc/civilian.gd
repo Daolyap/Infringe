@@ -256,12 +256,80 @@ func _prof_physics_process(dt: float) -> void:
 		return
 	var step := _think_acc
 	_think_acc = 0.0
-	match state:
-		"calm":
-			_stroll(step)
-		"panic":
-			_panic(step)
+	if calling > 0.0:
+		_call_step(step)
+	else:
+		match state:
+			"calm":
+				_stroll(step)
+			"panic":
+				_panic(step)
 	_drive(dt)
+
+
+## Calling 999 (Conscience reports): they stop, face what they saw, phone to
+## the ear, a tag over their head so you can see who to stop. When the call
+## ends (or they're interrupted) they go back to fleeing.
+var calling := 0.0
+var call_at := Vector3.INF
+var _phone: MeshInstance3D
+var _call_tag: Label3D
+
+
+func start_call(seconds: float, at: Vector3) -> void:
+	calling = seconds
+	call_at = at
+	activity = ""
+	if _phone == null:
+		_phone = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.075, 0.15, 0.012)
+		_phone.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.1, 0.12, 0.16)
+		m.emission_enabled = true
+		m.emission = Color(0.55, 0.8, 1.0)
+		m.emission_energy_multiplier = 1.6
+		_phone.material_override = m
+		ragdoll.add_child(_phone)
+		_call_tag = Label3D.new()
+		_call_tag.text = "CALLING 999"
+		_call_tag.font_size = 40
+		_call_tag.pixel_size = 0.006
+		_call_tag.modulate = Color(1.0, 0.35, 0.3)
+		_call_tag.outline_size = 8
+		_call_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_call_tag.no_depth_test = true
+		_call_tag.fixed_size = false
+		ragdoll.add_child(_call_tag)
+	_phone.visible = true
+	_call_tag.visible = true
+
+
+func end_call() -> void:
+	calling = 0.0
+	if _phone:
+		_phone.visible = false
+		_call_tag.visible = false
+	if state != "panic":
+		alarm(call_at if call_at != Vector3.INF else ragdoll.home.origin, 0.0)
+
+
+func _call_step(dt: float) -> void:
+	var to := call_at - ragdoll.home.origin
+	to.y = 0.0
+	_walk(Vector3.ZERO, 0.0, dt, to if to.length() > 0.5 else Vector3.ZERO)
+	var head := ragdoll.segment_position("head") if ragdoll.bodies.has("head") else ragdoll.home.origin + Vector3.UP * 1.6
+	var right := ragdoll.home.basis.x
+	if _phone:
+		_phone.global_transform = Transform3D(ragdoll.home.basis, head + right * 0.11 + Vector3.DOWN * 0.02)
+		_call_tag.global_position = head + Vector3.UP * 0.45
+	calling -= dt
+	if calling <= 0.0:
+		calling = 0.0
+		if _phone:
+			_phone.visible = false
+			_call_tag.visible = false
 
 
 var _moan_t := 0.0

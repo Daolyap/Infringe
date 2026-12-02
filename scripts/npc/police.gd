@@ -213,6 +213,10 @@ func _hunt(dt: float) -> void:
 	_sees = d < _engage_m() * 1.5 and _line_of_sight()
 	if _sees:
 		_last_seen = _tpos()
+		if foe == null and target is Reaper:
+			var cs := get_tree().get_first_node_in_group("conscience") as Conscience
+			if cs:
+				cs.spotted(_last_seen)
 	var can_fight := ragdoll.bodies.has("hand_r") and not ragdoll.damage.severed.has("hand_r") \
 			and not ragdoll.damage.severed.has("forearm_r") and not ragdoll.damage.severed.has("upperarm_r") \
 			and not ragdoll.damage.destroyed.has("hand_r")
@@ -237,7 +241,12 @@ func _hunt(dt: float) -> void:
 	go.y = 0.0
 	if go.length() < 2.0:
 		_walk(Vector3.ZERO, 0.0, dt)
-		_last_seen = _tpos()  # lost them: head for where they really are
+		# Lost them: search round where they were last known (no cheating
+		# with your real position; Conscience.last_known moves with reports
+		# and any officer's sighting).
+		var cs := get_tree().get_first_node_in_group("conscience") as Conscience
+		var base := cs.last_known if cs and cs.last_known != Vector3.INF else _tpos()
+		_last_seen = base + Vector3(_rng.randf_range(-14, 14), 0, _rng.randf_range(-14, 14))
 		return
 	var dir := _steer(go.normalized())
 	_walk(dir, _run_speed, dt)

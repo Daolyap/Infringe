@@ -127,12 +127,26 @@ func _act(what: String, r: Node3D = null, at := Vector3.ZERO) -> void:
 		morality.act(what)  # what you did weighs the same, seen or not
 	if r is Ragdoll:
 		at = (r as Ragdoll).segment_position("torso_upper")
-	# The alert rises with who saw it.
+	# The alert rises with who saw it. With reports on (owner, 2026-12-02:
+	# "they must be called or see you"): police who see it raise it at once
+	# and know where you are; civilians who see it call it in (one of them,
+	# Civilian.start_call, `heat.call_s`; stop them and nothing comes); seen
+	# by nobody, it waits for someone to find the body.
 	var k := 1.0
 	if Heat.points(what) > 0.0 and at != Vector3.ZERO and is_inside_tree():
 		k = witness_k(at, r)
 		last_witnesses = k
 		witnessed.emit(k)
+		if Tuning.number("heat.reports", 1.0) > 0.5:
+			if _police_saw:
+				heat.act(what, k)
+				spotted(at)
+			elif _caller != null:
+				_report(Heat.points(what) * k, at, _caller)
+			elif r is Ragdoll and not (r as Ragdoll).is_alive():
+				_unfound.append([weakref(r), Heat.points(what) * Tuning.number("heat.found_k", 0.6)])
+			acted.emit(what, at)
+			return
 	heat.act(what, k)
 	acted.emit(what, at)
 
@@ -144,7 +158,103 @@ func _act(what: String, r: Node3D = null, at := Vector3.ZERO) -> void:
 var last_witnesses := 1.0
 
 
+## Set by witness_k: did an officer see it; the nearest civilian who did.
+var _police_saw := false
+var _caller: Civilian = null
+## Reports being phoned in: [WeakRef caller (Civilian), points, at, seconds left].
+var reports: Array = []
+## Bodies nobody saw fall: [WeakRef ragdoll, points] (found -> a report).
+var _unfound: Array = []
+var _find_t := 0.0
+## Where the police last knew you were (sightings, completed reports).
+var last_known := Vector3.INF
+signal reported(at: Vector3)
+signal call_cut(at: Vector3)
+
+
+func _report(points: float, at: Vector3, caller: Civilian) -> void:
+	# One call per scene: a second crime the same caller sees, or anything
+	# near a call already being made, adds to that call.
+	for rp: Array in reports:
+		if (rp[0] as WeakRef).get_ref() == caller or (rp[2] as Vector3).distance_to(at) < Tuning.number("heat.merge_m", 20.0):
+			rp[1] = float(rp[1]) + points
+			return
+	var secs := Tuning.number("heat.call_s", 7.0)
+	caller.start_call(secs, at)
+	reports.append([weakref(caller), points, at, secs])
+
+
+## Police have eyes on you (or saw it happen): they know where you are and
+## the alert won't cool while they do.
+func spotted(at: Vector3) -> void:
+	last_known = at
+	heat.hold()
+
+
+func _reports_step(dt: float) -> void:
+	var kept: Array = []
+	for rp: Array in reports:
+		var c := (rp[0] as WeakRef).get_ref() as Civilian
+		# Dead, dying or knocked cold ends the call (a shove doesn't).
+		var ok: bool = c != null and is_instance_valid(c.ragdoll) and c.ragdoll.is_alive() and not c.ragdoll.dying and float(c.ragdoll.get("_knocked_out")) <= 0.0
+		if not ok:
+			call_cut.emit(rp[2])
+			_toast("CALL CUT OFF")
+			continue
+		rp[3] = float(rp[3]) - dt
+		if float(rp[3]) <= 0.0:
+			heat.add(float(rp[1]))
+			last_known = rp[2]
+			reported.emit(rp[2])
+			_toast("REPORTED: POLICE ON THE WAY")
+			c.end_call()
+			continue
+		kept.append(rp)
+	reports = kept
+	# Someone finds a body nobody saw fall (a check a second).
+	_find_t -= dt
+	if _find_t > 0.0 or _unfound.is_empty():
+		return
+	_find_t = 1.0
+	var still: Array = []
+	for u: Array in _unfound:
+		var body := (u[0] as WeakRef).get_ref() as Ragdoll
+		if body == null or not is_instance_valid(body):
+			continue
+		var at := body.segment_position("torso_upper")
+		var finder := _finder(at, body)
+		if finder:
+			_report(float(u[1]), at, finder)
+		else:
+			still.append(u)
+	_unfound = still
+
+
+func _toast(text: String) -> void:
+	var hud := get_tree().get_first_node_in_group("hud") as Hud
+	if hud:
+		hud.toast(text, 2.0)
+
+
+## A calm civilian close to `at` with a clear look at it.
+func _finder(at: Vector3, body: Ragdoll) -> Civilian:
+	var space := get_viewport().find_world_3d().direct_space_state
+	var near := Tuning.number("heat.find_m", 9.0)
+	for n in get_tree().get_nodes_in_group("civilians"):
+		var c := n as Civilian
+		if c == null or c is Police or not is_instance_valid(c.ragdoll) or c.ragdoll == body or not c.ragdoll.is_alive():
+			continue
+		if c.calling > 0.0 or c.ragdoll.home.origin.distance_to(at) > near:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(c.ragdoll.home.origin + Vector3.UP * 1.6, at + Vector3.UP * 0.3, 1)
+		if space.intersect_ray(q).is_empty():
+			return c
+	return null
+
+
 func witness_k(at: Vector3, victim: Node3D = null) -> float:
+	_police_saw = false
+	_caller = null
 	var reach := Tuning.number("heat.witness_m", 45.0) * lerpf(1.0, 0.5, Daylight.night) * lerpf(1.0, 0.7, Weather.wet)
 	var seen := []
 	for n in get_tree().get_nodes_in_group("ragdolls"):
@@ -169,7 +279,18 @@ func witness_k(at: Vector3, victim: Node3D = null) -> float:
 		if pl:
 			q.exclude = [pl.get_rid()]
 		if space.intersect_ray(q).is_empty():
-			k += Tuning.number("heat.police_witness", 0.6) if Conscience.role_of(p) == "police" else Tuning.number("heat.civilian_witness", 0.3)
+			var police := Conscience.role_of(p) == "police"
+			k += Tuning.number("heat.police_witness", 0.6) if police else Tuning.number("heat.civilian_witness", 0.3)
+			if police:
+				_police_saw = true
+			elif _caller == null and Conscience.role_of(p) == "civilian":
+				var civ := p.get_node_or_null("Civilian") as Civilian
+				if civ == null:
+					for ch in p.get_children():
+						if ch is Civilian and not (ch is Police):
+							civ = ch
+				if civ and civ.calling <= 0.0:
+					_caller = civ
 	return clampf(maxf(k, Tuning.number("heat.unseen_k", 0.2)), 0.0, 1.5)
 
 
@@ -228,6 +349,8 @@ func _prof_physics_process(dt: float) -> void:
 	if not _zones.is_empty() and int(_zones[0]["until"]) < Engine.get_physics_frames():
 		_zones.pop_front()
 	morality.tick(dt)
+	if not reports.is_empty() or not _unfound.is_empty():
+		_reports_step(dt)
 	# Disguised: they've lost you, so the alert cools at once and faster.
 	var pl := get_tree().get_first_node_in_group("player") as Reaper
 	if pl and pl.disguised:
@@ -256,4 +379,7 @@ func _exit_tree() -> void:
 
 
 func clear_heat() -> void:
+	reports.clear()
+	_unfound.clear()
+	last_known = Vector3.INF
 	heat.clear()
