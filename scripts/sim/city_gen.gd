@@ -69,6 +69,10 @@ func chunk(cx: int, cz: int) -> Dictionary:
 			_warehouses(out, origin, inner, lot, rng)
 		"downtown", "residential":
 			_terraces(out, origin, inner, lot, kind, dist_k, rng, deco)
+		"curry", "chinatown", "caribbean", "georgian", "student", "seafront":
+			_terraces(out, origin, inner, lot, kind, dist_k, rng, deco)
+		"sea", "beach", "pier", "harbour":
+			pass  # dressed below (own streams)
 		"offices":
 			_towers(out, origin, inner, lot, dist_k, rng, deco)
 		"estate":
@@ -96,13 +100,36 @@ func chunk(cx: int, cz: int) -> Dictionary:
 	_street_life(out, origin, kind, deco)
 	# More street furniture from its own stream (layouts above unchanged).
 	_street_more(out, origin, kind, GameRng.new(seed_value).fork("more:%d,%d" % [cx, cz]))
+	# Coast and cultures: their own streams, appended after everything else.
+	var cr := GameRng.new(seed_value).fork("culture:%d,%d" % [cx, cz])
+	match kind:
+		"sea":
+			out["lamps"].clear()
+			out["cars"].clear()
+			out["spawns"].clear()
+			out["props"].clear()
+			out["trees"].clear()
+		"beach", "pier":
+			_beach(out, origin, kind == "pier", cr)
+		"harbour":
+			_harbour(out, origin, cr)
+	if kind in CULTURES:
+		_culture(out, origin, kind, cr)
+	# Edges that face the sea get a sea wall and railings (CityChunk).
+	if use_plan and kind != "sea":
+		var coast: Array[int] = []
+		var nb := [Vector2i(cx, cz - 1), Vector2i(cx, cz + 1), Vector2i(cx - 1, cz), Vector2i(cx + 1, cz)]
+		for i in 4:
+			if kind_at(nb[i].x, nb[i].y) == "sea":
+				coast.append(i)
+		out["coast"] = coast
 	# Behind the rows: gardens, service yards, alleys, the middle filled.
 	if out.has("yard"):
 		var y: Dictionary = out["yard"]
 		out.erase("yard")
 		_yards(out, origin, inner, float(y["depth"]), bool(y["home"]), y["tower"], GameRng.new(seed_value).fork("yard:%d,%d" % [cx, cz]))
-	# Where people stand: on the pavement.
-	for i in 6:
+	# Where people stand: on the pavement (not on the sea; the beach has its own).
+	for i in (0 if kind in ["sea", "beach", "pier"] else 6):
 		var t := rng.randf_range(6.0, CHUNK - 6.0)
 		var along_x := rng.chance(0.5)
 		var off := ROAD * 0.5 + PAVEMENT * 0.5
@@ -262,7 +289,7 @@ func _pick_shop(kind: String, r: GameRng) -> String:
 ## "row": true, "front" (outward normal), "roof" (pitched|flat), "shops":
 ## [{off, w, type, name}] (off along the front from the centre), "houses".
 func _terraces(out: Dictionary, origin: Vector3, inner: float, lot: float, kind: String, dist_k: float, rng: GameRng, deco: GameRng) -> void:
-	var home := kind == "residential"
+	var home := kind == "residential" or kind == "georgian"
 	var depth := rng.randf_range(10.0, 13.0) if home else rng.randf_range(11.0, 15.0)
 	var lo := inner
 	var hi := CHUNK - inner
@@ -330,7 +357,21 @@ func _terraces(out: Dictionary, origin: Vector3, inner: float, lot: float, kind:
 
 static var _plan: Dictionary = {}
 const PLAN_KINDS := {"H": "downtown", "R": "residential", "E": "estate", "O": "offices", "S": "plaza", "P": "park",
-	"I": "industrial", "~": "water", "M": "mall", "T": "station", ".": "fields"}
+	"I": "industrial", "~": "water", "M": "mall", "T": "station", ".": "fields",
+	"W": "sea", "B": "beach", "J": "pier", "A": "seafront", "Q": "harbour",
+	"C": "curry", "N": "chinatown", "K": "caribbean", "G": "georgian", "U": "student"}
+## Terraced districts with their own shops, colours and street dressing.
+const CULTURES := ["curry", "chinatown", "caribbean", "georgian", "student", "seafront"]
+const CULTURE_TINTS := {
+	"curry": [Color(0.72, 0.38, 0.26), Color(0.66, 0.3, 0.22), Color(0.82, 0.62, 0.4), Color(0.58, 0.28, 0.22)],
+	"chinatown": [Color(0.8, 0.74, 0.62), Color(0.62, 0.22, 0.18), Color(0.86, 0.82, 0.72), Color(0.7, 0.3, 0.22)],
+	"caribbean": [Color(0.95, 0.75, 0.25), Color(0.3, 0.68, 0.5), Color(0.9, 0.45, 0.3), Color(0.4, 0.6, 0.85), Color(0.85, 0.4, 0.55)],
+	"georgian": [Color(0.92, 0.89, 0.8), Color(0.88, 0.84, 0.74), Color(0.95, 0.93, 0.88)],
+	"student": [Color(0.6, 0.34, 0.26), Color(0.5, 0.5, 0.52), Color(0.7, 0.45, 0.3), Color(0.42, 0.44, 0.5)],
+	"seafront": [Color(0.95, 0.82, 0.85), Color(0.75, 0.88, 0.92), Color(0.98, 0.93, 0.7), Color(0.78, 0.92, 0.8), Color(0.98, 0.97, 0.95)],
+}
+## Blocks with no roads round them (water to the horizon).
+const ROADLESS := ["sea"]
 ## Off for generators that want the old random districts (some tests).
 var use_plan := true
 
@@ -355,8 +396,43 @@ func kind_at(cx: int, cz: int) -> String:
 	var c := cx - int(o[0])
 	var r := cz - int(o[1])
 	if r < 0 or r >= rows.size() or c < 0 or c >= String(rows[r]).length():
-		return "fields"
+		# Beyond the plan: the sea goes on to the horizon; anything else is fields.
+		var rr := clampi(r, 0, rows.size() - 1)
+		var cc := clampi(c, 0, String(rows[rr]).length() - 1)
+		return "sea" if String(rows[rr])[cc] == "W" else "fields"
 	return String(PLAN_KINDS.get(String(rows[r])[c], "residential"))
+
+
+## The world z where open sea begins (the first plan row that is all sea),
+## or INF. The skyline and the far ground stop there.
+func sea_z() -> float:
+	if not use_plan:
+		return INF
+	var p := plan()
+	var rows: Array = p.get("rows", [])
+	var o: Array = p.get("origin_chunk", [0, 0])
+	for r in rows.size():
+		if String(rows[r]).replace("W", "") == "":
+			return float(int(o[1]) + r) * CHUNK
+	return INF
+
+
+## Is there a road along the block edge through `p` (a point on a grid line)?
+## Not if a block beside it is sea, nor between two beach blocks (sand).
+func road_at(p: Vector3) -> bool:
+	if not use_plan:
+		return true
+	var fx := p.x / CHUNK
+	var fz := p.z / CHUNK
+	var on_x := absf(fz - roundf(fz)) < absf(fx - roundf(fx))  # a road running along x (fixed z)
+	var a := Vector2i(floori(fx), roundi(fz) - 1) if on_x else Vector2i(roundi(fx) - 1, floori(fz))
+	var b := Vector2i(floori(fx), roundi(fz)) if on_x else Vector2i(roundi(fx), floori(fz))
+	var ka := kind_at(a.x, a.y)
+	var kb := kind_at(b.x, b.y)
+	if ka in ROADLESS or kb in ROADLESS:
+		return false
+	var sandy := ["beach", "pier"]
+	return not (ka in sandy and kb in sandy)
 
 
 ## Offices: glass and stone towers on a plaza-like lot.
@@ -600,3 +676,115 @@ func _yards(out: Dictionary, origin: Vector3, inner: float, depth: float, home: 
 
 func _yat(origin: Vector3, along_x: bool, along: float, across: float) -> Vector3:
 	return origin + (Vector3(along, 0.0, across) if along_x else Vector3(across, 0.0, along))
+
+
+
+## A cultural quarter's look: its palette on every building, and its street
+## dressing across the roads (owner: "different vibes and cultures").
+##   curry      festoon lights strung across the street, warm brick
+##   chinatown  red lanterns across the street, a paifang gate on one road
+##   caribbean  carnival bunting, bright paintwork
+##   georgian   cream stucco, iron railings, bay trees in tubs
+##   student    bike racks, flyposted boards, bins overflowing
+##   seafront   pastel paint, bunting, benches facing the sea
+func _culture(out: Dictionary, origin: Vector3, kind: String, r: GameRng) -> void:
+	var tints: Array = CULTURE_TINTS[kind]
+	for b: Dictionary in out["buildings"]:
+		b["tint"] = tints[r.randi_range(0, tints.size() - 1)]
+		if kind == "georgian":
+			b["style"] = 1
+			b["roof"] = "flat"
+		elif kind == "seafront":
+			b["style"] = r.randi_range(0, 1)
+	var props: Array = out["props"]
+	var span := ROAD + PAVEMENT * 2.0
+	for i in 4:
+		var t := 14.0 + i * 24.0 + r.randf_range(-3.0, 3.0)
+		match kind:
+			"curry", "seafront", "caribbean", "chinatown":
+				var what: String = {"curry": "festoon", "seafront": "bunting", "caribbean": "bunting", "chinatown": "lanterns"}[kind]
+				props.append({"type": what, "pos": origin + Vector3(t, 0, 0), "yaw": PI * 0.5, "size": Vector3(span, 0, 0)})
+				props.append({"type": what, "pos": origin + Vector3(0, 0, t), "yaw": 0.0, "size": Vector3(span, 0, 0)})
+			"georgian":
+				props.append({"type": "baytree", "pos": origin + Vector3(t, 0, ROAD * 0.5 + PAVEMENT - 0.5)})
+				props.append({"type": "railing", "pos": origin + Vector3(t + 6.0, 0, ROAD * 0.5 + PAVEMENT - 0.2), "yaw": 0.0, "size": Vector3(10.0, 1.0, 0.05)})
+			"student":
+				props.append({"type": "bikes", "pos": origin + Vector3(t, 0, ROAD * 0.5 + 1.2), "yaw": 0.0})
+				props.append({"type": "flyposts", "pos": origin + Vector3(ROAD * 0.5 + PAVEMENT - 0.3, 0, t), "yaw": PI * 0.5})
+	if kind == "chinatown" and r.chance(0.6):
+		# The gate across the street on the block's west edge.
+		props.append({"type": "gate", "pos": origin + Vector3(0, 0, 50.0), "yaw": 0.0, "size": Vector3(ROAD + 2.4, 0, 0)})
+
+
+## A beach below the promenade: road and prom on the north side, a sea wall,
+## sand to the water with groynes, beach huts at the foot of the wall,
+## deckchairs and windbreaks, a lifeguard chair; with `pier`, the pier runs
+## from the prom out over the sand and 140 m into the sea.
+const PROM_D := 12.0      ## promenade depth (m) beyond the road
+const SAND_Y := -1.1      ## sand surface below the prom
+
+
+func _beach(out: Dictionary, origin: Vector3, pier: bool, r: GameRng) -> void:
+	out["kind_ground"] = "beach"
+	out["buildings"].clear()
+	out["trees"].clear()
+	# Only the north road (the prom road); people stand on the prom.
+	out["lamps"] = [origin + Vector3(12.5, 0, ROAD * 0.5 + 0.6), origin + Vector3(37.5, 0, ROAD * 0.5 + 0.6), origin + Vector3(62.5, 0, ROAD * 0.5 + 0.6), origin + Vector3(87.5, 0, ROAD * 0.5 + 0.6)]
+	var keep: Array = []
+	for c: Dictionary in out["cars"]:
+		if absf((c["pos"] as Vector3).z - origin.z - (ROAD * 0.5 - 0.95)) < 0.5:
+			keep.append(c)
+	out["cars"] = keep
+	var prom_z := ROAD * 0.5 + PROM_D
+	out["spawns"] = []
+	for i in 6:
+		out["spawns"].append(origin + Vector3(8.0 + i * 16.0, 0.0, ROAD * 0.5 + 4.0))
+	var props: Array = out["props"]
+	props.clear()
+	props.append({"type": "railing", "pos": origin + Vector3(50.0, 0, prom_z - 0.2), "yaw": 0.0, "size": Vector3(100.0, 1.05, 0.05)})
+	for i in 5:
+		props.append({"type": "bench", "pos": origin + Vector3(10.0 + i * 20.0, 0, prom_z - 1.2), "yaw": PI})
+		props.append({"type": "bin", "pos": origin + Vector3(16.0 + i * 20.0, 0, prom_z - 0.8)})
+	if r.chance(0.6):
+		props.append({"type": "foodvan", "pos": origin + Vector3(r.randf_range(20, 80), 0, ROAD * 0.5 + 3.0), "yaw": PI * 0.5})
+	# Beach huts under the wall: a row of colours.
+	var hx := 4.0
+	while hx < 96.0:
+		if not (pier and absf(hx - 50.0) < 6.0):
+			props.append({"type": "beachhut", "pos": origin + Vector3(hx, SAND_Y, prom_z + 1.6), "yaw": PI, "seed": r.randi_range(0, 99)})
+		hx += 3.2
+	# Groynes into the sea, deckchairs and windbreaks between them.
+	for gx: float in [18.0, 82.0]:
+		props.append({"type": "groyne", "pos": origin + Vector3(gx, SAND_Y, prom_z + 5.0), "yaw": PI * 0.5, "size": Vector3(CHUNK - prom_z - 5.0 + 30.0, 0, 0)})
+	for i in r.randi_range(6, 12):
+		var p := origin + Vector3(r.randf_range(6.0, 94.0), SAND_Y, r.randf_range(prom_z + 6.0, CHUNK - 18.0))
+		if pier and absf(p.x - origin.x - 50.0) < 6.0:
+			continue
+		props.append({"type": "deckchair" if r.chance(0.7) else "windbreak", "pos": p, "yaw": r.randf_range(2.6, 3.7), "seed": r.randi_range(0, 99)})
+	if r.chance(0.5):
+		props.append({"type": "lifeguard", "pos": origin + Vector3(r.randf_range(30, 70), SAND_Y, CHUNK - 30.0), "yaw": PI})
+	if pier:
+		props.append({"type": "pier", "pos": origin + Vector3(50.0, 0, prom_z), "yaw": 0.0, "size": Vector3(8.0, 0, CHUNK - prom_z + 140.0)})
+
+
+## A fishing harbour: the water inside quay walls (built like the river),
+## fishing boats moored along the quays, bollards, crates, nets, pots.
+func _harbour(out: Dictionary, origin: Vector3, r: GameRng) -> void:
+	out["kind_ground"] = "water"
+	out["buildings"].clear()
+	out["trees"].clear()
+	var props: Array = out["props"]
+	var inner := ROAD * 0.5 + PAVEMENT
+	for i in r.randi_range(4, 7):
+		var side := r.randi_range(0, 3)
+		var t := r.randf_range(inner + 10.0, CHUNK - inner - 10.0)
+		var off := inner + 4.5
+		var pos := [Vector3(t, 0, off), Vector3(t, 0, CHUNK - off), Vector3(off, 0, t), Vector3(CHUNK - off, 0, t)][side] as Vector3
+		var yaw := [PI * 0.5, PI * 0.5, 0.0, 0.0][side] as float
+		props.append({"type": "boat", "pos": origin + pos + Vector3(0, -1.6, 0), "yaw": yaw + (PI if r.chance(0.5) else 0.0), "seed": r.randi_range(0, 99)})
+	for i in 10:
+		var a := r.randi_range(0, 3)
+		var t2 := r.randf_range(inner + 4.0, CHUNK - inner - 4.0)
+		var q := inner - 1.2
+		var pos2 := [Vector3(t2, 0, q), Vector3(t2, 0, CHUNK - q), Vector3(q, 0, t2), Vector3(CHUNK - q, 0, t2)][a] as Vector3
+		props.append({"type": ["bollard", "crates", "pots", "nets"][r.randi_range(0, 3)], "pos": origin + pos2, "yaw": r.randf_range(0, TAU)})

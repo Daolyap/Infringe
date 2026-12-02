@@ -6,7 +6,7 @@ from PIL import Image
 
 FACADES = ["fac_render_a", "fac_render_b", "fac_tall_a", "fac_tall_b", "fac_ribbon_a", "fac_ribbon_b",
            "fac_brick_a", "fac_brick_b", "fac_ground_a", "fac_ground_b"]
-TILES = ["roof_tar", "asphalt", "pavement", "grass", "leaves"]
+TILES = ["roof_tar", "asphalt", "pavement", "grass", "leaves", "sand", "sea"]
 
 src, dst = sys.argv[1], sys.argv[2]
 os.makedirs(dst, exist_ok=True)

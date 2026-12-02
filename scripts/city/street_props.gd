@@ -27,14 +27,23 @@ const MASS := {"tree": 350.0, "bench": 60.0, "bin": 25.0, "hydrant": 90.0, "shel
 	"sign": 30.0, "kiosk": 400.0, "cone": 4.0, "barrier": 60.0, "bollard": 150.0, "manhole": 0.0,
 	"phonebox": 350.0, "beacon": 40.0, "zebra": 0.0, "yellow": 0.0, "wheelie": 20.0, "foodvan": 2400.0, "platforms": 0.0,
 	"fence": 45.0, "wall": 700.0, "shed": 250.0, "washing": 15.0, "biffa": 120.0, "bags": 25.0, "pallets": 90.0,
-	"skip": 1600.0, "garages": 9000.0, "greenhouse": 150.0, "paydisplay": 90.0, "lawn": 0.0, "tarmac": 0.0, "bay": 0.0, "plot": 0.0}
+	"skip": 1600.0, "garages": 9000.0, "greenhouse": 150.0, "paydisplay": 90.0, "lawn": 0.0, "tarmac": 0.0, "bay": 0.0, "plot": 0.0,
+	"beachhut": 300.0, "deckchair": 8.0, "windbreak": 6.0, "lifeguard": 120.0, "baytree": 150.0, "bikes": 45.0,
+	"boat": 1800.0, "crates": 60.0, "pots": 20.0, "railing": 40.0}
 ## Rough footprint radius by type, for what a blow reaches.
 const REACH := {"tree": 0.5, "bench": 1.0, "bin": 0.4, "hydrant": 0.3, "shelter": 1.9, "light": 0.3,
 	"planter": 0.9, "monument": 1.7, "container": 3.0, "cafe": 1.2, "newsbox": 0.4, "mailbox": 0.4,
 	"sign": 0.2, "kiosk": 1.6, "cone": 0.25, "barrier": 1.0, "bollard": 0.2, "manhole": 0.0,
 	"phonebox": 0.6, "beacon": 0.2, "zebra": 0.0, "yellow": 0.0, "wheelie": 0.4, "foodvan": 2.6, "platforms": 0.0,
 	"fence": 1.5, "wall": 1.5, "shed": 1.3, "washing": 1.0, "biffa": 0.8, "bags": 0.5, "pallets": 0.7,
-	"skip": 2.0, "garages": 6.0, "greenhouse": 1.2, "paydisplay": 0.3, "lawn": 0.0, "tarmac": 0.0, "bay": 0.0, "plot": 0.0}
+	"skip": 2.0, "garages": 6.0, "greenhouse": 1.2, "paydisplay": 0.3, "lawn": 0.0, "tarmac": 0.0, "bay": 0.0, "plot": 0.0,
+	"beachhut": 1.2, "deckchair": 0.6, "windbreak": 1.2, "lifeguard": 1.0, "baytree": 0.5, "bikes": 1.2,
+	"boat": 4.0, "crates": 0.8, "pots": 0.6, "railing": 2.0}
+## Paintwork for beach huts, boats and deckchair stripes.
+const PASTELS := [Color(0.85, 0.35, 0.4), Color(0.3, 0.55, 0.8), Color(0.95, 0.8, 0.3), Color(0.4, 0.7, 0.5),
+	Color(0.95, 0.6, 0.35), Color(0.6, 0.45, 0.75), Color(0.92, 0.92, 0.9), Color(0.25, 0.6, 0.65)]
+## Bulbs: a vertex alpha below 0.5 glows (brighter at night).
+const BULB_A := 0.3
 
 
 static func materials() -> Array[Material]:
@@ -44,6 +53,7 @@ static func materials() -> Array[Material]:
 		var sh := Shader.new()
 		sh.code = """shader_type spatial;
 global uniform float pixel_art;
+global uniform float night;
 global uniform sampler2D px_leaves : source_color, filter_nearest_mipmap_anisotropic, repeat_enable;
 varying vec3 wp;
 varying vec3 wn;
@@ -62,6 +72,9 @@ void fragment() {
 	}
 	ALBEDO = c;
 	ROUGHNESS = 0.85;
+	if (COLOR.a < 0.5) {
+		EMISSION = c * (0.4 + 3.5 * night);  // festoon bulbs, lanterns, pier lamps
+	}
 }"""
 		_mat = ShaderMaterial.new()
 		_mat.shader = sh
@@ -114,9 +127,11 @@ static func build(parent: Node3D, spec: Dictionary) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = "StreetProps"
 	mi.mesh = mesh
-	mi.set_surface_override_material(0, mats[0])
-	if any_water:
-		mi.set_surface_override_material(1, mats[1])
+	var n := mesh.get_surface_count()
+	if n > (1 if any_water else 0):
+		mi.set_surface_override_material(0, mats[0])
+	if any_water and n > 0:
+		mi.set_surface_override_material(n - 1, mats[1])
 	mi.visibility_range_end = 320.0
 	parent.add_child(mi)
 	return mi
@@ -474,6 +489,127 @@ static func _prop(st: SurfaceTool, body: PhysicsBody3D, p: Dictionary) -> void:
 			_box(st, at + Vector3(0, 0.75, 0), Vector3(0.45, 1.5, 0.35), yaw, Color(0.15, 0.2, 0.4))
 			_box(st, at + b * Vector3(0, 1.2, 0.18), Vector3(0.3, 0.25, 0.02), yaw, Color(0.8, 0.75, 0.2))
 			_collider(body, at + Vector3(0, 0.75, 0), Vector3(0.45, 1.5, 0.35), yaw)
+		"festoon", "bunting", "lanterns":
+			_string_across(st, at, p, yaw)
+		"gate":
+			# A paifang across the street: red pillars on stone, two beams,
+			# a green-tiled roof in two tiers, a gold board.
+			var gw: float = (p["size"] as Vector3).x
+			var red := Color(0.55, 0.06, 0.05)
+			for sx: float in [-0.5, 0.5]:
+				_box(st, at + b * Vector3(sx * gw, 0.4, 0), Vector3(0.9, 0.8, 0.9), yaw, STONE)
+				_box(st, at + b * Vector3(sx * gw, 3.6, 0), Vector3(0.45, 6.0, 0.45), yaw, red)
+				_collider(body, at + b * Vector3(sx * gw, 3.3, 0), Vector3(0.9, 6.6, 0.9), yaw)
+			_box(st, at + b * Vector3(0, 5.6, 0), Vector3(gw + 1.0, 0.35, 0.4), yaw, red)
+			_box(st, at + b * Vector3(0, 6.6, 0), Vector3(gw + 1.6, 0.45, 0.5), yaw, red)
+			_box(st, at + b * Vector3(0, 6.1, 0.22), Vector3(2.6, 0.7, 0.05), yaw, Color(0.75, 0.55, 0.12))
+			_box(st, at + b * Vector3(0, 7.05, 0), Vector3(gw + 3.0, 0.25, 1.8), yaw, Color(0.12, 0.35, 0.2))
+			_box(st, at + b * Vector3(0, 7.35, 0), Vector3(gw + 1.8, 0.35, 1.2), yaw, Color(0.14, 0.4, 0.22))
+			_box(st, at + b * Vector3(0, 7.85, 0), Vector3(gw * 0.45, 0.6, 0.5), yaw, red)
+			_box(st, at + b * Vector3(0, 8.25, 0), Vector3(gw * 0.6, 0.22, 1.1), yaw, Color(0.12, 0.35, 0.2))
+		"baytree":
+			# A clipped bay ball in a lead-grey tub (by a Georgian door).
+			var tr := RandomNumberGenerator.new()
+			tr.seed = absi(hash(at))
+			_box(st, at + Vector3(0, 0.3, 0), Vector3(0.6, 0.6, 0.6), yaw, Color(0.2, 0.22, 0.24))
+			_prism(st, at + Vector3(0, 0.6, 0), 0.03, 0.03, 0.8, 5, BARK)
+			_lump(st, at + Vector3(0, 1.75, 0), 0.5, LEAVES[0], tr)
+			_collider(body, at + Vector3(0, 0.4, 0), Vector3(0.6, 0.8, 0.6))
+		"railing":
+			var rs: Vector3 = p["size"]
+			var rh := maxf(rs.y, 0.9)
+			_box(st, at + Vector3(0, rh, 0), Vector3(rs.x, 0.05, 0.05), yaw, METAL)
+			_box(st, at + Vector3(0, rh * 0.5, 0), Vector3(rs.x, 0.03, 0.03), yaw, METAL)
+			for k in int(rs.x / 1.2) + 1:
+				_box(st, at + b * Vector3(-rs.x * 0.5 + minf(k * 1.2, rs.x), rh * 0.5, 0), Vector3(0.04, rh, 0.04), yaw, METAL)
+			_collider(body, at + Vector3(0, rh * 0.5, 0), Vector3(rs.x, rh, 0.1), yaw)
+		"bikes":
+			# A Sheffield stand with bikes chained to it.
+			for k in 3:
+				var bx := -1.2 + k * 1.2
+				_box(st, at + b * Vector3(bx, 0.45, 0), Vector3(0.05, 0.9, 0.6), yaw, METAL)
+				if absi(hash(at + Vector3(k, 0, 0))) % 3 != 0:
+					var bc: Color = PASTELS[absi(hash(at + Vector3(0, k, 0))) % PASTELS.size()] * 0.7
+					for wz: float in [-0.5, 0.5]:
+						_wheel(st, at + b * Vector3(bx + 0.25, 0.34, wz), 0.34, yaw + PI * 0.5, Color(0.05, 0.05, 0.05))
+					_box(st, at + b * Vector3(bx + 0.25, 0.55, 0), Vector3(0.04, 0.05, 0.9), yaw, bc)
+					_box(st, at + b * Vector3(bx + 0.25, 0.8, -0.3), Vector3(0.2, 0.04, 0.22), yaw, Color(0.08, 0.08, 0.08))
+			_collider(body, at + Vector3(0, 0.5, 0), Vector3(3.0, 1.0, 1.2), yaw)
+		"flyposts":
+			# A boarded wall plastered with gig posters.
+			_box(st, at + b * Vector3(0, 1.4, 0), Vector3(3.0, 2.4, 0.04), yaw, Color(0.3, 0.25, 0.2))
+			for k in 8:
+				var pc: Color = PASTELS[absi(hash(at + Vector3(k, 1, 0))) % PASTELS.size()]
+				_box(st, at + b * Vector3(-1.1 + (k % 4) * 0.73, 0.85 + (k / 4) * 1.1, 0.03), Vector3(0.6, 0.85, 0.02), yaw, pc)
+		"beachhut":
+			var hc: Color = PASTELS[int(p.get("seed", 0)) % PASTELS.size()]
+			_box(st, at + Vector3(0, 1.1, 0), Vector3(2.3, 2.2, 2.0), yaw, hc)
+			for k in 5:
+				_box(st, at + b * Vector3(-0.92 + k * 0.46, 1.1, 1.01), Vector3(0.04, 2.2, 0.02), yaw, hc * 0.85)
+			_box(st, at + b * Vector3(0, 0.95, 1.02), Vector3(0.9, 1.8, 0.03), yaw, Color(0.95, 0.95, 0.92))
+			_obox(st, at + b * Vector3(-0.6, 2.5, 0), Vector3(1.45, 0.08, 2.3), Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, 0.5), Color(0.92, 0.92, 0.9))
+			_obox(st, at + b * Vector3(0.6, 2.5, 0), Vector3(1.45, 0.08, 2.3), Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, -0.5), Color(0.92, 0.92, 0.9))
+			_box(st, at + b * Vector3(0, 0.08, 1.4), Vector3(2.3, 0.16, 0.8), yaw, WOOD)
+			_collider(body, at + Vector3(0, 1.3, 0), Vector3(2.3, 2.6, 2.0), yaw)
+		"groyne":
+			var gl: float = (p["size"] as Vector3).x
+			_box(st, at + b * Vector3(gl * 0.5, 0.0, 0), Vector3(gl, 1.5, 0.3), yaw, Color(0.24, 0.18, 0.12))
+			for k in int(gl / 2.5):
+				_box(st, at + b * Vector3(k * 2.5 + 1.0, 0.1, 0), Vector3(0.3, 1.8, 0.4), yaw, Color(0.2, 0.15, 0.1))
+			_collider(body, at + b * Vector3(gl * 0.5, 0.0, 0), Vector3(gl, 1.5, 0.4), yaw)
+		"deckchair":
+			var dc: Color = PASTELS[int(p.get("seed", 0)) % PASTELS.size()]
+			var lean := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, 0.75)
+			for sx: float in [-0.28, 0.28]:
+				_obox(st, at + b * Vector3(sx, 0.4, 0), Vector3(0.04, 0.04, 1.1), lean, WOOD)
+			for k in 3:
+				_obox(st, at + b * Vector3(-0.17 + k * 0.17, 0.4, 0.02), Vector3(0.17, 0.02, 1.0), lean, dc if k != 1 else Color(0.95, 0.95, 0.92))
+		"windbreak":
+			var wc: Color = PASTELS[int(p.get("seed", 0)) % PASTELS.size()]
+			for k in 4:
+				_prism(st, at + b * Vector3(-1.5 + k * 1.0, 0, 0), 0.025, 0.025, 1.3, 4, WOOD)
+				if k < 3:
+					_box(st, at + b * Vector3(-1.0 + k * 1.0, 0.7, 0), Vector3(1.0, 1.0, 0.02), yaw, wc if k % 2 == 0 else Color(0.95, 0.95, 0.92))
+		"lifeguard":
+			for lx: float in [-0.6, 0.6]:
+				for lz: float in [-0.6, 0.6]:
+					_box(st, at + b * Vector3(lx, 1.2, lz), Vector3(0.1, 2.4, 0.1), yaw, Color(0.9, 0.9, 0.88))
+			_box(st, at + Vector3(0, 2.4, 0), Vector3(1.4, 0.1, 1.4), yaw, Color(0.8, 0.12, 0.1))
+			_box(st, at + b * Vector3(0, 2.8, -0.6), Vector3(1.2, 0.7, 0.08), yaw, Color(0.8, 0.12, 0.1))
+			_prism(st, at + b * Vector3(0.7, 2.4, 0.7), 0.025, 0.025, 2.0, 4, METAL)
+			_box(st, at + b * Vector3(0.95, 4.1, 0.7), Vector3(0.5, 0.18, 0.02), yaw, Color(0.8, 0.12, 0.1))
+			_box(st, at + b * Vector3(0.95, 3.92, 0.7), Vector3(0.5, 0.18, 0.02), yaw, Color(0.95, 0.8, 0.15))
+			_collider(body, at + Vector3(0, 1.4, 0), Vector3(1.4, 2.8, 1.4), yaw)
+		"pier":
+			_pier(st, body, at, p, yaw)
+		"boat":
+			# A fishing boat: tapered hull, wheelhouse, mast and gantry.
+			var hc2: Color = PASTELS[int(p.get("seed", 0)) % PASTELS.size()] * 0.8
+			_box(st, at + b * Vector3(0, 0.9, 0.4), Vector3(3.2, 1.6, 7.0), yaw, hc2)
+			_box(st, at + b * Vector3(0, 1.0, -3.5), Vector3(2.2, 1.6, 1.6), yaw, hc2)
+			_box(st, at + b * Vector3(0, 1.1, -4.5), Vector3(1.0, 1.4, 0.8), yaw, hc2)
+			_box(st, at + b * Vector3(0, 0.35, 0), Vector3(3.24, 0.5, 9.0), yaw, Color(0.5, 0.12, 0.08))
+			_box(st, at + b * Vector3(0, 1.72, 0), Vector3(3.0, 0.08, 8.4), yaw, Color(0.4, 0.33, 0.25))
+			_box(st, at + b * Vector3(0, 2.6, 1.5), Vector3(1.8, 1.8, 2.0), yaw, Color(0.92, 0.92, 0.9))
+			_box(st, at + b * Vector3(0, 3.1, 0.5), Vector3(1.6, 0.5, 0.04), yaw, Color(0.15, 0.2, 0.25))
+			_prism(st, at + b * Vector3(0, 1.7, -1.5), 0.08, 0.05, 5.0, 6, METAL)
+			_box(st, at + b * Vector3(0, 4.0, 3.6), Vector3(2.6, 0.12, 0.12), yaw, METAL)
+			for gx: float in [-1.25, 1.25]:
+				_box(st, at + b * Vector3(gx, 2.9, 3.6), Vector3(0.12, 2.3, 0.12), yaw, METAL)
+			_collider(body, at + b * Vector3(0, 1.0, 0), Vector3(3.2, 2.0, 9.0), yaw)
+		"crates":
+			for k in 3:
+				_box(st, at + b * Vector3(0.3 * (k - 1), 0.25 + (0.5 if k == 2 else 0.0), 0) + (Vector3(-0.3, 0, 0) if k == 2 else Vector3.ZERO), Vector3(0.6, 0.5, 0.45), yaw + k * 0.2, Color(0.3, 0.42, 0.55) if k == 1 else Color(0.7, 0.5, 0.2))
+			_collider(body, at + Vector3(0, 0.5, 0), Vector3(1.4, 1.0, 0.6), yaw)
+		"pots":
+			for k in 4:
+				_box(st, at + b * Vector3(-0.5 + (k % 2) * 0.7, 0.2 + (k / 2) * 0.4, 0), Vector3(0.65, 0.4, 0.5), yaw, Color(0.2, 0.25, 0.2) if k % 2 else Color(0.55, 0.15, 0.08))
+			_collider(body, at + Vector3(0, 0.4, 0), Vector3(1.4, 0.8, 0.5), yaw)
+		"nets":
+			var nr := RandomNumberGenerator.new()
+			nr.seed = absi(hash(at))
+			_lump(st, at + Vector3(0, 0.15, 0), 0.7, Color(0.12, 0.3, 0.32), nr)
+			_box(st, at + b * Vector3(0.5, 0.3, 0.3), Vector3(0.3, 0.3, 0.3), yaw, Color(0.9, 0.45, 0.1))
 		"container":
 			var cc: Color = [Color(0.45, 0.16, 0.1), Color(0.12, 0.25, 0.38), Color(0.35, 0.36, 0.3)][absi(hash(at)) % 3]
 			_box(st, at + Vector3(0, 1.3, 0), Vector3(6.0, 2.6, 2.4), yaw, cc)
@@ -481,7 +617,11 @@ static func _prop(st: SurfaceTool, body: PhysicsBody3D, p: Dictionary) -> void:
 
 
 static func _box(st: SurfaceTool, c: Vector3, size: Vector3, yaw: float, col: Color) -> void:
-	var b := Basis(Vector3.UP, yaw)
+	_obox(st, c, size, Basis(Vector3.UP, yaw), col)
+
+
+## A box with any orientation (deckchair canvas, hut roofs, sagging wires).
+static func _obox(st: SurfaceTool, c: Vector3, size: Vector3, b: Basis, col: Color) -> void:
 	var h := size * 0.5
 	for axis in 3:
 		for sgn: float in [-1.0, 1.0]:
@@ -542,3 +682,114 @@ static func _lump(st: SurfaceTool, c: Vector3, r: float, col: Color, rng: Random
 			for q: Vector3 in [a, c2, d, a, d, b2]:
 				st.set_color(shade)
 				st.add_vertex(q)
+
+
+
+## A thin wheel standing up, facing along `yaw`'s x axis (bikes).
+static func _wheel(st: SurfaceTool, c: Vector3, r: float, yaw: float, col: Color) -> void:
+	for k in 8:
+		var a := TAU * k / 8.0
+		var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, a)
+		_obox(st, c + b * Vector3(0, r, 0), Vector3(0.03, 0.03, r * 0.8), b, col)
+
+
+## Something strung across the street on a sagging wire: festoon bulbs
+## (curry mile), triangle bunting (seafront, carnival), red lanterns
+## (Chinatown). The span is `size.x`, the wire `hang` m up at the ends.
+static func _string_across(st: SurfaceTool, at: Vector3, p: Dictionary, yaw: float) -> void:
+	var span: float = (p["size"] as Vector3).x
+	var kind := str(p["type"])
+	var hang := 6.5
+	var sag := 0.9
+	var b := Basis(Vector3.UP, yaw)
+	var n := int(span / (1.1 if kind == "lanterns" else 0.55))
+	var prev := Vector3.ZERO
+	for k in n + 1:
+		var u := float(k) / n
+		var x := -span * 0.5 + u * span
+		var y := hang - sag * (1.0 - pow(2.0 * u - 1.0, 2.0))
+		var q := at + b * Vector3(x, y, 0)
+		if k > 0:
+			var mid := (q + prev) * 0.5
+			var d := q - prev
+			var wb := Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, atan2(d.y, Vector2(d.x, d.z).length()))
+			_obox(st, mid, Vector3(d.length(), 0.02, 0.02), wb, Color(0.05, 0.05, 0.05))
+		prev = q
+		if k == 0 or k == n:
+			continue
+		match kind:
+			"festoon":
+				var fc: Color = [Color(1.0, 0.75, 0.35), Color(1.0, 0.3, 0.45), Color(0.4, 0.9, 0.5), Color(1.0, 0.9, 0.5)][k % 4]
+				fc.a = BULB_A
+				_box(st, q + Vector3(0, -0.12, 0), Vector3(0.09, 0.12, 0.09), yaw, fc)
+			"bunting":
+				var bc: Color = PASTELS[(k * 3) % PASTELS.size()]
+				_obox(st, q + Vector3(0, -0.16, 0), Vector3(0.28, 0.3, 0.01), Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, PI * 0.25), bc)
+			"lanterns":
+				var lc := Color(0.85, 0.08, 0.05, BULB_A)
+				_prism(st, q + Vector3(0, -0.62, 0), 0.18, 0.24, 0.22, 8, lc)
+				_prism(st, q + Vector3(0, -0.4, 0), 0.24, 0.18, 0.22, 8, lc)
+				_box(st, q + Vector3(0, -0.66, 0), Vector3(0.2, 0.05, 0.2), yaw, Color(0.75, 0.55, 0.12))
+				_box(st, q + Vector3(0, -0.16, 0), Vector3(0.2, 0.05, 0.2), yaw, Color(0.75, 0.55, 0.12))
+				_box(st, q + Vector3(0, -0.8, 0), Vector3(0.03, 0.22, 0.03), yaw, Color(0.8, 0.6, 0.1))
+
+
+## The pier: a timber deck on iron piles from the prom out over the sand
+## and the sea, railings with lamp standards, a helter-skelter, and a
+## pavilion with a green dome at the end. Local +z runs out to sea.
+static func _pier(st: SurfaceTool, body: PhysicsBody3D, at: Vector3, p: Dictionary, yaw: float) -> void:
+	var size: Vector3 = p["size"]
+	var w := size.x
+	var length := size.z
+	var b := Basis(Vector3.UP, yaw)
+	var deck_y := 0.15
+	var deck := Color(0.32, 0.22, 0.14)
+	_box(st, at + b * Vector3(0, deck_y - 0.2, length * 0.5), Vector3(w, 0.4, length), yaw, deck)
+	for k in int(length / 1.5):
+		_box(st, at + b * Vector3(0, deck_y + 0.005, k * 1.5 + 0.7), Vector3(w, 0.01, 0.04), yaw, deck * 0.7)
+	_collider(body, at + b * Vector3(0, deck_y - 0.2, length * 0.5), Vector3(w, 0.4, length), yaw)
+	var iron := Color(0.12, 0.2, 0.18)
+	var k2 := 0.0
+	while k2 < length:
+		for sx: float in [-0.5, 0.5]:
+			_prism(st, at + b * Vector3(sx * (w - 0.4), -8.0, k2 + 3.0), 0.18, 0.15, 7.8, 6, iron)
+		_box(st, at + b * Vector3(0, -1.0, k2 + 3.0), Vector3(w, 0.15, 0.15), yaw, iron)
+		k2 += 6.0
+	for sx: float in [-0.5, 0.5]:
+		var rx := sx * (w - 0.1)
+		_box(st, at + b * Vector3(rx, deck_y + 1.05, length * 0.5), Vector3(0.08, 0.08, length), yaw, Color(0.9, 0.9, 0.86))
+		_box(st, at + b * Vector3(rx, deck_y + 0.55, length * 0.5), Vector3(0.04, 0.04, length), yaw, Color(0.9, 0.9, 0.86))
+		_collider(body, at + b * Vector3(rx, deck_y + 0.55, length * 0.5), Vector3(0.12, 1.1, length), yaw)
+		var lz := 6.0
+		while lz < length - 30.0:
+			_prism(st, at + b * Vector3(rx, deck_y, lz), 0.06, 0.05, 3.6, 6, iron)
+			_box(st, at + b * Vector3(rx, deck_y + 3.75, lz), Vector3(0.28, 0.32, 0.28), yaw, Color(1.0, 0.9, 0.7, BULB_A))
+			lz += 12.0
+	# A helter-skelter part way out (red and white bands, a flag).
+	var hs := at + b * Vector3(-w * 0.5 - 3.0, deck_y - 0.2, length - 48.0)
+	_box(st, hs + Vector3(0, 0.0, 0), Vector3(7.0, 0.4, 7.0), yaw, deck)
+	_collider(body, hs, Vector3(7.0, 0.4, 7.0), yaw)
+	for k3 in 7:
+		var r0 := 2.6 - k3 * 0.25
+		_prism(st, hs + Vector3(0, 0.2 + k3 * 1.4, 0), r0, r0 - 0.25, 1.4, 10, Color(0.85, 0.1, 0.08) if k3 % 2 == 0 else Color(0.95, 0.95, 0.92))
+	_prism(st, hs + Vector3(0, 10.0, 0), 1.0, 0.02, 1.4, 10, Color(0.85, 0.1, 0.08))
+	_collider(body, hs + Vector3(0, 5.0, 0), Vector3(4.4, 10.0, 4.4), yaw)
+	# The pavilion at the end: a wider deck, white walls, glazed, a dome.
+	var pv := at + b * Vector3(0, deck_y, length + 9.0)
+	_box(st, pv + Vector3(0, -0.2, 0), Vector3(26.0, 0.4, 20.0), yaw, deck)
+	_collider(body, pv + Vector3(0, -0.2, 0), Vector3(26.0, 0.4, 20.0), yaw)
+	_box(st, pv + Vector3(0, 3.0, 0), Vector3(20.0, 6.0, 14.0), yaw, Color(0.93, 0.92, 0.88))
+	for k4 in 6:
+		var gx := -8.0 + k4 * 3.2
+		var glass := Color(0.9, 0.75, 0.45, BULB_A)
+		_box(st, pv + b * Vector3(gx, 3.0, 7.02), Vector3(2.2, 3.2, 0.04), yaw, glass)
+		_box(st, pv + b * Vector3(gx, 3.0, -7.02), Vector3(2.2, 3.2, 0.04), yaw, glass)
+	_box(st, pv + Vector3(0, 6.2, 0), Vector3(20.6, 0.4, 14.6), yaw, Color(0.85, 0.84, 0.8))
+	_prism(st, pv + Vector3(0, 6.4, 0), 5.5, 4.6, 1.6, 14, Color(0.28, 0.52, 0.45))
+	_prism(st, pv + Vector3(0, 8.0, 0), 4.6, 0.6, 3.0, 14, Color(0.28, 0.52, 0.45))
+	_prism(st, pv + Vector3(0, 11.0, 0), 0.12, 0.05, 2.2, 6, Color(0.75, 0.6, 0.15))
+	_collider(body, pv + Vector3(0, 3.0, 0), Vector3(20.0, 6.0, 14.0), yaw)
+	for sx: float in [-0.5, 0.5]:
+		_box(st, pv + b * Vector3(sx * 25.9, 0.75, 0), Vector3(0.1, 1.1, 20.0), yaw, Color(0.9, 0.9, 0.86))
+	_box(st, pv + b * Vector3(0, 0.75, 9.95), Vector3(26.0, 1.1, 0.1), yaw, Color(0.9, 0.9, 0.86))
+	_collider(body, pv + b * Vector3(0, 0.6, 9.95), Vector3(26.0, 1.2, 0.2), yaw)

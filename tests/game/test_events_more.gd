@@ -45,9 +45,13 @@ func test_brawl_and_robbery() -> void:
 	check(blows > 3 or outs.size() > 0, "they trade blows (%d)" % blows)
 	note("ended %s, blows %s" % [str(outs), str(ed._brawl_hits)])
 	var dead := 0
+	var how: Array[String] = []
 	for r in bodies:
 		if is_instance_valid(r) and (not r.is_alive() or r.dying):
 			dead += 1  # (a freed one ran into a shop to hide)
+			how.append("%s %.0fJ %s" % ["dying" if r.is_alive() else "dead", r.damage.total, str(r.damage.taken.keys()) if "taken" in r.damage else ""])
+	if dead > 0:
+		note("dead: %s" % str(how))
 	check(dead == 0, "a brawl, not a massacre (%d dead or dying)" % dead)
 	ed.end_event("cancelled")
 	check(ed.start("robbery"), "a robbery starts")

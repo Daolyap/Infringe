@@ -25,8 +25,10 @@ pal({
   "1": "#2e080c", "2": "#5c1015", "3": "#8e1a1f", "4": "#b8302c", "5": "#d9554a", // blood
   u: "#5b4636", U: "#7a5f48",                              // door wood
   e: "#2d2a30",                                            // reveal shadow
+  b: "#a88d64", y: "#c9ad7e", Y: "#ddc596",                // sand: wet, dry, sunlit
+  S: "#1d4652", Q: "#2a6370", K: "#4a8c92", E: "#b4dcd6",   // sea: deep -> foam
 })
-ramps("qrRs", "mM", "nNwW", "oO", "gGhH", "zZ", "pPlL", "aAiI", "xXj", "dDtT", "12345", "uU")
+ramps("qrRs", "mM", "nNwW", "oO", "gGhH", "zZ", "pPlL", "aAiI", "xXj", "dDtT", "12345", "uU", "byY", "SQKE")
 
 // ---- helpers -------------------------------------------------------------
 
@@ -272,3 +274,27 @@ for (let i = 0; i < 4; i++) {
 
 sheet("facades", ["fac_*"], { pad: 0 })
 sheet("blood", ["blood_*"], { pad: 0 })
+
+
+// Sand: fine grain, a few shell flecks, wind ripples.
+sprite("sand", { w: 32, h: 32 }, (c) => {
+  c.rect(0, 0, 32, 32, "y")
+  for (let r = 0; r < 4; r++)
+    for (let x = 0; x < 32; x++) {
+      const y = (r * 8 + Math.round(Math.sin((x + r * 5) / 5) * 1.5) + 32) % 32
+      c.px(x, y, "b")
+      c.px(x, (y + 31) % 32, "Y")
+    }
+})
+
+// Sea: a deep base, lighter swell lines, sparse glints (the shader scrolls it).
+sprite("sea", { w: 32, h: 32 }, (c) => {
+  c.rect(0, 0, 32, 32, "S")
+  for (let r = 0; r < 4; r++)
+    for (let x = 0; x < 32; x++) {
+      const y = (r * 8 + Math.round(Math.sin((x * 2 + r * 7) / 6) * 1.2) + 32) % 32
+      c.px(x, y, "Q")
+      if ((x + r * 3) % 9 === 0) c.px(x, (y + 31) % 32, "K")
+    }
+  c.px(5, 3, "E"); c.px(21, 13, "E"); c.px(12, 26, "E")
+})

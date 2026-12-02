@@ -30,8 +30,13 @@ func build() -> void:
 	add_child(ground)
 	var c := CityGen.CHUNK
 	var raise := CityGen.ROAD * 0.5
-	if spec.get("kind", "") == "water":
+	var kind: String = spec.get("kind", "")
+	if kind == "water" or kind == "harbour":
 		_river(ground, o)
+	elif kind == "sea":
+		_sea(ground, o, 0.0, c)
+	elif kind == "beach" or kind == "pier":
+		_beach(ground, o)
 	else:
 		_slab(ground, o + Vector3(c * 0.5, -0.25, c * 0.5), Vector3(c, 0.5, c))
 		var lot_slab := _slab(ground, o + Vector3(c * 0.5, 0.075, c * 0.5), Vector3(c - raise * 2.0, 0.15, c - raise * 2.0))
@@ -66,6 +71,7 @@ func build() -> void:
 				if str(sh.get("type", "")) == "tolet":
 					continue
 				doors.append((b["pos"] as Vector3) + front * (half + 0.5) + t * float(sh["off"]) + Vector3(0, 0.16, 0))
+	_coast(ground, o)
 	rebuild_trim()
 	_lamps(spec["lamps"])
 	_props = StreetProps.build(self, spec)
@@ -368,6 +374,129 @@ func _river(ground: StaticBody3D, o: Vector3) -> void:
 
 
 static var _grass_mat: ShaderMaterial
+static var _sea_mat: ShaderMaterial
+static var _sand_mat: ShaderMaterial
+static var _wall_mat: StandardMaterial3D
+## Water level of the sea, the river and the harbour.
+const SEA_Y := -1.3
+
+
+## Open sea from `z0` to `z1` (block-local) across the block: a swelling
+## water surface (sea.gdshader) over a seabed you can sink to.
+func _sea(ground: StaticBody3D, o: Vector3, z0: float, z1: float) -> void:
+	var c := CityGen.CHUNK
+	var bed := _slab(ground, o + Vector3(c * 0.5, -6.25, (z0 + z1) * 0.5), Vector3(c, 0.5, z1 - z0))
+	bed.material_override = _sand()
+	var water := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(c, z1 - z0)
+	pm.subdivide_width = 24
+	pm.subdivide_depth = int((z1 - z0) / 4.0)
+	water.mesh = pm
+	if _sea_mat == null:
+		_sea_mat = ShaderMaterial.new()
+		_sea_mat.shader = load("res://shaders/sea.gdshader")
+	water.material_override = _sea_mat
+	water.position = o + Vector3(c * 0.5, SEA_Y, (z0 + z1) * 0.5)
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(water)
+
+
+## A beach block: the prom road and promenade on its north side, a sea
+## wall down to the sand, sand shelving into the sea (CityGen._beach).
+func _beach(ground: StaticBody3D, o: Vector3) -> void:
+	var c := CityGen.CHUNK
+	var raise := CityGen.ROAD * 0.5
+	var prom := raise + CityGen.PROM_D
+	_slab(ground, o + Vector3(c * 0.5, -0.25, raise * 0.5), Vector3(c, 0.5, raise))
+	_slab(ground, o + Vector3(c * 0.5, -0.1, raise + CityGen.PROM_D * 0.5), Vector3(c, 0.5, CityGen.PROM_D))
+	# The sea wall: stone face from the prom down to the sand.
+	if _wall_mat == null:
+		_wall_mat = StandardMaterial3D.new()
+		_wall_mat.albedo_color = Color(0.5, 0.48, 0.44)
+		_wall_mat.roughness = 0.95
+	var wall := _slab(ground, o + Vector3(c * 0.5, -1.2, prom + 0.3), Vector3(c, 2.6, 0.6))
+	wall.material_override = _wall_mat
+	# Dry sand, then the shelf down under the water.
+	var sand_top := CityGen.SAND_Y + 0.15
+	var dry_end := 62.0
+	var dry := _slab(ground, o + Vector3(c * 0.5, sand_top - 0.5, (prom + 0.6 + dry_end) * 0.5), Vector3(c, 1.0, dry_end - prom - 0.6))
+	dry.material_override = _sand()
+	var shelf := CollisionShape3D.new()
+	var sb := BoxShape3D.new()
+	var run := c - dry_end
+	var drop := 3.0
+	var slope := atan2(drop, run)
+	sb.size = Vector3(c, 1.0, sqrt(run * run + drop * drop))
+	shelf.shape = sb
+	ground.add_child(shelf)
+	var mid := o + Vector3(c * 0.5, sand_top - drop * 0.5 - 0.5, dry_end + run * 0.5)
+	shelf.global_transform = Transform3D(Basis(Vector3.RIGHT, -slope), mid)
+	var sm := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = sb.size
+	sm.mesh = bm
+	sm.material_override = _sand()
+	ground.add_child(sm)
+	sm.global_transform = shelf.global_transform
+	_sea(ground, o, 50.0, c)
+
+
+## Sea walls and railings along the block's edges that face the sea.
+func _coast(ground: StaticBody3D, o: Vector3) -> void:
+	var coast: Array = spec.get("coast", [])
+	if coast.is_empty():
+		return
+	var c := CityGen.CHUNK
+	if _wall_mat == null:
+		_wall_mat = StandardMaterial3D.new()
+		_wall_mat.albedo_color = Color(0.5, 0.48, 0.44)
+		_wall_mat.roughness = 0.95
+	var rail := StandardMaterial3D.new()
+	rail.albedo_color = Color(0.85, 0.85, 0.82)
+	for side: int in coast:
+		var along_x := side < 2
+		var off := 0.3 if side % 2 == 0 else c - 0.3
+		var centre := o + (Vector3(c * 0.5, -3.0, off) if along_x else Vector3(off, -3.0, c * 0.5))
+		var size := Vector3(c, 6.3, 0.6) if along_x else Vector3(0.6, 6.3, c)
+		var w := _slab(ground, centre, size)
+		w.material_override = _wall_mat
+		var top := centre + Vector3(0, 3.15 + 0.55, 0)
+		var rm := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(c, 0.08, 0.08) if along_x else Vector3(0.08, 0.08, c)
+		rm.mesh = bm
+		rm.material_override = rail
+		add_child(rm)
+		rm.global_position = top + Vector3(0, 0.5, 0)
+		var cs := CollisionShape3D.new()
+		var rb := BoxShape3D.new()
+		rb.size = Vector3(c, 1.1, 0.1) if along_x else Vector3(0.1, 1.1, c)
+		cs.shape = rb
+		ground.add_child(cs)
+		cs.global_position = top
+
+
+static func _sand() -> ShaderMaterial:
+	if _sand_mat == null:
+		var sh := Shader.new()
+		sh.code = """shader_type spatial;
+varying vec3 wp;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+global uniform float pixel_art;
+global uniform float wet;
+global uniform sampler2D px_sand : source_color, filter_nearest_mipmap_anisotropic, repeat_enable;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec3 c = pixel_art > 0.5 ? texture(px_sand, wp.xz * 0.5).rgb : mix(vec3(0.55, 0.45, 0.3), vec3(0.62, 0.52, 0.36), h(floor(wp.xz * 6.0)));
+	float damp = clamp((-0.9 - wp.y) * 2.0, 0.0, 1.0);  // wet below the tide line
+	c *= mix(1.0, 0.7, max(damp, wet * 0.5));
+	ALBEDO = c;
+	ROUGHNESS = mix(0.95, 0.4, damp);
+}"""
+		_sand_mat = ShaderMaterial.new()
+		_sand_mat.shader = sh
+	return _sand_mat
 
 
 static func _grass() -> ShaderMaterial:

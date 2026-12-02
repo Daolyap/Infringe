@@ -145,3 +145,46 @@ func test_yards_fill_the_middle_of_terraced_blocks() -> void:
 	var a := CityGen.new(1337).chunk(int(o[0]) + 10, int(o[1]) + 20)
 	var b2 := CityGen.new(1337).chunk(int(o[0]) + 10, int(o[1]) + 20)
 	check(a["props"].size() == b2["props"].size(), "deterministic")
+
+
+## The coast and the quarters (owner: "uneven edges, different vibes and
+## cultures, a defined coastline"): sea to the horizon, a beach under the
+## prom with a pier, a harbour, roads only where there's land.
+func test_coast_and_cultural_quarters() -> void:
+	var g := CityGen.new(1337)
+	var counts := {}
+	var o: Array = CityGen.plan()["origin_chunk"]
+	var rows: Array = CityGen.plan()["rows"]
+	for r in rows.size():
+		for c in String(rows[r]).length():
+			var k := g.kind_at(int(o[0]) + c, int(o[1]) + r)
+			counts[k] = int(counts.get(k, 0)) + 1
+	for k: String in ["sea", "beach", "pier", "harbour", "seafront", "curry", "chinatown", "caribbean", "georgian", "student"]:
+		check(int(counts.get(k, 0)) > 0, "the plan has %s" % k)
+	check(g.kind_at(10, 60) == "sea", "south of the plan the sea goes on")
+	check(g.sea_z() < INF, "open sea starts at z %.0f" % g.sea_z())
+	var sea := g.chunk(10, 20)
+	check(sea["buildings"].is_empty() and sea["cars"].is_empty() and sea["lamps"].is_empty() and sea["spawns"].is_empty(), "nothing stands on the sea")
+	# Roads: the prom road above the beach, none across the sand or by the sea.
+	check(g.road_at(Vector3(950, 0, 500)), "the prom road between seafront and beach")
+	check(not g.road_at(Vector3(1200, 0, 550)), "no road between two beach blocks")
+	check(not g.road_at(Vector3(800, 0, 550)), "no road between beach and sea")
+	check(not g.road_at(Vector3(850, 0, 600)), "no road along the water's edge")
+	check(g.road_at(Vector3(1000, 0, 50)), "the high street has its roads")
+	var types := func(ch: Dictionary) -> Dictionary:
+		var t := {}
+		for p: Dictionary in ch["props"]:
+			t[p["type"]] = true
+		return t
+	var beach := g.chunk(11, 5)
+	check(beach["kind"] == "beach" and beach["buildings"].is_empty(), "a beach block")
+	var bt: Dictionary = types.call(beach)
+	check(bt.has("beachhut") and bt.has("railing") and bt.has("groyne"), "huts under the prom, railings, groynes (%s)" % str(bt.keys()))
+	var pier := g.chunk(10, 5)
+	check((types.call(pier) as Dictionary).has("pier"), "the pier block has its pier")
+	check((types.call(g.chunk(15, -1)) as Dictionary).has("lanterns"), "Chinatown hangs lanterns")
+	check((types.call(g.chunk(8, -2)) as Dictionary).has("festoon"), "the curry mile strings lights")
+	var hb := g.chunk(17, 4)
+	check(hb["kind"] == "harbour" and (types.call(hb) as Dictionary).has("boat"), "boats in the harbour")
+	var land := g.chunk(6, 3)
+	check((land.get("coast", []) as Array).has(1), "a block above the sea gets a sea wall on that side (%s)" % str(land.get("coast", [])))

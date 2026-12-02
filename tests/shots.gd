@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at"]
 
 
 static func names() -> PackedStringArray:
@@ -355,6 +355,20 @@ static func build(scenario: String, root: Node) -> Callable:
 			var hold5 := r.global_position
 			return func(_t: float) -> void:
 				r.global_position = hold5
+				r.velocity = Vector3.ZERO
+		if scenario == "city_at":
+			# Hold a view anywhere: AT="x,y,z,yaw_deg,pitch_deg" (default: on
+			# the prom by the pier, looking out along the beach).
+			var a := OS.get_environment("AT")
+			var v := (a if a != "" else "1032,1.6,512,200,-8").split(",")
+			r.set_flying(true)
+			r.global_position = Vector3(float(v[0]), float(v[1]), float(v[2]))
+			r.rotation.y = deg_to_rad(float(v[3]))
+			r.head.rotation.x = deg_to_rad(float(v[4]))
+			main.city.build_all_now()
+			var hold2 := r.global_position
+			return func(_t: float) -> void:
+				r.global_position = hold2
 				r.velocity = Vector3.ZERO
 		if scenario == "city_aerial":
 			# Over the town centre looking east: the high street, the

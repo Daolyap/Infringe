@@ -237,12 +237,21 @@ func spawn_near(eye: Vector3) -> Car:
 			continue
 		if city and city.has_method("reserved_at") and city.reserved_at(p):
 			continue
+		if not _road(Vector3(t, 0.0, line) if along_x else Vector3(line, 0.0, t)):
+			continue
 		if i < 7 and _seen(p):
 			continue
 		if not _lane_clear(p, dir):
 			continue
 		return _add(p, dir, line)
 	return null
+
+
+## Is there a road at `p` (a point on a grid line)? The town plan leaves
+## none along the sea or between two beach blocks.
+func _road(p: Vector3) -> bool:
+	var city := get_parent() as City
+	return city == null or city.gen == null or city.gen.road_at(p)
 
 
 ## Room for a car at `p` heading `dir`: a car-sized box along the lane (a
@@ -310,6 +319,16 @@ func _drive(c: Car, dt: float) -> void:
 		var roll := _rng.randf()
 		var right := c.dir.cross(Vector3.UP)
 		c.turn_to = c.dir if roll < 0.55 else (right if roll < 0.8 else -right)
+		# Only onto roads that exist (no road along the sea or across sand).
+		if not _road(junction + c.turn_to * chunk * 0.5):
+			var opts: Array[Vector3] = []
+			for d: Vector3 in [c.dir, right, -right]:
+				if _road(junction + d * chunk * 0.5):
+					opts.append(d)
+			if opts.is_empty():
+				c.turn_to = -c.dir  # a dead end: turn back (despawned unseen if stuck)
+			else:
+				c.turn_to = opts[_rng.randi() % opts.size()]
 		if c.goal != Vector3.INF:
 			# A cruiser turns toward its goal once it is level with it.
 			var to := c.goal - junction
@@ -323,8 +342,9 @@ func _drive(c: Car, dt: float) -> void:
 		carrot = junction + r2 * lane + c.turn_to * 9.0
 		var dd := Vector2(carrot.x - p.x, carrot.z - p.z)
 		if (Vector2(c.turn_to.x, c.turn_to.z)).dot(Vector2(p.x - junction.x, p.z - junction.z)) > lane - 0.5 or dd.length() < 2.0:
-			# Through the turn: the new road.
-			c.line = jx
+			# Through the turn: the new road (a U-turn keeps its road).
+			if not c.turn_to.is_equal_approx(-c.dir):
+				c.line = jx
 			c.dir = c.turn_to
 			c.junction = Vector3.INF
 	else:

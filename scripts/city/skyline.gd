@@ -22,11 +22,42 @@ func _ready() -> void:
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mesh.extra_cull_margin = 2000.0
 	add_child(_mesh)
+	var city := get_parent() as City
+	var sea := city.gen.sea_z() if city and city.gen else INF
 	var disc := PlaneMesh.new()
 	disc.size = Vector2(RING_OUT * 2.4, RING_OUT * 2.4)
-	var gm := StandardMaterial3D.new()
-	gm.albedo_color = Color(0.2, 0.2, 0.21)
-	gm.roughness = 0.95
+	var gsh := Shader.new()
+	gsh.code = """shader_type spatial;
+uniform float sea_z = 1e9;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	// Only beyond the built blocks (else it lies over rivers, sand and sea).
+	vec2 d = abs(wp.xz - NODE_POSITION_WORLD.xz);
+	if (wp.z > sea_z || max(d.x, d.y) < 250.0) { discard; }
+	ALBEDO = vec3(0.2, 0.2, 0.21);
+	ROUGHNESS = 0.95;
+}"""
+	var gm := ShaderMaterial.new()
+	gm.shader = gsh
+	if sea < INF:
+		gm.set_shader_parameter("sea_z", sea)
+		_material().set_shader_parameter("sea_z", sea)
+		# The open sea to the horizon, under the streamed sea blocks.
+		var far := PlaneMesh.new()
+		far.size = Vector2(RING_OUT * 4.0, RING_OUT * 4.0)
+		far.subdivide_width = 80
+		far.subdivide_depth = 80
+		var sm := ShaderMaterial.new()
+		sm.shader = load("res://shaders/sea.gdshader")
+		sm.set_shader_parameter("from_z", sea)
+		far.material = sm
+		var fs := MeshInstance3D.new()
+		fs.name = "FarSea"
+		fs.mesh = far
+		fs.position.y = CityChunk.SEA_Y - 0.12
+		fs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(fs)
 	disc.material = gm
 	_ground = MeshInstance3D.new()
 	_ground.name = "FarGround"
@@ -79,6 +110,7 @@ static func _material() -> ShaderMaterial:
 		var sh := Shader.new()
 		sh.code = """shader_type spatial;
 global uniform float night;
+uniform float sea_z = 1e9;
 varying vec3 wp;
 varying vec3 wn;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -87,6 +119,7 @@ void vertex() {
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {
+	if (wp.z > sea_z) { discard; }
 	float across = abs(wn.x) > 0.5 ? wp.z : wp.x;
 	vec2 cell = vec2(across / 3.4, wp.y / 3.5);
 	vec2 f = fract(cell);
