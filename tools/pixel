@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Build the pixel-art textures (owner, 2026-12-02: 3D pixel art, authored with
+# claude-pxl, MIT, github.com/crsolver/claude-pxl). Clones pxl into build/ if
+# needed, renders pipeline/pixel/*.px.js and packs assets/pixel/.
+set -euo pipefail
+source "$(dirname "$0")/_env.sh"
+cd "$ROOT"
+PXL="build/claude-pxl"
+if [ ! -f "$PXL/bin/pxl.js" ]; then
+  mkdir -p build
+  GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/crsolver/claude-pxl "$PXL"
+fi
+OUT="$(mktemp -d)"
+trap 'rm -rf "$OUT"' EXIT
+python3 -I pipeline/pixel/make_signs_px.py
+node "$PXL/bin/pxl.js" build pipeline/pixel/town.px.js --out "$OUT/town" --no-preview
+node "$PXL/bin/pxl.js" build pipeline/pixel/signs.px.js --out "$OUT/signs" --no-preview
+python3 -I pipeline/pixel/pack.py "$OUT" assets/pixel

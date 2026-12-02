@@ -258,8 +258,10 @@ static func sign_material() -> ShaderMaterial:
 		sh.code = """shader_type spatial;
 global uniform float night;
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic;
+global uniform float pixel_art;
+global uniform sampler2D px_signs : source_color, filter_nearest_mipmap;
 void fragment() {
-	vec3 c = texture(atlas, UV).rgb;
+	vec3 c = pixel_art > 0.5 ? texture(px_signs, UV).rgb : texture(atlas, UV).rgb;
 	ALBEDO = c;
 	EMISSION = c * mix(0.12, 1.3, night);
 	ROUGHNESS = 0.45;
@@ -279,6 +281,9 @@ static func glow_material() -> ShaderMaterial:
 		var sh := Shader.new()
 		sh.code = """shader_type spatial;
 global uniform float night;
+global uniform float pixel_art;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	// COLOR.a < 1: shop glass (dark by day with the lit interior showing
 	// through, the shop's own light at night); else neon/billboards.
@@ -287,6 +292,16 @@ void fragment() {
 	EMISSION = COLOR.rgb * mix(mix(0.35, 0.05, glass), mix(3.2, 0.5, glass), night);
 	ROUGHNESS = mix(0.4, 0.06, glass);
 	METALLIC = glass * 0.5;
+	if (pixel_art > 0.5 && glass > 0.5) {
+		// Pixel art: flat painted glass, two diagonal glints at 16 px/m
+		// (no live reflections: smooth gradients fight the pixels).
+		float d = floor((wp.x + wp.z) * 16.0 + wp.y * 16.0);
+		float band = step(mod(d, 40.0), 3.0) + step(abs(mod(d, 40.0) - 6.0), 0.5);
+		ALBEDO = mix(vec3(0.07, 0.11, 0.15), vec3(0.3, 0.42, 0.5), clamp(band, 0.0, 1.0)) + COLOR.rgb * 0.08;
+		ROUGHNESS = 1.0;
+		METALLIC = 0.0;
+		SPECULAR = 0.1;
+	}
 }"""
 		_glow_mat = ShaderMaterial.new()
 		_glow_mat.shader = sh
@@ -363,10 +378,12 @@ varying vec3 wp;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+global uniform float pixel_art;
+global uniform sampler2D px_grass : source_color, filter_nearest_mipmap_anisotropic, repeat_enable;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float k = n(wp.xz * 0.35) * 0.6 + n(wp.xz * 2.1) * 0.3 + h(floor(wp.xz * 9.0)) * 0.1;
-	ALBEDO = mix(vec3(0.16, 0.25, 0.09), vec3(0.3, 0.36, 0.14), k);
+	ALBEDO = pixel_art > 0.5 ? texture(px_grass, wp.xz * 0.5).rgb : mix(vec3(0.16, 0.25, 0.09), vec3(0.3, 0.36, 0.14), k);
 	ROUGHNESS = 0.95;
 }"""
 		_grass_mat = ShaderMaterial.new()

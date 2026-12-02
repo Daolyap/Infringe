@@ -461,7 +461,8 @@
 		"_doc": "Renderer budgets (main-thread draw cost). sun_shadow_m: how far the sun casts shadows; sun_shadow_splits: 2 or 4 (each split redraws the casters in it). Applied at start.",
 		"sun_shadow_m": 120.0,
 		"sun_shadow_splits": 2,
-		"ship_haze": 1.0
+		"ship_haze": 1.0,
+		"pixel_lines": 360.0
 	},
 	"dodge": {
 		"speed": 24.0,
@@ -485,6 +486,8 @@
 		"search_speed": 1.6
 	},
 	"rival": {
+		"tier_health": 0.5,
+		"tier_speed": 0.08,
 		"_doc": "Rival supers (Rival, RivalDirector). health_j: blows' energy its pool absorbs before it breaks; armour: share of each blow its body takes meanwhile; open_k: blows count this many times over while it's open (after a miss, a broken grab). Every attack has a tell (*_tell_s), then commits; a miss leaves it open (*_open_s). Grab: charge, catch, carry you through buildings; mash E qte_presses (decaying qte_decay/s) to break free. from_stars/every_s: when one comes. absorb: hold E over the body.",
 		"paragon_from": 40.0,
 		"health_j": 160000.0,

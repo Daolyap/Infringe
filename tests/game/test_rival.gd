@@ -72,6 +72,21 @@ func test_rival_breaks_dies_and_is_absorbed() -> void:
 	note("absorb trace " + str(trace))
 	it["use"] = false
 	check(main.voyage.absorbed.has("carrion"), "Carrion's power is yours")
-	check(rd.available_kind() == "paragon", "it won't come again; the other might")
+	check(rd.tier_of("carrion") == 1, "the next Carrion is a tier up")
+	main.voyage.rival_beaten.erase("carrion")
+	main.voyage.absorbed.erase("carrion")
+	var r2 := rd.send() if not is_instance_valid(rd.active) or not rd.active.ragdoll.is_alive() else null
+	if r2:
+		note("next: %s" % r2.title())
 	Tuning.reload()
 	Augments.reset()
+
+
+## They keep coming: a kind you've absorbed returns a tier higher.
+func test_rivals_return_a_tier_higher() -> void:
+	Tuning.reload()
+	var r0 := Rival.spawn_rival(world(), Vector3(0, 0.1, 0), "carrion", 0)
+	var r2 := Rival.spawn_rival(world(), Vector3(6, 0.1, 0), "carrion", 2)
+	await ticks(2)
+	check(r2.max_health > r0.max_health * 1.9, "tier II is much tougher (%.0f vs %.0f)" % [r2.max_health, r0.max_health])
+	check(r2.title().ends_with("III"), "and named for it (%s)" % r2.title())

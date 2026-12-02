@@ -15,7 +15,7 @@ const BARK := Color(0.26, 0.19, 0.13)
 const LEAVES := [Color(0.2, 0.33, 0.14), Color(0.24, 0.37, 0.16), Color(0.17, 0.28, 0.12), Color(0.29, 0.36, 0.15)]
 const NEEDLES := [Color(0.11, 0.22, 0.13), Color(0.13, 0.25, 0.15)]
 
-static var _mat: StandardMaterial3D
+static var _mat: ShaderMaterial
 static var _water: StandardMaterial3D
 ## While building: subtracted from collider positions (debris builds around
 ## its own origin), and the item key colliders are tagged with.
@@ -39,9 +39,32 @@ const REACH := {"tree": 0.5, "bench": 1.0, "bin": 0.4, "hydrant": 0.3, "shelter"
 
 static func materials() -> Array[Material]:
 	if _mat == null:
-		_mat = StandardMaterial3D.new()
-		_mat.vertex_color_use_as_albedo = true
-		_mat.roughness = 0.85
+		# Vertex colours; in pixel art, foliage (green-dominant vertices) wears
+		# the authored leaf texture, projected in world space (trees, hedges).
+		var sh := Shader.new()
+		sh.code = """shader_type spatial;
+global uniform float pixel_art;
+global uniform sampler2D px_leaves : source_color, filter_nearest_mipmap_anisotropic, repeat_enable;
+varying vec3 wp;
+varying vec3 wn;
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 c = COLOR.rgb;
+	bool leaf = c.g > c.r * 1.15 && c.g > c.b * 1.25;
+	if (pixel_art > 0.5 && leaf) {
+		vec3 an = abs(wn);
+		vec2 uv = an.y > 0.6 ? wp.xz : (an.x > an.z ? wp.zy : wp.xy);
+		vec3 lt = texture(px_leaves, uv * 0.5).rgb;
+		c = lt * (c / vec3(0.24, 0.36, 0.16));
+	}
+	ALBEDO = c;
+	ROUGHNESS = 0.85;
+}"""
+		_mat = ShaderMaterial.new()
+		_mat.shader = sh
 		_water = StandardMaterial3D.new()
 		_water.albedo_color = Color(0.09, 0.14, 0.13)
 		_water.roughness = 0.05

@@ -16,6 +16,12 @@ instance uniform float style = 0.0;
 uniform float floor_h = 3.5;
 global uniform float night;
 global uniform float wet;
+// Pixel art (Stylise mode 2): authored cells, one bay x one storey each, in
+// 64 px slots (pipeline/pixel: render a/b, tall a/b, ribbon a/b, brick a/b,
+// ground a/b); alpha < 1 marks glass. 16 px per metre.
+global uniform float pixel_art;
+global uniform sampler2D px_facades : source_color, filter_nearest_mipmap_anisotropic;
+global uniform sampler2D px_roof : source_color, filter_nearest_mipmap_anisotropic, repeat_enable;
 
 varying vec3 wp;
 varying vec3 wn;
@@ -33,6 +39,42 @@ float inside(vec2 p, vec2 lo, vec2 hi) {
 	return min(d.x, d.y);
 }
 
+// The pixel-art facade: returns false where it doesn't apply.
+void pixel_facade(vec3 n, int st, inout vec3 col, inout vec3 emit, inout float rough) {
+	if (n.y > 0.5) {
+		col = texture(px_roof, wp.xz * 0.5).rgb;
+		rough = 0.9;
+		return;
+	}
+	float u = n.x > 0.5 ? wp.z : wp.x;
+	float storey = floor(wp.y / floor_h);
+	bool ground = storey < 1.0;
+	float bay_w = ground ? 3.2 : (st == 1 ? 2.2 : (st == 2 ? 1.6 : 3.2));
+	float cw = ground ? 52.0 : (st == 1 ? 36.0 : (st == 2 ? 26.0 : 52.0));
+	float bay = floor(u / bay_w);
+	float fx = fract(u / bay_w);
+	float fy = fract(wp.y / floor_h);
+	float h = hash(vec2(bay, storey) + floor(wp.xz * 0.01));
+	int slot = (ground ? 8 : st * 2) + int(step(0.5, h));
+	vec2 tuv = vec2((float(slot) * 64.0 + min(floor(fx * cw), cw - 1.0) + 0.5) / 640.0, (min(floor((1.0 - fy) * 56.0), 55.0) + 0.5) / 64.0);
+	vec4 tx = texture(px_facades, tuv);
+	bool glass = tx.a < 0.9;
+	col = tx.rgb;
+	// Painted render takes the building's colour (authored in light greys).
+	if (!ground && st <= 1 && !glass) {
+		col *= tint / vec3(0.72, 0.68, 0.62);
+	} else if (!glass) {
+		col *= mix(vec3(1.0), tint / vec3(0.6, 0.58, 0.54), 0.25);
+	}
+	rough = glass ? 0.12 : 0.85;
+	if (glass) {
+		float on = step(ground ? 0.35 : 0.58, hash(vec2(bay * 1.7, storey * 3.1) + floor(wp.xz * 0.013)));
+		vec3 lamp = mix(vec3(1.0, 0.7, 0.4), vec3(0.55, 0.7, 1.0), step(0.93, h));
+		emit = lamp * on * night * 0.8;
+		col = mix(col, lamp * 0.5, on * night);
+	}
+}
+
 void fragment() {
 	vec3 n = abs(wn);
 	vec3 col = tint;
@@ -41,7 +83,9 @@ void fragment() {
 	float ao = 1.0;
 	vec3 emit = vec3(0.0);
 	int st = int(style + 0.5);
-	if (n.y > 0.5) {
+	if (pixel_art > 0.5) {
+		pixel_facade(n, st, col, emit, rough);
+	} else if (n.y > 0.5) {
 		// Roofs: tar and gravel.
 		col = vec3(0.22, 0.22, 0.23) * (0.85 + 0.3 * hash(floor(wp.xz * 2.0)));
 	} else {

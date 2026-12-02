@@ -49,3 +49,35 @@ wet={
 "type": "float",
 "value": 0.0
 }
+pixel_art={
+"type": "float",
+"value": 0.0
+}
+px_facades={
+"type": "sampler2D",
+"value": "res://assets/pixel/facades.png"
+}
+px_roof={
+"type": "sampler2D",
+"value": "res://assets/pixel/roof_tar.png"
+}
+px_asphalt={
+"type": "sampler2D",
+"value": "res://assets/pixel/asphalt.png"
+}
+px_pavement={
+"type": "sampler2D",
+"value": "res://assets/pixel/pavement.png"
+}
+px_grass={
+"type": "sampler2D",
+"value": "res://assets/pixel/grass.png"
+}
+px_signs={
+"type": "sampler2D",
+"value": "res://assets/pixel/signs.png"
+}
+px_leaves={
+"type": "sampler2D",
+"value": "res://assets/pixel/leaves.png"
+}

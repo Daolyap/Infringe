@@ -49,7 +49,8 @@ static func apply() -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	var st := tree.get_first_node_in_group("stylise") as Stylise if tree else null
 	if st:
-		st.set_mode(int(get_value("look")))
+		# `LOOK=n` (shots, comparisons) wins over the saved choice.
+		st.set_mode(int(OS.get_environment("LOOK")) if OS.get_environment("LOOK") != "" else int(get_value("look")))
 	_bus("Master", float(get_value("master")))
 	_bus("Sfx", float(get_value("sfx")))
 	_bus("Handler", float(get_value("voice")))

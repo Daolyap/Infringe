@@ -35,6 +35,8 @@ const KINDS := {
 const TELL := Color(1.0, 0.35, 0.1)
 
 var rival_kind := "carrion"
+## How many times you have taken this kind's power before (its tier: tougher, faster).
+var tier := 0
 var health := 1.0
 var max_health := 1.0
 var broken := false
@@ -72,10 +74,11 @@ static func kind_for(corruption: float) -> String:
 	return "paragon" if corruption >= Tuning.number("rival.paragon_from", 40.0) else "carrion"
 
 
-static func spawn_rival(parent: Node, at: Vector3, p_kind: String) -> Rival:
+static func spawn_rival(parent: Node, at: Vector3, p_kind: String, p_tier := 0) -> Rival:
 	var r := Rival.new()
 	r.name = "Rival"
 	r.rival_kind = p_kind
+	r.tier = p_tier
 	r.anim_role = "civilian"
 	var body := Ragdoll.spawn(parent, KINDS[p_kind]["variant"], Transform3D(Basis(), at), {"role": "rival"})
 	r.ragdoll = body
@@ -87,12 +90,12 @@ func _ready() -> void:
 	super._ready()
 	remove_from_group("civilians")
 	add_to_group("rivals")
-	max_health = Tuning.number("rival.health_j", 160000.0)
+	max_health = Tuning.number("rival.health_j", 160000.0) * (1.0 + Tuning.number("rival.tier_health", 0.5) * tier)
 	health = max_health
 	ragdoll.set_meta("armour", Tuning.number("rival.armour", 0.06))
 	ragdoll.armoured_hit.connect(_on_armoured_hit)
 	ragdoll.died.connect(func() -> void: _on_dead())
-	_run_speed = Tuning.number("rival.speed", 9.0)
+	_run_speed = Tuning.number("rival.speed", 9.0) * (1.0 + Tuning.number("rival.tier_speed", 0.08) * tier)
 	state = "hunt"
 	_side = 1.0 if _rng.randf() < 0.5 else -1.0
 	_grab_ready_at = Tuning.number("rival.grab_first_s", 6.0)
@@ -116,7 +119,8 @@ func _exit_tree() -> void:
 
 
 func title() -> String:
-	return KINDS[rival_kind]["title"]
+	var t: String = KINDS[rival_kind]["title"]
+	return t if tier <= 0 else "%s %s" % [t, ["II", "III", "IV", "V", "VI"][mini(tier - 1, 4)]]
 
 
 ## Open after a miss or a broken grab: blows count `rival.open_k` times over.

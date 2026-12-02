@@ -8,7 +8,11 @@ extends Node
 ## and hold E (`rival.absorb_s`). The power becomes a permanent perk
 ## (Voyage.absorbed -> Augments.apply): the Paragon's makes you take less
 ## damage, Carrion's heals you faster and makes every harvest richer.
-## A kind you have absorbed never comes again. F1 > Rivals > Send one now.
+## They keep coming (owner, 2026-12-02: "I cannot see rivals anymore": with
+## two kinds, absorbing both had ended them for good): a kind whose power
+## you've taken returns a tier higher (Voyage.rival_beaten; tougher, faster,
+## "Paragon II"); its perk stays, another absorb pays essence.
+## F1 > Rivals > Send one now.
 
 signal absorbed_power(kind: String)
 
@@ -30,7 +34,7 @@ func _ready() -> void:
 	_cool = Tuning.number("rival.first_after_s", 120.0)
 	DebugHook.button(self, "Rivals", "Send one now", func() -> String:
 		var r := send()
-		return "%s comes for you" % r.title() if r else "None left (both absorbed) or no street")
+		return "%s comes for you" % r.title() if r else "No street to send it to")
 	DebugHook.pick(self, "Rivals", "Next attack", ATTACKS, func(i: int) -> String:
 		var r := send()
 		if r == null:
@@ -45,15 +49,13 @@ func _voyage() -> Voyage:
 
 func available_kind() -> String:
 	var cs := get_tree().get_first_node_in_group("conscience") as Conscience
-	var want := Rival.kind_for(cs.morality.value if cs else 0.0)
+	return Rival.kind_for(cs.morality.value if cs else 0.0)
+
+
+## How many times you've taken this kind's power: its next one's tier.
+func tier_of(kind: String) -> int:
 	var v := _voyage()
-	var taken: Array = v.absorbed if v else []
-	if not taken.has(want):
-		return want
-	for k: String in Rival.KINDS:
-		if not taken.has(k):
-			return k
-	return ""
+	return int(v.rival_beaten.get(kind, 0)) if v else 0
 
 
 ## A rival on its way, 60-90 m off on a street. Null if none can come.
@@ -78,7 +80,7 @@ func send() -> Rival:
 		var a2 := randf() * TAU
 		at = pl.global_position + Vector3(cos(a2), 0, sin(a2)) * 30.0
 		at.y = pl.global_position.y
-	active = Rival.spawn_rival(city if city else get_parent(), at + Vector3.UP * 0.05, kind)
+	active = Rival.spawn_rival(city if city else get_parent(), at + Vector3.UP * 0.05, kind, tier_of(kind))
 	active.defeated.connect(_on_defeated)
 	_cool = Tuning.number("rival.every_s", 300.0)
 	return active
@@ -142,6 +144,7 @@ func _take(pl: Reaper) -> void:
 	if v:
 		if not v.absorbed.has(kind):
 			v.absorbed.append(kind)
+		v.rival_beaten[kind] = int(v.rival_beaten.get(kind, 0)) + 1
 		v.essence += int(Tuning.number("rival.essence", 300))
 		v.save()
 		v.apply_augments()

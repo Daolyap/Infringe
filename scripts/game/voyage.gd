@@ -24,6 +24,8 @@ var essence := 0
 var augments: Dictionary = {}
 ## Rivals whose power you took (RivalDirector): permanent perks.
 var absorbed: Array = []
+## Rival kind -> how many times you have taken its power (its next one is that tier).
+var rival_beaten: Dictionary = {}
 var ship: Mothership
 var terminal: ShipTerminal
 var debrief: Debrief
@@ -59,6 +61,10 @@ func _ready() -> void:
 	essence = int(prof.get("essence", 0))
 	augments = prof.get("augments", {})
 	absorbed = (prof.get("absorbed", []) as Array).duplicate()
+	rival_beaten = (prof.get("rival_beaten", {}) as Dictionary).duplicate()
+	for k: String in absorbed:
+		if not rival_beaten.has(k):
+			rival_beaten[k] = 1  # profiles from before tiers
 	Synth.sweep()  # render now, not on the first descent
 	ship = Mothership.new()
 	ship.name = "Mothership"
@@ -112,6 +118,7 @@ func save() -> void:
 	prof["essence"] = essence
 	prof["augments"] = augments
 	prof["absorbed"] = absorbed
+	prof["rival_beaten"] = rival_beaten
 	Profile.write(prof)
 
 

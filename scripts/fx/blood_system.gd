@@ -464,6 +464,18 @@ static var _decal_normal: Array[Texture2D] = []
 ## (its alpha) drives the colour (thin edges a brighter arterial red, thick
 ## middles near-black maroon), a wet gloss (low roughness where thick) and a
 ## normal map from the thickness, so the rim of a pool catches the light.
+static var _px_decals: Array[Texture2D] = []
+
+
+static func _pixel_decals() -> Array[Texture2D]:
+	if _px_decals.is_empty():
+		var img := (load("res://assets/pixel/blood.png") as Texture2D).get_image()
+		img.decompress()
+		for i in 4:
+			_px_decals.append(ImageTexture.create_from_image(img.get_region(Rect2i(i * 32, 0, 32, 32))))
+	return _px_decals
+
+
 static func _ensure_decal_textures() -> void:
 	if not _decal_textures.is_empty():
 		return
@@ -541,9 +553,16 @@ func _decal(p: Vector3, n: Vector3, v: Vector3, r: float) -> void:
 	_decal_next = (_decal_next + 1) % maxi(_decals.size(), 1)
 	d.visible = true
 	var ti := _rng.randi() % _decal_textures.size()
-	d.texture_albedo = _decal_textures[ti]
-	d.texture_orm = _decal_orm[ti]
-	d.texture_normal = _decal_normal[ti]
+	if Stylise.pixel:
+		# Pixel art: the authored pixel splats (assets/pixel/blood.png), flat.
+		var px := _pixel_decals()
+		d.texture_albedo = px[_rng.randi() % px.size()]
+		d.texture_orm = null
+		d.texture_normal = null
+	else:
+		d.texture_albedo = _decal_textures[ti]
+		d.texture_orm = _decal_orm[ti]
+		d.texture_normal = _decal_normal[ti]
 	var tang := v - n * v.dot(n)
 	var stretch := 1.0 + clampf(tang.length() * 0.08, 0.0, 1.5)
 	d.size = Vector3(size, 0.4, size * stretch)
