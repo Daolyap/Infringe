@@ -466,6 +466,13 @@
 		"punch_j_per_dmg": 450.0,
 		"panels": 5
 	},
+	"hud": {
+		"_doc": "The HUD as a biological visor (owner, 2026-12-02): visor 1 shows it through the lens (0 flat), bulge is the edge curvature, sway how far it lags a head turn, spring how fast it settles.",
+		"visor": 1,
+		"bulge": 0.07,
+		"sway": 0.9,
+		"spring": 60.0
+	},
 	"props": {
 		"hydrant_s": 25.0,
 		"shatter_push": 7.0,

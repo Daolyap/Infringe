@@ -46,6 +46,12 @@ git pull
   - E or Esc pulls your eyes back.
   - In the pixel-art look the 3D is drawn at about 360 lines, which would make the pane unreadable, so there it stays a flat overlay.
 
+- **The HUD is a biological visor** (your pick):
+  - The HUD now sits on the inside of a living lens: its edges curve away and split colour slightly.
+  - It lags a head turn and settles, and the words' light bleeds into the lens.
+  - A thin membrane rim thickens into the corners, with veins that pulse with your heartbeat. The pulse quickens as you lose health, and the rim reddens and swells when you're hit.
+  - F2 > hud has the numbers: visor 0 turns it flat, plus bulge, sway and spring.
+
 - **Cars and street furniture break into blocks:**
   - An exploding car tears off its bonnet, boot, roof and doors as pieces made of blocks in its own paint, scorched.
   - A hard blow (a haymaker, a rival, a fast ram) shatters bins, benches and signs into two to four block pieces instead of knocking them loose whole. Trees still topple.
@@ -61,9 +67,9 @@ git pull
    3. Throw a car through a shopfront.
    4. Cut a building's ground floor away and watch what falls.
    5. Haymaker a bench and blow up a car.
-3. **The HUD:** take damage and watch the health sinew tear. Switch powers with 1-0.
+3. **The visor:** look around fast and take some damage: watch the lens lag, the rim swell and the veins quicken. Switch powers with 1-0.
 
 ## What to send back
 - **The terminal:** is the pane readable? Should it be bigger, brighter or more see-through?
-- **The city HUD:** should it go the same way, onto the Reaper's body or a visor, instead of the screen? I'll ask this separately too.
+- **The visor:** does it feel like a lens on your face? Is the lag too much, or the rim too heavy?
 - **Collapse performance:** your F3 numbers (fps, and process and physics ms) during a building collapse.

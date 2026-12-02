@@ -35,6 +35,15 @@ var _toast_age := 0.0
 var _power := ""
 var _power_age := 9.0
 var _hp_lost := 0.0  # recent damage, for the torn sinew
+## The visor (owner: "a biological visor"): the HUD draws flat into `_sv`,
+## shown through `shaders/visor.gdshader` on `_view` ("hud" tuning).
+var _sv: SubViewport
+var _view: TextureRect
+var _visor: ShaderMaterial
+var _sway := Vector2.ZERO
+var _sway_v := Vector2.ZERO
+var _last_basis := Basis()
+var _beat := 0.0
 
 
 func _ready() -> void:
@@ -44,8 +53,30 @@ func _ready() -> void:
 	_c.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_c.draw.connect(_draw_hud)
-	add_child(_c)
+	_sv = SubViewport.new()
+	_sv.name = "Visor"
+	_sv.transparent_bg = true
+	_sv.disable_3d = true
+	_sv.gui_disable_input = true
+	_sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_sv)
+	_sv.add_child(_c)
+	_visor = ShaderMaterial.new()
+	_visor.shader = preload("res://shaders/visor.gdshader")
+	_visor.set_shader_parameter("hud_tex", _sv.get_texture())
+	_view = TextureRect.new()
+	_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_view.texture = _sv.get_texture()
+	_view.material = _visor
+	add_child(_view)
+	_fit()
+	get_viewport().size_changed.connect(_fit)
 	_bind.call_deferred()
+
+
+func _fit() -> void:
+	_sv.size = Vector2i(get_viewport().get_visible_rect().size)
 
 
 func _bind() -> void:
@@ -106,7 +137,38 @@ func _process(dt: float) -> void:
 		_hp_lost = minf(1.0, _hp_lost + (_last_health - h) / 30.0 + 0.3)
 	_last_health = h
 	_flash = maxf(0.0, _flash - dt * 1.6)
+	_visor_step(dt, h)
 	_c.queue_redraw()
+
+
+## The lens lags a head turn on a spring and pulses with the heart.
+func _visor_step(dt: float, h: float) -> void:
+	var on := Tuning.number("hud.visor", 1.0) > 0.5
+	_view.material = _visor if on else null
+	if not on or dt <= 0.0:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		var b := cam.global_basis
+		var turn := Vector2(
+			_last_basis.z.cross(b.z).dot(Vector3.UP),
+			b.z.y - _last_basis.z.y)
+		_last_basis = b
+		if turn.length() < 0.5:  # not a cut or a teleport
+			_sway_v += turn * Tuning.number("hud.sway", 0.9)
+	var k := Tuning.number("hud.spring", 60.0)
+	_sway_v += (-_sway * k - _sway_v * 2.0 * sqrt(k) * 0.7) * dt
+	_sway += _sway_v * dt
+	_sway = _sway.limit_length(0.03)
+	var hp := clampf(h / maxf(float(player.get("max_health")) if player and "max_health" in player else 100.0, 1.0), 0.0, 1.0) if h >= 0.0 else 1.0
+	_beat += dt * lerpf(2.2, 1.0, hp)  # ~130 bpm near death, 60 healthy
+	var ph := fposmod(_beat, 1.0)
+	var pulse := exp(-ph * 9.0) + 0.6 * exp(-absf(ph - 0.22) * 14.0)
+	_visor.set_shader_parameter("sway", _sway)
+	_visor.set_shader_parameter("pulse", clampf(pulse, 0.0, 1.0))
+	_visor.set_shader_parameter("hurt", clampf(maxf(_flash, (1.0 - hp) * 0.6), 0.0, 1.0) if not aboard else 0.0)
+	_visor.set_shader_parameter("time", RealClock.ms() * 0.001)
+	_visor.set_shader_parameter("bulge", Tuning.number("hud.bulge", 0.07))
 
 
 func _health() -> float:
@@ -431,7 +493,7 @@ func _draw_corruption(s: Vector2) -> void:
 
 ## A diamond over the target, or at the screen edge pointing to it, with the distance.
 func _draw_marker(s: Vector2, font: Font) -> void:
-	var cam := _c.get_viewport().get_camera_3d()
+	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
 	var behind := cam.is_position_behind(marker)
