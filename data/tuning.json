@@ -671,7 +671,14 @@
 		"shrug_speed": 16.0,
 		"shrug_damage": 18.0,
 		"slammed_damage": 35.0,
-		"max_craters": 8
+		"max_craters": 8,
+		"wall_m": 9.0,
+		"drive_speed": 16.0,
+		"wall_hole_m": 3.0,
+		"finisher_m": 2.4,
+		"finisher_window_ms": 900.0,
+		"finisher_fail_damage": 6.0,
+		"finisher_j": 9000.0
 	},
 	"voxels": {
 		"_doc": "Voxel debris (Voxels): GPU cube bursts that bounce off a height field round the camera. per_m3 cubes per cubic metre of a smashed building piece; max_per_burst; life_s; far_m none beyond; enabled 0 turns them off.",

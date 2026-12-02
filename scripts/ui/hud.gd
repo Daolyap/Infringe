@@ -83,7 +83,7 @@ func _process(dt: float) -> void:
 		if rd and rd.can_absorb(player as Node3D):
 			prompt = "E  Absorb its power"
 		var cl := get_tree().get_first_node_in_group("clash") as Clash
-		if cl and cl.target(player as Reaper) != null:
+		if cl and (cl.target(player as Reaper) != null or (prompt == "" and cl.target_human(player as Reaper) != null)):
 			prompt = "E  Takedown"
 	_sub_t = maxf(0.0, _sub_t - dt)
 	_sub_age += dt

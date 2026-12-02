@@ -165,3 +165,66 @@ func test_air_takedown_drives_it_down_from_where_you_are() -> void:
 	check(h0 - r.health >= Tuning.number("clash.slam_j", 28000.0), "it went into the street")
 	check(r.ragdoll.home.origin.y < 3.0 or not r.ragdoll.kinematic, "down at street level")
 	Tuning.reload()
+
+
+## Next to a building, the second key drives it through the wall instead
+## of the leap (owner: "slamming ... into" things).
+func test_wall_slam_when_a_building_is_close() -> void:
+	var s: Array = await _setup()
+	var main: Main = s[0]
+	var it: Dictionary = s[1]
+	var cl := main.get_node("Clash") as Clash
+	var pl := main.player
+	# The row nearest the start: you on the road facing its shopfront, the
+	# rival between you and it.
+	var best: CityBuilding = null
+	var bd := INF
+	for n in main.get_tree().get_nodes_in_group("city_buildings"):
+		var b := n as CityBuilding
+		if b.chunked == null and b.spec.has("front") and b.global_position.distance_to(pl.global_position) < bd:
+			bd = b.global_position.distance_to(pl.global_position)
+			best = b
+	var front: Vector3 = best.spec["front"]
+	var half := (best.size.z if absf(front.z) > 0.5 else best.size.x) * 0.5
+	var wall := best.global_position + front * half
+	wall.y = best.global_position.y
+	pl.global_position = wall + front * 6.0 + Vector3.UP * 0.1
+	pl.look_at_from_position(pl.global_position, Vector3(wall.x, pl.global_position.y, wall.z))
+	var r: Rival = s[2]
+	r.ragdoll.home = Transform3D(Basis(Vector3.UP, atan2(front.x, front.z)), wall + front * 3.6)
+	await ticks(5)
+	r.open_for(3.0)
+	r.ragdoll.home = Transform3D(Basis(Vector3.UP, atan2(front.x, front.z)), wall + front * 3.6)  # (it circles: put it back)
+	var h0 := r.health
+	cl.begin_piledriver(r)
+	var asked := await _play(cl, it, true)
+	check(str(asked) == str(["LMB", "SPACE"]), "strike, then drive (%s)" % str(asked))
+	check(best.chunked != null, "the wall broke round it")
+	check(h0 - r.health > Tuning.number("clash.slam_j", 28000.0) * 0.6, "a big bite of its pool (%.0f)" % (h0 - r.health))
+	Tuning.reload()
+
+
+## Officers, soldiers and gangs: E in arm's reach, one key, head-first into
+## the street.
+func test_finisher_on_an_officer() -> void:
+	var s: Array = await _setup()
+	var main: Main = s[0]
+	var it: Dictionary = s[1]
+	var cl := main.get_node("Clash") as Clash
+	var pl := main.player
+	var fwd := -pl.global_basis.z
+	fwd.y = 0.0
+	var cop := Police.spawn_officer(main.city, Transform3D(Basis(), pl.global_position + fwd.normalized() * 1.6), RandomNumberGenerator.new())
+	cop.hostile_to_player = false
+	for i in 30:
+		await ticks(1)
+		if cop.ragdoll.kinematic:
+			break
+	check(cl.target_human(pl) == cop.ragdoll, "in reach: a takedown")
+	cl.begin_finisher(cop.ragdoll)
+	var asked := await _play(cl, it, true)
+	check(str(asked) == str(["LMB"]), "one key (%s)" % str(asked))
+	await ticks(10)
+	check(not cop.ragdoll.is_alive(), "dead in the street")
+	check(not pl.carried, "you're free")
+	Tuning.reload()
