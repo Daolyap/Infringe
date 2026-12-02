@@ -37,7 +37,8 @@ var cowering := 0.0
 var bold := false
 var kind := false
 var drunk := false
-## The reaction playing out: "", "dive", "stun", "taunt", "mourn".
+## The reaction playing out: "", "dive", "stun", "taunt", "mourn", "retch".
+var _retch_due := 0.0
 var reaction := ""
 var _terrified := false
 var _reaction_t := 0.0
@@ -159,6 +160,13 @@ func alarm(at: Vector3, delay: float) -> void:
 			reaction = "taunt"
 			anim.play("taunt_battlecry" if _rng.randf() < 0.5 else "taunt_chest", -1.0, "full", 0.15)
 			_reaction_t = _rng.randf_range(2.5, 4.5)
+		elif corpse != Vector3.INF and ragdoll.home.origin.distance_to(corpse) < Tuning.number("crowd.retch_m", 9.0) \
+				and _rng.randf() < Tuning.number("crowd.retch_chance", 0.22):
+			# The sight of it: doubled over, bringing it up, then running.
+			reaction = "retch"
+			anim.play("hit_stomach", 1.6, "full", 0.08)
+			_reaction_t = _rng.randf_range(1.4, 2.4)
+			_retch_due = 0.35
 		else:
 			var stun := Tuning.number("crowd.stun_chance", 0.14)
 			if roll < stun:
@@ -212,6 +220,16 @@ func _react_step(dt: float) -> bool:
 			# Fear wins when you come close.
 			if _player_dist() < 9.0:
 				_reaction_t = 0.0
+		"retch":
+			_walk(Vector3.ZERO, 0.0, dt)
+			_retch_due -= dt
+			if _retch_due <= 0.0:
+				_retch_due = 0.7
+				Voices.moan(ragdoll)
+				var vx := get_tree().get_first_node_in_group("voxels") as Voxels
+				if vx and ragdoll.bodies.has("head"):
+					var fwd := ragdoll.home.basis.z
+					vx.burst(ragdoll.segment_position("head") + fwd * 0.15, Vector3.ONE * 0.04, Color(0.55, 0.5, 0.18), 22, (fwd + Vector3.DOWN * 0.6) * 3.0, 0.035)
 		"taunt":
 			var toward := threat - me
 			toward.y = 0.0

@@ -460,9 +460,11 @@ func _staff() -> void:
 	for r: Dictionary in rooms:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.85, 0.62) if r["cat"] != "arcade" else Color(0.8, 0.4, 1.0)
-		l.light_energy = 1.7
-		l.omni_range = float(r["light_range"])
-		l.omni_attenuation = 0.45  # a flatter fall-off: fewer rings in the banded looks
+		# Even light through the room: no distance fall-off and a range well
+		# past the walls (a fall-off drew rings on the walls in the banded looks).
+		l.light_energy = 0.9
+		l.omni_range = float(r["light_range"]) * 2.8
+		l.omni_attenuation = 0.0
 		l.shadow_enabled = false
 		add_child(l)
 		l.global_position = r["light"]
