@@ -149,6 +149,7 @@ func start(what: String) -> bool:
 	_victim = null
 	_mugger = null
 	_brawlers.clear()
+	_brawl_hits.clear()
 	_crowd.clear()
 	var hint := ""
 	match what:
@@ -466,6 +467,8 @@ func _brawl_step(dt: float) -> bool:
 			var oc := o[0] as Civilian
 			if int(o[1]) == int(b[1]) or not is_instance_valid(oc) or not is_instance_valid(oc.ragdoll) or not oc.ragdoll.is_alive():
 				continue
+			if not oc.ragdoll.kinematic:
+				continue  # down: they let them get up
 			var d := oc.ragdoll.home.origin.distance_to(me)
 			if d < bd:
 				bd = d
@@ -474,7 +477,7 @@ func _brawl_step(dt: float) -> bool:
 			continue
 		var to := best.segment_position("torso_upper") - me
 		to.y = 0.0
-		if to.length() > 1.0:
+		if to.length() > 1.35:  # closer and the swinging arms physically hit a limp body
 			c._walk(to.normalized(), 2.6, dt, to)
 			continue
 		c._walk(Vector3.ZERO, 0.0, dt, to)
@@ -484,13 +487,35 @@ func _brawl_step(dt: float) -> bool:
 		b[2] = _rng.randf_range(0.8, 1.6)
 		if c.anim:
 			c.anim.play(["zombie_punch", "zombie_punch_2", "kick"][_rng.randi() % 3], 0.9, "full", 0.05)
-		var seg := "head" if _rng.randf() < 0.5 else "torso_upper"
+		# Fists, not superpowers: a flinch and a stagger (not the gore damage
+		# model, where a few head punches cripple). Enough of them and they're
+		# down and out of it.
 		var dir := to.normalized()
-		best.take_hit(seg, Tuning.number("events.brawl_j", 320.0), false, best.segment_position(seg), dir, dir * 3.0)
+		var seg := "head" if _rng.randf() < 0.5 else "torso_upper"
 		Sfx.at(best, "punch_hit", best.segment_position(seg), {"volume_db": -4.0})
-		if _rng.randf() < 0.18:
-			best.knock_out(1.6)  # down on the cobbles
+		var bc := _brawler_of(best)
+		if bc and bc.anim:
+			bc.anim.play("hit", -1.0, "upper", 0.05)
+		best.home.origin += dir * 0.3
+		var id := best.get_instance_id()
+		_brawl_hits[id] = int(_brawl_hits.get(id, 0)) + 1
+		if int(_brawl_hits[id]) >= _rng.randi_range(4, 7) and bc:
+			best.go_physical()
+			best.knock_out(6.0)  # out cold on the cobbles
+			bc.state = "calm"
+			bc.hurt()
 	return alive[0] > 0 and alive[1] > 0
+
+
+var _brawl_hits: Dictionary = {}
+
+
+func _brawler_of(r: Ragdoll) -> Civilian:
+	for b: Array in _brawlers:
+		var c := b[0] as Civilian
+		if is_instance_valid(c) and c.ragdoll == r:
+			return c
+	return null
 
 
 ## A pop-up stage: a deck, two speaker stacks, coloured lights; the band

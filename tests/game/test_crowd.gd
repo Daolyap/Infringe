@@ -5,7 +5,7 @@ extends TestCase
 func test_civilians_flee_from_a_killing() -> void:
 	Tuning.reload()
 	Tuning.set_value("crowd.cower_chance", 0.0)  # cowering has its own test
-	for k in ["dive_chance", "stun_chance", "bold_chance", "kind_chance"]:
+	for k in ["dive_chance", "stun_chance", "bold_chance", "kind_chance", "trip_per_s"]:
 		Tuning.set_value("crowd." + k, 0.0)  # reactions too (test_reactions_vary): here, they run
 	var w := world()
 	var f := StaticBody3D.new()

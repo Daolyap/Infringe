@@ -25,6 +25,7 @@ func test_brawl_and_robbery() -> void:
 	ed.ended.connect(func(k: String, o: String) -> void: outs.append("%s:%s@%.1f" % [k, o, ed._age]))
 	check(ed.start("brawl"), "a brawl starts")
 	note("brawlers %d crowd %d states %s" % [ed._brawlers.size(), ed._crowd.size(), str(ed._brawlers.map(func(b: Array) -> String: return (b[0] as Civilian).state))])
+	check(ed._crowd.size() >= 3, "a ring watches (%d)" % ed._crowd.size())
 	var hurt := 0.0
 	var bodies: Array[Ragdoll] = []
 	for b: Array in ed._brawlers:
@@ -38,12 +39,16 @@ func test_brawl_and_robbery() -> void:
 				row += "%s%.0f " % ["+" if is_instance_valid(r) and r.is_alive() else "x", r.damage.total if is_instance_valid(r) else -1.0]
 			trace.append(row)
 	note(str(trace))
+	var blows := 0
+	for k in ed._brawl_hits:
+		blows += int(ed._brawl_hits[k])
+	check(blows > 3 or outs.size() > 0, "they trade blows (%d)" % blows)
+	note("ended %s, blows %s" % [str(outs), str(ed._brawl_hits)])
+	var dead := 0
 	for r in bodies:
-		if is_instance_valid(r):
-			hurt += r.damage.total
-	note("brawlers took %.0f J, ended %s" % [hurt, str(outs)])
-	check(hurt > 0.0, "they hit each other")
-	check(ed._crowd.size() >= 3, "a ring watches (%d)" % ed._crowd.size())
+		if is_instance_valid(r) and (not r.is_alive() or r.dying):
+			dead += 1  # (a freed one ran into a shop to hide)
+	check(dead == 0, "a brawl, not a massacre (%d dead or dying)" % dead)
 	ed.end_event("cancelled")
 	check(ed.start("robbery"), "a robbery starts")
 	await ticks(int(Tuning.number("events.robbery_police_s", 7.0) * 60.0) + 30)

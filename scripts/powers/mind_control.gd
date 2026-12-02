@@ -220,7 +220,7 @@ func _civilian_thrall(c: Civilian, r: Ragdoll, t: Array, dt: float) -> void:
 		return
 	var to := best.segment_position("torso_upper") - me
 	to.y = 0.0
-	if to.length() > 1.0:
+	if to.length() > 1.35:
 		c._walk(to.normalized(), Tuning.number("mind.run_speed", 5.5), dt, to)
 		return
 	c._walk(Vector3.ZERO, 0.0, dt, to)

@@ -39,6 +39,13 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		return
 	var threshold := Tuning.number("gore.blunt_speed_threshold", 7.0)
 	for i in state.get_contact_count():
+		# Another living body's animated limbs are moved by setting their
+		# transforms: the velocity they report can be absurd (a walking crowd
+		# "kicked" a limp body with 100s of kJ). Blows between people are
+		# applied by the attacker's code instead.
+		var other := state.get_contact_collider_object(i)
+		if other is SegmentBody and (other as RigidBody3D).freeze:
+			continue
 		var n := state.get_contact_local_normal(i)
 		var p := state.get_contact_local_position(i)
 		var v_self := state.get_velocity_at_local_position(p - state.transform.origin)
