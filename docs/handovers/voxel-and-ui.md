@@ -46,6 +46,10 @@ git pull
   - E or Esc pulls your eyes back.
   - In the pixel-art look the 3D is drawn at about 360 lines, which would make the pane unreadable, so there it stays a flat overlay.
 
+- **Cars and street furniture break into blocks:**
+  - An exploding car tears off its bonnet, boot, roof and doors as pieces made of blocks in its own paint, scorched.
+  - A hard blow (a haymaker, a rival, a fast ram) shatters bins, benches and signs into two to four block pieces instead of knocking them loose whole. Trees still topple.
+
 ## What to try
 1. **The terminal:**
    1. Board the ship and press E at the table.
@@ -56,6 +60,7 @@ git pull
    2. Slam a corner.
    3. Throw a car through a shopfront.
    4. Cut a building's ground floor away and watch what falls.
+   5. Haymaker a bench and blow up a car.
 3. **The HUD:** take damage and watch the health sinew tear. Switch powers with 1-0.
 
 ## What to send back

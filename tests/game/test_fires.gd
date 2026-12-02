@@ -49,7 +49,7 @@ func test_crash_burns_then_explodes_and_chains() -> void:
 	check(not who.is_alive(), "the blast killed someone nearby")
 	check(int(main.conscience.morality.counts.get("innocent_kill", 0)) > kills0, "on you")
 	check(not b.is_in_group("cars") or fires.burning() > 0, "the next car caught (chain)")
-	check(get_tree().get_nodes_in_group("blocks").size() >= int(Tuning.number("fire.panels", 5)), "panels torn off as blocks (%d)" % get_tree().get_nodes_in_group("blocks").size())
+	check(tree.get_nodes_in_group("blocks").size() >= int(Tuning.number("fire.panels", 5)), "panels torn off as blocks (%d)" % tree.get_nodes_in_group("blocks").size())
 	check(Fires.car_box(b).size.length() > 3.0, "a car's box is found")
 	Tuning.reload()
 

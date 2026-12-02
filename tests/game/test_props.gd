@@ -96,14 +96,14 @@ func test_a_hard_blow_shatters_a_prop_into_blocks() -> void:
 		return
 	var ch: CityChunk = f[0]
 	var body := ch.get_node("PropBody") as PropBody
-	var before := get_tree().get_nodes_in_group("blocks").size()
+	var before := tree.get_nodes_in_group("blocks").size()
 	var n := body.smash(f[2]["pos"] + Vector3.UP * 0.5, 0.5, Vector3(Tuning.number("props.shatter_push", 7.0) + 1.0, 0, 0), 1)
 	check(n == 1, "it broke")
 	await ticks(2)
-	var pieces := get_tree().get_nodes_in_group("blocks").size() - before
+	var pieces := tree.get_nodes_in_group("blocks").size() - before
 	check(pieces >= 2 and pieces <= 4, "in %d pieces of blocks" % pieces)
 	var any_mesh := false
-	for b in get_tree().get_nodes_in_group("blocks"):
+	for b in tree.get_nodes_in_group("blocks"):
 		var mi := (b as Node).get_child(0) as MeshInstance3D
 		if mi and mi.mesh and mi.mesh.get_surface_count() > 0:
 			any_mesh = true
