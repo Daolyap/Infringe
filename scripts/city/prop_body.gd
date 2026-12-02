@@ -42,6 +42,13 @@ func smash(at: Vector3, radius: float, push: Vector3, max_items := 3) -> int:
 	for h: Array in hits:
 		var rb := StreetProps.debris(chunk, h[1], h[2], push)
 		last_debris = rb
+		if StreetProps.type_of(h[1], h[2]) != "tree" and push.length() >= Tuning.number("props.shatter_push", 7.0):
+			_cubes(rb, push)
+			_shatter(rb, push)
+			Sfx.at(chunk, "impact_heavy", (h[2]["pos"] as Vector3) + Vector3.UP, {"volume_db": -4.0})
+			if StreetProps.type_of(h[1], h[2]) == "hydrant":
+				WaterJet.spawn(chunk, (h[2]["pos"] as Vector3) + Vector3(0, 0.15, 0))
+			continue
 		if lod:
 			var one: Array[RigidBody3D] = [rb]
 			lod.track("debris", rb, one, true)
@@ -63,21 +70,42 @@ func rip(at: Vector3) -> RigidBody3D:
 	return null
 
 
-## The break throws blocks in the prop's own colours (option 3: things
-## break into blocks), from its mesh's vertex colours.
-func _cubes(rb: RigidBody3D, push: Vector3) -> void:
-	var vx := get_tree().get_first_node_in_group("voxels") as Voxels
-	if vx == null or rb == null:
+## A hard blow (`props.shatter_push`) breaks the item itself into pieces
+## made of blocks (option 3) instead of knocking it loose whole: two to four
+## along its longest side, in its own colour, thrown with the blow.
+func _shatter(rb: RigidBody3D, push: Vector3) -> void:
+	var mi := _mesh_of(rb)
+	if mi == null:
 		return
-	var mi: MeshInstance3D = null
-	for c in rb.get_children():
-		if c is MeshInstance3D:
-			mi = c
-			break
-	if mi == null or mi.mesh == null or mi.mesh.get_surface_count() == 0:
-		return
-	var cols: PackedColorArray = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	var box := mi.get_aabb()
+	box.position += mi.position + rb.global_position
+	var col := _colour(mi)
+	var axis := box.size.max_axis_index()
+	var k := clampi(int(box.size[axis] / 0.45), 2, 4)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = rb.get_instance_id()
+	var size := box.size
+	size[axis] /= k
+	for i in k:
+		var c := box.position + box.size * 0.5
+		c[axis] = box.position[axis] + size[axis] * (i + 0.5)
+		var vel := push * (60.0 / maxf(rb.mass / k, 10.0)) * rng.randf_range(0.6, 1.2) + Vector3.UP * rng.randf_range(1.5, 4.0)
+		last_debris = Blocks.piece(chunk, Transform3D(Basis(), c), size, 0.14, col, rb.mass / k, vel, rng, 0.25)
+	rb.queue_free()
+
+
+func _mesh_of(rb: RigidBody3D) -> MeshInstance3D:
+	if rb == null:
+		return null
+	for c in rb.get_children():
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh and (c as MeshInstance3D).mesh.get_surface_count() > 0:
+			return c
+	return null
+
+
+## A prop's average vertex colour.
+static func _colour(mi: MeshInstance3D) -> Color:
+	var cols: PackedColorArray = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 	var col := Color(0.5, 0.5, 0.5)
 	if not cols.is_empty():
 		var sum := Color(0, 0, 0, 0)
@@ -88,5 +116,17 @@ func _cubes(rb: RigidBody3D, push: Vector3) -> void:
 			n += 1
 		col = sum / float(n)
 		col.a = 1.0
+	return col
+
+
+## The break throws blocks in the prop's own colours (option 3: things
+## break into blocks), from its mesh's vertex colours.
+func _cubes(rb: RigidBody3D, push: Vector3) -> void:
+	var vx := get_tree().get_first_node_in_group("voxels") as Voxels
+	var mi := _mesh_of(rb)
+	if vx == null or mi == null:
+		return
+	var box := mi.get_aabb()
+	var col := _colour(mi)
 	var vol := box.size.x * box.size.y * box.size.z
 	vx.burst(rb.global_position + box.get_center() + mi.position, box.size * 0.45, col, int(clampf(vol * 30.0, 8.0, 60.0)), push * 0.5 + Vector3.UP * 2.0, 0.12)

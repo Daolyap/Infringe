@@ -451,7 +451,7 @@
 		"fog_k": 0.8
 	},
 	"fire": {
-		"_doc": "Cars burn and explode (Fires). Loose cars take damage (dv beyond dv_free times dv_k per tick); ignite at ignite, explode at explode or after burn_s burning. Blast radius, energy into people, chain damage to other cars, damage to you at the centre.",
+		"_doc": "Cars burn and explode (Fires). Loose cars take damage (dv beyond dv_free times dv_k per tick); ignite at ignite, explode at explode or after burn_s burning. Blast radius, energy into people, chain damage to other cars, damage to you at the centre. panels: how many outer panels (bonnet, boot, roof, doors) the blast tears off as pieces made of blocks.",
 		"dv_free": 7.0,
 		"dv_k": 2.0,
 		"ignite": 28.0,
@@ -463,11 +463,13 @@
 		"chain_dmg": 60.0,
 		"player_damage": 90.0,
 		"lift_mps": 7.0,
-		"punch_j_per_dmg": 450.0
+		"punch_j_per_dmg": 450.0,
+		"panels": 5
 	},
 	"props": {
 		"hydrant_s": 25.0,
-		"_doc": "Street props. hydrant_s: how long a broken hydrant gushes."
+		"shatter_push": 7.0,
+		"_doc": "Street props. hydrant_s: how long a broken hydrant gushes. shatter_push: a blow at least this hard breaks an item (not trees) into 2-4 pieces made of blocks instead of knocking it loose whole."
 	},
 	"birds": {
 		"_doc": "City life overhead and underfoot (Birds, SkyTraffic). flocks x per_flock pigeons kept within keep_m of you, taking off when you come within flee_m or something violent happens; gulls circling high by day; an airliner every plane_every_s or so.",

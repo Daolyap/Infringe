@@ -233,6 +233,7 @@ func _explode(c: RigidBody3D) -> void:
 		c.freeze = false
 	c.apply_central_impulse(Vector3(randf_range(-0.3, 0.3), 1.0, randf_range(-0.3, 0.3)) * c.mass * Tuning.number("fire.lift_mps", 7.0))
 	c.apply_torque_impulse(Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * c.mass * 2.0)
+	_shed_panels(c, at)
 	for mi in c.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		if m.get_parent() == c:
@@ -253,6 +254,55 @@ func _explode(c: RigidBody3D) -> void:
 		dust.plume(at, 16.0)
 	_boom(at)
 	_blast(at, radius, c)
+
+
+## Option 3: the blast tears the bonnet, boot, roof and doors off as pieces
+## made of blocks in the car's paint, scorched, flung out from the centre.
+func _shed_panels(c: RigidBody3D, at: Vector3) -> void:
+	var box := car_box(c)
+	if box.size == Vector3.ZERO:
+		return
+	var paint := paint_of(c)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = c.get_instance_id()
+	var n := int(Tuning.number("fire.panels", 5))
+	var panels := Blocks.car_panels(box.position, box.end)
+	panels.shuffle()
+	var parent := c.get_parent()
+	for i in mini(n, panels.size()):
+		var pc: Vector3 = panels[i][0]
+		var ps: Vector3 = panels[i][1]
+		var wp := c.global_transform * pc
+		var out := (wp - at)
+		out.y = maxf(out.y, 0.4)
+		var vel := c.linear_velocity + out.normalized() * rng.randf_range(9.0, 15.0) + Vector3.UP * rng.randf_range(4.0, 8.0)
+		var mass := ps.x * ps.y * ps.z * 900.0  # pressed steel and trim, roughly
+		Blocks.piece(parent, Transform3D(c.global_transform.basis, wp), ps, 0.16, paint, mass, vel, rng, 0.3, 0.35)
+
+
+## A car's box collider in its own space (zero size if it has none).
+static func car_box(c: RigidBody3D) -> AABB:
+	for ch in c.get_children():
+		var cs := ch as CollisionShape3D
+		if cs and cs.shape is BoxShape3D:
+			var sz := (cs.shape as BoxShape3D).size
+			return AABB(cs.position - sz * 0.5, sz)
+	return AABB()
+
+
+## The car's paint colour (its "paint" material), else a dull grey.
+static func paint_of(c: RigidBody3D) -> Color:
+	for mi in c.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		for i in m.mesh.get_surface_count():
+			var sm := m.get_surface_override_material(i)
+			if sm == null:
+				sm = m.mesh.surface_get_material(i)
+			if sm is StandardMaterial3D and (sm.resource_name == "paint" or m.mesh.surface_get_material(i) != null and m.mesh.surface_get_material(i).resource_name == "paint"):
+				return (sm as StandardMaterial3D).albedo_color
+	return Color(0.4, 0.4, 0.42)
 
 
 func _flash(at: Vector3) -> void:

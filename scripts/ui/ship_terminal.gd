@@ -26,10 +26,66 @@ var _tab_a: Button
 var _tab_t: Button
 
 
+## The interface is part of the table (owner: "make the text look like it's
+## part of the device in the spaceship"): the UI renders into a SubViewport
+## shown on a pane of light over the holo-table (`terminal_screen.gdshader`),
+## the view glides in to frame it and the mouse is cast onto the pane. In the
+## pixel-art look (the 3D is drawn at ~360 lines) it falls back to a flat
+## overlay, which stays readable.
+const VIEW := Vector2i(1120, 660)
+const PANE_W := 2.3  # metres
+const PANE_Y := 2.0  # above the table's floor
+const GLIDE_S := 0.55
+const FRAME_FOV := 46.0  # a longer lens on the pane: flat, not keystoned
+const PANE_OUT := 1.6  # from the table's centre toward you
+
+var diegetic := false
+var _sub: SubViewport
+var _root: Control
+var _dim: ColorRect
+var _panel: PanelContainer
+var _pane: MeshInstance3D
+var _pane_mat: ShaderMaterial
+var _fan: MeshInstance3D
+var _cam: Camera3D
+var _from: Transform3D
+var _frame: Transform3D
+var _k := 0.0  # 0 = the player's eyes, 1 = framed on the pane
+var _target := 0.0
+
+
 func _ready() -> void:
 	layer = 18
 	visible = false
+	_sub = SubViewport.new()
+	_sub.size = VIEW
+	_sub.transparent_bg = true
+	_sub.handle_input_locally = true
+	_sub.gui_disable_input = false
+	_sub.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_sub)
 	_build()
+	_pane_mat = ShaderMaterial.new()
+	_pane_mat.shader = preload("res://shaders/terminal_screen.gdshader")
+	_pane_mat.set_shader_parameter("screen", _sub.get_texture())
+	_pane_mat.render_priority = 10  # over the table's city hologram
+	_pane = MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(PANE_W, PANE_W * VIEW.y / VIEW.x)
+	_pane.mesh = q
+	_pane.material_override = _pane_mat
+	_pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_pane.visible = false
+	add_child(_pane)
+	_fan = MeshInstance3D.new()
+	var fm := ShaderMaterial.new()
+	fm.shader = preload("res://shaders/terminal_beam.gdshader")
+	_fan.material_override = fm
+	_fan.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fan.visible = false
+	add_child(_fan)
+	_cam = Camera3D.new()
+	add_child(_cam)
 
 
 func open() -> void:
@@ -44,6 +100,8 @@ func open() -> void:
 	var h := get_tree().get_first_node_in_group("handler") as Handler
 	if h:
 		h.say("terminal")
+	diegetic = not Stylise.pixel and v.ship != null and pl != null and pl.camera != null
+	_place(v, pl)
 	_refresh()
 	if selected == "":
 		var ids := ordered_ids()
@@ -57,15 +115,145 @@ func close() -> void:
 	if not visible:
 		return
 	visible = false
+	_target = 0.0
 	var pl := get_tree().get_first_node_in_group("player") as Reaper
 	if pl:
 		pl.input_locked = false
+	if not diegetic:
+		_finish_close()
 	if DisplayServer.get_name() != "headless" and not OS.has_environment("INF_FIXED_FPS"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## Hangs the pane over the table, turned to where you stand, and works out
+## where the camera frames it. Flat overlay when not diegetic.
+func _place(v: Voyage, pl: Reaper) -> void:
+	if _root.get_parent():
+		_root.get_parent().remove_child(_root)
+	_dim.visible = not diegetic
+	if not diegetic:
+		_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+		add_child(_root)
+		return
+	# On the pane the membrane fills the glass, edge to edge.
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	_sub.add_child(_root)
+	_sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var table := v.ship.at(Mothership.TABLE)
+	var to_you := pl.camera.global_position - table
+	to_you.y = 0.0
+	to_you = to_you.normalized() if to_you.length() > 0.1 else Vector3.BACK
+	# At the table's rim on your side, clear of the city hologram.
+	var centre := table + to_you * PANE_OUT + Vector3.UP * PANE_Y
+	v.ship.show_readouts(false)
+	var basis := Basis.looking_at(-to_you, Vector3.UP)  # +Z (the quad's face) toward you
+	_pane.global_transform = Transform3D(basis, centre)
+	# Far enough that the pane fills ~3/4 of the view height (the table and
+	# the ship stay round it).
+	var h := PANE_W * VIEW.y / VIEW.x
+	var fov := deg_to_rad(FRAME_FOV)
+	var aspect := 16.0 / 9.0
+	var vp := get_viewport()
+	if vp:
+		var r := vp.get_visible_rect().size
+		aspect = r.x / maxf(r.y, 1.0)
+	var d := maxf((h / 0.86) / (2.0 * tan(fov * 0.5)), (PANE_W / 0.92) / (2.0 * tan(fov * 0.5) * aspect))
+	var eye := centre + to_you * d
+	_frame = Transform3D(Basis.looking_at(centre - eye, Vector3.UP), eye)
+	_cam.fov = pl.camera.fov
+	_from = pl.camera.global_transform
+	_cam.global_transform = _from
+	_cam.current = true
+	_fan.mesh = _fan_mesh(table + to_you * 0.9 + Vector3.UP * 1.1, centre, basis, h)
+	_pane.visible = true
+	_fan.visible = true
+	_target = 1.0
+
+
+## A trapezoid of light from the table's emitter to the pane's lower edge.
+func _fan_mesh(from: Vector3, centre: Vector3, basis: Basis, h: float) -> ArrayMesh:
+	var top := centre - basis.y * h * 0.5
+	var x := basis.x
+	var verts := PackedVector3Array([from - x * 0.12, from + x * 0.12, top + x * PANE_W * 0.5, top - x * PANE_W * 0.5])
+	var uvs := PackedVector2Array([Vector2(0.4, 0), Vector2(0.6, 0), Vector2(1, 1), Vector2(0, 1)])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+
+func _process(dt: float) -> void:
+	if not diegetic or not _pane.visible:
+		return
+	_k = move_toward(_k, _target, dt / GLIDE_S)
+	var s := smoothstep(0.0, 1.0, _k)
+	var pl := get_tree().get_first_node_in_group("player") as Reaper
+	var back := pl.camera.global_transform if pl and pl.camera else _from
+	_cam.global_transform = back.interpolate_with(_frame, s)
+	_cam.fov = lerpf(pl.camera.fov if pl and pl.camera else 75.0, FRAME_FOV, s)
+	_pane_mat.set_shader_parameter("open", smoothstep(0.35, 1.0, _k))
+	(_fan.material_override as ShaderMaterial).set_shader_parameter("strength", s)
+	if _k <= 0.0 and _target <= 0.0:
+		_finish_close()
+
+
+func _finish_close() -> void:
+	var v := Voyage.of(get_tree())
+	if v and v.ship:
+		v.ship.show_readouts(true)
+	_pane.visible = false
+	_fan.visible = false
+	_k = 0.0
+	_sub.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if _cam.current:
+		_cam.current = false
+		var pl := get_tree().get_first_node_in_group("player") as Reaper
+		if pl and pl.camera:
+			pl.camera.current = true
+
+
+func _input(event: InputEvent) -> void:
+	if not visible or not diegetic:
+		return
+	var typing := _seed.has_focus() and event is InputEventKey and not event.is_action("pause")
+	if not typing and (event.is_action_pressed("pause") or event.is_action_pressed("interact")):
+		close()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouse:
+		var e := event.duplicate() as InputEventMouse
+		var at := pane_point((event as InputEventMouse).position)
+		e.position = at
+		e.global_position = at
+		_sub.push_input(e)
+	else:
+		_sub.push_input(event)
+	get_viewport().set_input_as_handled()
+
+
+## Where a point on the window lands on the pane, in the UI's pixels
+## (outside the UI when it misses).
+func pane_point(screen_pos: Vector2) -> Vector2:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return Vector2(-1, -1)
+	var o := cam.project_ray_origin(screen_pos)
+	var n := cam.project_ray_normal(screen_pos)
+	var xf := _pane.global_transform
+	var hit: Variant = Plane(xf.basis.z.normalized(), xf.origin).intersects_ray(o, n)
+	if hit == null:
+		return Vector2(-1, -1)
+	var l: Vector3 = xf.affine_inverse() * (hit as Vector3)
+	var h := PANE_W * VIEW.y / VIEW.x
+	return Vector2((l.x / PANE_W + 0.5) * VIEW.x, (0.5 - l.y / h) * VIEW.y)
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and (event.is_action_pressed("pause") or event.is_action_pressed("interact")):
+	if visible and not diegetic and (event.is_action_pressed("pause") or event.is_action_pressed("interact")):
 		close()
 		get_viewport().set_input_as_handled()
 
@@ -222,14 +410,17 @@ func _tab(tree: bool) -> void:
 func _build() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root = root
 	add_child(root)
 	var dim := ColorRect.new()
 	dim.color = Color(0.0, 0.03, 0.04, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dim = dim
 	root.add_child(dim)
 	root.theme = Organ.theme()
 	var panel := PanelContainer.new()
 	Organ.dress_panel(panel, 5.0, Color(0.12, 0.3, 0.28))
+	_panel = panel
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(1060, 0)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH

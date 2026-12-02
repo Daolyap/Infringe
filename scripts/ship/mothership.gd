@@ -722,6 +722,15 @@ func _readouts_build() -> void:
 		_readouts.append(l)
 
 
+## The terminal's pane replaces the table's projection (the city and the
+## floating readouts) while it is open.
+func show_readouts(on: bool) -> void:
+	for l in _readouts:
+		l.visible = on
+	if _city_holo:
+		_city_holo.visible = on
+
+
 func _readouts_step(dt: float) -> void:
 	_read_t -= dt
 	for i in _readouts.size():

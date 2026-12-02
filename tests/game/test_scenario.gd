@@ -74,6 +74,30 @@ func test_ship_terminal_starts_a_seeded_assignment() -> void:
 	tree.paused = false
 
 
+## The terminal is a pane over the holo-table: the view glides in to frame
+## it, clicks land on the UI where the pane is, and closing hands the
+## player's eyes back.
+func test_terminal_is_a_pane_on_the_table() -> void:
+	var main := _main()
+	await ticks(3)
+	var v := main.voyage
+	v.board(true)
+	await ticks(2)
+	var t := v.terminal
+	t.open()
+	check(t.diegetic, "diegetic in the ink look")
+	await ticks(45)
+	var cam := main.get_viewport().get_camera_3d()
+	check(cam != main.player.camera, "the terminal's camera frames the pane")
+	var mid := t.pane_point(main.get_viewport().get_visible_rect().size * 0.5)
+	near(mid.x, ShipTerminal.VIEW.x * 0.5, 4.0, "the view's centre is the UI's centre (x)")
+	near(mid.y, ShipTerminal.VIEW.y * 0.5, 4.0, "the view's centre is the UI's centre (y)")
+	t.close()
+	await ticks(45)
+	check(main.get_viewport().get_camera_3d() == main.player.camera, "eyes handed back")
+	tree.paused = false
+
+
 ## Specimen: the marked person, held, is beamed up after the lock time;
 ## killed, the assignment fails.
 func test_specimen_abducted_when_held() -> void:

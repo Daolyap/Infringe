@@ -21,7 +21,7 @@ Every item has a first version in this build except the story, which waits on yo
 ## Get it
 - **Build:** the zip sent with this page (the CI artifact `Infringe-windows` on the PR is the same build). Unzip it and run `Infringe.exe`.
 - **Source:** branch `claude/determined-mendel-lgrxjy`.
-- **Look:** pixel art is the default now (Pause > Settings > Look).
+- **Look:** ink is the default (Pause > Settings > Look; pixel art is the third option).
 
 ## The town: Slackton-on-Sea
 - **Smaller and denser.** 16 × 14 blocks (1.6 × 1.4 km) instead of 40 × 40. The edge is ragged: fields where the town thins out.

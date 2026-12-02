@@ -50,23 +50,45 @@ static func _n(x: float, seed: float) -> float:
 ## The outline of `r` as a breathing organic loop (corners rounded, edges
 ## swelling with noise). `grow` 0..1 unfurls it from its centre line.
 static func outline(r: Rect2, t: float, seed: float, wobble := 3.0, grow := 1.0, steps := 56) -> PackedVector2Array:
+	# A rounded rectangle walked by arc length (the old polar superellipse cut
+	# wide panels' corners by ~10 %, so corner text hung outside the shape),
+	# each point pushed along its normal by a slow noise.
 	var pts := PackedVector2Array()
 	var c := r.get_center()
 	var hw := r.size.x * 0.5
 	var hh := r.size.y * 0.5 * clampf(grow, 0.0, 1.0)
 	var rad := minf(minf(hw, hh), 14.0)
-	for i in steps:
-		var a := TAU * i / steps
-		# A rounded rectangle in polar form (superellipse-ish).
-		var dx := cos(a)
-		var dy := sin(a)
-		var k := 1.0 / pow(pow(absf(dx), 6.0) + pow(absf(dy) * hw / maxf(hh, 1.0), 6.0), 1.0 / 6.0)
-		var p := Vector2(dx, dy) * k * hw
-		p.y = clampf(p.y, -hh, hh)
-		p.x = clampf(p.x, -hw, hw)
-		var nrm := Vector2(dx, dy)
+	var sx := maxf(hw - rad, 0.0)
+	var sy := maxf(hh - rad, 0.0)
+	var arc := PI * 0.5 * rad
+	# Segments: right, corner, bottom, corner, left, corner, top, corner.
+	var lens := [2.0 * sy, arc, 2.0 * sx, arc, 2.0 * sy, arc, 2.0 * sx, arc]
+	var per := 0.0
+	for l in lens:
+		per += l
+	var n := maxi(steps, int(per / 12.0))
+	for i in n:
+		var d := per * i / n
+		var seg := 0
+		while seg < 7 and d > lens[seg]:
+			d -= lens[seg]
+			seg += 1
+		var p := Vector2.ZERO
+		var nrm := Vector2.ZERO
+		match seg:
+			0: p = Vector2(hw, -sy + d); nrm = Vector2.RIGHT
+			2: p = Vector2(sx - d, hh); nrm = Vector2.DOWN
+			4: p = Vector2(-hw, sy - d); nrm = Vector2.LEFT
+			6: p = Vector2(-sx + d, -hh); nrm = Vector2.UP
+			_:
+				var q := int((seg - 1) / 2.0)
+				var cc: Vector2 = [Vector2(sx, sy), Vector2(-sx, sy), Vector2(-sx, -sy), Vector2(sx, -sy)][q]
+				var ang := q * PI * 0.5 + (d / maxf(rad, 0.001))
+				nrm = Vector2(cos(ang), sin(ang))
+				p = cc + nrm * rad
+		var a := TAU * float(i) / n
 		var w := wobble * (_n(a * 3.0 + t * 0.9, seed) + 0.35 * _n(a * 11.0 - t * 1.7, seed + 2.0))
-		pts.append(c + p + nrm * w * (0.4 + 0.6 * smoothstep(rad * 0.5, rad * 2.0, minf(hw - absf(p.x), hh - absf(p.y)) + rad)))
+		pts.append(c + p + nrm * w)
 	return pts
 
 
@@ -288,7 +310,7 @@ static func tear(ci: CanvasItem, r: Rect2, k: float, seed: float, col := Color(0
 static func dress_panel(panel: Control, seed := 0.0, tint := FLESH) -> void:
 	panel.add_theme_stylebox_override("panel", _margins(StyleBoxEmpty.new(), 30, 24))
 	panel.draw.connect(func() -> void:
-		membrane(panel, Rect2(Vector2.ZERO, panel.size).grow(-2.0), now(), seed, tint, 0.95))
+		membrane(panel, Rect2(Vector2.ZERO, panel.size).grow(4.0), now(), seed, tint, 0.95))
 	var p := _Pulse.new()
 	p.target = panel
 	panel.add_child(p, false, Node.INTERNAL_MODE_FRONT)
