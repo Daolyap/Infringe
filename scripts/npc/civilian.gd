@@ -39,6 +39,7 @@ var kind := false
 var drunk := false
 ## The reaction playing out: "", "dive", "stun", "taunt", "mourn", "retch".
 var _retch_due := 0.0
+var _gawk_check := 2.0
 var reaction := ""
 var _terrified := false
 var _reaction_t := 0.0
@@ -116,6 +117,8 @@ func alarm(at: Vector3, delay: float) -> void:
 		return  # too drunk or too far gone to run
 	threat = at
 	_panic_t = 0.0
+	if activity == "gawk" and _filming:
+		film(false)
 	activity = ""
 	if state != "panic":
 		state = "panic"
@@ -331,7 +334,9 @@ func start_call(seconds: float, at: Vector3) -> void:
 ## in front of the face, no call tag.
 func film(on: bool) -> void:
 	if on and _phone == null:
+		var keep := activity  # (start_call clears it; filming is an activity)
 		start_call(0.0, ragdoll.home.origin)
+		activity = keep
 	if _phone:
 		_phone.visible = on
 		_call_tag.visible = false
@@ -396,6 +401,20 @@ func set_activity(kind: String, seconds: float, face_at: Vector3) -> void:
 
 func _activity_step(dt: float) -> void:
 	_act_t -= dt
+	if activity == "gawk":
+		# Up to the body (2.5-3.5 m off), then phones out, filming it.
+		var to := _face_at - ragdoll.home.origin
+		to.y = 0.0
+		if to.length() > 3.2:
+			_walk(to.normalized(), 1.3, dt, to)
+			return
+		if not _filming:
+			film(true)
+		_walk(Vector3.ZERO, 0.0, dt, to)
+		if _act_t <= 0.0:
+			film(false)
+			activity = ""
+		return
 	var face := _face_at - ragdoll.home.origin
 	face.y = 0.0
 	_walk(Vector3.ZERO, 0.0, dt, face if face.length() > 0.2 else Vector3.ZERO)
@@ -428,6 +447,13 @@ func _shop_side(me: Vector3) -> Vector3:
 
 
 func _stroll(dt: float) -> void:
+	# A body in the street draws a crowd: some walk up and film it.
+	_gawk_check -= dt
+	if activity == "" and _gawk_check <= 0.0 and anim_role == "civilian" and not drunk:
+		_gawk_check = _rng.randf_range(1.5, 3.0)
+		var corpse := _corpse_near(Tuning.number("crowd.gawk_m", 16.0))
+		if corpse != Vector3.INF and _rng.randf() < Tuning.number("crowd.gawk_chance", 0.35) * 0.4:
+			set_activity("gawk", _rng.randf_range(8.0, 18.0), corpse)
 	if activity != "":
 		_activity_step(dt)
 		return

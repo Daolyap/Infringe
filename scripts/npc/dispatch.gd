@@ -61,6 +61,7 @@ func _process(dt: float) -> void:
 		if d > Tuning.number("police.despawn_m", 180.0) or (p.state == "leave" and d > 70.0):
 			p.ragdoll.queue_free()
 	_heli(calm, player)
+	_roadblock_step(dt, calm, player)
 	_t -= dt
 	if _t > 0.0 or calm:
 		return
@@ -207,6 +208,83 @@ func _officer_unit(parent: Node, xf: Transform3D, force := "") -> Police:
 		"swat":
 			return Police.spawn_officer(parent, xf, _rng, "police", Police.SWAT, "swat")
 	return Police.spawn_officer(parent, xf, _rng)
+
+
+# --- Roadblocks (owner: "detailed police / wanted system") -----------------
+## From `police.roadblock_from` stars, now and then two cruisers park nose to
+## nose across a street 40-80 m from where they think you are, officers in
+## cover behind them. Gone when it's calm (or when they're far behind you).
+
+var roadblocks: Array = []  # [Array[RigidBody3D] cars, centre]
+var _rb_t := 8.0
+
+
+func _roadblock_step(dt: float, calm: bool, player: Node3D) -> void:
+	var kept: Array = []
+	for rb: Array in roadblocks:
+		var cars: Array = rb[0]
+		var gone := calm or (rb[1] as Vector3).distance_to(player.global_position) > Tuning.number("police.despawn_m", 180.0)
+		if gone:
+			for c in cars:
+				if is_instance_valid(c) and (c as RigidBody3D).freeze:
+					(c as Node).queue_free()
+			continue
+		kept.append(rb)
+	roadblocks = kept
+	if calm or _conscience.heat.stars() < int(Tuning.number("police.roadblock_from", 3)):
+		return
+	_rb_t -= dt
+	if _rb_t > 0.0 or roadblocks.size() >= int(Tuning.number("police.roadblocks_max", 2)):
+		return
+	_rb_t = Tuning.number("police.roadblock_every_s", 25.0)
+	make_roadblock(focus())
+
+
+## A roadblock on the street nearest a point 40-80 m from `near`. Returns
+## its centre or INF.
+func make_roadblock(near: Vector3) -> Vector3:
+	var city := get_tree().get_first_node_in_group("city") as City
+	var chunk := CityGen.CHUNK
+	for i in 12:
+		var a := _rng.randf() * TAU
+		var p := near + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(40.0, 80.0)
+		# Snap to the nearest road line, mid-block (not in a junction).
+		var along_x := _rng.randf() < 0.5
+		var line := roundf((p.z if along_x else p.x) / chunk) * chunk
+		var t := p.x if along_x else p.z
+		var m := fposmod(t, chunk)
+		if m < 18.0 or m > chunk - 18.0:
+			continue
+		var c := Vector3(t, 0.0, line) if along_x else Vector3(line, 0.0, t)
+		if city and (city.reserved_at(c) or (city.gen and not city.gen.road_at(c))):
+			continue
+		var dir := Vector3(1, 0, 0) if along_x else Vector3(0, 0, 1)
+		var across := dir.cross(Vector3.UP)
+		var cars: Array = []
+		for k in 2:
+			var car := Vehicles.make("police")
+			car.set_meta("police_vehicle", true)
+			# Across the road, angled, noses together.
+			var pos := c + across * (k * 2 - 1) * 2.1
+			var yaw := atan2(across.x, across.z) + (0.35 if k == 0 else PI - 0.35)
+			car.transform = Transform3D(Basis(Vector3.UP, yaw), pos + Vector3.UP * 0.05)  # placed before add_child (frozen)
+			get_parent().add_child(car)
+			cars.append(car)
+		# Officers behind the cars (away from where they think you are).
+		var back := (c - near)
+		back.y = 0.0
+		back = back.normalized()
+		for k in 3:
+			var xf := Transform3D(Basis(Vector3.UP, atan2(-back.x, -back.z)), c + back * 3.0 + across * (k - 1) * 2.0 + Vector3.UP * 0.18)
+			var cop := _officer(get_parent(), xf)
+			if cop:
+				officers.append(cop)
+		roadblocks.append([cars, c])
+		var hud := get_tree().get_first_node_in_group("hud") as Hud
+		if hud:
+			hud.toast("ROADBLOCK AHEAD", 2.0)
+		return c
+	return Vector3.INF
 
 
 func clear() -> void:

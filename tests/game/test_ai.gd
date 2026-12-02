@@ -206,3 +206,48 @@ func test_shop_doors_for_shelter() -> void:
 	check(d != Vector3.INF, "a door to hide in")
 	if d != Vector3.INF:
 		check((d - p).normalized().dot((threat - p).normalized()) <= 0.2, "not toward the danger")
+
+
+## A body in the street draws a crowd (owner: "dynamic NPC reactions"):
+## calm passers-by walk up to it and film it.
+func test_a_body_draws_people_filming() -> void:
+	var s := _setup()
+	Tuning.set_value("crowd.gawk_chance", 10.0)
+	Tuning.set_value("heat.find_m", 0.0)  # (the finder would phone it in instead: test_conscience has that)
+	var w: Node3D = s[0]
+	var body := Ragdoll.spawn(w, Ragdoll.CIVILIANS[0], Transform3D(Basis(), Vector3(0, 0.1, 0)), {"role": "civilian"})
+	await ticks(10)
+	Conscience.blame(body)
+	body.kill()
+	var civ := Civilian.spawn(w, Ragdoll.CIVILIANS[1], Transform3D(Basis(), Vector3(9, 0, 0)))
+	var closest := INF
+	var filmed := false
+	for i in 60 * 12:
+		await ticks(1)
+		if civ.activity == "gawk":
+			closest = minf(closest, civ.ragdoll.home.origin.distance_to(Vector3.ZERO))
+			filmed = filmed or civ._filming
+		if filmed:
+			break
+	check(closest < 4.0, "walked up to it (%.1f m)" % closest)
+	check(filmed, "phone out, filming")
+	Tuning.reload()
+
+
+## From three stars: cruisers parked across a street, officers behind.
+func test_roadblock() -> void:
+	Tuning.reload()
+	Profile.enabled = false
+	var main: Main = load("res://scenes/main.tscn").instantiate()
+	world().add_child(main)
+	await ticks(3)
+	main.player.intent_source = func() -> Dictionary: return {}
+	main.player.global_position = City.START
+	main.city.build_all_now()
+	await ticks(3)
+	var d := main.get_node("Dispatch") as Dispatch
+	var c := d.make_roadblock(City.START)
+	check(c != Vector3.INF, "a roadblock went up")
+	check(d.roadblocks.size() == 1 and (d.roadblocks[0][0] as Array).size() == 2, "two cruisers")
+	check(d.officers.size() >= 3, "officers behind them (%d)" % d.officers.size())
+	Tuning.reload()

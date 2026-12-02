@@ -215,7 +215,10 @@
 		"track_m": 35.0,
 		"shelter_m": 18.0,
 		"hide_chance": 0.5,
-		"trip_per_s": 0.04
+		"trip_per_s": 0.04,
+		"gawk_chance": 0.35,
+		"gawk_m": 16.0,
+		"gawk_quiet_s": 6.0
 	},
 	"city": {
 		"group_share": 0.25,
@@ -313,7 +316,10 @@
 		"morale_hurt": 0.2,
 		"morale_break": 0.25,
 		"morale_regen": 0.03,
-		"dive_speed": 7.0
+		"dive_speed": 7.0,
+		"roadblock_from": 3,
+		"roadblocks_max": 2,
+		"roadblock_every_s": 25.0
 	},
 	"tk": {
 		"reach": 45.0,
