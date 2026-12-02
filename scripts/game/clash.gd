@@ -5,6 +5,9 @@ extends Node
 ## ground states, slamming, QTE animations, e.g. slamming each other into the
 ## ground"). Group "clash".
 ##
+## In the air (flying, or it is): strike, then RMB drives it down from
+## there, no leap.
+##
 ## Yours, the piledriver: when a rival is OPEN (after a miss, a stagger, a
 ## broken grab) or BROKEN, get within `clash.reach_m` and press E. Time
 ## slows and a key flashes up with a closing ring: hit it in time.
@@ -38,6 +41,7 @@ var _was := {}            ## key -> held last tick (edges)
 var _from := Vector3.ZERO ## where the move started (ground point)
 var _fwd := Vector3.FORWARD
 var _apex := 0.0
+var _airborne := false    ## started in the air: strike, then straight down
 var _you_down := false    ## the slam lands on you (failed / pound)
 var _craters: Array[Decal] = []
 var _calm_until := 0
@@ -73,7 +77,7 @@ func target(pl: Reaper) -> Rival:
 	if not (r.is_open() or r.broken) or r.mode in ["carry", "held"]:
 		return null
 	var to := r.ragdoll.home.origin - pl.global_position
-	if absf(to.y) > 2.5:
+	if absf(to.y) > (4.0 if pl.flying or r.mode == "fly" else 2.5):
 		return null
 	to.y = 0.0
 	if to.length() > Tuning.number("clash.reach_m", 4.0):
@@ -169,6 +173,10 @@ func _start(r: Rival, pl: Reaper, what: String) -> void:
 	_fwd.y = 0.0
 	_fwd = _fwd.normalized()
 	_apex = Tuning.number("clash.leap_h", 14.0)
+	# Already up there (flying, mid-leap): no leap, straight down from here.
+	_airborne = pl.global_position.y - _from.y > 4.0
+	if _airborne:
+		_apex = pl.global_position.y - _from.y
 
 
 func _phase(p: String) -> void:
@@ -195,7 +203,7 @@ func _step_phase(pl: Reaper, raw: Dictionary, _dt: float) -> void:
 	var ms := RealClock.ms() - _t0
 	match phase:
 		"grab":
-			_place(pl, 0.0, 0.0)
+			_place(pl, _apex if _airborne else 0.0, 0.0)
 			if ms > 220:
 				_ask("LMB", "STRIKE")
 		"prompt":
@@ -238,7 +246,11 @@ func _success(pl: Reaper) -> void:
 			_hitstop(70.0)
 			pl.add_shake(0.12)
 			Sfx.at(self, "punch_hit", rival.ragdoll.segment_position("head"), {"pitch": 0.6, "volume_db": 6.0})
-			_ask("SPACE", "LEAP")
+			if _airborne:
+				_step = 2
+				_ask("RMB", "DRIVE IT DOWN")
+			else:
+				_ask("SPACE", "LEAP")
 		1:
 			_step = 2
 			Sfx.at(self, "punch_whiff", pl.global_position, {"pitch": 0.5, "volume_db": 4.0})
@@ -301,7 +313,7 @@ func _place(pl: Reaper, h: float, flip: float) -> void:
 
 
 func _height_now() -> float:
-	return _apex if _step >= 2 else 0.0
+	return _apex if _step >= 2 or _airborne else 0.0
 
 
 func _flip_now() -> float:

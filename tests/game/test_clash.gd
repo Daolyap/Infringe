@@ -141,3 +141,27 @@ func test_its_pound_reversed_or_not() -> void:
 	check(h1 - r.health > 10000.0, "reversed: it went into the street (%.0f -> %.0f)" % [h1, r.health])
 	check(main.player.health >= hp1 - 1.0, "and you didn't")
 	Tuning.reload()
+
+
+## Up in the air (owner: "flying and ground states"): strike, then straight
+## down from where you are, no leap.
+func test_air_takedown_drives_it_down_from_where_you_are() -> void:
+	var s: Array = await _setup()
+	var main: Main = s[0]
+	var it: Dictionary = s[1]
+	var r: Rival = s[2]
+	var cl := main.get_node("Clash") as Clash
+	var pl := main.player
+	pl.set_flying(true)
+	pl.global_position += Vector3.UP * 20.0
+	r.ragdoll.home.origin += Vector3.UP * 20.0
+	r.open_for(3.0)
+	await ticks(2)
+	check(cl.target(pl) == r, "in reach up there")
+	var h0 := r.health
+	cl.begin_piledriver(r)
+	var asked := await _play(cl, it, true)
+	check(str(asked) == str(["LMB", "RMB"]), "strike, then down (%s)" % str(asked))
+	check(h0 - r.health >= Tuning.number("clash.slam_j", 28000.0), "it went into the street")
+	check(r.ragdoll.home.origin.y < 3.0 or not r.ragdoll.kinematic, "down at street level")
+	Tuning.reload()

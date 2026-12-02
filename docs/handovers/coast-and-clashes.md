@@ -49,6 +49,7 @@ Every item has a first version in this build except the story, which waits on yo
   2. **SPACE:** leap. You carry it about 14 m up, turning it upside down.
   3. **RMB:** drive it head-first into the street. The result: a crater, a shockwave, a fifth of its health and it's down.
   - Miss a key on the ground and it throws you off. Miss in the air and it turns it round and slams **you** into the street.
+- **In the air.** Flying, or when it's flying, the same E skips the leap: strike, then RMB drives it straight down from where you are.
 - **Its pound.** At the end of its grab (being driven through buildings) it may leap with you instead of throwing you. One **RMB** prompt reverses it. Miss it and you go into the street.
 - **Still there:** dodge (V or Alt), the telegraphed attacks, flying rivals, the grab-carry through buildings (mash E).
 
