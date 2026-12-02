@@ -17,6 +17,7 @@ func _setup() -> Array:
 	main.player.global_position = City.START
 	main.city.build_all_now()
 	Tuning.set_value("traffic.cars", 0)
+	Tuning.set_value("rival.pound_chance", 0.0)  # the grab ends in a hurl here (test_clash has the pound)
 	main.city.traffic.clear()
 	await ticks(3)
 	return [main, it]

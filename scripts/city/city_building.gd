@@ -23,6 +23,10 @@ var style := 0
 var spec_style := -1
 ## The generator's spec (rows: front, roof, shops, houses: BuildingTrim._row).
 var spec: Dictionary = {}
+## Walk-in ground floor rooms (shops marked `inside`), or null.
+var interior: Interior
+var _main_cs: CollisionShape3D
+var _occ: OccluderInstance3D
 
 
 func _ready() -> void:
@@ -36,6 +40,7 @@ func _ready() -> void:
 	cs.shape = box
 	cs.position.y = size.y * 0.5
 	add_child(cs)
+	_main_cs = cs
 	var mi := MeshInstance3D.new()
 	mi.name = "Mesh"
 	mi.mesh = _mesh
@@ -51,6 +56,7 @@ func _ready() -> void:
 	oc.occluder = bo
 	oc.position.y = size.y * 0.5
 	add_child(oc)
+	_occ = oc
 
 
 ## Gone for any reason (a test, a script): the block stops drawing its trim.
@@ -94,6 +100,8 @@ func make_trim() -> void:
 		cs.shape = box
 		add_child(cs)
 		cs.global_position = b["c"]
+	if interior == null:
+		interior = Interior.make(self, _main_cs, _occ)
 
 
 ## Break it up and smash around `at`. Safe to call repeatedly while it builds.

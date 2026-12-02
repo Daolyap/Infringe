@@ -115,6 +115,15 @@ func chunk(cx: int, cz: int) -> Dictionary:
 			_harbour(out, origin, cr)
 	if kind in CULTURES:
 		_culture(out, origin, kind, cr)
+	# Some shops you can walk into (Interior): their own stream.
+	var ir := GameRng.new(seed_value).fork("inside:%d,%d" % [cx, cz])
+	for b: Dictionary in out["buildings"]:
+		if not b.has("row"):
+			continue
+		for sh: Dictionary in b.get("shops", []):
+			var cat: String = INSIDE.get(str(sh["type"]), "")
+			if cat != "" and float(sh["w"]) >= 4.0 and ir.chance(0.3 if cat in ["bar", "takeaway"] else 0.15):
+				sh["inside"] = true
 	# Edges that face the sea get a sea wall and railings (CityChunk).
 	if use_plan and kind != "sea":
 		var coast: Array[int] = []
@@ -369,6 +378,18 @@ const CULTURE_TINTS := {
 	"georgian": [Color(0.92, 0.89, 0.8), Color(0.88, 0.84, 0.74), Color(0.95, 0.93, 0.88)],
 	"student": [Color(0.6, 0.34, 0.26), Color(0.5, 0.5, 0.52), Color(0.7, 0.45, 0.3), Color(0.42, 0.44, 0.5)],
 	"seafront": [Color(0.95, 0.82, 0.85), Color(0.75, 0.88, 0.92), Color(0.98, 0.93, 0.7), Color(0.78, 0.92, 0.8), Color(0.98, 0.97, 0.95)],
+}
+## Shop types you can walk into, and what kind of room (Interior).
+const INSIDE := {
+	"pub": "bar", "studentbar": "bar", "rumbar": "bar", "winebar": "bar",
+	"chippy": "takeaway", "kebab": "takeaway", "chicken": "takeaway", "curry": "takeaway", "chinese": "takeaway",
+	"pizza": "takeaway", "jerk": "takeaway", "patty": "takeaway", "dimsum": "takeaway", "icecream": "takeaway",
+	"bakery": "takeaway", "bubbletea": "takeaway",
+	"cafe": "cafe", "bistro": "cafe", "deli": "cafe",
+	"corner": "shop", "bossman": "shop", "pound": "shop", "charity": "shop", "grocer": "shop", "asiamart": "shop",
+	"chemist": "shop", "vintage": "shop", "records": "shop", "rock": "shop", "sweets": "shop", "phone": "shop",
+	"bookies": "bookies", "launderette": "launderette", "barber": "barber", "braids": "barber", "nails": "barber",
+	"tattoo": "barber", "arcade": "arcade", "karaoke": "arcade",
 }
 ## Blocks with no roads round them (water to the horizon).
 const ROADLESS := ["sea"]

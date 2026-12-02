@@ -6,7 +6,7 @@ extends RefCounted
 ## Tools never read or write it (`enabled` false under --script runs).
 
 const PATH := "user://infringe_settings.json"
-const DEFAULTS := {"sensitivity": 1.0, "fov": 90.0, "master": 1.0, "sfx": 1.0, "voice": 1.0, "fullscreen": false, "vsync": true, "look": 1}
+const DEFAULTS := {"sensitivity": 1.0, "fov": 90.0, "master": 1.0, "sfx": 1.0, "voice": 1.0, "fullscreen": false, "vsync": true, "look": 1, "sandbox": true}
 
 static var enabled := true
 static var values: Dictionary = DEFAULTS.duplicate()

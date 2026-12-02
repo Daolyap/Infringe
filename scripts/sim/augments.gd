@@ -6,18 +6,47 @@ extends RefCounted
 ## panel and augments don't fight. Levels live in the profile ("augments").
 ## Pure rules: the terminal buys, the Voyage applies on every descent.
 
+## The skill tree (owner, 2026-12-02: "progression, skill tree, upgrades,
+## freedom"): branches of nodes; a node needs every id in "requires" at
+## level 1 or more; "unlock" nodes open a power (one level). In Sandbox
+## (Settings) every power is open and the tree only upgrades.
+const BRANCHES := ["BODY", "STRENGTH", "MIND", "ELEMENTS", "PLAGUE", "FLIGHT & TIME"]
 const DEFS := {
-	"frame": {"title": "Dense Frame", "text": "More health.", "costs": [150, 320, 600],
+	"frame": {"branch": "BODY", "title": "Dense Frame", "text": "More health.", "costs": [150, 320, 600],
 		"scale": {"player.max_health": 0.25}},
-	"hunger": {"title": "Hunger", "text": "Heal faster, sooner.", "costs": [120, 260, 480],
+	"hunger": {"branch": "BODY", "title": "Hunger", "text": "Heal faster, sooner.", "costs": [120, 260, 480], "requires": ["frame"],
 		"scale": {"player.regen_per_s": 0.4, "player.regen_delay_s": -0.18}},
-	"hands": {"title": "Heavier Hands", "text": "Harder punches and slams.", "costs": [180, 380, 700],
+	"reflex": {"branch": "BODY", "title": "Reflex", "text": "Longer dodges, sooner again.", "costs": [200, 420], "requires": ["hunger"],
+		"scale": {"dodge.iframe_s": 0.3, "dodge.cooldown_s": -0.25}},
+	"hands": {"branch": "STRENGTH", "title": "Heavier Hands", "text": "Harder punches and slams.", "costs": [180, 380, 700],
 		"scale": {"strength.jab_j": 0.22, "strength.haymaker_j": 0.22, "strength.slam_j_per_mps": 0.2, "strength.throw_speed": 0.1}},
-	"grasp": {"title": "Wider Grasp", "text": "Telekinesis reaches further and holds more.", "costs": [180, 380, 700],
+	"quake": {"branch": "STRENGTH", "title": "Quake", "text": "Wider slams; takedowns hit harder.", "costs": [260, 520], "requires": ["hands"],
+		"scale": {"strength.slam_radius": 0.3, "clash.slam_j": 0.3}},
+	"harvester": {"branch": "STRENGTH", "title": "Harvester", "text": "More essence from every harvest.", "costs": [300, 600], "requires": ["quake"],
+		"scale": {"strength.harvest_essence": 0.35}},
+	"grasp": {"branch": "MIND", "title": "Wider Grasp", "text": "Telekinesis reaches further and holds more.", "costs": [180, 380, 700],
 		"scale": {"tk.reach": 0.15, "tk.max_items": 0.34, "tk.fling_speed": 0.12}},
-	"burn": {"title": "Burn Rate", "text": "Faster flight, harder rams.", "costs": [160, 340, 640],
+	"mind": {"branch": "MIND", "title": "Dominion", "text": "Unlock MIND CONTROL (8): take a person and turn them on their own.", "costs": [350], "requires": ["grasp"], "unlock": "mind"},
+	"legion": {"branch": "MIND", "title": "Legion", "text": "More thralls, held longer.", "costs": [300, 600], "requires": ["mind"],
+		"scale": {"mind.max": 0.34, "mind.duration_s": 0.3}},
+	"laser": {"branch": "ELEMENTS", "title": "Heat Vision", "text": "Unlock HEAT VISION (4).", "costs": [200], "unlock": "laser"},
+	"frost": {"branch": "ELEMENTS", "title": "Frost", "text": "Unlock FROST (5): freeze them solid, then shatter them.", "costs": [280], "requires": ["laser"], "unlock": "frost"},
+	"lightning": {"branch": "ELEMENTS", "title": "Chain Lightning", "text": "Unlock LIGHTNING (6).", "costs": [320], "requires": ["frost"], "unlock": "lightning"},
+	"fire": {"branch": "ELEMENTS", "title": "Pyre", "text": "Unlock FIRE (7): set them running.", "costs": [360], "requires": ["lightning"], "unlock": "fire"},
+	"focus": {"branch": "ELEMENTS", "title": "Focus", "text": "Every element burns longer and harder.", "costs": [260, 520, 900], "requires": ["laser"],
+		"scale": {"laser.j_per_s": 0.2, "laser.max_s": 0.2, "frost.freeze_s": -0.15, "lightning.chain": 0.2, "pyro.j_per_s": 0.2}},
+	"radiation": {"branch": "PLAGUE", "title": "Fallout", "text": "Unlock RADIATION (9): a dose they don't walk off.", "costs": [300], "unlock": "radiation"},
+	"poison": {"branch": "PLAGUE", "title": "Miasma", "text": "Unlock POISON (0): clouds that linger.", "costs": [300], "requires": ["radiation"], "unlock": "poison"},
+	"virulence": {"branch": "PLAGUE", "title": "Virulence", "text": "Stronger doses, longer clouds.", "costs": [280, 560], "requires": ["poison"],
+		"scale": {"rad.per_s": 0.3, "poison.per_s": 0.3, "poison.cloud_s": 0.35}},
+	"burn": {"branch": "FLIGHT & TIME", "title": "Burn Rate", "text": "Faster flight, harder rams.", "costs": [160, 340, 640],
 		"scale": {"flight.speed": 0.1, "flight.boost_speed": 0.12, "flight.ram_hit_max_j": 0.25}},
+	"time": {"branch": "FLIGHT & TIME", "title": "Stillness", "text": "Unlock TIME BEND (T): the world slows, you don't.", "costs": [400], "requires": ["burn"], "unlock": "time"},
+	"eternity": {"branch": "FLIGHT & TIME", "title": "Eternity", "text": "Bend time longer, refill sooner.", "costs": [320, 640], "requires": ["time"],
+		"scale": {"time.max_s": 0.35, "time.refill_s": -0.2}},
 }
+## Powers open from the start (the ship gave you these).
+const INNATE := ["strength", "telekinesis", "beam"]
 
 static var _base: Dictionary = {}
 
@@ -36,13 +65,41 @@ static func cost(id: String, level: int) -> int:
 	return int(c[level]) if level < c.size() else -1
 
 
+## Every node `id` needs is bought (level 1+).
+static func available(levels: Dictionary, id: String) -> bool:
+	for r: String in DEFS[id].get("requires", []):
+		if int(levels.get(r, 0)) < 1:
+			return false
+	return true
+
+
+## Is `power` open: innate, unlocked in the tree, or everything (sandbox)?
+static func has_power(levels: Dictionary, power: String, sandbox: bool) -> bool:
+	if sandbox or INNATE.has(power):
+		return true
+	for id: String in DEFS:
+		if str(DEFS[id].get("unlock", "")) == power:
+			return int(levels.get(id, 0)) >= 1
+	return true  # nothing gates it
+
+
+## The nodes of a branch, in tree order (requirements before what needs them).
+static func branch(name: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for id: String in DEFS:
+		if str(DEFS[id].get("branch", "")) == name:
+			out.append(id)
+	return out
+
+
 ## Buy the next level of `id` from `state` ({"essence": n, "augments": {id: lvl}}).
-## Returns true and changes `state` if it could be afforded.
+## Returns true and changes `state` if it could be afforded (and its
+## requirements are bought).
 static func buy(state: Dictionary, id: String) -> bool:
 	var levels: Dictionary = state.get("augments", {})
 	var lvl := int(levels.get(id, 0))
 	var c := cost(id, lvl)
-	if c < 0 or int(state.get("essence", 0)) < c:
+	if c < 0 or int(state.get("essence", 0)) < c or not available(levels, id):
 		return false
 	state["essence"] = int(state.get("essence", 0)) - c
 	levels[id] = lvl + 1
@@ -71,17 +128,17 @@ static func apply(levels: Dictionary, absorbed: Array = []) -> void:
 			Tuning.set_value(path, base(path) * float(extra[path]))
 	for id: String in DEFS:
 		var lvl := int(levels.get(id, 0))
-		var sc: Dictionary = DEFS[id]["scale"]
+		var sc: Dictionary = DEFS[id].get("scale", {})
 		for path: String in sc:
 			var v := base(path) * maxf(0.1, 1.0 + float(sc[path]) * lvl)
-			if path == "tk.max_items":
+			if path in ["tk.max_items", "mind.max", "lightning.chain"]:
 				v = roundf(v)
 			Tuning.set_value(path, v * float(extra.get(path, 1.0)))
 
 
 static func _scaled_by_augments(path: String) -> bool:
 	for id: String in DEFS:
-		if (DEFS[id]["scale"] as Dictionary).has(path):
+		if (DEFS[id].get("scale", {}) as Dictionary).has(path):
 			return true
 	return false
 

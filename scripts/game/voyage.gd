@@ -49,6 +49,15 @@ static func of(tree: SceneTree) -> Voyage:
 	return tree.get_first_node_in_group("voyage") as Voyage
 
 
+## Can you use `power` now? Innate ones always; the rest once unlocked in
+## the skill tree, or always in Sandbox (Settings; tools have no Voyage).
+static func power_open(tree: SceneTree, power: String) -> bool:
+	var v := of(tree)
+	if v == null:
+		return true
+	return Augments.has_power(v.augments, power, bool(Settings.get_value("sandbox")))
+
+
 static func is_aboard(tree: SceneTree) -> bool:
 	var v := of(tree)
 	return v != null and v.aboard

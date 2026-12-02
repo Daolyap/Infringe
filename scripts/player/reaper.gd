@@ -93,6 +93,7 @@ var carried := false
 ## reads its key prompts here while you're held).
 var raw_intent: Dictionary = {}
 var mash := 0
+var _locked_pw := 0
 var _use_was_held := false
 const POWERS := ["strength", "telekinesis", "beam", "laser", "frost", "lightning", "fire", "mind", "radiation", "poison"]
 ## Time bend (TimeBend): the world runs at Engine.time_scale while you keep
@@ -222,8 +223,14 @@ func _physics_process(dt: float) -> void:
 	_disguise_step(dt, it)
 	var pw := int(it.get("power", 0))
 	if pw > 0 and pw <= POWERS.size() and POWERS[pw - 1] != power:
-		power = POWERS[pw - 1]
-		Sfx.at(self, "power_switch", global_position)
+		if Voyage.power_open(get_tree(), POWERS[pw - 1]):
+			power = POWERS[pw - 1]
+			Sfx.at(self, "power_switch", global_position)
+		elif pw != _locked_pw:
+			var hud := get_tree().get_first_node_in_group("hud") as Hud
+			if hud:
+				hud.toast("LOCKED: unlock it in the ship's skill tree", 1.6)
+	_locked_pw = pw
 	_regen(dt)
 	_look(it.get("look", Vector2.ZERO))
 	_clock += dt

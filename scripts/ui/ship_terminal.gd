@@ -2,8 +2,8 @@ class_name ShipTerminal
 extends CanvasLayer
 ## The holo-table's interface aboard the ship (PLAN D25): assignments on the
 ## left (title, sanction, best rank), the chosen one's briefing on the right
-## with its reward and an optional seed, and the augment bench below
-## (essence buys levels). Accepting arms the beam pad and the handler briefs
+## with its reward and an optional seed; the SKILL TREE tab spends essence
+## (Augments: branches, power unlocks). Accepting arms the beam pad and the handler briefs
 ## you. Our own UI in the ship's teal; no theme assets.
 
 const TEAL := Color(0.35, 0.95, 0.8)
@@ -20,6 +20,10 @@ var _seed: LineEdit
 var _accept: Button
 var _essence: Label
 var _aug_row: HBoxContainer
+var _tab_body: HBoxContainer
+var _tree_box: VBoxContainer
+var _tab_a: Button
+var _tab_t: Button
 
 
 func _ready() -> void:
@@ -142,32 +146,66 @@ func _refresh_augments() -> void:
 	_essence.text = "ESSENCE  %d" % v.essence
 	for c in _aug_row.get_children():
 		c.queue_free()
-	for id in Augments.ids():
-		var def: Dictionary = Augments.DEFS[id]
-		var lvl := int(v.augments.get(id, 0))
-		var card := VBoxContainer.new()
-		card.custom_minimum_size = Vector2(190, 0)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.add_theme_constant_override("separation", 4)
-		card.add_child(_label(str(def["title"]).to_upper(), 14, TEAL))
+	# The skill tree: a column per branch, its nodes top to bottom (a node
+	# opens once the ones it needs are bought).
+	for br: String in Augments.BRANCHES:
+		var colv := VBoxContainer.new()
+		colv.custom_minimum_size = Vector2(160, 0)
+		colv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		colv.add_theme_constant_override("separation", 6)
+		colv.add_child(_label(br, 13, Color(0.85, 0.7, 1.0)))
+		for id in Augments.branch(br):
+			colv.add_child(_card(v, id))
+		_aug_row.add_child(colv)
+
+
+func _card(v: Voyage, id: String) -> Control:
+	var def: Dictionary = Augments.DEFS[id]
+	var lvl := int(v.augments.get(id, 0))
+	var open := Augments.available(v.augments, id)
+	var card := VBoxContainer.new()
+	card.add_theme_constant_override("separation", 2)
+	var unlock := str(def.get("unlock", ""))
+	var col := TEAL if open else Color(0.4, 0.5, 0.5)
+	if unlock != "" and lvl > 0:
+		col = Color(1.0, 0.85, 0.4)
+	card.add_child(_label(str(def["title"]).to_upper(), 13, col))
+	if unlock == "":
 		var pips := ""
 		for i in Augments.max_level(id):
 			pips += "■ " if i < lvl else "□ "
-		card.add_child(_label(pips, 14, TEAL))
-		card.add_child(_label(str(def["text"]), 12, DIM))
-		var c := Augments.cost(id, lvl)
-		var aid: String = id
-		var b := _button("Max" if c < 0 else "Augment  %d" % c, func() -> void:
-			var st := {"essence": v.essence, "augments": v.augments}
-			if Augments.buy(st, aid):
-				v.essence = int(st["essence"])
-				v.augments = st["augments"]
-				v.save()
-				Sfx.at(self, "tk_push", Vector3.ZERO, {"pitch": 1.6})
-			_refresh_augments())
-		b.disabled = c < 0 or v.essence < c
-		card.add_child(b)
-		_aug_row.add_child(card)
+		card.add_child(_label(pips, 12, col))
+	var tx := _label(str(def["text"]), 11, DIM if open else Color(0.35, 0.42, 0.42))
+	card.add_child(tx)
+	var c := Augments.cost(id, lvl)
+	var aid: String = id
+	var label := ("Unlocked" if unlock != "" else "Max") if c < 0 else ("Needs %s" % ", ".join(_titles(def.get("requires", []))) if not open else ("%s  %d" % ["Unlock" if unlock != "" else "Augment", c]))
+	var b := _button(label, func() -> void:
+		var st := {"essence": v.essence, "augments": v.augments}
+		if Augments.buy(st, aid):
+			v.essence = int(st["essence"])
+			v.augments = st["augments"]
+			v.save()
+			Sfx.at(self, "tk_push", Vector3.ZERO, {"pitch": 1.6})
+		_refresh_augments())
+	b.add_theme_font_size_override("font_size", 12)
+	b.disabled = c < 0 or v.essence < c or not open
+	card.add_child(b)
+	return card
+
+
+func _titles(ids: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	for i: String in ids:
+		out.append(str(Augments.DEFS[i]["title"]))
+	return out
+
+
+func _tab(tree: bool) -> void:
+	_tab_body.visible = not tree
+	_tree_box.visible = tree
+	_tab_a.button_pressed = not tree
+	_tab_t.button_pressed = tree
 
 
 func _build() -> void:
@@ -206,7 +244,17 @@ func _build() -> void:
 	_essence.autowrap_mode = TextServer.AUTOWRAP_OFF
 	head.add_child(_essence)
 	col.add_child(head)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	_tab_a = _button("DIRECTIVES", func() -> void: _tab(false))
+	_tab_a.toggle_mode = true
+	_tab_t = _button("SKILL TREE", func() -> void: _tab(true))
+	_tab_t.toggle_mode = true
+	tabs.add_child(_tab_a)
+	tabs.add_child(_tab_t)
+	col.add_child(tabs)
 	var body := HBoxContainer.new()
+	_tab_body = body
 	body.add_theme_constant_override("separation", 24)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(body)
@@ -239,10 +287,14 @@ func _build() -> void:
 	_accept = _button("Accept", _accept_pressed)
 	_accept.add_theme_font_size_override("font_size", 20)
 	detail.add_child(_accept)
-	col.add_child(_label("AUGMENTS", 18, TEAL))
+	_tree_box = VBoxContainer.new()
+	_tree_box.visible = false
+	_tree_box.add_child(_label("Spend essence on the vessel. A node opens once the ones above it are bought; gold nodes open a power.", 13, DIM))
 	_aug_row = HBoxContainer.new()
-	_aug_row.add_theme_constant_override("separation", 14)
-	col.add_child(_aug_row)
+	_aug_row.add_theme_constant_override("separation", 12)
+	_tree_box.add_child(_aug_row)
+	col.add_child(_tree_box)
+	_tab_a.button_pressed = true
 	col.add_child(_label("E or Esc to close", 12, DIM))
 
 

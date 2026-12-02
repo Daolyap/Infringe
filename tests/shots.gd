@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash", "city_inside"]
 
 
 static func names() -> PackedStringArray:
@@ -356,6 +356,36 @@ static func build(scenario: String, root: Node) -> Callable:
 			return func(_t: float) -> void:
 				r.global_position = hold5
 				r.velocity = Vector3.ZERO
+		if scenario == "city_inside":
+			# Inside the nearest walk-in room of a kind: INSIDE=bar|takeaway|
+			# cafe|shop|bookies|launderette|barber|arcade (default bar),
+			# standing by the door looking in. OUTSIDE=1: on the pavement
+			# looking in through the door.
+			var want9 := OS.get_environment("INSIDE") if OS.get_environment("INSIDE") != "" else "bar"
+			var best9: Interior = null
+			var room9: Dictionary = {}
+			var bd9 := INF
+			for n9 in main.get_tree().get_nodes_in_group("city_buildings"):
+				var cb9 := n9 as CityBuilding
+				if cb9.interior == null:
+					continue
+				for rr9: Dictionary in cb9.interior.rooms:
+					var d9 := cb9.global_position.distance_to(City.START)
+					if str(rr9["cat"]) == want9 and d9 < bd9:
+						bd9 = d9
+						best9 = cb9.interior
+						room9 = rr9
+			if best9:
+				var mt9 := (float(room9["a"]) + float(room9["b"])) * 0.5
+				var out9 := OS.get_environment("OUTSIDE") != ""
+				var stand9 := best9._p(float(room9["door"]), float(room9["f1"]) + (2.5 if out9 else -0.6), 0.2)
+				var look9 := best9._p(mt9, float(room9["f0"]) + 0.5, 1.4)
+				r.global_position = stand9
+				r.look_at_from_position(stand9 + Vector3.UP * 0.0, Vector3(look9.x, stand9.y, look9.z))
+				r.head.rotation.x = deg_to_rad(-6.0)
+				print("inside: %s (%s) at %s" % [room9["name"], room9["type"], str(stand9)])
+			else:
+				print("inside: none of kind ", want9)
 		if scenario == "city_clash":
 			# A takedown: E on an open rival, prompts answered after a beat.
 			# CLASH=apex holds at the top (the RMB prompt up, the rival
@@ -693,6 +723,11 @@ static func build(scenario: String, root: Node) -> Callable:
 		elif scenario == "ship_terminal":
 			r.global_transform = Transform3D(Basis(), ship.at(Vector3(0, 0.1, 3.2)))
 			main.voyage.terminal.open()
+			if OS.get_environment("TREE") != "":
+				main.voyage.essence = 900
+				main.voyage.augments = {"frame": 2, "hands": 1, "laser": 1, "grasp": 1}
+				main.voyage.terminal._refresh_augments()
+				main.voyage.terminal._tab(true)
 		var said := [false]
 		return func(t: float) -> void:
 			if scenario == "ship" and t > 0.1 and not said[0]:

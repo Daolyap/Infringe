@@ -20,3 +20,28 @@ func test_buy_and_apply() -> void:
 	check(Augments.cost("frame", 3) == -1, "top level")
 	Tuning.reload()
 	Augments.reset()
+
+
+## The skill tree: nodes need the ones above; unlock nodes open powers; in
+## Sandbox every power is open; every scaled path is a real tuning number.
+func test_skill_tree_requires_and_unlocks() -> void:
+	Tuning.reload()
+	Augments.reset()
+	var st := {"essence": 5000, "augments": {}}
+	check(not Augments.buy(st, "frost"), "frost needs heat vision first")
+	check(not Augments.has_power(st["augments"], "frost", false), "frost locked")
+	check(Augments.has_power(st["augments"], "frost", true), "open in sandbox")
+	check(Augments.has_power(st["augments"], "strength", false), "strength is innate")
+	check(Augments.buy(st, "laser"), "heat vision unlocks")
+	check(Augments.has_power(st["augments"], "laser", false), "heat vision open")
+	check(Augments.buy(st, "frost"), "then frost")
+	check(Augments.cost("frost", 1) == -1, "an unlock is one level")
+	for id: String in Augments.DEFS:
+		var def: Dictionary = Augments.DEFS[id]
+		check(Augments.BRANCHES.has(str(def.get("branch", ""))), "%s sits on a branch" % id)
+		for r: String in def.get("requires", []):
+			check(Augments.DEFS.has(r), "%s needs a real node (%s)" % [id, r])
+		for path: String in def.get("scale", {}):
+			check(Tuning.value(path) != null, "%s scales a real number (%s)" % [id, path])
+	Tuning.reload()
+	Augments.reset()

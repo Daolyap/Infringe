@@ -265,6 +265,8 @@ func _draw_powers(s: Vector2, font: Font) -> void:
 	for k: String in ["poison", "radiation", "mind", "fire", "lightning", "frost", "laser", "beam", "telekinesis", "strength"]:
 		var on := str(player.get("power")) == k
 		var t: String = names[k]
+		if not Voyage.power_open(get_tree(), k):
+			t = t.split("  ")[0] + "  LOCKED"
 		var size := 18 if on else 14
 		var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		var col: Color = cols[k] if on else Color(1, 1, 1, 0.35)

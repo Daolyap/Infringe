@@ -49,7 +49,7 @@ func _exit_tree() -> void:
 func toggle() -> void:
 	if on:
 		_switch(false)
-	elif charge > 0.15:
+	elif charge > 0.15 and Voyage.power_open(get_tree(), "time"):
 		_switch(true)
 
 

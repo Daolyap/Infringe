@@ -172,7 +172,7 @@ func _settings_box() -> VBoxContainer:
 	ob.item_selected.connect(func(i: int) -> void: Settings.set_value("look", i))
 	lh.add_child(ob)
 	box.add_child(lh)
-	for row2: Array in [["Fullscreen", "fullscreen"], ["V-sync", "vsync"]]:
+	for row2: Array in [["Fullscreen", "fullscreen"], ["V-sync", "vsync"], ["Sandbox: every power open (off: unlock them in the ship's skill tree)", "sandbox"]]:
 		var cb := CheckBox.new()
 		cb.text = row2[0]
 		cb.button_pressed = bool(Settings.get_value(row2[1]))

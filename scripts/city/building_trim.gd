@@ -344,6 +344,7 @@ static func _shopfront(out: Array, centre: Vector3, size: Vector3, front: Vector
 		return
 	# Stall riser, glass (lit from inside, more at night), door.
 	var door_x := off + (w * 0.5 - 0.75) * (1.0 if rng.randf() < 0.5 else -1.0)
+	sh["door_x"] = door_x  # an Interior puts its door gap here
 	var glass_w := w - 2.0
 	var glass_x := off - signf(door_x - off) * 0.55
 	_on_face(out, centre, size, front, glass_x, 0.25, 0.08, glass_w, 0.5, 0.1, bg * 0.5 if ty != "pub" else bg * 0.8)

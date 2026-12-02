@@ -40,6 +40,7 @@ var _fwd := Vector3.FORWARD
 var _apex := 0.0
 var _you_down := false    ## the slam lands on you (failed / pound)
 var _craters: Array[Decal] = []
+var _calm_until := 0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -89,9 +90,11 @@ func _physics_process(dt: float) -> void:
 	if pl == null:
 		return
 	var raw := pl.raw_intent
+	if pl.carried and not active():
+		_calm_until = RealClock.ms() + 700  # mashing E out of its grab mustn't start a takedown
 	if not active():
 		var r := target(pl)
-		if r and _pressed("E", raw) and _hands_free(pl):
+		if r and _pressed("E", raw) and _hands_free(pl) and RealClock.ms() > _calm_until:
 			begin_piledriver(r)
 		_edges(raw)
 		return
