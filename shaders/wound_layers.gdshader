@@ -22,6 +22,9 @@ uniform int wound_count = 0;
 uniform vec3 down_model = vec3(0.0, -1.0, 0.0);
 // 0 fresh .. 1 dried: the body has lain through rewinds.
 uniform float blood_age = 0.0;
+// x pale (the dead drain), y charred (fire), z sick (radiation), w poisoned
+// (blue lips, mottled). Set by Ragdoll.set_condition.
+uniform vec4 condition = vec4(0.0);
 uniform float tallyman = 0.0;
 
 varying vec3 mpos;
@@ -115,7 +118,22 @@ void fragment() {
 		col *= is_cloth ? 0.45 : 0.3;
 		NORMAL = -NORMAL;
 	}
+	// Conditions over everything (wounds included, as on a real body).
+	if (!is_cloth) {
+		float g = dot(col, vec3(0.3, 0.59, 0.11));
+		col = mix(col, vec3(g * 1.02, g * 1.04, g * 1.12) * 0.92 + vec3(0.03, 0.03, 0.05), condition.x);
+		col = mix(col, col * vec3(0.72, 1.0, 0.5) + vec3(0.02, 0.05, 0.0), condition.z);
+		col = mix(col, vec3(g * 0.8, g * 0.85, g * 1.05) * vec3(0.85, 0.9, 1.15), condition.w * 0.8);
+	}
+	float ember = 0.0;
+	if (condition.y > 0.0) {
+		vec2 cell = floor(UV * 90.0);
+		float crack = step(0.93, fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453));
+		ember = crack * smoothstep(0.4, 1.0, condition.y);
+		col = mix(col, vec3(0.045, 0.032, 0.028), condition.y * 0.92);
+	}
 	ALBEDO = col;
+	EMISSION = vec3(1.0, 0.32, 0.05) * ember * 1.4;
 	// Wet blood is glossy, but the torn tissue inside a wound is not a mirror.
 	ROUGHNESS = mix(mix(rough, 0.14, wet), 0.45, in_wound);
 	SPECULAR = mix(mix(spec, 0.6, wet), 0.3, in_wound);

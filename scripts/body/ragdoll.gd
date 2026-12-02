@@ -246,6 +246,24 @@ func _merge_intact(v: Dictionary) -> void:
 
 
 ## Back to separate pieces (first wound, cut or burst).
+## The body's condition (wound_layers): x pale (the dead drain over
+## `body.pale_s`), y charred (fire), z sick (radiation), w poisoned. Raising
+## any value only (they don't heal). Splits a merged body first.
+var condition := Vector4.ZERO
+var _pale_t := 0.0
+
+
+func set_condition(c: Vector4) -> void:
+	var nc := Vector4(maxf(condition.x, c.x), maxf(condition.y, c.y), maxf(condition.z, c.z), maxf(condition.w, c.w))
+	if nc.is_equal_approx(condition):
+		return
+	condition = nc
+	unmerge()
+	for v in visuals:
+		for m: ShaderMaterial in (v["wound_mats"] as Dictionary).values():
+			m.set_shader_parameter("condition", condition)
+
+
 func unmerge() -> void:
 	for v in visuals:
 		if v.has("merged"):
@@ -348,6 +366,9 @@ func _add_visual(segs: PackedStringArray) -> Dictionary:
 		look["skin"] = Color(1, 1, 1)  # real skin tones (a rival's suit is its skin); vary clothes and hair only
 	look.merge(look_override, true)
 	v["wound_mats"] = BodyLook.apply(meshes, BodyPlan.load_variant(variant).tallyman, _shared_mats, look)
+	if condition != Vector4.ZERO:
+		for m: ShaderMaterial in (v["wound_mats"] as Dictionary).values():
+			m.set_shader_parameter("condition", condition)
 	v["by_seg"] = {}  # seg -> Array[ShaderMaterial] taking that segment's wounds
 	for mi: MeshInstance3D in meshes:
 		var n := String(mi.name)
@@ -773,6 +794,12 @@ func _prof_physics_process(delta: float) -> void:
 		_boost_t -= delta
 	if not damage.alive:
 		_dying = maxf(0.0, _dying - delta)
+		if condition.x < 0.85:
+			_pale_t += delta
+			if _pale_t >= 0.5:
+				_pale_t = 0.0
+				var k := Tuning.number("body.pale_s", 25.0)
+				set_condition(Vector4(minf(0.85, condition.x + 0.5 * 0.85 / maxf(k, 1.0)), 0, 0, 0))
 		# Checked every 3rd tick (staggered per body), with the time it covers.
 		_settle_acc += delta
 		if (Engine.get_physics_frames() + get_instance_id()) % 3 == 0:

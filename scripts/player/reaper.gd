@@ -91,7 +91,10 @@ var _dodge_roll := 0.0
 var carried := false
 var mash := 0
 var _use_was_held := false
-const POWERS := ["strength", "telekinesis", "beam", "laser", "frost", "lightning"]
+const POWERS := ["strength", "telekinesis", "beam", "laser", "frost", "lightning", "fire", "mind", "radiation", "poison"]
+## Time bend (TimeBend): the world runs at Engine.time_scale while you keep
+## `time_k` of your own speed back (1 = not bending).
+var time_k := 1.0
 
 
 func _ready() -> void:
@@ -133,6 +136,9 @@ func _ready() -> void:
 	var bolt := Lightning.new()
 	bolt.name = "Lightning"
 	add_child(bolt)
+	for pw: Node in [Pyro.new(), MindControl.new(), Radiation.new(), Poison.new(), TimeBend.new()]:
+		pw.name = pw.get_script().get_global_name()
+		add_child(pw)
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(50.0)
 
@@ -166,8 +172,27 @@ func read_intent() -> Dictionary:
 		"use": not menu_open and Input.is_action_pressed("interact"),
 		"disguise": not menu_open and Input.is_action_just_pressed("disguise"),
 		"dodge": not menu_open and Input.is_action_just_pressed("dodge"),
-		"power": 1 if Input.is_action_just_pressed("power_1") else (2 if Input.is_action_just_pressed("power_2") else (3 if Input.is_action_just_pressed("power_3") else (4 if Input.is_action_just_pressed("power_4") else (5 if Input.is_action_just_pressed("power_5") else (6 if Input.is_action_just_pressed("power_6") else 0))))),
+		"power": _power_pressed(),
+		"time": not menu_open and Input.is_action_just_pressed("time_bend"),
 	}
+
+
+func _power_pressed() -> int:
+	for i in POWERS.size():
+		if Input.is_action_just_pressed("power_%d" % (i + 1)):
+			return i + 1
+	return 0
+
+
+## move_and_slide with time bend: your velocity counts `time_k` times over
+## while the world crawls.
+func _slide() -> void:
+	if time_k == 1.0:
+		move_and_slide()
+		return
+	velocity *= time_k
+	move_and_slide()
+	velocity /= time_k
 
 
 func _physics_process(dt: float) -> void:
@@ -221,7 +246,7 @@ func _physics_process(dt: float) -> void:
 	_crouch_was_held = crouch
 	_gravity(dt, on_floor)
 	_fall_speed = maxf(0.0, -velocity.y)
-	move_and_slide()
+	_slide()
 	if is_on_floor() and not on_floor:
 		_on_land(_fall_speed)
 	_feel(dt, it)
@@ -329,7 +354,7 @@ func _fly(dt: float, it: Dictionary) -> void:
 	var bank := clampf(-yaw_rate * 0.06 * clampf(speed / 30.0, 0.0, 1.5), -0.4, 0.4)
 	head.rotation.z = lerpf(head.rotation.z, bank, 1.0 - exp(-6.0 * dt))
 	var before := velocity
-	move_and_slide()
+	_slide()
 	_ram(before)
 	# Touch down: landing while going down ends flight.
 	if is_on_floor() and before.y <= 0.5 and not boost:

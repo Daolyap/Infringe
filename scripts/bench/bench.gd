@@ -68,7 +68,7 @@ func clear() -> void:
 	_generation += 1
 	lod.clear()
 	# Everything the carnage left behind, not only what the bench spawned.
-	for g in ["corpse_keeper", "gibs", "viscera", "blood_system", "screen_blood", "tracers", "dispatch", "rubble", "dust"]:
+	for g in ["corpse_keeper", "gibs", "viscera", "blood_system", "screen_blood", "tracers", "dispatch", "rubble", "dust", "burning", "afflictions"]:
 		var sys := get_tree().get_first_node_in_group(g)
 		if sys and sys.has_method("clear"):
 			sys.call("clear")

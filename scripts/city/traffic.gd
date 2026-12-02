@@ -177,8 +177,8 @@ func _prof_physics_process(dt: float) -> void:
 		if not c.body.freeze:
 			_wreck(c)  # something unfroze it: a punch, a grab, a lift, a blast
 			continue
-		if c.arrived:
-			continue
+		if c.arrived or c.body.get_meta("dead_engine", false):
+			continue  # parked, or its electronics fried (radiation)
 		_drive(c, dt)
 		Vehicles.spin(c.body, c.speed * dt)
 

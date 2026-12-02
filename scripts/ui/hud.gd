@@ -222,8 +222,10 @@ func _draw_words(s: Vector2, font: Font) -> void:
 func _draw_powers(s: Vector2, font: Font) -> void:
 	if player == null or not ("power" in player):
 		return
-	var names := {"strength": "1  STRENGTH", "telekinesis": "2  TELEKINESIS", "beam": "3  BEAM", "laser": "4  HEAT VISION", "frost": "5  FROST", "lightning": "6  LIGHTNING"}
-	var cols := {"strength": Color(0.95, 0.85, 0.7), "telekinesis": Color(0.7, 0.55, 1.0), "beam": Color(1.0, 0.4, 0.55), "laser": Color(1.0, 0.55, 0.25), "frost": Color(0.7, 0.9, 1.0), "lightning": Color(0.75, 0.8, 1.0)}
+	var names := {"strength": "1  STRENGTH", "telekinesis": "2  TELEKINESIS", "beam": "3  BEAM", "laser": "4  HEAT VISION", "frost": "5  FROST", "lightning": "6  LIGHTNING",
+		"fire": "7  FIRE", "mind": "8  MIND CONTROL", "radiation": "9  RADIATION", "poison": "0  POISON"}
+	var cols := {"strength": Color(0.95, 0.85, 0.7), "telekinesis": Color(0.7, 0.55, 1.0), "beam": Color(1.0, 0.4, 0.55), "laser": Color(1.0, 0.55, 0.25), "frost": Color(0.7, 0.9, 1.0), "lightning": Color(0.75, 0.8, 1.0),
+		"fire": Color(1.0, 0.5, 0.2), "mind": Color(0.75, 0.45, 1.0), "radiation": Color(0.55, 1.0, 0.35), "poison": Color(0.75, 0.85, 0.3)}
 	var y := s.y - 40.0
 	var i := 0
 	if bool(player.get("flying")):
@@ -231,7 +233,13 @@ func _draw_powers(s: Vector2, font: Font) -> void:
 		var t := "FLYING  %d m/s" % int(v.length())
 		var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		_c.draw_string(font, Vector2(s.x - 30 - w, y - 2 * 26), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.75, 0.85, 1.0, 0.9))
-	for k: String in ["lightning", "frost", "laser", "beam", "telekinesis", "strength"]:
+	# Time bend's charge, above the list (T).
+	var tb := player.get_node_or_null("TimeBend") as TimeBend
+	if tb:
+		var tt := "T  TIME %d%%%s" % [int(tb.charge * 100.0), "  ON" if tb.on else ""]
+		var tw := font.get_string_size(tt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		_c.draw_string(font, Vector2(s.x - 30 - tw, y - 11 * 26), tt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.55, 0.75, 1.0, 0.95 if tb.on else 0.5))
+	for k: String in ["poison", "radiation", "mind", "fire", "lightning", "frost", "laser", "beam", "telekinesis", "strength"]:
 		var on := str(player.get("power")) == k
 		var t: String = names[k]
 		var size := 18 if on else 14

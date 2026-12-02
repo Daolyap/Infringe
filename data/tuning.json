@@ -103,6 +103,8 @@
 		"storey_fail": 0.55
 	},
 	"body": {
+		"pale_s": 25.0,
+		"stuck_s": 4.0,
 		"rejoin_after_s": 1.0,
 		"kinematic": 1.0,
 		"kin_blend_s": 0.3,
@@ -460,6 +462,27 @@
 		"keep_m": 90.0,
 		"flee_m": 6.0,
 		"plane_every_s": 60.0
+	},
+	"pyro": {
+		"_doc": "Power 7, fire (Pyro + Burning): ignite_s in the jet to catch; burn_s a body burns; j_per_s scorch damage; char_per_s how fast skin chars; spread_m catches others; smoulder_s for the dead; max_burning at once; car_per_s fire damage to cars.",
+		"reach": 11.0, "cone_r": 2.2, "max_s": 5.0, "cool_s": 2.5, "ignite_s": 0.3, "burn_s": 9.0, "j_per_s": 900.0,
+		"char_per_s": 0.2, "spread_m": 1.1, "smoulder_s": 4.0, "max_burning": 14, "car_per_s": 160.0
+	},
+	"mind": {
+		"_doc": "Power 8, mind control: take_s on one person to take them; duration_s yours; max at once; strike_j/strike_s a civilian thrall's blows; run_speed; reach.",
+		"take_s": 0.7, "duration_s": 20.0, "max": 3, "strike_j": 1800.0, "strike_s": 0.75, "run_speed": 5.5, "reach": 40.0
+	},
+	"rad": {
+		"_doc": "Power 9, radiation (Afflictions 'rad'): per_s dose in the wash; lethal dose keeps killing after you stop; j_per_s burn damage per unit dose.",
+		"reach": 14.0, "cone_r": 3.0, "max_s": 6.0, "cool_s": 3.0, "per_s": 0.9, "lethal": 1.2, "j_per_s": 300.0
+	},
+	"poison": {
+		"_doc": "Power 10, poison gas (Afflictions 'poison'): per_s dose in the jet; clouds where it lands (cloud_r, cloud_s, cloud_per_s, max_clouds); j_per_s damage per unit dose.",
+		"reach": 10.0, "cone_r": 2.4, "max_s": 6.0, "cool_s": 3.0, "per_s": 0.8, "cloud_r": 2.6, "cloud_s": 8.0, "cloud_per_s": 0.35, "max_clouds": 16, "j_per_s": 260.0
+	},
+	"time": {
+		"_doc": "Time bend (T): scale of the world's time; self_k of your own speed you keep; audio playback speed; max_s of real time on a full charge; refill_s to refill.",
+		"scale": 0.2, "self_k": 0.8, "audio": 0.55, "max_s": 6.0, "refill_s": 12.0
 	},
 	"render": {
 		"_doc": "Renderer budgets (main-thread draw cost). sun_shadow_m: how far the sun casts shadows; sun_shadow_splits: 2 or 4 (each split redraws the casters in it). Applied at start.",
