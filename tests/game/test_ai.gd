@@ -167,10 +167,9 @@ func test_a_civilian_shelters_in_a_doorway() -> void:
 
 
 func test_they_run_from_where_you_are_now() -> void:
-	Tuning.reload()
+	var s := _setup()  # (it reloads tuning: override after it)
 	for k in ["dive_chance", "stun_chance", "bold_chance", "kind_chance", "cower_chance", "trip_per_s", "retch_chance"]:
 		Tuning.set_value("crowd." + k, 0.0)
-	var s := _setup()
 	var w: Node3D = s[0]
 	var r: Reaper = s[2]
 	var civ := Civilian.spawn(w, Ragdoll.CIVILIANS[1], Transform3D(Basis(), Vector3(0, 0, 10)))
