@@ -86,7 +86,7 @@ func select(id: String) -> void:
 	var lines: Array = d.get("briefing", [])
 	_briefing.text = "\n".join(PackedStringArray(lines))
 	var best: Dictionary = (Profile.read().get("best", {}) as Dictionary).get(id, {})
-	var t := "Reward  %d essence (rank B; S pays x1.6)" % int(d.get("essence", 100))
+	var t := "Reward  %d souls (rank B; S pays x1.6)" % int(d.get("essence", 100))
 	t += "    Time  %d:%02d" % [int(d.get("time_s", 120)) / 60, int(d.get("time_s", 120)) % 60]
 	if not best.is_empty():
 		t += "    Best  %d, rank %s" % [int(best.get("score", 0)), str(best.get("rank", "?"))]
@@ -154,7 +154,7 @@ func _refresh_augments() -> void:
 	var v := Voyage.of(get_tree())
 	if v == null:
 		return
-	_essence.text = "ESSENCE  %d" % v.essence
+	_essence.text = "SOULS  %d" % v.essence
 	for c in _aug_row.get_children():
 		c.queue_free()
 	# The skill tree: a column per branch, its nodes top to bottom (a node
@@ -300,7 +300,7 @@ func _build() -> void:
 	detail.add_child(_accept)
 	_tree_box = VBoxContainer.new()
 	_tree_box.visible = false
-	_tree_box.add_child(_label("Spend essence on the vessel. A node opens once the ones above it are bought; gold nodes open a power.", 13, DIM))
+	_tree_box.add_child(_label("Spend souls on the vessel. A node opens once the ones above it are bought; gold nodes open a power.", 13, DIM))
 	_aug_row = HBoxContainer.new()
 	_aug_row.add_theme_constant_override("separation", 12)
 	_tree_box.add_child(_aug_row)

@@ -591,7 +591,7 @@ You harvested someone in your grip (their skull gave way). Tone: Flat, clinical,
 | | File (no extension) | Line |
 |---|---|---|
 |  | `extract-neutral-5404db` | Extracted. |
-|  | `extract-neutral-8f73bf` | Essence received. |
+|  | `extract-neutral-d2dad6` | Souls received. |
 |  | `extract-neutral-4f842b` | Clean. Efficient. |
 
 ## extract / cold
@@ -743,9 +743,9 @@ Aboard, after you return, when harvested 40. Unhurried; this is the handler tell
 | | File (no extension) | Line |
 |---|---|---|
 |  | `beat-who_you_were-656b7f` | You have stopped asking where you came from. We will tell you anyway. |
-|  | `beat-who_you_were-f4d77e` | You were one of them. Dying, in one of their white rooms, tubes in your arms, alone. |
-|  | `beat-who_you_were-8136d4` | We offered you this instead. You said yes. You do not remember saying yes. |
-|  | `beat-who_you_were-cb24cc` | Their enforcers have learned your shape. Break them, and the rest will kneel. |
+|  | `beat-who_you_were-97431b` | You were the first of us to cross. An explorer, the way their first walkers on Mars will be. |
+|  | `beat-who_you_were-b8a4ed` | The others came before you, unready. This world took them apart and sold the pieces. |
+|  | `beat-who_you_were-2fb0b1` | Their enforcers have learned your shape. Break them, and the rest will follow. |
 
 ## Story beat: defiance
 
@@ -754,8 +754,8 @@ Aboard, after you return, when spared 6, stage ['Guardian', 'Saviour']. Unhurrie
 | | File (no extension) | Line |
 |---|---|---|
 |  | `beat-defiance-e5761f` | You keep sparing them. You keep killing their killers. You think we do not notice. |
-|  | `beat-defiance-3c0852` | What we gave you, we can take back. You would be a dying thing in a white room again. |
-|  | `beat-defiance-d64f5d` | Think on that before you play the shepherd. |
+|  | `beat-defiance-62943e` | Mercy is not on offer, Reaper. Not from you. You are what you are. |
+|  | `beat-defiance-83fdf9` | Spare a hundred of them and you will still be the thing in every one of their nightmares. |
 
 ## Story beat: the_broadcasts
 

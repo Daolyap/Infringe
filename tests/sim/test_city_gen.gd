@@ -186,6 +186,6 @@ func test_coast_and_cultural_quarters() -> void:
 	check((types.call(g.chunk(8, -2)) as Dictionary).has("festoon"), "the curry mile strings lights")
 	var hb := g.chunk(17, 4)
 	check(hb["kind"] == "harbour" and (types.call(hb) as Dictionary).has("boat"), "boats in the harbour")
-	check(g.district_name(8, -2) == "The Curry Mile" and g.district_name(10, 5) == "Slackton Pier", "districts have names (%s, %s)" % [g.district_name(8, -2), g.district_name(10, 5)])
+	check(g.district_name(8, -2) == "The Curry Mile" and g.district_name(10, 5) == "Peyleofshire Pier", "districts have names (%s, %s)" % [g.district_name(8, -2), g.district_name(10, 5)])
 	var land := g.chunk(6, 3)
 	check((land.get("coast", []) as Array).has(1), "a block above the sea gets a sea wall on that side (%s)" % str(land.get("coast", [])))

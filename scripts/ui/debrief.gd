@@ -46,7 +46,7 @@ func show_result(st: ScenarioState, essence_got: int, essence_total: int) -> voi
 	var cs := get_tree().get_first_node_in_group("conscience") as Conscience
 	if cs:
 		lines += "\nResonance  %+.0f  ->  %+.0f  (%s)" % [st.corruption_start, cs.morality.value, cs.morality.stage()]
-	lines += "\n\n+%d essence   (%d held)" % [essence_got, essence_total]
+	lines += "\n\n+%d souls   (%d held)" % [essence_got, essence_total]
 	lines += "\nSeed %d" % st.seed_value
 	_stats.text = lines
 	var deb: Array = (st.def.get("debrief", {}) as Dictionary).get(st.state, [])

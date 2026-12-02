@@ -100,10 +100,10 @@ func _ready() -> void:
 			return "Aboard"
 		descend("", -1, true)
 		return "In the city")
-	DebugHook.button(self, "Ship", "Essence +500", func() -> String:
+	DebugHook.button(self, "Ship", "Souls +500", func() -> String:
 		essence += 500
 		save()
-		return "Essence %d" % essence)
+		return "Souls %d" % essence)
 	_bind.call_deferred()
 
 

@@ -22,7 +22,7 @@ const DEFS := {
 		"scale": {"strength.jab_j": 0.22, "strength.haymaker_j": 0.22, "strength.slam_j_per_mps": 0.2, "strength.throw_speed": 0.1}},
 	"quake": {"branch": "STRENGTH", "title": "Quake", "text": "Wider slams; takedowns hit harder.", "costs": [260, 520], "requires": ["hands"],
 		"scale": {"strength.slam_radius": 0.3, "clash.slam_j": 0.3}},
-	"harvester": {"branch": "STRENGTH", "title": "Harvester", "text": "More essence from every harvest.", "costs": [300, 600], "requires": ["quake"],
+	"harvester": {"branch": "STRENGTH", "title": "Harvester", "text": "More souls from every harvest.", "costs": [300, 600], "requires": ["quake"],
 		"scale": {"strength.harvest_essence": 0.35}},
 	"grasp": {"branch": "MIND", "title": "Wider Grasp", "text": "Telekinesis reaches further and holds more.", "costs": [180, 380, 700],
 		"scale": {"tk.reach": 0.15, "tk.max_items": 0.34, "tk.fling_speed": 0.12}},
