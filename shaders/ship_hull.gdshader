@@ -13,6 +13,9 @@ uniform float plate = 1.5;
 uniform vec3 centre = vec3(0.0);
 uniform float radius = 14.0;
 uniform float seam_share = 0.72;
+// Straight walls (the decks behind the bridge): plates run along the wall
+// instead of round the ship's axis.
+uniform bool box_map = false;
 
 varying vec3 wp;
 varying vec3 wn;
@@ -32,6 +35,9 @@ void fragment() {
 	vec2 uv;
 	if (abs(wn.y) > 0.6) {
 		uv = rel.xz;
+	} else if (box_map) {
+		vec3 t = normalize(cross(vec3(0.0, 1.0, 0.0), wn));
+		uv = vec2(dot(rel, t), rel.y);
 	} else {
 		uv = vec2(atan(rel.x, rel.z) * radius, rel.y);
 	}

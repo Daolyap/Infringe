@@ -355,6 +355,39 @@
 			"hostile": [
 				"You grow. We notice."
 			]
+		},
+		"deck_lab": {
+			"neutral": [
+				"They come apart in layers. Skin, fat, muscle, bone. We learned them the way they learned frogs.",
+				"Two of them, opened. Look at the heart. It worked very hard for very little."
+			],
+			"corrupt": [
+				"You are getting good at this part yourself."
+			]
+		},
+		"deck_hold": {
+			"neutral": [
+				"The crew sleep standing. They dream in the same language I do.",
+				"Do not wake them. They have watched you all day."
+			]
+		},
+		"deck_hangar": {
+			"neutral": [
+				"Your lander. When it flies it wears the shape of their own craft, so they never look twice.",
+				"The others came down in ships they could see. You know how that ended."
+			]
+		},
+		"deck_reliquary": {
+			"neutral": [
+				"These are for the ones who came before you. Bring them home, a piece at a time.",
+				"Six plinths. Every one of them is waiting for something they took."
+			]
+		},
+		"deck_core": {
+			"neutral": [
+				"The drive. It folded a galaxy to bring you here. Do not lean on the rail.",
+				"Listen to it. That is the only heartbeat on this ship that never slows."
+			]
 		}
 	}
 }

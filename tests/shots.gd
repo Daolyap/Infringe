@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash", "city_inside", "lineup", "city_voxel", "vox_people"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash", "city_inside", "lineup", "city_voxel", "vox_people", "ship_decks"]
 
 
 static func names() -> PackedStringArray:
@@ -768,6 +768,15 @@ static func build(scenario: String, root: Node) -> Callable:
 			# The left-hand tanks: dolphin, octopus, the nuke and its panel.
 			r.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(80.0)), ship.at(Vector3(-2.5, 0.1, -1.0)))
 			r.head.rotation.x = deg_to_rad(4.0)
+		elif scenario == "ship_decks":
+			# DECK=corridor|lab|hold|hangar|reliquary|core (ShipDecks).
+			var views := {
+				"corridor": [Vector3(0, 0.1, 14.6), 180.0, -2.0], "lab": [Vector3(-3.0, 0.1, 23.2), 60.0, -24.0], "slab": [Vector3(-5.9, 0.1, 24.5), 90.0, -60.0],
+				"hold": [Vector3(2.6, 0.1, 25.4), -110.0, -2.0], "hangar": [Vector3(-11.6, 0.1, 33.6), 70.0, -32.0],
+				"reliquary": [Vector3(2.8, 0.1, 37.6), -108.0, -6.0], "core": [Vector3(0, 0.1, 48.2), 180.0, -12.0], "door": [Vector3(0, 0.1, 2.5), 180.0, 2.0]}
+			var v: Array = views.get(OS.get_environment("DECK"), views["corridor"])
+			r.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(float(v[1]))), ship.at(v[0]))
+			r.head.rotation.x = deg_to_rad(float(v[2]))
 		elif scenario == "ship_dog":
 			# The right-hand tanks: the person, the dog, the unknown species.
 			r.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(-80.0)), ship.at(Vector3(2.5, 0.1, -1.0)))

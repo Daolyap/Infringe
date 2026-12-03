@@ -308,43 +308,55 @@ static func _robe_mesh() -> ArrayMesh:
 
 
 func _crew_build() -> void:
-	var robe := _robe_mesh()
-	var cloth := StandardMaterial3D.new()
-	cloth.albedo_color = Color(0.13, 0.08, 0.2)
-	cloth.roughness = 0.85
-	cloth.rim_enabled = true
-	cloth.rim = 0.35
-	var eye := BoxMesh.new()
-	eye.size = Vector3(0.09, 0.03, 0.02)
-	var seam := BoxMesh.new()
-	seam.size = Vector3(0.03, 1.3, 0.02)
 	for i in CREW_N:
-		var root := Node3D.new()
+		var root := attendant(ship, Mothership.CRIMSON if i == 0 else Mothership.TEAL)
 		root.name = "Attendant%d" % i
 		add_child(root)
-		var body := MeshInstance3D.new()
-		body.mesh = robe
-		body.material_override = cloth
-		root.add_child(body)
-		var em := ship._emissive(Mothership.CRIMSON if i == 0 else Mothership.TEAL, 6.0)
-		for sx: float in [-0.07, 0.07]:
-			var e := MeshInstance3D.new()
-			e.mesh = eye
-			e.material_override = em
-			e.position = Vector3(sx, 1.93, 0.47)
-			e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(e)
-		var s := MeshInstance3D.new()
-		s.mesh = seam
-		s.material_override = ship._emissive(Mothership.VIOLET, 2.0)
-		s.position = Vector3(0, 0.75, 0.42)
-		s.rotation.x = -0.08
-		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(s)
 		var stops := _crew_stops()
 		var p: Vector3 = stops[(i * 3) % stops.size()]
 		root.position = p
 		_crew.append([root, p, p, 1.0, 1.0, _rng.randf_range(1.0, 4.0)])
+
+
+static var _robe: ArrayMesh
+static var _cloth: StandardMaterial3D
+
+
+## A robed attendant (hood, two glowing eyes, a seam of light down the
+## front), standing at its own origin facing +Z.
+static func attendant(p_ship: Mothership, eyes: Color) -> Node3D:
+	if _robe == null:
+		_robe = _robe_mesh()
+		_cloth = StandardMaterial3D.new()
+		_cloth.albedo_color = Color(0.13, 0.08, 0.2)
+		_cloth.roughness = 0.85
+		_cloth.rim_enabled = true
+		_cloth.rim = 0.35
+	var eye := BoxMesh.new()
+	eye.size = Vector3(0.09, 0.03, 0.02)
+	var seam := BoxMesh.new()
+	seam.size = Vector3(0.03, 1.3, 0.02)
+	var root := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = _robe
+	body.material_override = _cloth
+	root.add_child(body)
+	var em := p_ship._emissive(eyes, 6.0)
+	for sx: float in [-0.07, 0.07]:
+		var e := MeshInstance3D.new()
+		e.mesh = eye
+		e.material_override = em
+		e.position = Vector3(sx, 1.93, 0.47)
+		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(e)
+	var s := MeshInstance3D.new()
+	s.mesh = seam
+	s.material_override = p_ship._emissive(Mothership.VIOLET, 2.0)
+	s.position = Vector3(0, 0.75, 0.42)
+	s.rotation.x = -0.08
+	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(s)
+	return root
 
 
 ## Where the crew go: the window consoles, the tanks, the table's edge, the

@@ -26,12 +26,15 @@ const TANK_R := 11.6
 const TEAL := Color(0.3, 1.0, 0.85)
 const VIOLET := Color(0.62, 0.4, 1.0)
 const CRIMSON := Color(1.0, 0.25, 0.3)
+## Half the arc (rad) of the wall left open at +Z for the decks' corridor.
+const DOOR_HALF := 0.1
 
 var env: Environment
 var pad_beam: Beam
 var specimens: Array[Ragdoll] = []
 var specimens_node: ShipSpecimens
 var nuke_pad: NukePad
+var decks: ShipDecks
 var _hull: ShaderMaterial
 var _holo: ShaderMaterial
 var _eye: Node3D
@@ -90,6 +93,9 @@ func _ready() -> void:
 	var detail := ShipDetail.new()
 	detail.name = "Detail"
 	add_child(detail)
+	decks = ShipDecks.new()
+	decks.name = "Decks"
+	add_child(decks)
 
 
 ## World position of a point given in ship space.
@@ -241,6 +247,12 @@ func _walls() -> void:
 		var out := Vector3(sin(a), 0, cos(a))
 		var window := absf(wrapf(a - PI, -PI, PI)) < WINDOW_HALF
 		var lean := Basis(Vector3.RIGHT, deg_to_rad(-6.0))
+		var ra := i * step
+		var rout := Vector3(sin(ra), 0, cos(ra))
+		if absf(wrapf(ra, -PI, PI)) > 0.01:
+			ribs.append(Transform3D(Basis(Vector3.UP, ra) * Basis(Vector3.RIGHT, deg_to_rad(-6.0)), rout * (R - 0.05) + Vector3.UP * (WALL_H * 0.5)))
+		if absf(wrapf(a, -PI, PI)) < DOOR_HALF:
+			continue  # the door to the decks (ShipDecks), behind the pad
 		if window:
 			var pb := face * lean
 			panes.append(Transform3D(pb, out * (R + 0.1) + Vector3.UP * (1.2 + (WALL_H - 2.4) * 0.5)))
@@ -252,9 +264,6 @@ func _walls() -> void:
 			var pb2 := face * lean
 			panels.append(Transform3D(pb2, out * (R + 0.3) + Vector3.UP * WALL_H * 0.5))
 			_box_shape(Vector3(panel.size.x, WALL_H, 0.6), Transform3D(face, out * (R + 0.3) + Vector3.UP * WALL_H * 0.5))
-		var ra := i * step
-		var rout := Vector3(sin(ra), 0, cos(ra))
-		ribs.append(Transform3D(Basis(Vector3.UP, ra) * Basis(Vector3.RIGHT, deg_to_rad(-6.0)), rout * (R - 0.05) + Vector3.UP * (WALL_H * 0.5)))
 	_multi(panel, panels, _hull)
 	_multi(rib, ribs, _hull)
 	var gm := StandardMaterial3D.new()
@@ -755,6 +764,8 @@ func _readouts_step(dt: float) -> void:
 ## Hum on while you're aboard.
 func set_active(on: bool) -> void:
 	visible = on
+	if decks:
+		decks.set_active(on)
 	if _hum:
 		if on and not _hum.playing:
 			_hum.play()
