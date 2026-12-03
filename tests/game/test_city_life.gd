@@ -72,12 +72,14 @@ func test_people_talk_in_knots() -> void:
 	note("spawned %d, chatting %d, facing in %d" % [n, chatting, facing])
 	check(n >= 2 and chatting >= 2, "a knot of people stands talking")
 	check(facing >= 2, "facing each other")
-	# A scare breaks it up.
-	for c in main.get_tree().get_nodes_in_group("civilians"):
+	# A scare breaks it up (those who heard it: shopkeepers keep arriving
+	# as rooms nearby are furnished).
+	var heard: Array = main.get_tree().get_nodes_in_group("civilians")
+	for c in heard:
 		(c as Civilian).alarm(City.START, 0.0)
 	await ticks(5)
 	var still := 0
-	for c in main.get_tree().get_nodes_in_group("civilians"):
-		if (c as Civilian).activity != "":
+	for c in heard:
+		if is_instance_valid(c) and (c as Civilian).activity != "":
 			still += 1
 	check(still == 0, "and scatters when something happens")

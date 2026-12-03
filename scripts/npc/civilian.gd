@@ -45,6 +45,17 @@ var _terrified := false
 var _reaction_t := 0.0
 var _dive_dir := Vector3.ZERO
 var _mourn_at := Vector3.INF
+## Indoors (Interior): the room they're in, whether they work there; when
+## it goes wrong they follow `_path` (Interior.plan) out of the door or to a
+## hiding place, and crouch there (`_hiding`) until it's quiet.
+var indoor: Interior
+var room_i := -1
+var is_staff := false
+var _path: Array = []
+var _plan := ""
+var _spot := -1
+var _hiding := false
+var _hid_t := 0.0
 
 
 static func spawn(parent: Node, variant: String, xf: Transform3D) -> Civilian:
@@ -133,6 +144,12 @@ func alarm(at: Vector3, delay: float) -> void:
 		_will_hide = anim_role == "civilian" and _rng.randf() < Tuning.number("crowd.hide_chance", 0.5)
 		_shelter = Vector3.INF
 		_flee_axis = Vector3.ZERO
+		if is_instance_valid(indoor) and anim_role == "civilian":
+			# Indoors: duck behind the counter or make for the door.
+			reaction = ""
+			cowering = 0.0
+			_start_indoor(indoor.plan(room_i, ragdoll.home.origin, at, is_staff, _rng))
+			return
 		# Some freeze: crouched, hands to their head, before they find their legs.
 		var dist := ragdoll.home.origin.distance_to(at)
 		var close := dist < Tuning.number("crowd.cower_near_m", 8.0)
@@ -578,6 +595,9 @@ func _panic(dt: float) -> void:
 		_walk(Vector3.ZERO, 0.0, dt)
 		return
 	_panic_t += dt
+	if _plan != "":
+		_indoor_step(dt)
+		return
 	var me := ragdoll.home.origin
 	_track_threat(dt)
 	var away := me - threat
@@ -595,6 +615,15 @@ func _panic(dt: float) -> void:
 		var to := _shelter - me
 		to.y = 0.0
 		if to.length() < 0.9:
+			# A room behind the door: in, and hide there; else out of the story.
+			var found := Interior.room_at_door(get_tree(), _shelter)
+			if not found.is_empty():
+				indoor = found[0]
+				room_i = found[1]
+				set_meta("indoors", true)
+				_shelter = Vector3.INF
+				_start_indoor((found[0] as Interior).plan_from_door(room_i, threat))
+				return
 			_hide()
 			return
 		_walk(_slide(to.normalized(), me), _run_speed, dt)
@@ -675,6 +704,81 @@ func _slide(dir: Vector3, me: Vector3) -> Vector3:
 	n.y = 0.0
 	var along := dir - n * dir.dot(n)
 	return (along.normalized() if along.length() > 0.1 else n.cross(Vector3.UP)).normalized()
+
+
+func _start_indoor(p: Dictionary) -> void:
+	if p.is_empty():
+		return
+	_plan = p["mode"]
+	_path = (p["path"] as Array).duplicate()
+	_spot = int(p.get("spot", -1))
+	_hiding = false
+	if anim:
+		anim.set_locomotion(_base_set())
+
+
+## Following the plan: run the path, then crouch out of sight (hide) or
+## carry on fleeing down the street (out). Cornered where they hide, some
+## bolt for the door; when it has been quiet a while they stand again.
+func _indoor_step(dt: float) -> void:
+	var me := ragdoll.home.origin
+	if not _path.is_empty():
+		var to: Vector3 = (_path[0] as Vector3) - me
+		to.y = 0.0
+		if to.length() < 0.3:
+			_path.pop_front()
+		else:
+			_walk(to.normalized(), minf(_run_speed, Tuning.number("interior.run_speed", 3.6)), dt)
+		return
+	if _plan == "out":
+		# Out on the pavement: an ordinary runner now.
+		_plan = ""
+		_leave_room()
+		return
+	var face := threat - me
+	face.y = 0.0
+	if not _hiding:
+		_hiding = true
+		_hid_t = 0.0
+		if anim:
+			anim.set_locomotion("crouch")
+	_hid_t += dt
+	_walk(Vector3.ZERO, 0.0, dt, face)
+	var pd := _player_dist()
+	if pd < Tuning.number("interior.cornered_m", 1.8) and not is_staff and is_instance_valid(indoor) \
+			and _rng.randf() < dt * Tuning.number("interior.bolt_per_s", 1.5):
+		# Found: scream and run for the door.
+		Voices.scream(ragdoll)
+		indoor.release(room_i, _spot)
+		_spot = -1
+		var r: Dictionary = indoor.rooms[room_i]
+		var ex_in: Vector2 = r["exit_in"]
+		var ex_out: Vector2 = r["exit_out"]
+		_start_indoor({"mode": "out", "path": [indoor._p(ex_in.x, ex_in.y, 0.0), indoor._p(ex_out.x, ex_out.y, 0.0)]})
+		return
+	if pd > Tuning.number("interior.calm_m", 25.0) and _hid_t > Tuning.number("interior.calm_s", 15.0):
+		# Quiet again: up, and stay put looking about.
+		state = "calm"
+		_plan = ""
+		_hiding = false
+		if is_instance_valid(indoor):
+			indoor.release(room_i, _spot)
+		_spot = -1
+		if anim:
+			anim.set_locomotion(_base_set())
+		set_activity("look", 99999.0, me + ragdoll.home.basis.z)
+
+
+func _leave_room() -> void:
+	if is_instance_valid(indoor):
+		indoor.release(room_i, _spot)
+	indoor = null
+	room_i = -1
+	_spot = -1
+	_hiding = false
+	remove_meta("indoors")
+	_flee_axis = Vector3.ZERO
+	_will_hide = false  # out of one shop: not straight into the next
 
 
 ## Into the shop and out of the story (City keeps the street peopled).

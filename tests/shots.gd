@@ -383,11 +383,12 @@ static func build(scenario: String, root: Node) -> Callable:
 					continue
 				for rr9: Dictionary in cb9.interior.rooms:
 					var d9 := cb9.global_position.distance_to(City.START)
-					if str(rr9["cat"]) == want9 and d9 < bd9:
+					if (str(rr9["cat"]) == want9 or str(rr9["type"]) == want9) and d9 < bd9:
 						bd9 = d9
 						best9 = cb9.interior
 						room9 = rr9
 			if best9:
+				best9.ensure_built()
 				var mt9 := (float(room9["a"]) + float(room9["b"])) * 0.5
 				var out9 := OS.get_environment("OUTSIDE") != ""
 				var stand9 := best9._p(float(room9["door"]), float(room9["f1"]) + (2.5 if out9 else -0.6), 0.2)
@@ -396,6 +397,19 @@ static func build(scenario: String, root: Node) -> Callable:
 				r.look_at_from_position(stand9 + Vector3.UP * 0.0, Vector3(look9.x, stand9.y, look9.z))
 				r.head.rotation.x = deg_to_rad(-6.0)
 				print("inside: %s (%s) at %s" % [room9["name"], room9["type"], str(stand9)])
+				if OS.get_environment("PANIC") != "":
+					# PANIC=1: you burst in; they hide (behind the counter, under tables).
+					var done9 := [false]
+					var it9 := best9
+					return func(t: float) -> void:
+						if t > 0.6 and not done9[0]:
+							done9[0] = true
+							for w9: WeakRef in it9._people:
+								var rg9 := w9.get_ref() as Ragdoll
+								if rg9 and is_instance_valid(rg9):
+									for c9 in rg9.get_children():
+										if c9 is Civilian:
+											(c9 as Civilian).alarm(r.global_position, 0.0)
 			else:
 				print("inside: none of kind ", want9)
 		if scenario == "city_clash":

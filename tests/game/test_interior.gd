@@ -32,6 +32,7 @@ func test_walk_into_a_pub() -> void:
 	check(rooms >= 3, "some shops are open to walk into")
 	if best == null:
 		return
+	best.ensure_built()
 	# Stand on the pavement 2 m out from the door and walk in.
 	var pl := main.player
 	var door := best._p(float(room["door"]), float(room["f1"]) + 2.4, 0.3)

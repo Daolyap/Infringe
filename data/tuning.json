@@ -735,7 +735,14 @@
 		"far_m": 120.0
 	},
 	"interior": {
-		"_doc": "Walk-in rooms: fill = how much each surface lights itself (the ceiling panels' even light), no point lights.",
-		"fill": 0.35
+		"_doc": "Walk-in rooms: fill = how much each surface lights itself (the ceiling panels' even light), no point lights; a room is hollowed and furnished only when you come within build_m (one a frame). Panic indoors: out_chance of a customer running out of the door (when the danger isn't at the door or inside), run_speed indoors, cornered_m / bolt_per_s: found hiding, they bolt; calm_m / calm_s: quiet that long, they stand again.",
+		"fill": 0.35,
+		"build_m": 90.0,
+		"out_chance": 0.6,
+		"run_speed": 3.6,
+		"cornered_m": 1.8,
+		"bolt_per_s": 1.5,
+		"calm_m": 25.0,
+		"calm_s": 15.0
 	}
 }

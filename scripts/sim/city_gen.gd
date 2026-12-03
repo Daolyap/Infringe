@@ -122,7 +122,7 @@ func chunk(cx: int, cz: int) -> Dictionary:
 			continue
 		for sh: Dictionary in b.get("shops", []):
 			var cat: String = INSIDE.get(str(sh["type"]), "")
-			if cat != "" and float(sh["w"]) >= 4.0 and ir.chance(0.3 if cat in ["bar", "takeaway"] else 0.15):
+			if cat != "" and float(sh["w"]) >= 4.0 and ir.chance(INSIDE_SHARE.get(cat, 0.6)):
 				sh["inside"] = true
 	# Edges that face the sea get a sea wall and railings (CityChunk).
 	if use_plan and kind != "sea":
@@ -386,11 +386,17 @@ const INSIDE := {
 	"pizza": "takeaway", "jerk": "takeaway", "patty": "takeaway", "dimsum": "takeaway", "icecream": "takeaway",
 	"bakery": "takeaway", "bubbletea": "takeaway",
 	"cafe": "cafe", "bistro": "cafe", "deli": "cafe",
-	"corner": "shop", "bossman": "shop", "pound": "shop", "charity": "shop", "grocer": "shop", "asiamart": "shop",
-	"chemist": "shop", "vintage": "shop", "records": "shop", "rock": "shop", "sweets": "shop", "phone": "shop",
+	"corner": "shop", "bossman": "shop", "pound": "shop", "grocer": "shop", "asiamart": "shop", "halal": "shop",
+	"chemist": "shop", "sweets": "shop", "supermarket": "shop",
+	"charity": "rails", "vintage": "rails", "rock": "rails", "sari": "rails", "surf": "rails", "records": "rails",
+	"phone": "counter", "vape": "counter", "pawn": "counter", "print": "counter", "herbal": "counter", "antiques": "counter",
+	"estate": "office", "bnb": "office", "florist": "florist",
 	"bookies": "bookies", "launderette": "launderette", "barber": "barber", "braids": "barber", "nails": "barber",
 	"tattoo": "barber", "arcade": "arcade", "karaoke": "arcade",
 }
+## How many shops of a room kind are open to walk in (owner: "most shops
+## are just plain walls"). The rest are too narrow (< 4 m) or shuttered.
+const INSIDE_SHARE := {"bar": 0.9, "takeaway": 0.85, "cafe": 0.8, "shop": 0.75}
 ## Blocks with no roads round them (water to the horizon).
 const ROADLESS := ["sea"]
 ## Off for generators that want the old random districts (some tests).

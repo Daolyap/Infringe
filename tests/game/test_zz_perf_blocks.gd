@@ -28,6 +28,38 @@ func test_block_build_cost() -> void:
 	check(n > 0, "built")
 
 
+## A walk-in room hollowed and furnished on approach (one a frame).
+func test_interior_build_cost() -> void:
+	if OS.get_environment("PERF_BLOCKS") == "":
+		return
+	var city := City.new()
+	city.streaming = false
+	world().add_child(city)
+	await ticks(2)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var c := CityGen.coord_of(City.START) + Vector2i(dx, dz)
+			if not City.reserved(c) and not city.chunks.has(c):
+				city.call("_build", c)
+	var times: Array[float] = []
+	var rooms := 0
+	for n in tree.get_nodes_in_group("interiors"):
+		var it := n as Interior
+		if it.built:
+			continue
+		var t := Time.get_ticks_usec()
+		it.ensure_built()
+		times.append((Time.get_ticks_usec() - t) / 1000.0)
+		rooms += it.rooms.size()
+	times.sort()
+	if times.is_empty():
+		check(false, "interiors to build")
+		return
+	note("%d buildings, %d rooms: median %.1f, p95 %.1f, worst %.1f ms" % [times.size(), rooms, times[times.size() / 2],
+		times[int(times.size() * 0.95)], times[-1]])
+	check(true, "measured")
+
+
 func test_staged_block_build_slices() -> void:
 	if OS.get_environment("PERF_BLOCKS") == "":
 		return
