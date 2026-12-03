@@ -241,7 +241,20 @@ fn build(w: &mut World, rng: &mut Rng, x0: i32, bw: i32, storeys: i32, ground: i
             }
         }
         let floor = fy1 - if s > 0 { slab } else { 0 };
+        // Whatever furnishing adds is a prop (people walk in front of it).
+        let (ax, ay, bx, by) = (x0 + wt, fy0 + slab, x1 - wt, floor);
+        let before: Vec<u8> = (ay..by).flat_map(|y| (ax..bx).map(move |x| (x, y))).map(|(x, y)| w.get(x, y) as u8).collect();
         furnish(w, rng, x0 + wt + 6, x1 - wt - 6, floor, s, style);
+        let mut k = 0;
+        for y in ay..by {
+            for x in ax..bx {
+                if before[k] == 0 && w.get(x, y) != Mat::Air {
+                    let i = w.idx(x as usize, y as usize);
+                    w.flags[i] |= super::world::F_PROP;
+                }
+                k += 1;
+            }
+        }
     }
     // Roof.
     match style {

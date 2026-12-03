@@ -22,6 +22,8 @@ const KEEP: u8 = 3;
 pub const F_BURN: u8 = 1;
 /// Cell belongs to a rigid body stamped into the grid this tick.
 pub const F_BODY: u8 = 2;
+/// Furniture: people walk in front of it (bodies and debris still hit it).
+pub const F_PROP: u8 = 4;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Particle {

@@ -2,48 +2,65 @@
 //! game is checked by eye in the cloud. `infringe --shot <name> [--ticks N]
 //! [--out file.png] [--scale k] [--seed s]`.
 
-use crate::render::{draw_player, render, View};
+use crate::render::{draw_people, draw_player, render, View};
+use crate::sim::game::Game;
 use crate::sim::player::{Input, Player};
-use crate::sim::worldgen::{street, Street};
-use crate::sim::world::World;
+#[allow(unused_imports)]
+use crate::sim::people::State;
 
 pub const VIEW_W: usize = 640;
 pub const VIEW_H: usize = 360;
 
 pub struct Shot {
-    pub world: World,
-    pub street: Street,
+    pub g: Game,
     pub cam: (f32, f32),
-    pub player: Option<Player>,
+    /// Scripted shots drive the player; others leave it standing off-screen.
+    pub scripted: bool,
 }
 
 pub fn setup(name: &str, seed: u64) -> Shot {
-    let (world, street) = street(seed, 2400, 800);
-    let b = street.buildings.first().map(|b| (b.x0, b.top)).unwrap_or((0, 0));
-    let cam = (b.0 as f32 - 60.0, street.ground as f32 - VIEW_H as f32 + 40.0);
-    let mut s = Shot { world, street, cam, player: None };
+    let g = Game::new(seed, 2400, 800);
+    let b = g.street.buildings.first().map(|b| (b.x0, b.top)).unwrap_or((0, 0));
+    let cam = (b.0 as f32 - 60.0, g.street.ground as f32 - VIEW_H as f32 + 40.0);
+    let mut s = Shot { g, cam, scripted: false };
     match name {
         "street" => {}
         "wide" => {}
         "blast" => {
             // A blow into the first building's side wall, then a few in.
-            let b = s.street.buildings[0].clone();
-            let y = s.street.ground as f32 - 40.0;
-            s.world.damage(b.x0 as f32 + 4.0, y, 22.0, 600.0, (500.0, -150.0));
-            s.world.damage(b.x0 as f32 + 60.0, y - 80.0, 18.0, 400.0, (300.0, -200.0));
-            s.world.blood_spray(b.x0 as f32 + 40.0, y, 300.0, -200.0, 300, 80.0);
+            let b = s.g.street.buildings[0].clone();
+            let y = s.g.street.ground as f32 - 40.0;
+            s.g.world.damage(b.x0 as f32 + 4.0, y, 22.0, 600.0, (500.0, -150.0));
+            s.g.world.damage(b.x0 as f32 + 60.0, y - 80.0, 18.0, 400.0, (300.0, -200.0));
+            s.g.world.blood_spray(b.x0 as f32 + 40.0, y, 300.0, -200.0, 300, 80.0);
         }
         "punch" | "fly" | "slam" => {
-            let b = s.street.buildings[0].clone();
-            let mut p = Player::new(b.x0 as f32 - 40.0, s.street.ground as f32 - 1.0);
+            let b = s.g.street.buildings[0].clone();
+            let mut p = Player::new(b.x0 as f32 - 40.0, s.g.street.ground as f32 - 1.0);
             if name == "slam" {
                 p.x = b.x0 as f32 - 120.0;
             }
-            s.player = Some(p);
+            s.g.player = p;
+            s.scripted = true;
+        }
+        "gore" => {
+            // A knot of people on the pavement: a haymaker into them.
+            let y = s.g.street.ground as f32 - 0.001;
+            let x0 = s.g.street.buildings[0].x0 as f32 - 120.0;
+            for k in 0..5 {
+                s.g.people.spawn(x0 + 12.0 * k as f32, y);
+            }
+            // They stand still talking (no walking for this shot).
+            for p in s.g.people.list.iter_mut().rev().take(5) {
+                p.walk_speed = 0.0;
+                p.facing = -1.0;
+            }
+            s.g.player = Player::new(x0 - 20.0, y);
+            s.scripted = true;
         }
         "fire" => {
-            let b = s.street.buildings[0].clone();
-            s.world.ignite(b.x0 + 40, s.street.ground - 10, 6);
+            let b = s.g.street.buildings[0].clone();
+            s.g.world.ignite(b.x0 + 40, s.g.street.ground - 10, 6);
         }
         _ => panic!("unknown shot {name}"),
     }
@@ -54,22 +71,22 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32, seed: u64) {
     let mut s = setup(name, seed);
     let t0 = std::time::Instant::now();
     for k in 0..ticks {
-        if let Some(p) = s.player.as_mut() {
-            let inp = script(name, k as f32 / 60.0);
-            p.step(&mut s.world, &inp);
+        let inp = if s.scripted { script(name, k as f32 / 60.0) } else { Input::default() };
+        s.g.step(&inp);
+        if s.scripted {
+            let p = &s.g.player;
             s.cam = (p.x - VIEW_W as f32 * 0.5, p.y - VIEW_H as f32 * 0.62);
         }
-        s.world.step();
     }
     let dt = t0.elapsed().as_secs_f64() * 1000.0 / ticks.max(1) as f64;
     let (vw, vh) = if name == "wide" { (2400, 800) } else { (VIEW_W, VIEW_H) };
     let cam = if name == "wide" { (0.0, 0.0) } else { s.cam };
+    let cam = (cam.0.clamp(0.0, (s.g.world.w - vw) as f32), cam.1.clamp(0.0, (s.g.world.h - vh) as f32));
     let mut buf = vec![0u8; vw * vh * 4];
     let view = View { x: cam.0, y: cam.1, w: vw, h: vh };
-    render(&s.world, &view, s.street.ground, &mut buf);
-    if let Some(p) = &s.player {
-        draw_player(p, &view, &mut buf, ticks as f32 / 60.0);
-    }
+    render(&s.g.world, &view, s.g.street.ground, &mut buf);
+    draw_people(&s.g.people, &view, &mut buf);
+    draw_player(&s.g.player, &view, &mut buf, ticks as f32 / 60.0);
     let img = image::RgbaImage::from_raw(vw as u32, vh as u32, buf).unwrap();
     let img = if scale > 1 {
         image::imageops::resize(&img, vw as u32 * scale, vh as u32 * scale, image::imageops::FilterType::Nearest)
@@ -79,9 +96,10 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32, seed: u64) {
     img.save(out).unwrap();
     println!(
         "shot: {name} {ticks} ticks ({dt:.2} ms/tick, {} particles, {} active chunks) -> {out}",
-        s.world.particles.len(),
-        s.world.active_chunks()
+        s.g.world.particles.len(),
+        s.g.world.active_chunks()
     );
+    println!("people {} alive {} kills {}", s.g.people.list.len(), s.g.people.alive_count(), s.g.kills);
 }
 
 /// Scripted input for the player shots, by time in seconds.
@@ -99,6 +117,12 @@ fn script(name: &str, t: f32) -> Input {
             } else if t < 2.8 {
                 i.punch = true;
                 i.aim = (1.0, -0.6);
+            }
+        }
+        // Wind up a haymaker and let it go into the crowd, then a slam.
+        "gore" => {
+            if t > 0.1 && t < 0.85 {
+                i.punch = true;
             }
         }
         // Up, then boost sideways through the building's storeys.
@@ -136,14 +160,13 @@ fn boosting_flight_carves_through_the_first_building() {
     let mut s = setup("fly", 1);
     for k in 0..90 {
         let inp = script("fly", k as f32 / 60.0);
-        s.player.as_mut().unwrap().step(&mut s.world, &inp);
-        s.world.step();
+        s.g.step(&inp);
     }
-    let p = s.player.as_ref().unwrap();
+    let p = &s.g.player;
     let mut seen = std::collections::BTreeMap::new();
     for y in (p.y as i32 - 47)..(p.y as i32 + 1) {
         for x in (p.x as i32 - 8)..(p.x as i32 + 10) {
-            *seen.entry(format!("{:?}", s.world.get(x, y))).or_insert(0) += 1;
+            *seen.entry(format!("{:?}", s.g.world.get(x, y))).or_insert(0) += 1;
         }
     }
     assert!(p.x > 300.0, "through it (x {}, around: {:?})", p.x, seen);

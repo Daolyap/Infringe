@@ -272,3 +272,126 @@ pub fn draw_player(p: &crate::sim::player::Player, view: &View, out: &mut [u8], 
         rect(out, view, hand.0 as i32 - 3, hand.1 as i32 - 3, hand.0 as i32 + 3, hand.1 as i32 + 3, [120, 255, 230]);
     }
 }
+
+fn shade(c: [u8; 3], k: f32) -> [u8; 3] {
+    [(c[0] as f32 * k).min(255.0) as u8, (c[1] as f32 * k).min(255.0) as u8, (c[2] as f32 * k).min(255.0) as u8]
+}
+
+fn bloody(c: [u8; 3], soak: f32) -> [u8; 3] {
+    let b = [110.0, 10.0, 14.0];
+    [
+        (c[0] as f32 + (b[0] - c[0] as f32) * soak) as u8,
+        (c[1] as f32 + (b[1] - c[1] as f32) * soak) as u8,
+        (c[2] as f32 + (b[2] - c[2] as f32) * soak) as u8,
+    ]
+}
+
+/// People: far limbs darker behind, torso, near limbs, head; torn ends red
+/// with a bone stub; clothes darken with blood.
+pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [u8]) {
+    use crate::sim::people::*;
+    for p in &people.list {
+        let (cx, cy) = p.centre();
+        if cx < view.x - 60.0 || cx > view.x + view.w as f32 + 60.0 || cy < view.y - 60.0 || cy > view.y + view.h as f32 + 60.0 {
+            continue;
+        }
+        let soak = p.soaked * 0.7;
+        let look = &p.look;
+        let colour = |part: Part| -> [u8; 3] {
+            match part {
+                Part::Head | Part::Neck | Part::Forearm => look.skin,
+                Part::Torso | Part::Belly | Part::UpperArm => bloody(look.top, soak),
+                Part::Thigh | Part::Shin => bloody(look.legs, soak * 0.6),
+            }
+        };
+        // Which side is near: the one facing you (left limbs when facing right).
+        let near_left = p.facing > 0.0;
+        let far = |i: usize| -> bool {
+            let left = matches!(i, 3 | 4 | 7 | 8);
+            let right = matches!(i, 5 | 6 | 9 | 10);
+            (left && !near_left) || (right && near_left)
+        };
+        let order: [usize; 11] = [3, 4, 5, 6, 7, 8, 9, 10, 2, 1, 0];
+        for pass in 0..3 {
+            for &i in order.iter() {
+                if p.gone[i] {
+                    continue;
+                }
+                let is_far = far(i);
+                let limb_bone = (3..11).contains(&i);
+                let draw_now = match pass {
+                    0 => limb_bone && is_far,
+                    1 => !limb_bone,
+                    _ => limb_bone && !is_far,
+                };
+                if !draw_now {
+                    continue;
+                }
+                let part = BONES[i].2;
+                let (a, b) = p.ends[i];
+                let (pa, pb) = (p.pts[a], p.pts[b]);
+                let mut c = colour(part);
+                if is_far {
+                    c = shade(c, 0.72);
+                }
+                let r = part.radius();
+                if part == Part::Head {
+                    // A head: rounded block, hair on top, an eye.
+                    let (hx, hy) = (pa.x as i32, pa.y as i32);
+                    rect(out, view, hx - 3, hy - 4, hx + 4, hy + 4, c);
+                    rect(out, view, hx - 4, hy - 3, hx + 5, hy + 3, c);
+                    if !look.bald {
+                        rect(out, view, hx - 4, hy - 5, hx + 5, hy - 2, look.hair);
+                    }
+                    let ex = if p.facing > 0.0 { hx + 2 } else { hx - 2 };
+                    let eye = if p.alive { [30, 24, 24] } else { [140, 120, 120] };
+                    rect(out, view, ex, hy - 1, ex + 1, hy, eye);
+                    if !p.alive {
+                        rect(out, view, hx - 1, hy + 2, hx + 2, hy + 3, [90, 20, 20]);
+                    }
+                    continue;
+                }
+                if part == Part::Torso {
+                    // Torso as a thick column, the shoulders a touch wider.
+                    limb(out, view, (pa.x, pa.y), (pb.x, pb.y), 3, c);
+                    limb(out, view, (pa.x, pa.y - 4.0), (pa.x, pa.y + 2.0), 4, c);
+                } else {
+                    limb(out, view, (pa.x, pa.y), (pb.x, pb.y), r.min(2) - if matches!(part, Part::Forearm | Part::Neck) { 1 } else { 0 }, c);
+                }
+                // Hands and shoes.
+                if part == Part::Forearm {
+                    rect(out, view, pb.x as i32 - 1, pb.y as i32 - 1, pb.x as i32 + 2, pb.y as i32 + 2, look.skin);
+                }
+                if part == Part::Shin {
+                    let fx = if p.facing > 0.0 { 0 } else { -3 };
+                    rect(out, view, pb.x as i32 - 1 + fx, pb.y as i32 - 2, pb.x as i32 + 3 + fx, pb.y as i32 + 1, shade(look.shoes, if is_far { 0.72 } else { 1.0 }));
+                }
+            }
+        }
+        // Torn ends: raw meat round a white bone.
+        for (i, cut) in p.cut.iter().enumerate() {
+            if !*cut || p.gone[i] {
+                continue;
+            }
+            let (a, b) = p.ends[i];
+            let base = BONES[i].0;
+            for pt in [a, base] {
+                let q = p.pts[pt];
+                rect(out, view, q.x as i32 - 2, q.y as i32 - 2, q.x as i32 + 2, q.y as i32 + 2, [150, 24, 30]);
+                rect(out, view, q.x as i32 - 1, q.y as i32 - 1, q.x as i32 + 1, q.y as i32 + 1, [226, 214, 196]);
+            }
+            let _ = b;
+        }
+        for (i, g) in p.gone.iter().enumerate() {
+            if !*g {
+                continue;
+            }
+            let (a, b) = p.ends[i];
+            for pt in [a, b] {
+                let q = p.pts[pt];
+                rect(out, view, q.x as i32 - 2, q.y as i32 - 2, q.x as i32 + 3, q.y as i32 + 3, [120, 14, 20]);
+                rect(out, view, q.x as i32, q.y as i32 - 1, q.x as i32 + 1, q.y as i32 + 1, [220, 206, 186]);
+            }
+        }
+    }
+}
