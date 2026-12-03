@@ -92,12 +92,28 @@ The timed run's file now gives script times **per physics tick**. It also lists 
   - F2 > hud: `scale`, `gain`, `wet`, `sway`.
 - **The terminal:** E at the holo-table. It's drawn at your screen's own resolution now, fills more of the view, and its glass is darker.
 
+### Also new since you went to bed (your order: performance, the ship, then destruction)
+- **The ship as a place.** On the ship, walk past the beam pad to the door at the back of the bridge. A corridor leads to:
+  - **the specimen lab** (left): two opened bodies on slabs under surgical arms and a red scan, organs in jars, and a turning hologram;
+  - **the crew hold** (right): sleep pods, some occupied;
+  - **the hangar gallery** (left): look down through the glass at your lander;
+  - **the reliquary** (right): six empty plinths for your lost peers' remains (the story's personal goal);
+  - **the drive core** at the end: a catwalk round the shaft, with the core turning in its rings.
+
+  Robed crew walk between the rooms. J-RV7XBH remarks once on each room the first time you walk in each visit. These are new lines; `tools/voice_script` has them for when you record.
+- **Destruction:**
+  - **Cars dent where you hit them**, and hard blows knock bits of panel off in the car's paint. Crashes crumple the end that hit, and blasts dent the cars beside them. Punch one a few times along a door.
+  - **Slams and hard landings crater the street**, throwing chunks of asphalt or paving and grit. Crouch in the air over a road.
+  - Grab still takes any loose chunk (wall lumps, panel bits, paving) to throw.
+
 ## 4. Send back
 1. Both `infringe_perf_*.txt` files.
 2. Your F3 numbers while playing (fps, process ms and physics ms) during:
    - a fight with police;
    - a big collapse.
 3. Your taste calls:
+   - **The ship:** do the decks feel like a place? Which room should grow next?
+   - **Dents and craters:** deep enough? Too many chunks?
    - **Voxel people:** do they work? Are the blocks too coarse or too fine? They're 2.5 cm now; I can go finer or coarser.
    - **The visor:** too much now, or right?
    - **The terminal:** readable now?
