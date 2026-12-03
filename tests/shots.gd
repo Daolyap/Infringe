@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash", "city_inside", "lineup", "city_voxel", "vox_people", "ship_decks"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash", "city_inside", "lineup", "city_voxel", "vox_people", "ship_decks", "city_dents"]
 
 
 static func names() -> PackedStringArray:
@@ -648,6 +648,31 @@ static func build(scenario: String, root: Node) -> Callable:
 					done[1] = true
 					second.freeze = false
 					fires.hurt(second, 200.0)
+		if scenario == "city_dents":
+			# A parked car beaten in (dents and panel off), and the street
+			# cratered beside it by a slam (StreetDamage).
+			var street2 := main.city.nearest_street(r.global_position + Vector3(0, 0, -14))
+			var road2 := Vector3(roundf(street2.x / CityGen.CHUNK) * CityGen.CHUNK, 0.05, street2.z)
+			var car := Vehicles.make("saloon", 3)
+			car.transform = Transform3D(Basis(Vector3.UP, PI * 0.5 + 0.25), road2 + Vector3(0, 0, 0))
+			main.city.add_child(car)
+			r.global_position = road2 + Vector3(-0.8, 0.1, 4.2)
+			r.rotation.y = deg_to_rad(-8.0)
+			r.head.rotation.x = deg_to_rad(-16.0)
+			var fires2 := main.get_node("Fires") as Fires
+			var sd := main.get_node("StreetDamage") as StreetDamage
+			var done2 := [false]
+			return func(t: float) -> void:
+				if t > 0.1 and not done2[0]:
+					done2[0] = true
+					var bx := Fires.car_box(car)
+					var side := car.global_basis.x  # the -x flank faces the camera
+					for k in 5:
+						var lz := lerpf(bx.position.z * 0.7, bx.end.z * 0.7, k / 4.0)
+						fires2.dent(car, car.global_transform * Vector3(bx.position.x, 0.7 + 0.2 * (k % 2), lz), side, 26.0)
+						fires2._dents_left = 9
+						car.set_meta("dent_ms", -100000)
+					sd.crater(road2 + Vector3(2.6, 0, 3.0), 2.4, 42.0)
 		if scenario == "city_heli":
 			# The helicopter overhead, searchlight on you.
 			main.conscience.heat.add(4.0)

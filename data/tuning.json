@@ -87,6 +87,12 @@
 		"anim_near_m": 22.0,
 		"anim_mid_m": 55.0
 	},
+	"street": {
+		"_doc": "Slams and hard landings crater the ground and throw chunks of it (StreetDamage).",
+		"crater_min_mps": 12.0,
+		"max_chunks": 6,
+		"max_craters": 12
+	},
 	"voxel": {
 		"size": 0.5,
 		"mesh_ms": 4.0,
@@ -471,7 +477,13 @@
 		"player_damage": 90.0,
 		"lift_mps": 7.0,
 		"punch_j_per_dmg": 450.0,
-		"panels": 5
+		"panels": 5,
+		"dent_k": 0.006,
+		"dent_max": 0.2,
+		"dent_min": 1.5,
+		"chunk_dmg": 8.0,
+		"dents_per_frame": 3,
+		"dent_edge_m": 0.12
 	},
 	"hud": {
 		"_doc": "The HUD as a biological visor (owner, 2026-12-02): visor 1 shows it through the lens (0 flat), bulge is the edge curvature, sway how far it lags a head turn, spring how fast it settles. wet: beads of moisture on the lens in dry weather (rain takes it toward 1). The lens fogs and blurs from the edges in below 60 % health. scale: HUD size on a 1080p screen (it grows with the screen height). gain: how bright and solid the HUD draws over the world.",

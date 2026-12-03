@@ -65,13 +65,17 @@ func _st(c: RigidBody3D) -> Dictionary:
 	return _state[id]
 
 
-## Add damage to a car (blasts, punches): it may catch fire or blow.
-func hurt(c: RigidBody3D, amount: float) -> void:
+## Add damage to a car (blasts, punches): it may catch fire or blow. With
+## a point (and the blow's direction), the body dents there and a hard blow
+## knocks chunks of panel off.
+func hurt(c: RigidBody3D, amount: float, at := Vector3.INF, dir := Vector3.ZERO) -> void:
 	if not is_instance_valid(c):
 		return
 	var s := _st(c)
 	if s["dead"]:
 		return
+	if at != Vector3.INF:
+		dent(c, at, dir, amount)
 	s["dmg"] = float(s["dmg"]) + amount
 	if float(s["dmg"]) >= Tuning.number("fire.explode", 70.0):
 		_explode.call_deferred(c)
@@ -188,7 +192,12 @@ func _physics_process(dt: float) -> void:
 		var dv := (s["last_v"] as Vector3).length() - v.length()  # slowing down: a crash
 		s["last_v"] = v
 		if dv > dv_free:
-			hurt(c, (dv - dv_free) * Tuning.number("fire.dv_k", 2.0))
+			# A crash: the end it was travelling toward crumples.
+			var lv := s["last_hit_v"] as Vector3 if s.has("last_hit_v") else Vector3.ZERO
+			var mv := (lv if lv.length() > 0.1 else c.linear_velocity).normalized()
+			var front := c.global_position + Vector3.UP * 0.6 + mv * float(c.get_meta("length", 4.0)) * 0.5
+			hurt(c, (dv - dv_free) * Tuning.number("fire.dv_k", 2.0), front, -mv)
+		s["last_hit_v"] = v
 	# Burning ones count down; flicker the light.
 	for id: int in _state.keys():
 		var s: Dictionary = _state[id]
@@ -205,6 +214,262 @@ func _physics_process(dt: float) -> void:
 					l.light_energy = 2.0 + randf() * 1.5
 			if float(s["burn"]) <= 0.0:
 				_explode(cv as RigidBody3D)
+
+
+# --- Dents ---------------------------------------------------------------------
+
+var _dents_frame := -1
+var _dents_left := 0
+
+
+## The panels round `at` pushed in along `dir`, the deeper the harder the
+## blow (`fire.dent_k` m per damage point, at most `fire.dent_max` a blow),
+## with a little crumple. The car gets its own copy of its meshes on its
+## first dent. At most `fire.dents_per_frame` cars a frame (a pile-up).
+func dent(c: RigidBody3D, at: Vector3, dir: Vector3, amount: float) -> void:
+	var f := Engine.get_process_frames()
+	if f != _dents_frame:
+		_dents_frame = f
+		_dents_left = int(Tuning.number("fire.dents_per_frame", 3))
+	if _dents_left <= 0 or amount < Tuning.number("fire.dent_min", 1.5):
+		return
+	var now := RealClock.ms()
+	if now - int(c.get_meta("dent_ms", -100000)) < 120:
+		return
+	c.set_meta("dent_ms", now)
+	_dents_left -= 1
+	if dir.length() < 0.01:
+		dir = (c.global_position - at).normalized()
+	var depth := minf(amount * Tuning.number("fire.dent_k", 0.006), Tuning.number("fire.dent_max", 0.2))
+	var radius := clampf(0.35 + amount * 0.012, 0.35, 0.95)
+	var model := c.get_node_or_null("Model")
+	if model:
+		for mi in model.find_children("*", "MeshInstance3D", true, false):
+			if _in_wheel(mi, model):
+				continue
+			_dent_mesh(mi as MeshInstance3D, at, dir.normalized(), radius, depth)
+	# A hard blow knocks bits of panel off, in its paint, and a spray.
+	if amount >= Tuning.number("fire.chunk_dmg", 8.0):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = now + c.get_instance_id()
+		var paint := paint_of(c)
+		var n := 1 + int(amount >= Tuning.number("fire.chunk_dmg", 8.0) * 2.5)
+		for i in n:
+			var size := Vector3(rng.randf_range(0.22, 0.45), rng.randf_range(0.05, 0.09), rng.randf_range(0.18, 0.38))
+			var p := at - dir * 0.25 + Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(-0.1, 0.2), rng.randf_range(-0.2, 0.2))
+			var vel := c.linear_velocity - dir * rng.randf_range(1.5, 4.0) + Vector3.UP * rng.randf_range(1.5, 4.0)
+			var pc := Blocks.piece(c.get_parent(), Transform3D(c.global_transform.basis, p), size, 0.08, paint, size.x * size.y * size.z * 900.0, vel, rng, 0.4, 0.0)
+			pc.collision_layer = 4
+			pc.collision_mask = 1 | 4 | 64
+		var vx := get_tree().get_first_node_in_group("voxels") as Voxels
+		if vx:
+			vx.burst(at - dir * 0.15, Vector3(0.25, 0.2, 0.25), paint, 24, -dir * 4.0 + Vector3.UP * 2.0, 0.05)
+
+
+static func _in_wheel(n: Node, stop: Node) -> bool:
+	var p := n
+	while p and p != stop:
+		if String(p.name).begins_with("wheel_"):
+			return true
+		p = p.get_parent()
+	return false
+
+
+## Dents run on a worker thread (local tessellation is ~30 ms of GDScript
+## here): [task id, result holder, MeshInstance (weak), source mesh, frame].
+var _dent_jobs: Array = []
+
+
+func _dent_mesh(mi: MeshInstance3D, at: Vector3, dir: Vector3, radius: float, depth: float) -> void:
+	if mi.mesh == null or mi.has_meta("denting"):
+		return  # (one dent in flight per mesh; blows are throttled anyway)
+	var inv := mi.global_transform.affine_inverse()
+	var lp := inv * at
+	var ld := (inv.basis * dir)
+	var scale := ld.length()
+	if scale < 1e-6:
+		return
+	ld /= scale
+	var lr := radius * scale  # into the mesh's own units
+	var src := mi.mesh
+	if not src.get_aabb().grow(lr).has_point(lp):
+		return
+	# Arrays to the worker; materials stay here (resources held by a task
+	# outlived the RenderingServer at exit).
+	var surfaces: Array = []
+	var mats: Array = []
+	for si in src.get_surface_count():
+		surfaces.append([src.surface_get_primitive_type(si), src.surface_get_arrays(si)])
+		mats.append(src.surface_get_material(si))
+	var edge := Tuning.number("fire.dent_edge_m", 0.12) * scale
+	var dd := depth * scale
+	var holder: Array = [null]
+	var id := WorkerThreadPool.add_task(func() -> void: holder[0] = Fires.dented_surfaces(surfaces, lp, ld, lr, dd, edge))
+	mi.set_meta("denting", true)
+	_dent_jobs.append([id, holder, weakref(mi), src, Engine.get_process_frames(), mats])
+
+
+## Finished dents handed over (a job two frames old is waited for).
+func _poll_dents() -> void:
+	if _dent_jobs.is_empty():
+		return
+	var f := Engine.get_process_frames()
+	var keep: Array = []
+	for j: Array in _dent_jobs:
+		if not WorkerThreadPool.is_task_completed(int(j[0])) and f - int(j[4]) < 2:
+			keep.append(j)
+			continue
+		WorkerThreadPool.wait_for_task_completion(int(j[0]))
+		var mi := (j[2] as WeakRef).get_ref() as MeshInstance3D
+		if mi == null or not is_instance_valid(mi):
+			continue
+		mi.remove_meta("denting")
+		var res: Variant = (j[1] as Array)[0]
+		if res == null or mi.mesh != j[3]:
+			continue
+		var out := ArrayMesh.new()
+		var mats: Array = j[5]
+		for si in (res as Array).size():
+			var sf: Array = res[si]
+			out.add_surface_from_arrays(int(sf[0]), sf[1])
+			out.surface_set_material(si, mats[si])
+		mi.mesh = out
+		mi.set_meta("dented", true)
+	_dent_jobs = keep
+
+
+func _process(_dt: float) -> void:
+	_poll_dents()
+
+
+func _exit_tree() -> void:
+	for j: Array in _dent_jobs:
+		WorkerThreadPool.wait_for_task_completion(int(j[0]))
+	_dent_jobs.clear()
+
+
+## The dent itself, on plain arrays (thread-safe): `surfaces` is
+## [[primitive, arrays, material], ...]; returns the same, dented, or null
+## if nothing moved.
+static func dented_surfaces(surfaces: Array, lp: Vector3, ld: Vector3, lr: float, dd: float, edge: float) -> Variant:
+	var any := false
+	var out: Array = []
+	for sf: Array in surfaces:
+		var arr: Array = sf[1]
+		if int(sf[0]) == Mesh.PRIMITIVE_TRIANGLES:
+			arr = _tessellate(arr, lp, lr * 1.5, edge)
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+		for i in v.size():
+			var d := v[i].distance_to(lp)
+			if d < lr:
+				var k := 1.0 - d / lr
+				var s3 := k * k * (3.0 - 2.0 * k)
+				# Crumple by position (split vertices on hard edges share a
+				# position and must move together, or the panel cracks open).
+				var jit := 0.75 + 0.5 * fposmod(sin(v[i].dot(Vector3(12.9898, 78.233, 37.719))) * 43758.5453, 1.0)
+				if not nrm.is_empty():
+					# The bowl's slope tilts the normal toward its centre, so
+					# the dent shades as a hollow.
+					var radial := v[i] - lp
+					radial -= ld * radial.dot(ld)
+					if radial.length() > 1e-5:
+						var slope := dd * jit * 6.0 * k * (1.0 - k) / lr
+						nrm[i] = (nrm[i] - radial.normalized() * slope).normalized()
+				v[i] += ld * dd * s3 * jit
+				any = true
+		arr[Mesh.ARRAY_VERTEX] = v
+		if not nrm.is_empty():
+			arr[Mesh.ARRAY_NORMAL] = nrm
+		# Imported surfaces may carry LOD and compression data; a plain copy.
+		out.append([sf[0], arr])
+	return out if any else null
+
+
+## Splits the triangles near `centre` (within `reach`) until their edges are
+## under `edge`, so a dent has vertices to move (car panels are a few big
+## triangles). Midpoints are shared between neighbours; past `reach` nothing
+## splits, and the dent stops short of it, so no seam opens.
+static func _tessellate(arr: Array, centre: Vector3, reach: float, edge: float) -> Array:
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array
+	if arr[Mesh.ARRAY_INDEX] != null:
+		idx = arr[Mesh.ARRAY_INDEX]
+	else:
+		idx = PackedInt32Array()
+		idx.resize(v.size())
+		for i in v.size():
+			idx[i] = i
+	var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+	var tan: PackedFloat32Array = arr[Mesh.ARRAY_TANGENT] if arr[Mesh.ARRAY_TANGENT] != null else PackedFloat32Array()
+	var col: PackedColorArray = arr[Mesh.ARRAY_COLOR] if arr[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV] if arr[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+	var uv2: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2] if arr[Mesh.ARRAY_TEX_UV2] != null else PackedVector2Array()
+	var mids := {}
+	var e2 := edge * edge
+	var limit := v.size() + 6000  # a cap on new vertices per dent
+	var out := PackedInt32Array()
+	var stack := PackedInt32Array(idx)
+	var touched := false
+	while not stack.is_empty():
+		var n := stack.size()
+		var c := stack[n - 1]
+		var b := stack[n - 2]
+		var a := stack[n - 3]
+		stack.resize(n - 3)
+		var pa := v[a]
+		var pb := v[b]
+		var pc := v[c]
+		var near := (pa + pb + pc) / 3.0
+		var rad := maxf(maxf(pa.distance_to(near), pb.distance_to(near)), pc.distance_to(near))
+		var longest := maxf(maxf(pa.distance_squared_to(pb), pb.distance_squared_to(pc)), pc.distance_squared_to(pa))
+		if near.distance_to(centre) - rad > reach or longest <= e2 or v.size() >= limit:
+			out.append(a)
+			out.append(b)
+			out.append(c)
+			continue
+		touched = true
+		var m: Array[int] = []
+		for pair: Vector2i in [Vector2i(a, b), Vector2i(b, c), Vector2i(c, a)]:
+			var key := Vector2i(mini(pair.x, pair.y), maxi(pair.x, pair.y))
+			if mids.has(key):
+				m.append(mids[key])
+				continue
+			var i := v.size()
+			v.append((v[pair.x] + v[pair.y]) * 0.5)
+			if not nrm.is_empty():
+				nrm.append((nrm[pair.x] + nrm[pair.y]).normalized())
+			if not tan.is_empty():
+				for t in 4:
+					tan.append((tan[pair.x * 4 + t] + tan[pair.y * 4 + t]) * 0.5)
+			if not col.is_empty():
+				col.append(col[pair.x].lerp(col[pair.y], 0.5))
+			if not uv.is_empty():
+				uv.append((uv[pair.x] + uv[pair.y]) * 0.5)
+			if not uv2.is_empty():
+				uv2.append((uv2[pair.x] + uv2[pair.y]) * 0.5)
+			mids[key] = i
+			m.append(i)
+		# Four children, same winding.
+		stack.append_array(PackedInt32Array([a, m[0], m[2], m[0], b, m[1], m[2], m[1], c, m[0], m[1], m[2]]))
+	if not touched:
+		return arr
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_INDEX] = out
+	if not nrm.is_empty():
+		arr[Mesh.ARRAY_NORMAL] = nrm
+	if not tan.is_empty():
+		arr[Mesh.ARRAY_TANGENT] = tan
+	if not col.is_empty():
+		arr[Mesh.ARRAY_COLOR] = col
+	if not uv.is_empty():
+		arr[Mesh.ARRAY_TEX_UV] = uv
+	if not uv2.is_empty():
+		arr[Mesh.ARRAY_TEX_UV2] = uv2
+	# Other channels (bones, custom) don't apply to car bodies.
+	for k in [Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS, Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3]:
+		arr[k] = null
+	return arr
 
 
 ## The blast.
@@ -362,7 +627,8 @@ func _blast(at: Vector3, radius: float, own: RigidBody3D) -> void:
 			var off := rb.global_position - at
 			var k := pow(clampf(1.0 - off.length() / radius, 0.0, 1.0), 1.5)
 			if rb.is_in_group("cars"):
-				hurt(rb, k * Tuning.number("fire.chain_dmg", 60.0))
+				var side := rb.global_position - at
+				hurt(rb, k * Tuning.number("fire.chain_dmg", 60.0), rb.global_position - side.normalized() * 1.0 + Vector3.UP * 0.5, side.normalized())
 			if rb.get_parent() is BenchBuilding:
 				continue
 			rb.freeze = false

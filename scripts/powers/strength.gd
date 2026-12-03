@@ -160,7 +160,7 @@ func punch(energy: float) -> bool:
 			# A car takes the blow too (Fires: enough and it burns, then blows).
 			var fires := get_tree().get_first_node_in_group("fires") as Fires
 			if fires and rb.is_in_group("cars"):
-				fires.hurt(rb, energy / Tuning.number("fire.punch_j_per_dmg", 450.0))
+				fires.hurt(rb, energy / Tuning.number("fire.punch_j_per_dmg", 450.0), at, dir)
 		_hitstop(Tuning.number("strength.punch_hitstop_ms", 45.0) * 0.6)
 	var cs := get_tree().get_first_node_in_group("conscience") as Conscience
 	if cs:
@@ -338,6 +338,7 @@ func _throw() -> void:
 
 func _on_slam(speed: float) -> void:
 	shockwave(reaper.global_position, speed, 1.0)
+	_crater(speed, 1.0)
 
 
 func _on_land(speed: float) -> void:
@@ -345,6 +346,14 @@ func _on_land(speed: float) -> void:
 		return
 	if speed > Tuning.number("strength.land_shock_min", 25.0):
 		shockwave(reaper.global_position, speed, 0.35)
+		_crater(speed * 0.7, 0.6)
+
+
+## The ground gives way under you (StreetDamage).
+func _crater(speed: float, scale: float) -> void:
+	var sd := get_tree().get_first_node_in_group("street_damage") as StreetDamage
+	if sd:
+		sd.crater(reaper.global_position, (Tuning.number("strength.slam_radius", 3.0) * 0.6 + speed * 0.03) * scale, speed)
 
 
 ## People and things around `centre` take a blast that falls off with distance.

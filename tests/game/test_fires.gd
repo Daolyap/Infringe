@@ -67,3 +67,61 @@ func test_police_vehicle_counts() -> void:
 	fires.hurt(c, 500.0)
 	await ticks(3)
 	check(acts.has("vehicle_kill"), "a police vehicle destroyed counts (%s)" % str(acts))
+
+
+func _verts(c: RigidBody3D) -> Array:
+	var out: Array = []
+	for mi in c.get_node("Model").find_children("*", "MeshInstance3D", true, false):
+		out.append((mi as MeshInstance3D).mesh)
+	return out
+
+
+## More voxel destruction: a blow dents the body where it lands and a hard
+## one knocks bits of panel off; the other cars of the kind are untouched.
+func test_a_blow_dents_the_car_and_knocks_panel_off() -> void:
+	var main := await _main()
+	var fires := main.get_node("Fires") as Fires
+	var at := TestRange.GORE_PAD + Vector3(0, 0, -8)
+	var a := Vehicles.make("hatch", 1)
+	a.transform = Transform3D(Basis(), at + Vector3(0, 0.05, 0))
+	main.world.add_child(a)
+	var b := Vehicles.make("hatch", 1)
+	b.transform = Transform3D(Basis(), at + Vector3(5, 0.05, 0))
+	main.world.add_child(b)
+	await ticks(2)
+	var before := _verts(a)
+	var shared := _verts(b)
+	var blocks0 := tree.get_nodes_in_group("blocks").size()
+	var box := Fires.car_box(a)
+	var hit := a.global_transform * Vector3(box.end.x, 0.7, 0.0)  # the side of the car, door height
+	var t0 := Time.get_ticks_usec()
+	fires.hurt(a, 20.0, hit, -a.global_basis.x)
+	note("a dent with chunks: %.1f ms on the main thread" % ((Time.get_ticks_usec() - t0) / 1000.0))
+	await ticks(4)  # the dent is made on a worker and handed over within 2 frames
+	var after := _verts(a)
+	var changed := 0
+	for i in after.size():
+		if after[i] != before[i]:
+			changed += 1
+	check(changed > 0, "the body dented (%d meshes now its own)" % changed)
+	var same := 0
+	for i in shared.size():
+		if _verts(b)[i] == shared[i]:
+			same += 1
+	check(same == shared.size(), "the other hatch is untouched")
+	check(tree.get_nodes_in_group("blocks").size() > blocks0, "bits of panel came off")
+
+
+## A slam craters the street and throws chunks of it; a building doesn't.
+func test_a_slam_craters_the_ground() -> void:
+	var main := await _main()
+	var sd := main.get_node("StreetDamage") as StreetDamage
+	var at := TestRange.GORE_PAD + Vector3(0, 0.1, -12)
+	check(not sd.crater(at, 2.0, 5.0), "a soft landing leaves nothing")
+	check(sd.crater(at, 2.0, 40.0), "a slam craters it")
+	await ticks(2)
+	check(sd.craters() == 1, "one crater")
+	check(tree.get_nodes_in_group("street_chunks").size() >= 2, "chunks of the ground flew (%d)" % tree.get_nodes_in_group("street_chunks").size())
+	sd.clear()
+	await ticks(1)
+	check(sd.craters() == 0, "clear takes them")

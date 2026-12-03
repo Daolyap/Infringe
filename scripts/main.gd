@@ -39,6 +39,9 @@ func _ready() -> void:
 	var voxels := Voxels.new()
 	voxels.name = "Voxels"
 	add_child(voxels)
+	var street := StreetDamage.new()
+	street.name = "StreetDamage"
+	add_child(street)
 	var voices := Voices.new()
 	voices.name = "Voices"
 	add_child(voices)
