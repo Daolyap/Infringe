@@ -42,6 +42,23 @@ Each file has, per scene:
 
 Don't touch the mouse or keyboard while it runs; it quits by itself. It doesn't touch your save.
 
+### What the cloud already shows
+These are counts from the same run here. The cloud has no GPU, so its timings mean nothing.
+
+| Scene | Voxel draws | Realistic draws | Voxel shadow draws | Realistic shadow draws |
+|---|---|---|---|---|
+| Massacre | 742 | 2,260 | 1,022 | 3,134 |
+| 40 corpses settled | 768 | 2,082 | 1,074 | 2,884 |
+
+- **Draw calls:** about a third with voxel people. Intact segments of the same body type share one mesh, so the engine draws them together.
+- **Settled corpses:** realistic ones spend about 22–34 ms per frame here building their still meshes. Voxel corpses don't need them.
+- **The heaviest scripts in both:**
+  - the ragdolls' physics step;
+  - civilian AI;
+  - blood during a massacre.
+
+  These are the next targets for the performance pass. Your numbers will say how much they cost on a real CPU.
+
 ## 3. Play (as long as you like)
 - **Voxel people:**
   - Walk the high street.

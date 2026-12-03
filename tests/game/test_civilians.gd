@@ -2,6 +2,16 @@ extends TestCase
 ## Every modern civilian body type builds, stands, cuts, bursts and merges.
 
 
+## These cover the realistic skinned body (merged mesh, stills, cut
+## visuals), which stays as `body.voxel` 0; voxel people: test_voxel_people.
+func before_each() -> void:
+	Tuning.set_value("body.voxel", 0)
+
+
+func after_each() -> void:
+	Tuning.reload()
+
+
 func _world() -> Node3D:
 	var w := world()
 	var f := StaticBody3D.new()

@@ -11,6 +11,8 @@ const LINK_R := 0.026
 
 var _mat: StandardMaterial3D
 var _mesh: CapsuleMesh
+## Voxel people get guts of blocks (square links, the same rope physics).
+var _box: BoxMesh
 var _rng := RandomNumberGenerator.new()
 var _count := 0
 
@@ -31,6 +33,8 @@ func _ready() -> void:
 	_mesh.height = LINK_LEN + LINK_R * 2.0
 	_mesh.radial_segments = 10
 	_mesh.rings = 3
+	_box = BoxMesh.new()
+	_box.size = Vector3(LINK_R * 1.8, LINK_LEN + LINK_R, LINK_R * 1.8)
 
 
 func register(r: Ragdoll) -> void:
@@ -118,7 +122,7 @@ func spill(anchor: RigidBody3D, at: Vector3, dir: Vector3, ropes: int, links: in
 			cs.shape = cap
 			b.add_child(cs)
 			var mi := MeshInstance3D.new()
-			mi.mesh = _mesh
+			mi.mesh = _box if VoxelFlesh.enabled() else _mesh
 			mi.material_override = _mat
 			mi.scale = Vector3.ONE * _rng.randf_range(0.85, 1.25)
 			b.add_child(mi)

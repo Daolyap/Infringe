@@ -2,8 +2,19 @@ extends TestCase
 ## The dead past the budget become static scenery in their final pose.
 
 
+## These cover the realistic skinned body (merged mesh, stills, cut
+## visuals), which stays as `body.voxel` 0; voxel people: test_voxel_people.
+func before_each() -> void:
+	Tuning.set_value("body.voxel", 0)
+
+
+func after_each() -> void:
+	Tuning.reload()
+
+
 func test_oldest_corpses_bake_past_the_budget() -> void:
 	Tuning.reload()
+	Tuning.set_value("body.voxel", 0)
 	Tuning.set_value("lod.budget.corpse.frozen", 2)
 	var w := world()
 	var f := StaticBody3D.new()
@@ -54,10 +65,12 @@ func test_oldest_corpses_bake_past_the_budget() -> void:
 	check(surf > 3 and surf < 40, "a handful of surfaces, one per material")
 	check(shapes >= 14, "collision kept (%d shapes, head burst)" % shapes)
 	Tuning.reload()
+	Tuning.set_value("body.voxel", 0)
 
 
 func test_corpses_near_you_stay_real_and_baked_ones_come_back() -> void:
 	Tuning.reload()
+	Tuning.set_value("body.voxel", 0)
 	Tuning.set_value("lod.budget.corpse.frozen", 0)
 	var w := world()
 	var f := StaticBody3D.new()
@@ -104,10 +117,12 @@ func test_corpses_near_you_stay_real_and_baked_ones_come_back() -> void:
 		await ticks(3)
 		check(back.damage.destroyed.has("head"), "and you can keep mutilating it")
 	Tuning.reload()
+	Tuning.set_value("body.voxel", 0)
 
 
 func test_near_corpses_draw_as_one_mesh_and_wake_on_touch() -> void:
 	Tuning.reload()
+	Tuning.set_value("body.voxel", 0)
 	var w := world()
 	var f := StaticBody3D.new()
 	var cs := CollisionShape3D.new()

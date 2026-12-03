@@ -9,8 +9,8 @@ extends Node
 ##   collapse  three buildings broken and their ground floors cut away.
 ## For each: average, median, 95th/99th percentile and worst frame, render
 ## CPU/GPU per frame, draw calls, nodes, active bodies and Prof's per-system
-## script times. Writes infringe_perf.txt next to the executable (user://
-## from the editor), prints it, then quits.
+## script times. Writes infringe_perf_<voxel|realistic>.txt next to the
+## executable (user:// from the editor), prints it, then quits.
 
 const SETTLE_S := 3.0
 const MEASURE_S := 15.0
@@ -64,7 +64,7 @@ func _run() -> void:
 	_lines.append("build %s  window %s  look %s  voxel people %s  GPU %s  CPU %s (%d threads)" % [
 		str(ProjectSettings.get_setting("application/config/version", "?")), str(DisplayServer.window_get_size()),
 		Stylise.MODES[clampi(int(Settings.get_value("look")), 0, Stylise.MODES.size() - 1)],
-		str(Tuning.number("body.voxel", 0.0) > 0.5), RenderingServer.get_video_adapter_name(), OS.get_processor_name(), OS.get_processor_count()])
+		str(VoxelFlesh.enabled()), RenderingServer.get_video_adapter_name(), OS.get_processor_name(), OS.get_processor_count()])
 	await _wait(4.0)  # streaming and shaders settle
 	# 1. Walk.
 	_walk = true
@@ -124,12 +124,13 @@ func _run() -> void:
 	_report("collapse (3 buildings)")
 	var text := "\n".join(_lines)
 	print(text)
-	var path := OS.get_executable_path().get_base_dir().path_join("infringe_perf.txt")
+	var fname := "infringe_perf_%s.txt" % ("voxel" if VoxelFlesh.enabled() else "realistic")
+	var path := OS.get_executable_path().get_base_dir().path_join(fname)
 	if OS.has_feature("editor"):
-		path = "user://infringe_perf.txt"
+		path = "user://" + fname
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
-		path = "user://infringe_perf.txt"
+		path = "user://" + fname
 		f = FileAccess.open(path, FileAccess.WRITE)
 	if f:
 		f.store_string(text + "\n")
