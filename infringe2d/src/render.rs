@@ -1,0 +1,397 @@
+//! Draws the world into an RGBA pixel buffer, one buffer pixel per cell:
+//! the sky and a parallax skyline, the background layer (wallpaper,
+//! windows), the cells with their shade, blood soaked in and a lit top edge,
+//! then particles. The front-end scales the buffer up with nearest filtering.
+
+use crate::sim::material::{Kind, Mat, COUNT};
+use crate::sim::rng::hash2;
+use crate::sim::world::{World, F_BURN};
+use crate::sim::worldgen::bg;
+
+pub struct View {
+    pub x: f32,
+    pub y: f32,
+    pub w: usize,
+    pub h: usize,
+}
+
+const BLOOD_DARK: [f32; 3] = [86.0, 4.0, 8.0];
+
+/// Sky colour at screen row `y` of `h`: a warm late-afternoon gradient.
+fn sky(y: usize, h: usize) -> [f32; 3] {
+    let t = y as f32 / h as f32;
+    let top = [58.0, 92.0, 150.0];
+    let low = [214.0, 176.0, 140.0];
+    let k = t.powf(1.4);
+    [top[0] + (low[0] - top[0]) * k, top[1] + (low[1] - top[1]) * k, top[2] + (low[2] - top[2]) * k]
+}
+
+fn mix(a: [f32; 3], b: [f32; 3], k: f32) -> [f32; 3] {
+    [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
+}
+
+fn bg_colour(b: u8, x: i32, y: i32) -> [f32; 3] {
+    match b {
+        bg::PAPER_A => {
+            // Vertical stripes.
+            if (x / 6) % 2 == 0 { [118.0, 104.0, 84.0] } else { [104.0, 92.0, 76.0] }
+        }
+        bg::PAPER_B => {
+            // Small diamonds.
+            let d = ((x % 10) - 5).abs() + ((y % 10) - 5).abs();
+            if d < 2 { [96.0, 70.0, 70.0] } else { [124.0, 92.0, 88.0] }
+        }
+        bg::PAPER_C => {
+            // Pub: dark green below a dado rail, cream above (rail by row).
+            let r = y.rem_euclid(crate::sim::worldgen::STOREY);
+            if r > 46 { [42.0, 70.0, 52.0] } else if r > 43 { [90.0, 60.0, 34.0] } else { [150.0, 136.0, 100.0] }
+        }
+        bg::BRICK => {
+            let off = if (y / 3) % 2 == 0 { 0 } else { 4 };
+            if y % 3 == 0 || (x + off) % 8 == 0 {
+                [70.0, 62.0, 58.0]
+            } else {
+                let s = (hash2((x + off) / 8, y / 3, 11) % 20) as f32;
+                [100.0 + s, 52.0 + s * 0.4, 42.0]
+            }
+        }
+        bg::WINDOW => [0.0, 0.0, 0.0], // replaced by sky in `render`
+        bg::CONCRETE => {
+            let s = (hash2(x, y, 5) % 8) as f32;
+            [96.0 + s, 96.0 + s, 98.0 + s]
+        }
+        bg::TILE => {
+            if x % 8 == 0 || y % 8 == 0 { [150.0, 150.0, 144.0] } else { [196.0, 196.0, 188.0] }
+        }
+        bg::PANEL => {
+            if x % 40 == 0 { [80.0, 84.0, 92.0] } else { [118.0, 122.0, 128.0] }
+        }
+        bg::SHOP => [140.0, 128.0, 110.0],
+        _ => [0.0, 0.0, 0.0],
+    }
+}
+
+/// Distant rooftops behind everything, moving at a fraction of the camera.
+fn skyline(wx: f32, sy: usize, h: usize, ground_screen: f32) -> Option<[f32; 3]> {
+    for (layer, k, col) in [(0u32, 0.25f32, [120.0, 120.0, 140.0]), (1u32, 0.5f32, [92.0, 92.0, 112.0])] {
+        let px = (wx * k) as i32;
+        let w = 50 + (layer as i32) * 30;
+        let cell = px.div_euclid(w);
+        let hgt = 60 + (hash2(cell, layer as i32, 99) % 160) as i32 - layer as i32 * 30;
+        let top = ground_screen - hgt as f32 - 60.0 * (1.0 - k);
+        if (sy as f32) > top {
+            // Lit windows here and there.
+            let lx = px.rem_euclid(w);
+            let ly = (sy as f32 - top) as i32;
+            let win = lx % 8 > 4 && ly % 10 > 5 && hash2(px / 8, ly / 10, layer) % 7 == 0;
+            return Some(if win { [200.0, 180.0, 120.0] } else { col });
+        }
+        let _ = h;
+    }
+    None
+}
+
+pub fn render(world: &World, view: &View, ground: i32, out: &mut [u8]) {
+    let mut base = [[0f32; 3]; COUNT];
+    let mut vary = [0f32; COUNT];
+    for i in 0..COUNT {
+        let p = Mat::from_u8(i as u8).props();
+        base[i] = [p.rgb[0] as f32, p.rgb[1] as f32, p.rgb[2] as f32];
+        vary[i] = p.vary as f32 / 28.0;
+    }
+    let ox = view.x.floor() as i32;
+    let oy = view.y.floor() as i32;
+    let ground_screen = (ground - oy) as f32;
+    for sy in 0..view.h {
+        let skyc = sky(sy, view.h);
+        let wy = oy + sy as i32;
+        for sx in 0..view.w {
+            let wx = ox + sx as i32;
+            let o = (sy * view.w + sx) * 4;
+            let mut c;
+            if !world.inside(wx, wy) {
+                c = if wy >= ground { [30.0, 26.0, 24.0] } else { skyc };
+            } else {
+                let i = world.idx(wx as usize, wy as usize);
+                let m = world.mat[i] as usize;
+                let mat = Mat::from_u8(m as u8);
+                let kind = mat.kind();
+                // What's behind.
+                let back = {
+                    let b = world.bg[i];
+                    if b == bg::SKY || b == bg::WINDOW {
+                        let s = skyline(wx as f32, sy, view.h, ground_screen).unwrap_or(skyc);
+                        if b == bg::WINDOW { mix(s, [40.0, 50.0, 70.0], 0.35) } else { s }
+                    } else {
+                        // Interiors in shade.
+                        let c = bg_colour(b, wx, wy);
+                        [c[0] * 0.62, c[1] * 0.62, c[2] * 0.66]
+                    }
+                };
+                if m == 0 {
+                    c = back;
+                } else {
+                    let d = (world.shade[i] as f32 - 128.0) * vary[m];
+                    c = [base[m][0] + d, base[m][1] + d, base[m][2] + d];
+                    if kind == Kind::Gas {
+                        let a = if mat == Mat::Fire {
+                            let l = world.life[i] as f32 / 60.0;
+                            c = mix([255.0, 230.0, 120.0], [200.0, 60.0, 20.0], 1.0 - l.min(1.0));
+                            0.9
+                        } else {
+                            (world.life[i] as f32 / 160.0).clamp(0.15, 0.7)
+                        };
+                        c = mix(back, c, a);
+                    } else {
+                        let st = world.stain[i];
+                        if st > 0 {
+                            c = mix(c, BLOOD_DARK, (st as f32 / 255.0) * 0.9 + 0.1);
+                        }
+                        if mat == Mat::Blood {
+                            // Fresh blood shines on top.
+                            let above = world.get(wx, wy - 1);
+                            if above == Mat::Air {
+                                c = [150.0, 18.0, 22.0];
+                            }
+                        }
+                        if kind == Kind::Solid {
+                            let above = world.get(wx, wy - 1);
+                            let below = world.get(wx, wy + 1);
+                            if above.kind() != Kind::Solid {
+                                c = [c[0] * 1.18 + 6.0, c[1] * 1.18 + 6.0, c[2] * 1.18 + 6.0];
+                            } else if below.kind() != Kind::Solid {
+                                c = [c[0] * 0.78, c[1] * 0.78, c[2] * 0.78];
+                            }
+                            if mat == Mat::Glass {
+                                c = mix(back, c, 0.55);
+                            }
+                        }
+                        if world.flags[i] & F_BURN != 0 {
+                            let f = (hash2(wx, wy, world.tick as u32 / 4) % 100) as f32 / 100.0;
+                            c = mix(c, [255.0, 120.0, 30.0], 0.4 + 0.4 * f);
+                        }
+                    }
+                }
+            }
+            out[o] = c[0].clamp(0.0, 255.0) as u8;
+            out[o + 1] = c[1].clamp(0.0, 255.0) as u8;
+            out[o + 2] = c[2].clamp(0.0, 255.0) as u8;
+            out[o + 3] = 255;
+        }
+    }
+    // Particles on top.
+    for p in &world.particles {
+        let sx = p.x.floor() as i32 - ox;
+        let sy = p.y.floor() as i32 - oy;
+        if sx < 0 || sy < 0 || sx >= view.w as i32 || sy >= view.h as i32 {
+            continue;
+        }
+        let m = p.mat as usize;
+        let d = (p.shade as f32 - 128.0) * vary[m];
+        let mut c = [base[m][0] + d, base[m][1] + d, base[m][2] + d];
+        if p.mat == Mat::Blood {
+            c = [140.0 + d, 14.0, 18.0];
+        }
+        if p.stain > 0 {
+            c = mix(c, BLOOD_DARK, p.stain as f32 / 255.0 * 0.9);
+        }
+        let o = (sy as usize * view.w + sx as usize) * 4;
+        if p.mat == Mat::Dust {
+            for k in 0..3 {
+                out[o + k] = ((out[o + k] as f32) * 0.6 + c[k] * 0.4) as u8;
+            }
+            continue;
+        }
+        out[o] = c[0].clamp(0.0, 255.0) as u8;
+        out[o + 1] = c[1].clamp(0.0, 255.0) as u8;
+        out[o + 2] = c[2].clamp(0.0, 255.0) as u8;
+    }
+}
+
+fn rect(out: &mut [u8], view: &View, x0: i32, y0: i32, x1: i32, y1: i32, c: [u8; 3]) {
+    let ox = view.x.floor() as i32;
+    let oy = view.y.floor() as i32;
+    for y in y0.max(oy)..y1.min(oy + view.h as i32) {
+        for x in x0.max(ox)..x1.min(ox + view.w as i32) {
+            let o = (((y - oy) as usize) * view.w + (x - ox) as usize) * 4;
+            out[o] = c[0];
+            out[o + 1] = c[1];
+            out[o + 2] = c[2];
+        }
+    }
+}
+
+/// A thick line of square dots from a to b.
+fn limb(out: &mut [u8], view: &View, a: (f32, f32), b: (f32, f32), r: i32, c: [u8; 3]) {
+    let n = ((b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil() as i32).max(1);
+    for k in 0..=n {
+        let t = k as f32 / n as f32;
+        let x = (a.0 + (b.0 - a.0) * t) as i32;
+        let y = (a.1 + (b.1 - a.1) * t) as i32;
+        rect(out, view, x - r, y - r, x + r + 1, y + r + 1, c);
+    }
+}
+
+/// You: a long dark coat over a borrowed body, the eyes giving you away.
+pub fn draw_player(p: &crate::sim::player::Player, view: &View, out: &mut [u8], t: f32) {
+    use crate::sim::player::H;
+    let (x, y) = (p.x, p.y);
+    let f = p.facing;
+    let coat = [34, 38, 46];
+    let coat_hi = [58, 64, 76];
+    let skin = [196, 160, 136];
+    let dark = [18, 18, 22];
+    // Legs: a stride while moving on the ground.
+    let stride = if p.on_ground && p.vx.abs() > 20.0 { (t * 12.0).sin() * 6.0 } else if p.flying { -3.0 } else { 2.0 };
+    let hip = (x, y - 22.0);
+    limb(out, view, hip, (x + stride, y - 1.0), 2, dark);
+    limb(out, view, hip, (x - stride, y - 1.0), 2, [26, 26, 32]);
+    // Coat body.
+    rect(out, view, (x - 6.0) as i32, (y - 38.0) as i32, (x + 6.0) as i32, (y - 14.0) as i32, coat);
+    rect(out, view, (x - 6.0) as i32, (y - 38.0) as i32, (x - 4.0) as i32, (y - 14.0) as i32, coat_hi);
+    // Head.
+    let hx = x + f * 1.0;
+    rect(out, view, (hx - 4.0) as i32, (y - H as f32) as i32, (hx + 4.0) as i32, (y - 38.0) as i32, skin);
+    rect(out, view, (hx - 4.0) as i32, (y - H as f32) as i32, (hx + 4.0) as i32, (y - H as f32 + 2.0) as i32, dark);
+    // Eyes: a teal glow.
+    let ex = if f > 0.0 { hx + 1.0 } else { hx - 3.0 };
+    rect(out, view, ex as i32, (y - 42.0) as i32, ex as i32 + 2, (y - 41.0) as i32, [90, 255, 220]);
+    // Arms: the punching one out along the aim.
+    let sh = (x, y - 34.0);
+    let out_k = if p.punch_t < 0.12 { 1.0 } else if p.charge > 0.05 { -0.4 } else { 0.0 };
+    let reach = 14.0;
+    let hand = if out_k != 0.0 {
+        (sh.0 + p.aim.0 * reach * out_k, sh.1 + p.aim.1 * reach * out_k)
+    } else {
+        (sh.0 + f * 2.0, sh.1 + 13.0)
+    };
+    limb(out, view, sh, hand, 2, coat_hi);
+    rect(out, view, hand.0 as i32 - 2, hand.1 as i32 - 2, hand.0 as i32 + 2, hand.1 as i32 + 2, skin);
+    // A charged haymaker glows.
+    if p.charge >= p.t.haymaker_s {
+        rect(out, view, hand.0 as i32 - 3, hand.1 as i32 - 3, hand.0 as i32 + 3, hand.1 as i32 + 3, [120, 255, 230]);
+    }
+}
+
+fn shade(c: [u8; 3], k: f32) -> [u8; 3] {
+    [(c[0] as f32 * k).min(255.0) as u8, (c[1] as f32 * k).min(255.0) as u8, (c[2] as f32 * k).min(255.0) as u8]
+}
+
+fn bloody(c: [u8; 3], soak: f32) -> [u8; 3] {
+    let b = [110.0, 10.0, 14.0];
+    [
+        (c[0] as f32 + (b[0] - c[0] as f32) * soak) as u8,
+        (c[1] as f32 + (b[1] - c[1] as f32) * soak) as u8,
+        (c[2] as f32 + (b[2] - c[2] as f32) * soak) as u8,
+    ]
+}
+
+/// People: far limbs darker behind, torso, near limbs, head; torn ends red
+/// with a bone stub; clothes darken with blood.
+pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [u8]) {
+    use crate::sim::people::*;
+    for p in &people.list {
+        let (cx, cy) = p.centre();
+        if cx < view.x - 60.0 || cx > view.x + view.w as f32 + 60.0 || cy < view.y - 60.0 || cy > view.y + view.h as f32 + 60.0 {
+            continue;
+        }
+        let soak = p.soaked * 0.7;
+        let look = &p.look;
+        let colour = |part: Part| -> [u8; 3] {
+            match part {
+                Part::Head | Part::Neck | Part::Forearm => look.skin,
+                Part::Torso | Part::Belly | Part::UpperArm => bloody(look.top, soak),
+                Part::Thigh | Part::Shin => bloody(look.legs, soak * 0.6),
+            }
+        };
+        // Which side is near: the one facing you (left limbs when facing right).
+        let near_left = p.facing > 0.0;
+        let far = |i: usize| -> bool {
+            let left = matches!(i, 3 | 4 | 7 | 8);
+            let right = matches!(i, 5 | 6 | 9 | 10);
+            (left && !near_left) || (right && near_left)
+        };
+        let order: [usize; 11] = [3, 4, 5, 6, 7, 8, 9, 10, 2, 1, 0];
+        for pass in 0..3 {
+            for &i in order.iter() {
+                if p.gone[i] {
+                    continue;
+                }
+                let is_far = far(i);
+                let limb_bone = (3..11).contains(&i);
+                let draw_now = match pass {
+                    0 => limb_bone && is_far,
+                    1 => !limb_bone,
+                    _ => limb_bone && !is_far,
+                };
+                if !draw_now {
+                    continue;
+                }
+                let part = BONES[i].2;
+                let (a, b) = p.ends[i];
+                let (pa, pb) = (p.pts[a], p.pts[b]);
+                let mut c = colour(part);
+                if is_far {
+                    c = shade(c, 0.72);
+                }
+                let r = part.radius();
+                if part == Part::Head {
+                    // A head: rounded block, hair on top, an eye.
+                    let (hx, hy) = (pa.x as i32, pa.y as i32);
+                    rect(out, view, hx - 3, hy - 4, hx + 4, hy + 4, c);
+                    rect(out, view, hx - 4, hy - 3, hx + 5, hy + 3, c);
+                    if !look.bald {
+                        rect(out, view, hx - 4, hy - 5, hx + 5, hy - 2, look.hair);
+                    }
+                    let ex = if p.facing > 0.0 { hx + 2 } else { hx - 2 };
+                    let eye = if p.alive { [30, 24, 24] } else { [140, 120, 120] };
+                    rect(out, view, ex, hy - 1, ex + 1, hy, eye);
+                    if !p.alive {
+                        rect(out, view, hx - 1, hy + 2, hx + 2, hy + 3, [90, 20, 20]);
+                    }
+                    continue;
+                }
+                if part == Part::Torso {
+                    // Torso as a thick column, the shoulders a touch wider.
+                    limb(out, view, (pa.x, pa.y), (pb.x, pb.y), 3, c);
+                    limb(out, view, (pa.x, pa.y - 4.0), (pa.x, pa.y + 2.0), 4, c);
+                } else {
+                    limb(out, view, (pa.x, pa.y), (pb.x, pb.y), r.min(2) - if matches!(part, Part::Forearm | Part::Neck) { 1 } else { 0 }, c);
+                }
+                // Hands and shoes.
+                if part == Part::Forearm {
+                    rect(out, view, pb.x as i32 - 1, pb.y as i32 - 1, pb.x as i32 + 2, pb.y as i32 + 2, look.skin);
+                }
+                if part == Part::Shin {
+                    let fx = if p.facing > 0.0 { 0 } else { -3 };
+                    rect(out, view, pb.x as i32 - 1 + fx, pb.y as i32 - 2, pb.x as i32 + 3 + fx, pb.y as i32 + 1, shade(look.shoes, if is_far { 0.72 } else { 1.0 }));
+                }
+            }
+        }
+        // Torn ends: raw meat round a white bone.
+        for (i, cut) in p.cut.iter().enumerate() {
+            if !*cut || p.gone[i] {
+                continue;
+            }
+            let (a, b) = p.ends[i];
+            let base = BONES[i].0;
+            for pt in [a, base] {
+                let q = p.pts[pt];
+                rect(out, view, q.x as i32 - 2, q.y as i32 - 2, q.x as i32 + 2, q.y as i32 + 2, [150, 24, 30]);
+                rect(out, view, q.x as i32 - 1, q.y as i32 - 1, q.x as i32 + 1, q.y as i32 + 1, [226, 214, 196]);
+            }
+            let _ = b;
+        }
+        for (i, g) in p.gone.iter().enumerate() {
+            if !*g {
+                continue;
+            }
+            let (a, b) = p.ends[i];
+            for pt in [a, b] {
+                let q = p.pts[pt];
+                rect(out, view, q.x as i32 - 2, q.y as i32 - 2, q.x as i32 + 3, q.y as i32 + 3, [120, 14, 20]);
+                rect(out, view, q.x as i32, q.y as i32 - 1, q.x as i32 + 1, q.y as i32 + 1, [220, 206, 186]);
+            }
+        }
+    }
+}
