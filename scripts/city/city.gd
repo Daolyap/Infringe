@@ -290,10 +290,13 @@ func _population() -> void:
 		# Some come as a knot of two or three, stood talking.
 		if _rng.randf() < Tuning.number("city.group_share", 0.25) and want - alive >= 2:
 			alive += _spawn_group(spot, 2 + int(_rng.randf() < 0.4))
-			continue
+			break  # one spawn a tick (4 a second): several in one frame hitched
+		var _ps := Prof.t0()
 		var who := Civilian.spawn(self, Ragdoll.random_civilian(_rng), Transform3D(Basis(Vector3.UP, _rng.randf_range(-PI, PI)), spot))
+		Prof.add("city.spawn", _ps)
 		_people.append(who)
 		alive += 1
+		break
 
 
 ## Two or three people stood round `centre`, facing in, talking a while.
@@ -308,7 +311,9 @@ func _spawn_group(centre: Vector3, n: int) -> int:
 		if not Civilian.spot_is_clear(space, p):
 			continue
 		var face := centre - p
+		var _ps := Prof.t0()
 		var who := Civilian.spawn(self, Ragdoll.random_civilian(_rng), Transform3D(Basis(Vector3.UP, atan2(face.x, face.z)), p))
+		Prof.add("city.spawn", _ps)
 		who.set_activity("chat", talk + _rng.randf_range(-5.0, 5.0), centre)
 		_people.append(who)
 		made += 1

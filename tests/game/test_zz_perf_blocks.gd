@@ -58,3 +58,89 @@ func test_staged_block_build_slices() -> void:
 	for c: Vector2i in city.chunks:
 		all_built = all_built and (city.chunks[c] as CityChunk).built
 	check(all_built, "every block finished")
+
+
+## The first blow on a building (it becomes blocks) and its fall: the worst
+## frames and what ran in them.
+func test_building_blow_and_collapse_frames() -> void:
+	if OS.get_environment("PERF_BLOCKS") == "":
+		return
+	var main: Main = load("res://scenes/main.tscn").instantiate()
+	world().add_child(main)
+	await ticks(3)
+	main.player.intent_source = func() -> Dictionary: return {}
+	main.player.global_position = City.START
+	main.city.build_all_now()
+	await ticks(30)
+	var near: Array = []
+	for b in tree.get_nodes_in_group("city_buildings"):
+		var cb := b as CityBuilding
+		if cb and cb.global_position.distance_to(City.START) < 60.0:
+			near.append([cb.global_position.distance_to(City.START), cb])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	var cb: CityBuilding = near[0][1]
+	Prof.enabled = true
+	var frames: Array = []
+	var run := func(label: String, n: int) -> void:
+		for i in n:
+			var before: Dictionary = Prof.totals.duplicate()
+			var t := Time.get_ticks_usec()
+			await ticks(1)
+			var ms := (Time.get_ticks_usec() - t) / 1000.0
+			var parts := PackedStringArray()
+			for k: String in Prof.totals:
+				var d := (float(Prof.totals[k]) - float(before.get(k, 0.0))) / 1000.0
+				if d >= 1.0:
+					parts.append("%s %.0f" % [k, d])
+			frames.append([ms, "%s f%d %.1f ms: %s" % [label, i, ms, ", ".join(parts)]])
+	var t0 := Time.get_ticks_usec()
+	cb.damage(cb.global_position + Vector3(0, 2, cb.size.z * 0.5), 1.5, Vector3.FORWARD * 5.0)
+	note("damage() itself %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+	await run.call("blow", 60)
+	t0 = Time.get_ticks_usec()
+	cb.chunked.demolish_ground_floor()
+	note("demolish_ground_floor() itself %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+	await run.call("fall", 240)
+	Prof.enabled = false
+	frames.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
+	for f: Array in frames.slice(0, 8):
+		note(f[1])
+	check(cb.chunked.is_done(), "voxelised")
+
+
+## What one person costs to spawn (Civilian.spawn), by part.
+func test_person_spawn_cost() -> void:
+	if OS.get_environment("PERF_BLOCKS") == "":
+		return
+	var main: Main = load("res://scenes/main.tscn").instantiate()
+	world().add_child(main)
+	await ticks(3)
+	main.player.intent_source = func() -> Dictionary: return {}
+	main.player.global_position = City.START
+	main.city.build_all_now()
+	await ticks(10)
+	var t0 := Time.get_ticks_usec()
+	VoxelFlesh.prewarm()
+	note("prewarm (again) %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+	var rng := RandomNumberGenerator.new()
+	Prof.enabled = true
+	Prof.reset()
+	var worst := 0.0
+	var total := 0.0
+	for i in 20:
+		var t := Time.get_ticks_usec()
+		var p := City.START + Vector3(-20 + i * 2.0, 0.2, -8)
+		Prof.add("x", Prof.t0())
+		var _ps := Prof.t0()
+		Civilian.spawn(main.city, Ragdoll.random_civilian(rng), Transform3D(Basis(), p))
+		Prof.add("civilian.spawn", _ps)
+		var ms := (Time.get_ticks_usec() - t) / 1000.0
+		worst = maxf(worst, ms)
+		total += ms
+		await ticks(1)
+	var per := PackedStringArray()
+	for k: String in Prof.totals:
+		if k.begins_with("rd.") or k.begins_with("av.") or k.ends_with("spawn"):
+			per.append("%s %.2f x%d" % [k, float(Prof.totals[k]) / 1000.0 / maxi(int(Prof.counts[k]), 1), int(Prof.counts[k])])
+	note("20 people: avg %.1f, worst %.1f ms | per call: %s" % [total / 20.0, worst, ", ".join(per)])
+	Prof.enabled = false

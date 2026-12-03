@@ -74,6 +74,11 @@ var _loose := {}
 var _last_v := {}
 var _still_t := {}
 var _lod: PhysicsLod
+## Islands found by _check, broken off a few per tick (`voxel.piece_ms`):
+## one check making every piece of a collapse took 65-105 ms here. Their
+## blocks are claimed so the next check doesn't take them twice.
+var _piece_queue: Array[PackedInt32Array] = []
+var _claimed := PackedByteArray()
 
 
 func _ready() -> void:
@@ -82,7 +87,9 @@ func _ready() -> void:
 	if cs:
 		shattered.connect(func(at: Vector3, _s: Vector3, _p: Vector3) -> void: cs.on_shattered(self, at))
 	visible = false
+	var _pf := Prof.t0()
 	_fill()
+	Prof.add("vox.fill", _pf)
 
 
 func is_done() -> bool:
@@ -162,6 +169,8 @@ func _fill() -> void:
 		_bear[iy / spv] += slab_bear if slab else wall_count
 	_bear0 = _bear.duplicate()
 	orig = grid.duplicate()
+	_claimed.resize(grid.size())
+	_claimed.fill(0)
 	_solid = grid.size() - grid.count(0)
 	_cn = Vector3i(int(ceil(n.x / float(CELL))), int(ceil(n.y / float(CELL))), int(ceil(n.z / float(CELL))))
 	_cells.resize(_cn.x * _cn.y * _cn.z)
@@ -180,6 +189,12 @@ func _fill() -> void:
 func _process(_dt: float) -> void:
 	if _dirty.is_empty():
 		return
+	var _pp := Prof.t0()
+	_mesh_step()
+	Prof.add("vox.mesh", _pp)
+
+
+func _mesh_step() -> void:
 	var budget := int(Tuning.number("voxel.mesh_ms", 4.0) * (1000.0 if _built else 2000.0))
 	var t0 := Time.get_ticks_usec()
 	for s: int in _dirty.keys():
@@ -516,8 +531,16 @@ func _physics_process(dt: float) -> void:
 	if _cc_due and _cc_wait <= 0.0 and _built:
 		_cc_due = false
 		_cc_wait = Tuning.number("voxel.check_every_s", 0.12)
+		var _pc := Prof.t0()
 		_check()
+		Prof.add("vox.check", _pc)
+	if not _piece_queue.is_empty():
+		var _pq := Prof.t0()
+		_break_off(Tuning.number("voxel.piece_ms", 3.0))
+		Prof.add("vox.pieces", _pq)
+	var _pl := Prof.t0()
 	_loose_step(dt)
+	Prof.add("vox.loose", _pl)
 
 
 ## What still stands on the ground? Storeys missing most of their walls give
@@ -568,14 +591,14 @@ func _check() -> void:
 			for z in range(cz * CELL, mini(cz * CELL + CELL, n.z)):
 				for x in range(cx * CELL, mini(cx * CELL + CELL, n.x)):
 					var i := _idx(x, y, z)
-					if grid[i] != 0:
+					if grid[i] != 0 and _claimed[i] == 0:
 						list.append(i)
 		groups[key] = list
-	var box := AABB()
-	var first := true
 	var small := int(Tuning.number("voxel.crumble_below", 10))
 	for key: int in groups:
 		var list: PackedInt32Array = groups[key]
+		if list.is_empty():
+			continue
 		if list.size() < small:
 			var lo := Vector3(INF, INF, INF)
 			var hi := -lo
@@ -586,13 +609,34 @@ func _check() -> void:
 				_remove(i)
 			_spray(AABB(lo, hi - lo).grow(vs.x * 0.5), Vector3.DOWN, list.size())
 			continue
-		var p := _make_piece(list)
-		if p == null:
-			continue
-		_release(p)
-		var pb := AABB(p.global_position - p.get_meta("half", Vector3.ONE), p.get_meta("half", Vector3.ONE) * 2.0)
-		box = pb if first else box.merge(pb)
-		first = false
+		for i in list:
+			_claimed[i] = 1
+		_piece_queue.append(list)
+	_break_off(Tuning.number("voxel.piece_ms", 3.0))
+
+
+## Makes queued pieces until `budget_ms` has gone (at least one); 0 = all.
+func _break_off(budget_ms: float) -> void:
+	if _piece_queue.is_empty():
+		return
+	var t0 := Time.get_ticks_usec()
+	var box := AABB()
+	var first := true
+	while not _piece_queue.is_empty():
+		var list: PackedInt32Array = _piece_queue.pop_front()
+		var live := PackedInt32Array()
+		for i in list:
+			_claimed[i] = 0
+			if grid[i] != 0:
+				live.append(i)  # (a carve may have taken some meanwhile)
+		var p := _make_piece(live) if not live.is_empty() else null
+		if p:
+			_release(p)
+			var pb := AABB(p.global_position - p.get_meta("half", Vector3.ONE), p.get_meta("half", Vector3.ONE) * 2.0)
+			box = pb if first else box.merge(pb)
+			first = false
+		if budget_ms > 0.0 and Time.get_ticks_usec() - t0 > budget_ms * 1000.0:
+			break
 	if not first:
 		if _lod:
 			_lod.wake_sphere(box.get_center(), box.size.length() * 0.5 + 1.5)

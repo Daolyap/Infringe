@@ -179,6 +179,9 @@ func _ready() -> void:
 	add_child(tuning)
 	add_child(_crosshair())
 	Settings.apply.call_deferred()  # after the Sfx and Handler buses exist
+	var _pw := Time.get_ticks_msec()
+	VoxelFlesh.prewarm()
+	print_verbose("voxel people prewarm %d ms" % (Time.get_ticks_msec() - _pw))
 	# Compile every gore material now, not on the frame of the first kill.
 	if DisplayServer.get_name() != "headless":
 		ShaderWarmup.run(self, player.camera)

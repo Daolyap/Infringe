@@ -158,6 +158,32 @@ static func spawn(parent: Node, p_variant: String, xf: Transform3D, setup := {})
 	return r
 
 
+static var _bare: Dictionary = {}
+
+
+## The body scene without its meshes (skeleton and nodes only): voxel people
+## read only the rest data, and instancing ~40 skinned meshes was most of a
+## spawn (~6 ms here).
+static func bare_scene_for(p_variant: String) -> PackedScene:
+	if not _bare.has(p_variant):
+		var root: Node = scene_for(p_variant).instantiate()
+		for mi in root.find_children("*", "MeshInstance3D", true, false):
+			mi.get_parent().remove_child(mi)
+			mi.free()
+		var ps := PackedScene.new()
+		_own(root, root)
+		ps.pack(root)
+		root.free()
+		_bare[p_variant] = ps
+	return _bare[p_variant]
+
+
+static func _own(n: Node, root: Node) -> void:
+	for c in n.get_children():
+		c.owner = root
+		_own(c, root)
+
+
 static func scene_for(p_variant: String) -> PackedScene:
 	if not _scenes.has(p_variant):
 		_scenes[p_variant] = load(GLB % [p_variant, p_variant])
@@ -177,7 +203,10 @@ func build(register := true) -> void:
 	add_child(_physics_root)
 	_physics_root.top_level = true
 	_physics_root.global_transform = Transform3D.IDENTITY
+	var _p0 := Prof.t0()
 	var main := _add_visual(PackedStringArray(plan.order))
+	Prof.add("rd.add_visual", _p0)
+	_p0 = Prof.t0()
 	_read_skeleton(main["skeleton"])
 	for seg in plan.order:
 		rest_body[seg] = _rest_transform(seg)
@@ -187,7 +216,11 @@ func build(register := true) -> void:
 		jp[seg] = _joint_pos(seg)
 	poser = BodyPoser.new(plan, jp)
 	_compute_target_pose()
+	Prof.add("rd.rest", _p0)
+	_p0 = Prof.t0()
 	_finish_visual(main)
+	Prof.add("rd.finish_visual", _p0)
+	_p0 = Prof.t0()
 	if VoxelFlesh.enabled():
 		# Voxel people (VoxelFlesh): the skinned visual is only read for its
 		# rest data; each segment draws as its own block mesh.
@@ -195,17 +228,28 @@ func build(register := true) -> void:
 		(main["node"] as Node3D).visible = false
 	elif Tuning.number("body.merge_intact", 1.0) > 0.5:
 		_merge_intact(main)
+	Prof.add("rd.merge", _p0)
+	_p0 = Prof.t0()
 	for seg in plan.order:
 		_make_body(seg)
+	Prof.add("rd.bodies", _p0)
+	_p0 = Prof.t0()
 	for seg in plan.order:
 		if plan.parent_of(seg) != "":
 			_make_joint(seg)
+	Prof.add("rd.joints", _p0)
+	_p0 = Prof.t0()
 	if flesh:
 		flesh.attach(_look())
+	Prof.add("rd.flesh", _p0)
+	_p0 = Prof.t0()
 	_collision_exceptions()
 	_ignore_corpses_underfoot()
+	Prof.add("rd.exceptions", _p0)
+	_p0 = Prof.t0()
 	if register:
 		register_systems()
+	Prof.add("rd.register", _p0)
 
 
 ## The person's look (BodyLook.variation by look_seed, real skin on civilians
@@ -371,9 +415,16 @@ static func _concat(a: Array, b: Array) -> Variant:
 # --- Setup -----------------------------------------------------------------
 
 func _add_visual(segs: PackedStringArray) -> Dictionary:
-	var node: Node3D = scene_for(variant).instantiate()
+	var _q := Prof.t0()
+	var vox := flesh != null or (visuals.is_empty() and VoxelFlesh.enabled())
+	Prof.add("av.enabled", _q)
+	_q = Prof.t0()
+	var node: Node3D = (bare_scene_for(variant) if vox else scene_for(variant)).instantiate()
+	Prof.add("av.inst", _q)
+	_q = Prof.t0()
 	node.name = "Visual%d" % visuals.size()
 	add_child(node)
+	Prof.add("av.add", _q)
 	var skel: Skeleton3D = node.find_children("*", "Skeleton3D", true, false)[0]
 	var set := {}
 	for s in segs:
@@ -382,11 +433,17 @@ func _add_visual(segs: PackedStringArray) -> Dictionary:
 	var v := {"node": node, "skeleton": skel, "segs": set, "meshes": meshes}
 	if look_seed == 0:
 		look_seed = 1 + int(FxRng.randf() * 2147483000.0)
+	_q = Prof.t0()
 	var look := BodyLook.variation(look_seed)
+	Prof.add("av.variation", _q)
 	if variant.begins_with("civ_") or variant.begins_with("rival_"):
 		look["skin"] = Color(1, 1, 1)  # real skin tones (a rival's suit is its skin); vary clothes and hair only
 	look.merge(look_override, true)
-	v["wound_mats"] = BodyLook.apply(meshes, BodyPlan.load_variant(variant).tallyman, _shared_mats, look)
+	var _pa := Prof.t0()
+	# Voxel people never show the skinned pieces (rest data only): no per-body
+	# gore materials for them.
+	v["wound_mats"] = {} if vox else BodyLook.apply(meshes, BodyPlan.load_variant(variant).tallyman, _shared_mats, look)
+	Prof.add("rd.look_apply", _pa)
 	if condition != Vector4.ZERO:
 		for m: ShaderMaterial in (v["wound_mats"] as Dictionary).values():
 			m.set_shader_parameter("condition", condition)

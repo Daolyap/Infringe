@@ -93,6 +93,7 @@
 		"check_every_s": 0.12,
 		"storey_fail": 0.4,
 		"crumble_below": 10,
+		"piece_ms": 3.0,
 		"max_carve_m": 5.0,
 		"rip_m": 0.65
 	},

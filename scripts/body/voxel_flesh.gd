@@ -390,6 +390,19 @@ static func build_mesh(n: Vector3i, org: Vector3, m: float, cls: PackedByteArray
 	return mesh
 
 
+## Everything a person's first spawn would build (block meshes per segment,
+## the bare scene), for every body type, at boot: otherwise the first of
+## each kind to appear costs a hitch.
+static func prewarm() -> void:
+	if not enabled():
+		return
+	for v: String in Ragdoll.CIVILIANS + [Ragdoll.DEFAULT_VARIANT, "rival_paragon", "rival_carrion"]:
+		var dd := data_for(v)
+		for seg: String in (dd["segs"] as Dictionary):
+			shared_mesh(v, seg)
+		Ragdoll.bare_scene_for(v)
+
+
 static func shared_mesh(variant: String, seg: String) -> ArrayMesh:
 	if not _shared.has(variant):
 		_shared[variant] = {}
