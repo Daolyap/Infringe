@@ -106,6 +106,19 @@ The timed run's file now gives script times **per physics tick**. It also lists 
   - **Slams and hard landings crater the street**, throwing chunks of asphalt or paving and grit. Crouch in the air over a road.
   - Grab still takes any loose chunk (wall lumps, panel bits, paving) to throw.
 
+### Newer still: shop interiors and Viltrumite flight
+- **Shops you can walk into.** About three in four shops open now, each fitted out for its type:
+  - **pubs:** a bar with pumps and pints, TVs showing the match, booths, a fruit machine and dartboard, and a pool table in the wide ones;
+  - **chippies and kebab shops:** a counter, the fryer range or doner spits behind it, and tables;
+  - **the rest:** cafés, corner shops with the cigarette display behind the till, charity and vintage rails, phone and vape counters, estate agents and florists.
+
+  Walk into a pub, then punch something outside the door. The staff duck behind the bar. Customers hide behind the counter or under tables, or run out if the door is clear. Corner one and they bolt. People fleeing in the street run into shops and hide there too.
+- **Viltrumite flight (skill tree, FLIGHT & TIME: Burn Rate → Sound Barrier → Meteor → Comet).** It's earned, so nothing changes until you buy it. F1 > Ship > Souls +500 gives you souls to spend at the terminal.
+  - **Sound Barrier:** boost flat out and you break it. A vapour ring and a crack: people knocked flat (not killed), shop glass blown out, birds and crowds scattering. It strains you, and when the strain fills you drop back under the barrier until it cools.
+  - **Meteor:** dive (Ctrl while boosting) or slam from speed. The crater, the shockwave and the boom grow with the square of your speed.
+  - **Comet:** at full speed, rams go through people instead of knocking them down, and punches thrown in flight carry your speed.
+- **The Paragon grows into one of them.** Absorb a Paragon and the next one is Paragon II, which crouches with a white glow and a rising whine, then dashes at where you stand. Step aside or dodge, and it overshoots and is left open. Paragon III also rises out of reach and drops on a red ring that tracks you, then locks. Run off the ring or dodge as it lands. F1 > Rivals > Next attack > sonic / meteor forces them on any Paragon.
+
 ## 4. Send back
 1. Both `infringe_perf_*.txt` files.
 2. Your F3 numbers while playing (fps, process ms and physics ms) during:
@@ -117,3 +130,5 @@ The timed run's file now gives script times **per physics tick**. It also lists 
    - **Voxel people:** do they work? Are the blocks too coarse or too fine? They're 2.5 cm now; I can go finer or coarser.
    - **The visor:** too much now, or right?
    - **The terminal:** readable now?
+   - **Interiors:** which shop types feel right, and which still look empty?
+   - **Flight:** does breaking the barrier feel like it should? Do you want the boom bigger, and the strain shorter or longer? Are the Paragon II and III attacks fair?

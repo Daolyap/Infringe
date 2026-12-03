@@ -71,6 +71,7 @@ var _slipped := false
 var _fv := Vector3.ZERO       # flight velocity
 var _air_cd := 0.0
 var _smashed_fly: Dictionary = {}         # you dodged through this attack: it can't land now
+var _ring_r := 0.0            # the landing ring's radius when not the slam's (meteor)
 var _glow: OmniLight3D
 var _glow_want := 1.6
 var _ring: MeshInstance3D
@@ -270,6 +271,8 @@ func _prof_physics_process(dt: float) -> void:
 		"fetch": _fetch_step(pl, dt)
 		"lift": _lift_step(pl, dt)
 		"charge": _charge_step(pl, dt)
+		"sonic": _sonic_step(pl, dt)
+		"meteor": _meteor_step(pl, dt)
 		"carry": _carry_step(pl, dt)
 		"held": pass  # in a Clash: placed by it every tick
 		"open":
@@ -384,6 +387,13 @@ func _choose(pl: Reaper, d: float) -> String:
 		opts = {"lunge": 3.0, "grab": 2.5 if grab_ok else 0.0, "throw": 1.0 if _nearest_car(14.0) else 0.0, "feint": 0.8}
 	else:
 		opts = {"grab": 2.0 if grab_ok and d < 20.0 else 0.0, "throw": 2.5 if _nearest_car(16.0) else 0.0, "leap": 1.5, "lunge": 0.6 if d < 16.0 else 0.0}
+	# The Paragon grows into a Viltrumite (owner: GB27's flyers, "nobody too
+	# OP early"): Paragon II dashes at the sound barrier, Paragon III drops
+	# on you from the sky. Both are telegraphed and dodgeable.
+	if rival_kind == "paragon" and tier >= 1 and d >= 9.0:
+		opts["sonic"] = Tuning.number("rival.sonic_weight", 2.0)
+	if rival_kind == "paragon" and tier >= 2 and d >= 8.0 and d < 45.0 and pl.is_on_floor():
+		opts["meteor"] = Tuning.number("rival.meteor_weight", 1.5)
 	var total := 0.0
 	for k: String in opts:
 		total += float(opts[k])
@@ -431,6 +441,20 @@ func _begin(what: String, pl: Reaper) -> void:
 			anim.play("taunt_battlecry", Tuning.number("rival.grab_tell_s", 0.75), "full", 0.08)
 			Sfx.at(self, "scream_m", me, {"pitch": 0.55, "volume_db": 6.0})
 			Sfx.at(self, "rumble", me, {"pitch": 0.8})
+		"sonic":
+			# A crouch, the glow going white, a rising whine: then the barrier.
+			_set_mode("tell")
+			anim.play("pick_up", 0.7, "full", 0.08)
+			Sfx.at(self, "rumble", me, {"pitch": 1.6, "volume_db": 2.0})
+		"meteor":
+			# Straight up, out of reach; the ring finds you on the ground.
+			_leap = {"from": ragdoll.home.origin, "phase": "up", "t": 0.0, "at": pl.global_position}
+			_set_mode("meteor")
+			anim.play("roll", 0.5, "full", 0.08)
+			Sfx.at(self, "tk_push", me, {"pitch": 0.5, "volume_db": 4.0})
+			var dust := get_tree().get_first_node_in_group("dust") as Dust
+			if dust:
+				dust.plume(ragdoll.home.origin, 5.0)
 		"feint":
 			# Starts the lunge's tell and pulls it: don't dodge everything.
 			_set_mode("tell")
@@ -467,8 +491,11 @@ func _tell(pl: Reaper, dt: float) -> void:
 		"grab":
 			t_len = Tuning.number("rival.grab_tell_s", 0.75)
 			_walk(Vector3.ZERO, 0.0, dt, to)
+		"sonic":
+			t_len = Tuning.number("rival.sonic_tell_s", 0.9)
+			_walk(Vector3.ZERO, 0.0, dt, to)
 	_glow_want = lerpf(2.0, 7.0, clampf(_mode_t / t_len, 0.0, 1.0))
-	_glow.light_color = KINDS[rival_kind]["glow"].lerp(TELL, clampf(_mode_t / t_len, 0.0, 1.0))
+	_glow.light_color = KINDS[rival_kind]["glow"].lerp(Color(1, 1, 1) if attack == "sonic" else TELL, clampf(_mode_t / t_len, 0.0, 1.0))
 	if _mode_t < t_len:
 		return
 	_glow.light_color = KINDS[rival_kind]["glow"]
@@ -491,6 +518,16 @@ func _tell(pl: Reaper, dt: float) -> void:
 			_dir = to.normalized() if to.length() > 0.1 else ragdoll.home.basis.z
 			_set_mode("charge")
 			anim.stop_action()
+		"sonic":
+			# At where you ARE (no lead): a sidestep or a dodge beats it.
+			_aim = pl.global_position
+			_dir = (_aim - me) * Vector3(1, 0, 1)
+			_dir = _dir.normalized() if _dir.length() > 0.1 else ragdoll.home.basis.z
+			_set_mode("sonic")
+			anim.play("roll", 0.4, "full", 0.05)
+			var sb := get_tree().get_first_node_in_group("sonic_boom") as SonicBoom
+			if sb:
+				sb.boom(ragdoll.segment_position("torso_upper"), _dir, self, 0.7)
 
 
 ## A blow lands now if you're in reach and in front of it, and not dodging.
@@ -568,6 +605,102 @@ func _dash_step(pl: Reaper, dt: float) -> void:
 		_open(Tuning.number("rival.lunge_open_s", 1.1), "zombie_stumble")
 
 
+## The sonic dash: straight at where you were at the sound barrier. Through
+## anything in the way but a building (which it smashes into and stops);
+## a long overshoot and a long opening after.
+func _sonic_step(pl: Reaper, dt: float) -> void:
+	var spd := Tuning.number("rival.sonic_speed", 70.0)
+	var me := ragdoll.home.origin
+	if _blocked(_dir):
+		var q := PhysicsRayQueryParameters3D.create(me + Vector3.UP, me + Vector3.UP + _dir * 3.0, 1)
+		var hit := ragdoll.get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty() and hit["collider"] is CityBuilding:
+			(hit["collider"] as CityBuilding).damage(hit["position"], 2.5, _dir * 10.0)
+			Sfx.at(self, "impact_heavy", hit["position"])
+		_open(Tuning.number("rival.sonic_open_s", 1.6), "zombie_stumble")
+		return
+	_move_home(_dir * spd * dt, _dir)
+	var to := pl.global_position - ragdoll.home.origin
+	if not _slipped and to.length() < Tuning.number("rival.sonic_hit_m", 2.2) and absf(to.y) < 2.2:
+		if pl.dodging():
+			_slipped = true
+			pl.take_damage(55.0, ragdoll.home.origin)  # the near miss
+		else:
+			_slipped = true
+			pl.take_damage(Tuning.number("rival.sonic_damage", 50.0), ragdoll.home.origin)
+			pl.velocity += (_dir + Vector3.UP * 0.35).normalized() * Tuning.number("rival.sonic_push", 32.0)
+			pl.add_shake(0.35)
+			_hitstop(110.0)
+			Sfx.at(self, "punch_hit", pl.global_position + Vector3.UP, {"pitch": 0.5, "volume_db": 6.0})
+			Sfx.at(self, "impact_heavy", pl.global_position + Vector3.UP)
+	var past := (_aim - ragdoll.home.origin).dot(_dir) < -Tuning.number("rival.sonic_overshoot_m", 7.0)
+	if past or _mode_t > Tuning.number("rival.sonic_max_s", 0.8):
+		_open(Tuning.number("rival.sonic_open_s", 1.6), "zombie_stumble")
+
+
+## The meteor: up out of reach, a ring tracking you on the ground (it locks
+## for the last part of the wait), then down on it like a falling star:
+## a wide slam, a crater, a boom along the street.
+func _meteor_step(pl: Reaper, dt: float) -> void:
+	_leap["t"] = float(_leap["t"]) + dt
+	var from: Vector3 = _leap["from"]
+	var h := Tuning.number("rival.meteor_h", 28.0)
+	var up_s := Tuning.number("rival.meteor_up_s", 0.7)
+	var aim_s := Tuning.number("rival.meteor_tell_s", 1.2)
+	var t := float(_leap["t"])
+	_glow_want = 6.0
+	match str(_leap["phase"]):
+		"up":
+			var k := clampf(t / up_s, 0.0, 1.0)
+			ragdoll.home = Transform3D(ragdoll.home.basis, from + Vector3.UP * h * (1.0 - pow(1.0 - k, 2.0)))
+			if k >= 1.0:
+				_leap["phase"] = "aim"
+				_leap["t"] = 0.0
+				var at := pl.global_position
+				at.y = _floor_y(at, pl.global_position.y - 1.0)
+				_leap["at"] = at
+				_ring_r = Tuning.number("rival.meteor_slam_m", 9.0)
+				_show_ring(at)
+		"aim":
+			var k2 := clampf(t / aim_s, 0.0, 1.0)
+			if k2 < Tuning.number("rival.meteor_lock_k", 0.7):
+				var at2 := pl.global_position
+				at2.y = _floor_y(at2, pl.global_position.y - 1.0)
+				_leap["at"] = (_leap["at"] as Vector3).lerp(at2, 1.0 - exp(-8.0 * dt))
+				_show_ring(_leap["at"])
+			_ring_step(k2 * 0.6)
+			var over := (_leap["at"] as Vector3) + Vector3.UP * h
+			var hp := ragdoll.home.origin.lerp(over, 1.0 - exp(-3.0 * dt))
+			var face := (_leap["at"] as Vector3) - hp
+			ragdoll.home = Transform3D(Basis(Vector3.UP, atan2(face.x, face.z)) * Basis(Vector3.RIGHT, deg_to_rad(80.0)), hp)
+			if k2 >= 1.0:
+				_leap["phase"] = "fall"
+				_leap["t"] = 0.0
+				_leap["top"] = hp
+				Sfx.at(self, "tk_push", hp, {"pitch": 0.35, "volume_db": 6.0})
+		"fall":
+			var top: Vector3 = _leap["top"]
+			var at3: Vector3 = _leap["at"]
+			var dur := maxf(top.distance_to(at3) / Tuning.number("rival.meteor_speed", 60.0), 0.15)
+			var k3 := clampf(t / dur, 0.0, 1.0)
+			_ring_step(0.6 + 0.4 * k3)
+			var p := top.lerp(at3, k3 * k3)
+			ragdoll.home = Transform3D(ragdoll.home.basis, p)
+			if k3 >= 1.0:
+				_hide_ring()
+				_ring_r = 0.0
+				ragdoll.home = Transform3D(Basis(Vector3.UP, ragdoll.home.basis.get_euler().y), at3)
+				_slam(at3, pl, Tuning.number("rival.meteor_slam_m", 9.0), Tuning.number("rival.meteor_damage", 70.0))
+				var sd := get_tree().get_first_node_in_group("street_damage") as StreetDamage
+				if sd:
+					sd.crater(at3, 3.5, 60.0)
+				var sb := get_tree().get_first_node_in_group("sonic_boom") as SonicBoom
+				if sb:
+					sb.boom(at3 + Vector3.UP * 0.3, Vector3.UP, self, 0.8)
+				_leap = {}
+				_open(Tuning.number("rival.meteor_open_s", 1.4), "stand_up")
+
+
 ## Is there a wall right ahead? (it stops a dash rather than ghosting through)
 ## A building right ahead stops a dash; street furniture in the way is
 ## smashed aside (a super doesn't stop for a bin), and you aren't a wall.
@@ -633,8 +766,11 @@ func _leap_step(pl: Reaper, dt: float) -> void:
 
 ## Landing: a ring of force. You're hurt and thrown if you're in it (and not
 ## dodging); people and loose things around are flung (the rival's doing).
-func _slam(at: Vector3, pl: Reaper) -> void:
-	var radius := Tuning.number("rival.slam_m", 6.0)
+func _slam(at: Vector3, pl: Reaper, radius := -1.0, damage := -1.0) -> void:
+	if radius <= 0.0:
+		radius = Tuning.number("rival.slam_m", 6.0)
+	if damage <= 0.0:
+		damage = Tuning.number("rival.slam_damage", 60.0)
 	var dust := get_tree().get_first_node_in_group("dust") as Dust
 	if dust:
 		dust.plume(at, 8.0)
@@ -644,7 +780,7 @@ func _slam(at: Vector3, pl: Reaper) -> void:
 		var d := pl.global_position.distance_to(at)
 		if d < radius:
 			var k := 1.0 - d / radius
-			pl.take_damage(Tuning.number("rival.slam_damage", 60.0) * (0.4 + 0.6 * k), at)
+			pl.take_damage(damage * (0.4 + 0.6 * k), at)
 			if not pl.dodging():
 				var push := (pl.global_position - at).normalized() + Vector3.UP * 0.6
 				pl.velocity += push.normalized() * 16.0 * k
@@ -1167,11 +1303,15 @@ func _show_ring(at: Vector3) -> void:
 func _ring_step(k: float) -> void:
 	if not _ring.visible:
 		return
-	var r := Tuning.number("rival.slam_m", 6.0) * maxf(k, 0.02)
+	var big := _ring_r if _ring_r > 0.0 else Tuning.number("rival.slam_m", 6.0)
+	var r := big * maxf(k, 0.02)
 	_ring_fill.scale = Vector3(r, 1, r)
+	var rs := big / Tuning.number("rival.slam_m", 6.0)
+	_ring.scale = Vector3(rs, 0.15, rs)
 
 
 func _hide_ring() -> void:
+	_ring_r = 0.0
 	if is_instance_valid(_ring):
 		_ring.visible = false
 		_ring_fill.visible = false

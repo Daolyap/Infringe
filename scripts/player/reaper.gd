@@ -60,6 +60,14 @@ var _regen_wait := 0.0
 var flying := false
 signal flight_changed(on: bool)
 signal rammed(target: Object, energy: float, at: Vector3)
+## Broke the sound barrier (flight.sonic): the boom at `at`.
+signal sound_barrier(at: Vector3)
+## Supersonic strain 0..1 (`sonic.max_s` above the barrier fills it; at 1
+## you drop back under it until it cools below `sonic.relight`).
+var sonic_heat := 0.0
+var supersonic := false
+var _sonic_locked := false
+var _last_boom := -99.0
 var _last_jump_press := -10.0
 var _last_yaw := 0.0
 var _clock := 0.0
@@ -330,6 +338,13 @@ func _fly(dt: float, it: Dictionary) -> void:
 		thrust += Vector3.DOWN
 	var top := Tuning.number("flight.boost_speed", 72.0) if boost else Tuning.number("flight.speed", 24.0)
 	var accel := Tuning.number("flight.boost_accel", 70.0) if boost else Tuning.number("flight.accel", 45.0)
+	# Past the sound barrier (Sound Barrier in the skill tree): boosting
+	# with the strain not maxed lifts the top speed and the thrust.
+	var sonic_ok := Tuning.number("flight.sonic", 0.0) > 0.5
+	if sonic_ok and boost and not _sonic_locked:
+		top = Tuning.number("flight.sonic_top", 135.0)
+		accel = Tuning.number("flight.sonic_accel", 95.0)
+	_sonic_step(dt, speed, sonic_ok)
 	if thrust.length() > 0.01:
 		velocity += thrust.normalized() * accel * dt
 	# S: brake (backwards only when nearly still).
@@ -370,6 +385,28 @@ func _fly(dt: float, it: Dictionary) -> void:
 	# Touch down: landing while going down ends flight.
 	if is_on_floor() and before.y <= 0.5 and not boost:
 		set_flying(false)
+
+
+## The barrier: crossing `flight.sonic_mps` booms (SonicBoom) once per
+## `sonic.boom_cd_s`; time above it strains you (`sonic_heat`).
+func _sonic_step(dt: float, speed: float, sonic_ok: bool) -> void:
+	var was := supersonic
+	supersonic = sonic_ok and speed > Tuning.number("flight.sonic_mps", 100.0)
+	if supersonic:
+		sonic_heat = minf(1.0, sonic_heat + dt / maxf(Tuning.number("sonic.max_s", 7.0), 0.1))
+		if sonic_heat >= 1.0:
+			_sonic_locked = true
+	else:
+		sonic_heat = maxf(0.0, sonic_heat - dt / maxf(Tuning.number("sonic.cool_s", 5.0), 0.1))
+		if _sonic_locked and sonic_heat < Tuning.number("sonic.relight", 0.35):
+			_sonic_locked = false
+	if supersonic and not was and _clock - _last_boom > Tuning.number("sonic.boom_cd_s", 2.5):
+		_last_boom = _clock
+		var sb := get_tree().get_first_node_in_group("sonic_boom") as SonicBoom
+		if sb:
+			sb.boom(global_position + Vector3.UP, velocity, self)
+		add_shake(0.4)
+		sound_barrier.emit(global_position)
 
 
 ## At speed, what's in front of you takes the hit: people burst, cars fly,

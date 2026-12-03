@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash", "city_inside", "lineup", "city_voxel", "vox_people", "ship_decks", "city_dents"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash", "city_inside", "lineup", "city_voxel", "vox_people", "ship_decks", "city_dents", "city_sonic"]
 
 
 static func names() -> PackedStringArray:
@@ -687,6 +687,36 @@ static func build(scenario: String, root: Node) -> Callable:
 						fires2._dents_left = 9
 						car.set_meta("dent_ms", -100000)
 					sd.crater(road2 + Vector3(2.6, 0, 3.0), 2.4, 42.0)
+		if scenario == "city_sonic":
+			# The sound barrier broken over the street ahead: the ring, people
+			# knocked flat, glass out. SONIC=paragon: a Paragon II's sonic dash
+			# coming at you (shot as it goes).
+			var street3 := main.city.nearest_street(r.global_position + Vector3(0, 0, -14))
+			var road3 := Vector3(roundf(street3.x / CityGen.CHUNK) * CityGen.CHUNK, 0.05, street3.z)
+			r.global_position = road3 + Vector3(0, 0.1, 6.0)
+			r.rotation.y = 0.0
+			r.head.rotation.x = deg_to_rad(4.0)
+			Tuning.set_value("traffic.cars", 0)
+			main.city.traffic.clear()
+			var rng3 := RandomNumberGenerator.new()
+			rng3.seed = 3
+			for k3 in 7:
+				var p3 := road3 + Vector3(rng3.randf_range(-3.5, 3.5), 0.05, -14.0 - rng3.randf_range(0.0, 10.0))
+				Civilian.spawn(main.city, Ragdoll.random_civilian(rng3), Transform3D(Basis(Vector3.UP, rng3.randf() * TAU), p3))
+			var sb3 := main.get_node("SonicBoom") as SonicBoom
+			var para3 := OS.get_environment("SONIC") == "paragon"
+			var rv3: Rival = null
+			if para3:
+				rv3 = Rival.spawn_rival(main.city, road3 + Vector3(0, 0.05, -26.0), "paragon", 1)
+				(main.get_node("RivalDirector") as RivalDirector).active = rv3
+			var done3 := [false]
+			return func(t: float) -> void:
+				if t > 0.3 and not done3[0]:
+					done3[0] = true
+					if para3:
+						rv3.force("sonic")
+					else:
+						sb3.boom(road3 + Vector3(0, 3.0, -16.0), Vector3.FORWARD, null)
 		if scenario == "city_heli":
 			# The helicopter overhead, searchlight on you.
 			main.conscience.heat.add(4.0)

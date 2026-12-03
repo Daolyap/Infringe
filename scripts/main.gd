@@ -42,6 +42,9 @@ func _ready() -> void:
 	var street := StreetDamage.new()
 	street.name = "StreetDamage"
 	add_child(street)
+	var sonic := SonicBoom.new()
+	sonic.name = "SonicBoom"
+	add_child(sonic)
 	var voices := Voices.new()
 	voices.name = "Voices"
 	add_child(voices)

@@ -111,6 +111,7 @@ func punch(energy: float) -> bool:
 	var reach := Tuning.number("strength.reach", 2.8)
 	var t := target(reach)
 	var dir: Vector3 = _view()[1]
+	energy += comet_bonus(dir)
 	reaper.add_shake(0.01 + energy / 400000.0)
 	if t.is_empty():
 		Sfx.at(self, "punch_whiff", reaper.camera.global_position)
@@ -337,16 +338,48 @@ func _throw() -> void:
 
 
 func _on_slam(speed: float) -> void:
-	shockwave(reaper.global_position, speed, 1.0)
-	_crater(speed, 1.0)
+	var m := meteor_k(speed)
+	shockwave(reaper.global_position, speed, 1.0 * m)
+	_crater(speed, 1.0 * m)
+	_meteor_fx(speed, m)
 
 
 func _on_land(speed: float) -> void:
 	if reaper.restrained:
 		return
 	if speed > Tuning.number("strength.land_shock_min", 25.0):
-		shockwave(reaper.global_position, speed, 0.35)
-		_crater(speed * 0.7, 0.6)
+		var m := meteor_k(speed)
+		shockwave(reaper.global_position, speed, 0.35 * m)
+		_crater(speed * 0.7, 0.6 * m)
+		_meteor_fx(speed, m)
+
+
+## Meteor (skill tree, `flight.meteor` levels): past `flight.meteor_min_mps`
+## a landing grows with the square of the speed, up to 1 + 0.75 x level.
+static func meteor_k(speed: float) -> float:
+	var lvl := Tuning.number("flight.meteor", 0.0)
+	var lo := Tuning.number("flight.meteor_min_mps", 45.0)
+	if lvl <= 0.0 or speed <= lo:
+		return 1.0
+	return clampf(pow(speed / lo, 2.0), 1.0, 1.0 + 0.75 * lvl)
+
+
+## Comet (skill tree): a punch thrown in flight carries `flight.comet_punch_k`
+## of your speed's energy along the blow (80 kg at your speed).
+func comet_bonus(dir: Vector3) -> float:
+	if Tuning.number("flight.comet", 0.0) <= 0.0 or not reaper.flying:
+		return 0.0
+	var v := maxf(0.0, reaper.velocity.dot(dir))
+	return 0.5 * 80.0 * v * v * Tuning.number("flight.comet_punch_k", 0.5)
+
+
+## A meteor's landing also booms (a ring along the ground) and throws dust.
+func _meteor_fx(speed: float, m: float) -> void:
+	if m <= 1.2:
+		return
+	var sb := get_tree().get_first_node_in_group("sonic_boom") as SonicBoom
+	if sb:
+		sb.boom(reaper.global_position + Vector3.UP * 0.3, Vector3.UP, reaper, 0.5 * m)
 
 
 ## The ground gives way under you (StreetDamage).

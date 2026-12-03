@@ -41,6 +41,12 @@ const DEFS := {
 		"scale": {"rad.per_s": 0.3, "poison.per_s": 0.3, "poison.cloud_s": 0.35}},
 	"burn": {"branch": "FLIGHT & TIME", "title": "Burn Rate", "text": "Faster flight, harder rams.", "costs": [160, 340, 640],
 		"scale": {"flight.speed": 0.1, "flight.boost_speed": 0.12, "flight.ram_hit_max_j": 0.25}},
+	"sonic": {"branch": "FLIGHT & TIME", "title": "Sound Barrier", "text": "Boost through the sound barrier: the boom knocks them flat and blows the glass out. It strains you; ease off to cool.", "costs": [380], "requires": ["burn"],
+		"add": {"flight.sonic": 1.0}},
+	"meteor": {"branch": "FLIGHT & TIME", "title": "Meteor", "text": "Come down from speed and the street goes with you: wider craters, everything thrown.", "costs": [320, 620], "requires": ["sonic"],
+		"add": {"flight.meteor": 1.0}},
+	"comet": {"branch": "FLIGHT & TIME", "title": "Comet", "text": "At full speed you go through people, not into them; punches carry your speed.", "costs": [480, 820], "requires": ["meteor"],
+		"scale": {"flight.ram_hit_max_j": 3.0}, "add": {"flight.comet": 1.0}},
 	"time": {"branch": "FLIGHT & TIME", "title": "Stillness", "text": "Unlock TIME BEND (T): the world slows, you don't.", "costs": [400], "requires": ["burn"], "unlock": "time"},
 	"eternity": {"branch": "FLIGHT & TIME", "title": "Eternity", "text": "Bend time longer, refill sooner.", "costs": [320, 640], "requires": ["time"],
 		"scale": {"time.max_s": 0.35, "time.refill_s": -0.2}},
@@ -134,6 +140,10 @@ static func apply(levels: Dictionary, absorbed: Array = []) -> void:
 			if path in ["tk.max_items", "mind.max", "lightning.chain"]:
 				v = roundf(v)
 			Tuning.set_value(path, v * float(extra.get(path, 1.0)))
+		# Switches and steps: base plus so much per level.
+		var add: Dictionary = DEFS[id].get("add", {})
+		for path2: String in add:
+			Tuning.set_value(path2, base(path2) + float(add[path2]) * lvl)
 
 
 static func _scaled_by_augments(path: String) -> bool:

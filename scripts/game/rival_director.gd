@@ -22,7 +22,7 @@ const PERKS := {
 }
 
 var active: Rival
-const ATTACKS := ["grab", "haymaker", "combo", "lunge", "leap", "throw", "feint"]
+const ATTACKS := ["grab", "haymaker", "combo", "lunge", "leap", "throw", "feint", "sonic", "meteor"]
 var _cool := 0.0
 var _absorb := 0.0
 var _body: Ragdoll

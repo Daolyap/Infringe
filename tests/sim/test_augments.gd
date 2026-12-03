@@ -43,5 +43,30 @@ func test_skill_tree_requires_and_unlocks() -> void:
 			check(Augments.DEFS.has(r), "%s needs a real node (%s)" % [id, r])
 		for path: String in def.get("scale", {}):
 			check(Tuning.value(path) != null, "%s scales a real number (%s)" % [id, path])
+		for path: String in def.get("add", {}):
+			check(Tuning.value(path) != null, "%s adds to a real number (%s)" % [id, path])
+	Tuning.reload()
+	Augments.reset()
+
+
+func test_the_sound_barrier_is_earned() -> void:
+	Tuning.reload()
+	Augments.reset()
+	Augments.apply({})
+	check(Tuning.number("flight.sonic") < 0.5, "no sound barrier at the start")
+	check(Tuning.number("flight.meteor") == 0.0 and Tuning.number("flight.comet") == 0.0, "no meteor, no comet")
+	var st := {"essence": 99999, "augments": {}}
+	check(not Augments.buy(st, "sonic"), "it needs Burn Rate first")
+	check(Augments.buy(st, "burn") and Augments.buy(st, "sonic"), "then it can be bought")
+	check(not Augments.available(st["augments"], "comet"), "Comet waits on Meteor")
+	Augments.buy(st, "meteor")
+	Augments.buy(st, "meteor")
+	Augments.buy(st, "comet")
+	Augments.apply(st["augments"])
+	check(Tuning.number("flight.sonic") > 0.5, "the barrier opens")
+	check(Tuning.number("flight.meteor") == 2.0, "meteor at level 2")
+	check(Tuning.number("flight.ram_hit_max_j") > Augments.base("flight.ram_hit_max_j") * 3.0, "comet lifts the ram cap")
+	Augments.apply({})
+	check(Tuning.number("flight.sonic") < 0.5 and Tuning.number("flight.comet") == 0.0, "and goes again without the levels")
 	Tuning.reload()
 	Augments.reset()
