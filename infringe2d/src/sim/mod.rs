@@ -8,3 +8,6 @@ pub mod people;
 pub mod game;
 pub mod bodies;
 pub mod police;
+pub mod vehicles;
+pub mod wanted;
+pub mod response;

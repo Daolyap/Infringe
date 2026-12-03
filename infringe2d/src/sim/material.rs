@@ -49,6 +49,13 @@ pub enum Mat {
     Cloth,
     /// A harvested soul: a teal wisp that drifts and fades.
     Soul,
+    PaintRed,
+    PaintBlue,
+    PaintWhite,
+    PaintBlack,
+    PaintYellow,
+    PaintGreen,
+    PaintSilver,
     Count,
 }
 
@@ -118,6 +125,13 @@ pub static PROPS: [Props; COUNT] = [
     p("rubber", Kind::Solid, 140, [26, 26, 28], 6, 30.0, Mat::Ash, 0.01, false),
     p("cloth", Kind::Solid, 80, [80, 90, 120], 20, 10.0, Mat::Dust, 0.05, true),
     p("soul", Kind::Gas, 1, [110, 255, 225], 30, 0.0, Mat::Soul, 0.0, false),
+    p("red paint", Kind::Solid, 220, [168, 30, 34], 10, 110.0, Mat::Metal, 0.0, false),
+    p("blue paint", Kind::Solid, 220, [34, 62, 150], 10, 110.0, Mat::Metal, 0.0, false),
+    p("white paint", Kind::Solid, 220, [214, 214, 210], 8, 110.0, Mat::Metal, 0.0, false),
+    p("black paint", Kind::Solid, 220, [30, 30, 34], 6, 110.0, Mat::Metal, 0.0, false),
+    p("yellow paint", Kind::Solid, 220, [226, 196, 30], 10, 110.0, Mat::Metal, 0.0, false),
+    p("green paint", Kind::Solid, 220, [70, 84, 50], 10, 110.0, Mat::Metal, 0.0, false),
+    p("silver paint", Kind::Solid, 220, [150, 156, 164], 10, 110.0, Mat::Metal, 0.0, false),
 ];
 
 impl Mat {

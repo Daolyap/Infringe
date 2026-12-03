@@ -2,7 +2,7 @@
 //! game is checked by eye in the cloud. `infringe --shot <name> [--ticks N]
 //! [--out file.png] [--scale k] [--seed s]`.
 
-use crate::render::{draw_people, draw_player, render, View};
+use crate::render::{draw_people, draw_player, draw_tracers, draw_vehicles, render, View};
 use crate::sim::game::Game;
 use crate::sim::player::{Input, Player};
 #[allow(unused_imports)]
@@ -81,6 +81,29 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             let _ = id;
             s.scripted = true;
         }
+        "police" | "heli" | "army" => {
+            // Wanted: they know where you are.
+            let y = s.g.street.ground as f32 - 0.01;
+            let x = s.g.street.buildings[1].x1 as f32 + 30.0;
+            s.g.player = Player::new(x, y);
+            s.g.wanted.stars = match name { "police" => 1, "heli" => 3, _ => 4 };
+            s.g.wanted.last_known = Some((x, y));
+            s.scripted = true;
+        }
+        "traffic" => {
+            let y = s.g.street.ground as f32;
+            let x = s.g.street.buildings[1].x1 as f32 + 30.0;
+            s.g.player = Player::new(x, y - 0.01);
+            s.g.vehicles.spawn(crate::sim::vehicles::VKind::Hatch, x - 200.0, y, 1.0);
+            s.g.vehicles.spawn(crate::sim::vehicles::VKind::Van, x + 150.0, y, -1.0);
+            s.g.vehicles.spawn(crate::sim::vehicles::VKind::Police, x + 300.0, y, -1.0);
+            s.g.vehicles.spawn(crate::sim::vehicles::VKind::Truck, x - 380.0, y, 1.0);
+            for c in s.g.vehicles.cars.iter_mut() {
+                c.cruise = 0.0;
+                c.speed = 0.0;
+            }
+            s.scripted = true;
+        }
         "fire" => {
             let b = s.g.street.buildings[0].clone();
             s.g.world.ignite(b.x0 + 40, s.g.street.ground - 10, 6);
@@ -109,7 +132,9 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32, seed: u64) {
     let view = View { x: cam.0, y: cam.1, w: vw, h: vh };
     render(&s.g.world, &view, s.g.street.ground, &mut buf);
     draw_people(&s.g.people, &view, &mut buf);
+    draw_vehicles(&s.g.vehicles, &view, &mut buf, ticks as f32 / 60.0);
     draw_player(&s.g.player, &view, &mut buf, ticks as f32 / 60.0);
+    draw_tracers(&s.g.tracers, &view, &mut buf);
     let img = image::RgbaImage::from_raw(vw as u32, vh as u32, buf).unwrap();
     let img = if scale > 1 {
         image::imageops::resize(&img, vw as u32 * scale, vh as u32 * scale, image::imageops::FilterType::Nearest)
@@ -122,6 +147,14 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32, seed: u64) {
         s.g.world.particles.len(),
         s.g.world.active_chunks()
     );
+    println!("stars {} calls {} cars {} heli {} tracers {} health {:.0} notes {:?}", s.g.wanted.stars, s.g.wanted.calls.len(), s.g.vehicles.cars.len(), s.g.vehicles.heli.is_some(), s.g.tracers.len(), s.g.player.health, s.g.wanted.notes);
+    if std::env::var("DBG").is_ok() {
+        for p in s.g.people.list.iter().filter(|p| p.role.fights()) {
+            let you = s.g.player.chest();
+            let h = p.pts[0];
+            println!("  {:?} x {:.0} y {:.0} goal {:?} aim {:?} state {:?} alive {} flee {:.1} morale {:.2} clear {} you {:?}", p.role, p.x, p.y, p.goal_x, p.aim_at, p.state, p.alive, p.fleeing, p.morale, crate::sim::response::line_clear(&s.g.world, (h.x, h.y), you), you);
+        }
+    }
     println!("people {} alive {} kills {}, pieces {} ({} cells)", s.g.people.list.len(), s.g.people.alive_count(), s.g.kills, s.g.bodies.pieces.len(), s.g.bodies.cells_in_flight());
 }
 
@@ -153,6 +186,8 @@ fn script(name: &str, t: f32) -> Input {
             i.grab = (0.1..0.12).contains(&t);
             i.punch = (0.6..0.62).contains(&t);
         }
+        // Stand still and take it (the police shots); in "army" fight back a little.
+        "police" | "heli" | "army" | "traffic" => {}
         // Up, then boost sideways through the building's storeys.
         "fly" => {
             if (0.2..0.25).contains(&t) || (0.4..0.45).contains(&t) {

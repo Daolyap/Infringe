@@ -159,6 +159,19 @@ pub struct Person {
     pub held: bool,
     /// Thrown impacts so far (tests, sound).
     pub impacts: u32,
+    /// Fighters: where to stand (set by the game each tick) and what to aim at.
+    pub goal_x: Option<f32>,
+    pub aim_at: Option<(f32, f32)>,
+    /// Crouched in cover (0..1) and a shot's kick on the arms.
+    pub crouch: f32,
+    pub recoil: f32,
+    /// Fighters' nerve: they break and run under it.
+    pub morale: f32,
+    /// You did this to them (deaths you're blamed for).
+    pub blamed: bool,
+    dead_logged: bool,
+    /// On the phone to the police (a witness).
+    pub calling: bool,
     /// Health for those who fight back (police, soldiers); civilians die by wounds.
     pub armed: Option<super::police::Gun>,
 }
@@ -237,6 +250,14 @@ impl Person {
             held: false,
             impacts: 0,
             armed: None,
+            goal_x: None,
+            aim_at: None,
+            crouch: 0.0,
+            recoil: 0.0,
+            morale: 1.0,
+            blamed: false,
+            dead_logged: false,
+            calling: false,
         };
         p.pose(0.0);
         for (i, (a, b, _)) in BONES.iter().enumerate() {
@@ -294,6 +315,68 @@ impl Person {
         set(&mut self.pts[L_HAND], lh.0, lh.1);
         set(&mut self.pts[R_ELBOW], re.0, re.1);
         set(&mut self.pts[R_HAND], rh.0, rh.1);
+        // Aiming: both arms out along the line to the target.
+        if let Some((tx, ty)) = self.aim_at {
+            let sh = (neck.0, neck.1 + 3.0);
+            let (dx, dy) = (tx - sh.0, ty - sh.1);
+            let l = (dx * dx + dy * dy).sqrt().max(1.0);
+            let (ux, uy) = (dx / l, dy / l);
+            let kick = self.recoil * 3.0;
+            let hand = (sh.0 + ux * (15.0 - kick), sh.1 + uy * (15.0 - kick) - kick * 0.5);
+            let elbow = (sh.0 + ux * 7.0, sh.1 + uy * 7.0 + 2.0);
+            set(&mut self.pts[L_ELBOW], elbow.0, elbow.1);
+            set(&mut self.pts[L_HAND], hand.0, hand.1);
+            set(&mut self.pts[R_ELBOW], elbow.0 - ux * 1.0, elbow.1 + 1.0);
+            set(&mut self.pts[R_HAND], hand.0 - ux * 2.0, hand.1 + 1.0);
+        }
+        // Crouching behind cover: everything above the knees comes down.
+        if self.crouch > 0.01 {
+            let d = self.crouch * 12.0;
+            for i in [HEAD, NECK, CHEST, PELVIS, L_ELBOW, L_HAND, R_ELBOW, R_HAND] {
+                self.pts[i].y += d;
+            }
+            for i in [L_KNEE, R_KNEE] {
+                self.pts[i].x += self.facing * d * 0.6;
+                self.pts[i].y += d * 0.5;
+            }
+        }
+    }
+
+    /// Dress for a role: uniforms, a gun.
+    pub fn dress(&mut self, role: Role) {
+        self.role = role;
+        match role {
+            Role::Police => {
+                self.look.top = [24, 30, 52];
+                self.look.legs = [20, 22, 30];
+                self.look.shoes = [14, 14, 16];
+                self.look.hair = [16, 18, 28]; // the cap
+                self.look.bald = false;
+                self.armed = Some(super::police::Gun::pistol());
+            }
+            Role::Swat => {
+                self.look.top = [34, 36, 40];
+                self.look.legs = [30, 32, 36];
+                self.look.shoes = [14, 14, 16];
+                self.look.hair = [22, 24, 28];
+                self.armed = Some(super::police::Gun::rifle());
+            }
+            Role::Army => {
+                self.look.top = [74, 82, 52];
+                self.look.legs = [66, 72, 46];
+                self.look.shoes = [30, 26, 20];
+                self.look.hair = [70, 78, 50];
+                self.armed = Some(super::police::Gun::rifle());
+            }
+            Role::Gang => {
+                self.look.top = [30, 30, 30];
+                self.armed = Some(super::police::Gun::pistol());
+            }
+            Role::Civilian => self.armed = None,
+        }
+        if role.fights() {
+            self.walk_speed = 40.0;
+        }
     }
 
     pub fn centre(&self) -> (f32, f32) {
@@ -336,7 +419,7 @@ fn blocks_walk(w: &World, x: i32, y: i32) -> bool {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Happened {
-    Died { id: u32, x: f32, y: f32 },
+    Died { id: u32, x: f32, y: f32, role: Role, blamed: bool },
     Severed { id: u32, part: Part },
     Burst { id: u32, part: Part },
     Knocked { id: u32 },
@@ -349,11 +432,13 @@ pub struct People {
     pub log: Vec<Happened>,
     /// Hard cap on simulating limp bodies; the oldest still ones sleep first.
     pub max_awake: usize,
+    /// Hits made while this is set are yours (the game sets it round your blows).
+    pub blame: bool,
 }
 
 impl People {
     pub fn new(seed: u64) -> People {
-        People { list: Vec::new(), rng: Rng::new(seed ^ 0xB0D1E5), next_id: 1, log: Vec::new(), max_awake: 120 }
+        People { list: Vec::new(), rng: Rng::new(seed ^ 0xB0D1E5), next_id: 1, log: Vec::new(), max_awake: 120, blame: true }
     }
 
     pub fn spawn(&mut self, x: f32, y: f32) -> u32 {
@@ -390,11 +475,40 @@ impl People {
             Self::bleed(p, w, &mut rng);
         }
         self.rng = rng;
+        self.log_deaths();
         // Long-dead bodies that left nothing standing: drop ones fully burst.
         self.list.retain(|p| !(p.gone[0] && p.gone[2]));
     }
 
     fn step_up(p: &mut Person, w: &mut World, threat: (f32, f32), rng: &mut Rng) {
+        p.recoil = (p.recoil - DT * 6.0).max(0.0);
+        if let Some(gx) = p.goal_x {
+            // A fighter moving to a spot (run when far).
+            if p.fleeing <= 0.0 {
+                let d = gx - p.x;
+                let face = p.aim_at.map(|(ax, _)| (ax - p.x).signum()).unwrap_or(d.signum());
+                if d.abs() > 6.0 {
+                    p.facing = d.signum();
+                    p.crouch = (p.crouch - DT * 4.0).max(0.0);
+                    let speed = if d.abs() > 120.0 { p.walk_speed * 3.0 } else { p.walk_speed * 1.6 };
+                    let nx = p.x + p.facing * speed * DT;
+                    if !Self::body_hits(w, nx, p.y) {
+                        p.x = nx;
+                    } else if !Self::body_hits(w, nx, p.y - 5.0) {
+                        p.x = nx;
+                        p.y -= 5.0;
+                    }
+                    p.phase += speed * DT * 0.16;
+                    Self::fall(p, w);
+                    p.pose(speed);
+                    return;
+                }
+                p.facing = if face == 0.0 { p.facing } else { face };
+                Self::fall(p, w);
+                p.pose(0.0);
+                return;
+            }
+        }
         if p.fleeing > 0.0 {
             p.fleeing -= DT;
             p.facing = if p.x > p.flee_from { 1.0 } else { -1.0 };
@@ -449,6 +563,26 @@ impl People {
         p.vx = p.facing * speed;
         if p.vy > 260.0 {
             p.go_limp();
+        }
+    }
+
+    /// Gravity on a standing anchor (fighters' short version).
+    fn fall(p: &mut Person, w: &World) {
+        p.vy += GRAVITY * DT;
+        let ny = p.y + p.vy * DT;
+        let below = |y: f32| (-2..=2).any(|dx| blocks_walk(w, p.x as i32 + dx, y as i32));
+        if below(ny) {
+            p.vy = 0.0;
+            let mut y = ny.floor();
+            while below(y) && y > ny - 8.0 {
+                y -= 1.0;
+            }
+            p.y = y + 0.999;
+        } else {
+            p.y = ny;
+            if p.vy > 260.0 {
+                p.go_limp();
+            }
         }
     }
 
@@ -679,6 +813,7 @@ impl People {
             // Energy per bone by its distance to the blow.
             let mut any = false;
             let mut best: Option<(usize, f32)> = None;
+            let mut each: Vec<(usize, f32)> = Vec::new();
             for i in 0..BONES.len() {
                 if p.gone[i] {
                     continue;
@@ -691,6 +826,7 @@ impl People {
                 }
                 let e = energy * (1.0 - d / radius).max(0.15);
                 any = true;
+                each.push((i, e));
                 if best.map(|(_, be)| e > be).unwrap_or(true) {
                     best = Some((i, e));
                 }
@@ -711,6 +847,25 @@ impl People {
             }
             let (bi, e) = best.unwrap();
             let part = BONES[bi].2;
+            // A heavy blow doesn't stop at the arm in the way: every other
+            // part it reaches that's past its limit goes too (most first, a few).
+            each.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+            for &(oi, oe) in each.iter().skip(1).take(3) {
+                if p.gone[oi] {
+                    continue;
+                }
+                let op = BONES[oi].2;
+                if oe >= op.burst_e() && (op.vital() || oe > op.burst_e() * 1.3) {
+                    Self::burst(p, w, oi, push, &mut rng);
+                    log.push(Happened::Burst { id: p.id, part: op });
+                } else if oe >= op.sever_e() * 1.2 && oi != 2 && !p.cut[oi] {
+                    Self::sever(p, w, oi, push, &mut rng);
+                    log.push(Happened::Severed { id: p.id, part: op });
+                }
+                if oe > 900.0 && op.vital() {
+                    p.alive = false;
+                }
+            }
             if e >= part.burst_e() {
                 Self::burst(p, w, bi, push, &mut rng);
                 log.push(Happened::Burst { id: p.id, part });
@@ -734,11 +889,11 @@ impl People {
             if p.alive && (e > 900.0 && part.vital() || p.gone[0] || p.cut[0] || p.cut[1] || p.gone[2]) {
                 p.kill();
             }
+            if self.blame {
+                p.blamed = true;
+            }
             if p.alive {
                 log.push(Happened::Knocked { id: p.id });
-            } else {
-                let (x, y) = p.centre();
-                log.push(Happened::Died { id: p.id, x, y });
             }
         }
         self.rng = rng;
@@ -816,10 +971,21 @@ impl People {
         }
     }
 
+    /// Every death once, however it came (a blow, bleeding out, a fall).
+    pub fn log_deaths(&mut self) {
+        for p in self.list.iter_mut() {
+            if !p.alive && !p.dead_logged {
+                p.dead_logged = true;
+                let (x, y) = p.centre();
+                self.log.push(Happened::Died { id: p.id, x, y, role: p.role, blamed: p.blamed });
+            }
+        }
+    }
+
     /// Living people within `r` of (x, y) panic and run from it.
     pub fn alarm(&mut self, x: f32, y: f32, r: f32) {
         for p in self.list.iter_mut() {
-            if p.alive && (p.x - x).abs() < r && (p.y - y).abs() < r * 0.6 {
+            if p.alive && !p.role.fights() && (p.x - x).abs() < r && (p.y - y).abs() < r * 0.6 {
                 p.fleeing = p.fleeing.max(8.0);
                 p.flee_from = x;
             }

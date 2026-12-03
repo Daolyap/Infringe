@@ -1,7 +1,7 @@
 //! The window: fixed 60 Hz simulation, the pixel buffer scaled up nearest,
 //! mouse aim, a following camera with shake.
 
-use crate::render::{draw_people, draw_player, render, View};
+use crate::render::{draw_people, draw_player, draw_tracers, draw_vehicles, render, View};
 use crate::sim::game::Game;
 use crate::sim::player::{Event, Input};
 use crate::sim::world::DT;
@@ -122,7 +122,9 @@ pub async fn run() {
         let view = View { x: g.cam.0 + sh.0, y: g.cam.1 + sh.1, w: VW, h: VH };
         render(&g.g.world, &view, g.g.street.ground, &mut buf);
         draw_people(&g.g.people, &view, &mut buf);
+        draw_vehicles(&g.g.vehicles, &view, &mut buf, time);
         draw_player(&g.g.player, &view, &mut buf, time);
+        draw_tracers(&g.g.tracers, &view, &mut buf);
         tex.update_from_bytes(VW as u32, VH as u32, &buf);
         clear_background(BLACK);
         draw_texture_ex(&tex, offx, offy, WHITE, DrawTextureParams { dest_size: Some(vec2(VW as f32 * scale, VH as f32 * scale)), ..Default::default() });

@@ -200,13 +200,17 @@ fn build(w: &mut World, rng: &mut Rng, x0: i32, bw: i32, storeys: i32, ground: i
             wall(w, a, fy0, b, fy1, wall_m);
             let shopfront = s == 0 && matches!(style, Style::Pub | Style::Shop | Style::Office);
             if shopfront {
-                // Big glass, a doorway on the street side (left), a sill.
-                window(w, a, fy0 + 14, b, fy1 - 10, Mat::Wood);
-                if a == x0 {
-                    fill(w, a, fy1 - 52, b, fy1, Mat::Air);
-                }
+                // Big glass above a doorway (people walk through: the street runs
+                // through the ground floors in side view).
+                window(w, a, fy0 + 14, b, fy1 - 54, Mat::Wood);
+                fill(w, a, fy1 - 52, b, fy1, Mat::Air);
             } else {
                 window(w, a, fy0 + 20, b, fy0 + 52, if style == Style::Office { Mat::Steel } else { Mat::Wood });
+                if s == 0 {
+                    // A front door, open: a frame over a gap.
+                    fill(w, a, fy1 - 54, b, fy1 - 52, Mat::Wood);
+                    fill(w, a, fy1 - 52, b, fy1, Mat::Air);
+                }
             }
         }
         // The floor of this storey (the ground floor stands on the pavement).

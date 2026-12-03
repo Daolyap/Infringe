@@ -368,6 +368,25 @@ pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [
                 }
             }
         }
+        // A gun in the hands of those who carry one; a phone at the ear of a caller.
+        if p.alive && p.state == State::Up {
+            if let (Some(g), Some((tx, ty))) = (&p.armed, p.aim_at) {
+                let h = p.pts[L_HAND];
+                let (dx, dy) = (tx - h.x, ty - h.y);
+                let l = (dx * dx + dy * dy).sqrt().max(1.0);
+                let len = if g.rifle { 11.0 } else { 5.0 };
+                limb(out, view, (h.x, h.y), (h.x + dx / l * len, h.y + dy / l * len), 0, [22, 22, 24]);
+                if g.rifle {
+                    limb(out, view, (h.x, h.y), (h.x + dx / l * len, h.y + dy / l * len + 1.0), 0, [30, 30, 32]);
+                }
+            }
+            if p.calling {
+                let hd = p.pts[HEAD];
+                let x = hd.x as i32 + if p.facing > 0.0 { -1 } else { 1 };
+                rect(out, view, x - 1, hd.y as i32 - 1, x + 1, hd.y as i32 + 3, [30, 30, 34]);
+                rect(out, view, x - 1, hd.y as i32, x, hd.y as i32 + 2, [140, 200, 255]);
+            }
+        }
         // Torn ends: raw meat round a white bone.
         for (i, cut) in p.cut.iter().enumerate() {
             if !*cut || p.gone[i] {
@@ -392,6 +411,111 @@ pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [
                 rect(out, view, q.x as i32 - 2, q.y as i32 - 2, q.x as i32 + 3, q.y as i32 + 3, [120, 14, 20]);
                 rect(out, view, q.x as i32, q.y as i32 - 1, q.x as i32 + 1, q.y as i32 + 1, [220, 206, 186]);
             }
+        }
+    }
+}
+
+fn blend(out: &mut [u8], view: &View, x: i32, y: i32, c: [u8; 3], a: f32) {
+    let ox = view.x.floor() as i32;
+    let oy = view.y.floor() as i32;
+    let (sx, sy) = (x - ox, y - oy);
+    if sx < 0 || sy < 0 || sx >= view.w as i32 || sy >= view.h as i32 {
+        return;
+    }
+    let o = (sy as usize * view.w + sx as usize) * 4;
+    for k in 0..3 {
+        out[o + k] = (out[o + k] as f32 * (1.0 - a) + c[k] as f32 * a).min(255.0) as u8;
+    }
+}
+
+fn mat_rgb(m: Mat, shade: u8) -> [u8; 3] {
+    let p = m.props();
+    let d = (shade as f32 - 128.0) * p.vary as f32 / 28.0;
+    [(p.rgb[0] as f32 + d).clamp(0.0, 255.0) as u8, (p.rgb[1] as f32 + d).clamp(0.0, 255.0) as u8, (p.rgb[2] as f32 + d).clamp(0.0, 255.0) as u8]
+}
+
+fn draw_cells(out: &mut [u8], view: &View, cx: i32, cy: i32, cells: &[crate::sim::vehicles::VCell], t: f32, flash: bool) {
+    for c in cells {
+        let (x, y) = (cx + c.dx as i32, cy + c.dy as i32);
+        let mut col = mat_rgb(c.mat, c.shade);
+        if c.mat == Mat::Glass {
+            // Light bar cells carry shade 60/61: blue and red, flashing.
+            if flash && (c.shade == 60 || c.shade == 61) {
+                let on = ((t * 6.0) as i32 + c.shade as i32) % 2 == 0;
+                col = if c.shade == 60 { if on { [60, 120, 255] } else { [20, 30, 70] } } else if on { [255, 60, 60] } else { [70, 20, 20] };
+            } else if c.shade == 200 {
+                col = [255, 240, 190];
+            } else {
+                col = [90, 120, 140];
+            }
+        }
+        rect(out, view, x, y, x + 1, y + 1, col);
+    }
+}
+
+/// Cars, the response, wrecks are cells already; the helicopter with its light.
+pub fn draw_vehicles(v: &crate::sim::vehicles::Vehicles, view: &View, out: &mut [u8], t: f32) {
+    for c in &v.cars {
+        if c.x + c.len < view.x - 20.0 || c.x - c.len > view.x + view.w as f32 + 20.0 {
+            continue;
+        }
+        // Wheels turn: a dark spoke sweeps.
+        draw_cells(out, view, c.x as i32, c.y as i32 - 1, &c.cells, t, c.siren);
+        if c.siren {
+            let on = (t * 6.0) as i32 % 2 == 0;
+            let (lx, ly) = (c.x as i32, (c.y - c.height) as i32);
+            for r in 1..10 {
+                let a = 0.12 * (1.0 - r as f32 / 10.0);
+                for dx in -r..=r {
+                    blend(out, view, lx + dx * 2, ly - r / 2, if on { [80, 140, 255] } else { [255, 80, 80] }, a);
+                }
+            }
+        }
+    }
+    if let Some(h) = &v.heli {
+        // The searchlight: a soft cone down to where it looks.
+        let (x0, y0) = (h.x, h.y + 10.0);
+        let (x1, y1) = h.light;
+        let n = ((y1 - y0).abs().max((x1 - x0).abs()) as i32).max(1);
+        for k in 0..n {
+            let t2 = k as f32 / n as f32;
+            let (cx, cy) = (x0 + (x1 - x0) * t2, y0 + (y1 - y0) * t2);
+            let w = 2.0 + 26.0 * t2;
+            let mut dx = -w;
+            while dx <= w {
+                blend(out, view, (cx + dx) as i32, cy as i32, [255, 250, 220], 0.05);
+                dx += 1.0;
+            }
+        }
+        for r in 0..30 {
+            for a in 0..24 {
+                let ang = a as f32 / 24.0 * 6.283;
+                blend(out, view, (x1 + ang.cos() * r as f32) as i32, (y1 + ang.sin() * r as f32 * 0.5) as i32, [255, 250, 220], 0.02);
+            }
+        }
+        draw_cells(out, view, h.x as i32, h.y as i32, &h.cells, t, false);
+        // Rotor: a blurred bar that shimmers.
+        let span = 80.0 * (0.6 + 0.4 * (h.rotor).sin().abs());
+        for dx in -(span as i32)..(span as i32) {
+            blend(out, view, h.x as i32 + dx, h.y as i32 - 25, [40, 40, 46], 0.7);
+        }
+        // Tail rotor.
+        let tr = 8.0 * (h.rotor * 1.7).sin();
+        limb(out, view, (h.x - 75.0, h.y - 12.0 - tr), (h.x - 75.0, h.y - 12.0 + tr), 0, [40, 40, 46]);
+    }
+}
+
+pub fn draw_tracers(ts: &[crate::sim::response::Tracer], view: &View, out: &mut [u8]) {
+    for tr in ts {
+        let n = ((tr.x1 - tr.x0).abs().max((tr.y1 - tr.y0).abs()) as i32).max(1);
+        for k in 0..n {
+            let t = k as f32 / n as f32;
+            let a = 0.85 * (tr.t / 0.06) * (0.3 + 0.7 * t);
+            blend(out, view, (tr.x0 + (tr.x1 - tr.x0) * t) as i32, (tr.y0 + (tr.y1 - tr.y0) * t) as i32, [255, 230, 150], a);
+        }
+        // Muzzle flash.
+        if tr.t > 0.04 {
+            rect(out, view, tr.x0 as i32 - 2, tr.y0 as i32 - 2, tr.x0 as i32 + 2, tr.y0 as i32 + 2, [255, 240, 180]);
         }
     }
 }

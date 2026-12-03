@@ -27,6 +27,13 @@ pub struct Game {
     pub hitstop: f32,
     /// Things that happened this tick, for sound and the HUD.
     pub cues: Vec<Cue>,
+    pub wanted: super::wanted::Wanted,
+    pub vehicles: super::vehicles::Vehicles,
+    pub tracers: Vec<super::response::Tracer>,
+    pub(crate) down_t: f32,
+    pub(crate) dispatch_t: f32,
+    pub explosions: u32,
+    pub police_vehicles: u32,
     last_grab: bool,
     last_punch: bool,
 }
@@ -53,6 +60,10 @@ pub enum Cue {
     Hurt,
     Evade,
     Crash { x: f32, y: f32, big: bool },
+    Shot { x: f32, y: f32, rifle: bool },
+    CarHit { x: f32, y: f32 },
+    Explosion { x: f32, y: f32 },
+    Recalled,
 }
 
 pub const HAND_REACH: f32 = 26.0;
@@ -75,6 +86,13 @@ impl Game {
             harvest_t: 0.0,
             hitstop: 0.0,
             cues: Vec::new(),
+            wanted: Default::default(),
+            vehicles: super::vehicles::Vehicles::new(seed),
+            tracers: Vec::new(),
+            down_t: 0.0,
+            dispatch_t: 0.0,
+            explosions: 0,
+            police_vehicles: 0,
             last_grab: false,
             last_punch: false,
         };
@@ -235,6 +253,7 @@ impl Game {
                         p.alive = false;
                         self.people.rng = rng;
                         self.souls += 1;
+                        self.wanted.harvested();
                         self.kills += 1;
                         self.cues.push(Cue::Harvest { x: hx, y: hy });
                         // A wisp of the soul streams into you.
@@ -281,6 +300,7 @@ impl Game {
             }
             match *e {
                 Event::Punch { x, y, energy, .. } => {
+                    self.hit_vehicle(x, y, 6.0, energy, (aim.0 * 700.0, aim.1 * 700.0 - 150.0));
                     let heavy = energy > 1000.0;
                     let r = if heavy { 20.0 } else { 11.0 };
                     let push = if heavy { 900.0 } else { 420.0 };
@@ -295,11 +315,17 @@ impl Game {
                 }
                 Event::Ram { x, y, .. } => {
                     let v = (self.player.vx, self.player.vy);
+                    self.hit_vehicle(x, y, 10.0, 1200.0, (v.0, v.1 - 100.0));
                     self.people.hit(&mut self.world, x, y, 26.0, 900.0, (v.0 * 0.8, v.1 * 0.8 - 80.0));
                     self.people.alarm(x, y, 400.0);
                 }
                 Event::Slam { x, y, speed, .. } => {
                     let k = (speed / 900.0).clamp(0.4, 2.5);
+                    let near: Vec<u32> = self.vehicles.cars.iter().filter(|c| (c.x - x).abs() < c.len * 0.5 + 40.0 * k).map(|c| c.id).collect();
+                    for id in near {
+                        let dir = self.vehicles.cars.iter().find(|c| c.id == id).map(|c| (c.x - x).signum()).unwrap_or(1.0);
+                        self.wreck_car(id, (dir * 500.0 * k, -600.0 * k), 1500.0 * k);
+                    }
                     let r = 30.0 + 40.0 * k;
                     for p in 0..2 {
                         let side = if p == 0 { -1.0 } else { 1.0 };
@@ -341,6 +367,7 @@ impl Game {
         }
         self.people.step(&mut self.world, self.player.chest());
         self.bodies.step(&mut self.world);
+        self.people.log_deaths();
         for c in self.bodies.crashes.clone() {
             self.people.hit(&mut self.world, c.x, c.y, c.radius * 1.2, c.energy * 1.5, (c.vx * 0.4, c.vy * 0.3 - 120.0));
             self.people.alarm(c.x, c.y, 500.0);
@@ -370,6 +397,22 @@ impl Game {
                     self.kills += 1;
                     self.people.alarm(x, y, 500.0);
                     self.cues.push(Cue::Death { x, y });
+                    self.witness(&h);
+                    // Fighters nearby lose their nerve.
+                    for p in self.people.list.iter_mut() {
+                        if p.role.fights() && (p.x - x).abs() < 300.0 {
+                            p.morale -= if matches!(p.role, super::people::Role::Army) { 0.08 } else { 0.18 };
+                        }
+                    }
+                }
+                Happened::Knocked { id } => {
+                    // Laying hands on an officer: they all know now.
+                    if let Some(p) = self.people.get(id) {
+                        if p.role.fights() && self.wanted.stars == 0 {
+                            let at = self.player.chest();
+                            self.wanted.spotted(at);
+                        }
+                    }
                 }
                 Happened::Burst { id, .. } => {
                     if let Some(p) = self.people.get(id) {
@@ -387,6 +430,7 @@ impl Game {
                 _ => {}
             }
         }
+        self.response_step();
         self.world.step();
     }
 }
@@ -440,7 +484,8 @@ mod tests {
         assert_eq!(g.held, Held::Person(id), "in your grip");
         press(&mut g, aim, 10);
         // Turn to the building and throw.
-        let at_wall = Input { aim: (1.0, 0.0), ..Default::default() };
+        // Above the door: the wall between the windows.
+        let at_wall = Input { aim: (1.0, -0.45), ..Default::default() };
         press(&mut g, at_wall, 5);
         let brick = g.world.count(super::super::material::Mat::Brick) + g.world.count(super::super::material::Mat::Concrete);
         press(&mut g, Input { punch: true, ..at_wall }, 1);
@@ -464,8 +509,11 @@ mod tests {
     fn rip_a_lump_out_and_throw_it() {
         let mut g = quiet();
         // Walk up to the wall.
-        press(&mut g, Input { move_x: 1.0, aim: (1.0, 0.0), ..Default::default() }, 60);
-        press(&mut g, Input { grab: true, aim: (1.0, 0.0), ..Default::default() }, 1);
+        // Stand by the wall and reach up past the door frame.
+        let b = g.street.buildings.iter().find(|b| matches!(b.style, Style::Terrace | Style::Tenement)).unwrap().clone();
+        g.player.x = b.x0 as f32 - 12.0;
+        press(&mut g, Input::default(), 5);
+        press(&mut g, Input { grab: true, aim: (1.0, -1.1), ..Default::default() }, 1);
         assert!(matches!(g.held, Held::Piece(_)), "a lump came away ({:?})", g.held);
         press(&mut g, Input { aim: (-1.0, -0.2), ..Default::default() }, 20);
         press(&mut g, Input { punch: true, aim: (-1.0, -0.2), ..Default::default() }, 1);

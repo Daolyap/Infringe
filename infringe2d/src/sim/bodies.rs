@@ -374,12 +374,12 @@ impl Bodies {
                     continue;
                 }
                 let isl = island.clone();
-                let _ = self.make_piece(w, &isl);
+                let _ = self.make_piece(w, &isl, true);
             }
         }
     }
 
-    fn make_piece(&mut self, w: &mut World, island: &[u32]) -> RigidBodyHandle {
+    fn make_piece(&mut self, w: &mut World, island: &[u32], clear_bg: bool) -> RigidBodyHandle {
         let (mut sx, mut sy) = (0.0f64, 0.0f64);
         let (mut bx0, mut by0, mut bx1, mut by1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
         for &i in island {
@@ -408,7 +408,7 @@ impl Bodies {
             w.wake(x as usize, y as usize);
         }
         // The back wall behind it comes down with it: the ruin opens to the sky.
-        for y in by0..=by1 {
+        for y in if clear_bg { by0..=by1 } else { 1..=0 } {
             for x in bx0..=bx1 {
                 let i = w.idx(x as usize, y as usize);
                 w.bg[i] = 0;
@@ -460,10 +460,48 @@ impl Bodies {
         if cells.len() < 12 {
             return None;
         }
-        let h = self.make_piece(w, &cells);
+        let h = self.make_piece(w, &cells, true);
         // What it was attached to may now hang free.
         self.check(x as i32 - r as i32 - 40, y as i32 - r as i32 - 40, x as i32 + r as i32 + 40, y as i32 + r as i32 + 40);
         Some(h)
+    }
+
+    /// Stamp cells (world x, y, material, shade) into the grid and make
+    /// them one piece moving at (vx, vy) cells/s. Cells over solid ground
+    /// are skipped.
+    pub fn make_from_cells(&mut self, w: &mut World, cells: &[(i32, i32, Mat, u8)], vx: f32, vy: f32, spin: f32) -> Option<RigidBodyHandle> {
+        let mut idx = Vec::with_capacity(cells.len());
+        for &(x, y, m, sh) in cells {
+            if !w.inside(x, y) || y >= self.anchor_y {
+                continue;
+            }
+            let i = w.idx(x as usize, y as usize);
+            if Mat::from_u8(w.mat[i]).kind() == Kind::Solid {
+                continue;
+            }
+            w.mat[i] = m as u8;
+            w.shade[i] = sh;
+            w.stain[i] = 0;
+            w.flags[i] = 0;
+            idx.push(i as u32);
+        }
+        if idx.len() < 8 {
+            return None;
+        }
+        let h = self.make_piece(w, &idx, false);
+        if let Some(b) = self.pw.bodies.get_mut(h) {
+            b.set_linvel(Vector::new(vx * M, vy * M), true);
+            b.set_angvel(spin, true);
+        }
+        Some(h)
+    }
+
+    /// Where a piece is (cells), if it still exists.
+    pub fn position(&self, h: RigidBodyHandle) -> Option<(f32, f32)> {
+        self.pieces.iter().find(|p| p.h == h).map(|p| {
+            let t = self.pw.bodies[p.h].translation() * CELLS_PER_M;
+            (t.x, t.y)
+        })
     }
 
     pub fn set_held(&mut self, h: RigidBodyHandle, held: bool) {
