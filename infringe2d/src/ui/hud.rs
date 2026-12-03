@@ -52,6 +52,40 @@ impl Hud {
         text(&f.bold, &format!("{}", g.souls), sx + 22.0 * k, r.y + 10.0 * k, 34.0 * k, BONE);
         text(&f.medium, "SOULS", sx + 22.0 * k, r.y + 26.0 * k, 15.0 * k, with_a(BONE, 0.6));
 
+        // Powers: a row of pods along the bottom, the one in hand swollen
+        // and named; time bend's charge above them.
+        {
+            use crate::sim::powers::Power;
+            let pw = &g.powers;
+            let n = Power::ALL.len() as f32;
+            let gap = 40.0 * k;
+            let x0 = sw * 0.5 - gap * (n - 1.0) * 0.5;
+            let y = sh - 46.0 * k;
+            for (i, pwr) in Power::ALL.iter().enumerate() {
+                let on = *pwr == pw.current;
+                let open = pw.open[i];
+                let c = vec2(x0 + gap * i as f32, y - if on { 6.0 * k } else { 0.0 });
+                let col = if !open { with_a(FLESH, 0.4) } else if on { if pw.locked { BLOOD } else { BILE } } else { with_a(BONE, 0.6) };
+                let left = if on && pwr.key() != 1 { 1.0 - pw.heat } else { 0.0 };
+                pod(&f.bold, c, if on { 17.0 * k } else { 13.0 * k }, &format!("{}", pwr.key()), col, t, left, if on { 1.0 } else { 0.0 });
+            }
+            let name = pw.current.name();
+            let fs = 20.0 * k;
+            let w = width(&f.bold, name, fs);
+            text(&f.bold, name, sw * 0.5 - w * 0.5, y - 30.0 * k, fs, with_a(if pw.locked { BLOOD } else { BONE }, 0.9));
+            if pw.bend || pw.bend_charge < 1.0 {
+                let r = Rect::new(sw * 0.5 - 90.0 * k, y - 64.0 * k, 180.0 * k, 8.0 * k);
+                sinew(r, pw.bend_charge, if pw.bend { BILE } else { with_a(BONE, 0.5) }, t, 2.0, 3);
+                let s = if pw.bend { "TIME BENT" } else { "TIME" };
+                let w = width(&f.medium, s, 14.0 * k);
+                text(&f.medium, s, sw * 0.5 - w * 0.5, r.y - 6.0 * k, 14.0 * k, with_a(BILE, 0.8));
+            }
+            if pw.bend {
+                // The world drained and slowed: a cold wash over everything.
+                draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.1, 0.35, 0.4, 0.12));
+            }
+        }
+
         // The alert: five eyes, top right.
         let stars = g.wanted.stars;
         let ex0 = sw - 40.0 * k - 5.0 * 46.0 * k;
@@ -148,6 +182,11 @@ impl Hud {
         }
         if p.leap > 0.05 {
             thorn_ring(mouse, 19.0 * k, p.leap, BLOOD, t);
+        }
+        // A power's charge: a ring that empties as you use it.
+        if g.powers.heat > 0.01 {
+            let pw = &g.powers;
+            thorn_ring(mouse, 25.0 * k, 1.0 - pw.heat, if pw.locked { BLOOD } else { BILE }, t);
         }
 
         // Down.

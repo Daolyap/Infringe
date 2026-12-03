@@ -27,6 +27,10 @@ pub struct Input {
     pub use_: bool,
     /// V / Alt: dodge.
     pub dodge: bool,
+    /// A number key pressed this tick: 1..9, 10 for 0 (0 = none).
+    pub power: u8,
+    /// T: time bend on/off.
+    pub bend: bool,
 }
 
 #[derive(Clone, Debug)]

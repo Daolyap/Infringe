@@ -330,7 +330,7 @@ pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [
                 let part = BONES[i].2;
                 let (a, b) = p.ends[i];
                 let (pa, pb) = (p.pts[a], p.pts[b]);
-                let mut c = colour(part);
+                let mut c = afflicted(colour(part), p, i);
                 if is_far {
                     c = shade(c, 0.72);
                 }
@@ -344,7 +344,7 @@ pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [
                         rect(out, view, hx - 4, hy - 5, hx + 5, hy - 2, look.hair);
                     }
                     let ex = if p.facing > 0.0 { hx + 2 } else { hx - 2 };
-                    let eye = if p.alive { [30, 24, 24] } else { [140, 120, 120] };
+                    let eye = if p.thrall > 0.0 { [90, 255, 220] } else if p.alive { [30, 24, 24] } else { [140, 120, 120] };
                     rect(out, view, ex, hy - 1, ex + 1, hy, eye);
                     if !p.alive {
                         rect(out, view, hx - 1, hy + 2, hx + 2, hy + 3, [90, 20, 20]);
@@ -410,6 +410,120 @@ pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [
                 let q = p.pts[pt];
                 rect(out, view, q.x as i32 - 2, q.y as i32 - 2, q.x as i32 + 3, q.y as i32 + 3, [120, 14, 20]);
                 rect(out, view, q.x as i32, q.y as i32 - 1, q.x as i32 + 1, q.y as i32 + 1, [220, 206, 186]);
+            }
+        }
+    }
+}
+
+/// Powers' marks on a body: frost, char, radiation sickness, poison, shock.
+fn afflicted(c: [u8; 3], p: &crate::sim::people::Person, bone: usize) -> [u8; 3] {
+    let mut f = [c[0] as f32, c[1] as f32, c[2] as f32];
+    let lerp = |f: &mut [f32; 3], t: [f32; 3], k: f32| {
+        for i in 0..3 {
+            f[i] += (t[i] - f[i]) * k.clamp(0.0, 1.0);
+        }
+    };
+    if p.chill > 0.0 {
+        lerp(&mut f, [190.0, 225.0, 245.0], p.chill * 0.8);
+    }
+    if p.rad > 0.3 {
+        lerp(&mut f, [130.0, 190.0, 70.0], (p.rad - 0.3) * 0.35);
+    }
+    if p.poison > 0.3 {
+        lerp(&mut f, [120.0, 130.0, 110.0], (p.poison - 0.3) * 0.4);
+    }
+    if p.char_ > 0.0 {
+        // Charring in patches along the body.
+        let k = p.char_ * if (bone * 7 + p.id as usize) % 3 == 0 { 1.0 } else { 0.75 };
+        lerp(&mut f, [28.0, 22.0, 20.0], k);
+    }
+    if p.shock > 0.0 && (p.id as usize + bone) % 2 == 0 {
+        lerp(&mut f, [230.0, 245.0, 255.0], 0.6);
+    }
+    [f[0] as u8, f[1] as u8, f[2] as u8]
+}
+
+/// What the powers put on screen: heat vision's ray, lightning, the
+/// ship's beam, telekinesis' grip, and a haze round the sprays.
+pub fn draw_powers(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f32) {
+    use crate::sim::powers::Power;
+    let pw = &g.powers;
+    let ground = g.street.ground as f32;
+    if let Some(bx) = pw.beam_x {
+        // A column of green light from the sky.
+        let top = view.y as i32;
+        for y in top..ground as i32 + 2 {
+            let k = 0.5 + 0.5 * ((y as f32 * 0.08 - t * 6.0).sin());
+            for dx in -20..=20 {
+                let edge = 1.0 - (dx as f32 / 21.0).abs();
+                blend(out, view, bx as i32 + dx, y, [120, 255, 200], (0.08 + 0.1 * k) * edge + if dx.abs() == 20 { 0.35 } else { 0.0 });
+            }
+        }
+        for dx in -24..=24 {
+            blend(out, view, bx as i32 + dx, ground as i32 - 1, [170, 255, 220], 0.6);
+        }
+    }
+    if let Some((a, b)) = pw.ray {
+        let n = ((b.0 - a.0).abs().max((b.1 - a.1).abs()) as i32).max(1);
+        for k in 0..=n {
+            let s = k as f32 / n as f32;
+            let (x, y) = (a.0 + (b.0 - a.0) * s, a.1 + (b.1 - a.1) * s);
+            let w = if s < 0.05 { 0 } else { 1 };
+            for d in -w - 1..=w + 1 {
+                blend(out, view, x as i32, y as i32 + d, [255, 60, 20], 0.35);
+            }
+            blend(out, view, x as i32, y as i32, [255, 240, 200], 0.95);
+        }
+        // Where it bites: a white-hot spot.
+        rect(out, view, b.0 as i32 - 2, b.1 as i32 - 2, b.0 as i32 + 3, b.1 as i32 + 3, [255, 220, 160]);
+    }
+    for arc in &pw.arcs {
+        for w in arc.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            let n = ((b.0 - a.0).abs().max((b.1 - a.1).abs()) as i32).max(1);
+            for k in 0..=n {
+                let s = k as f32 / n as f32;
+                let (x, y) = ((a.0 + (b.0 - a.0) * s) as i32, (a.1 + (b.1 - a.1) * s) as i32);
+                for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                    blend(out, view, x + dx, y + dy, [120, 170, 255], 0.4);
+                }
+                blend(out, view, x, y, [240, 248, 255], 1.0);
+            }
+        }
+    }
+    if pw.current == Power::Telekinesis && !pw.tk.is_empty() {
+        let (cx, cy) = pw.cursor;
+        for k in 0..48 {
+            let a = k as f32 / 48.0 * 6.283 + t * 3.0;
+            let r = 30.0 + (t * 5.0 + k as f32).sin() * 3.0;
+            blend(out, view, (cx + a.cos() * r) as i32, (cy + a.sin() * r) as i32, [200, 140, 255], 0.7);
+        }
+        for p in &g.people.list {
+            if p.held {
+                for q in p.pts.iter().take(12) {
+                    blend(out, view, q.x as i32, q.y as i32 - 1, [200, 140, 255], 0.5);
+                }
+            }
+        }
+    }
+    if let Some((a, b)) = pw.spray {
+        let col = match pw.current {
+            Power::Frost => [200, 235, 255],
+            Power::Pyro => [255, 150, 50],
+            Power::Radiation => [130, 255, 90],
+            _ => [150, 200, 70],
+        };
+        let n = ((b.0 - a.0).abs().max((b.1 - a.1).abs()) as i32).max(1);
+        for k in 0..n {
+            let s = k as f32 / n as f32;
+            let w = (2.0 + s * n as f32 * 0.3) as i32;
+            let (x, y) = (a.0 + (b.0 - a.0) * s, a.1 + (b.1 - a.1) * s);
+            let (nx, ny) = (-(b.1 - a.1) / n as f32, (b.0 - a.0) / n as f32);
+            for d in (-w..=w).step_by(2) {
+                let j = ((k * 13 + d * 7) as f32 + t * 40.0).sin();
+                if j > 0.4 {
+                    blend(out, view, (x + nx * d as f32) as i32, (y + ny * d as f32) as i32, col, 0.12 * (1.0 - s));
+                }
             }
         }
     }

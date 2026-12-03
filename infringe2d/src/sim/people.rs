@@ -174,6 +174,16 @@ pub struct Person {
     pub calling: bool,
     /// Health for those who fight back (police, soldiers); civilians die by wounds.
     pub armed: Option<super::police::Gun>,
+    /// Powers' marks: cold (frozen solid at 1), seconds left on fire, how
+    /// charred (0..1), radiation and poison doses, seconds as a thrall,
+    /// and how electrified (drawn as a flicker).
+    pub chill: f32,
+    pub burning: f32,
+    pub char_: f32,
+    pub rad: f32,
+    pub poison: f32,
+    pub thrall: f32,
+    pub shock: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -258,6 +268,13 @@ impl Person {
             blamed: false,
             dead_logged: false,
             calling: false,
+            chill: 0.0,
+            burning: 0.0,
+            char_: 0.0,
+            rad: 0.0,
+            poison: 0.0,
+            thrall: 0.0,
+            shock: 0.0,
         };
         p.pose(0.0);
         for (i, (a, b, _)) in BONES.iter().enumerate() {
@@ -397,7 +414,7 @@ impl Person {
         self.still_t = 0.0;
     }
 
-    fn kill(&mut self) {
+    pub(crate) fn kill(&mut self) {
         self.alive = false;
         self.go_limp();
     }
@@ -490,7 +507,13 @@ impl People {
                 if d.abs() > 6.0 {
                     p.facing = d.signum();
                     p.crouch = (p.crouch - DT * 4.0).max(0.0);
-                    let speed = if d.abs() > 120.0 { p.walk_speed * 3.0 } else { p.walk_speed * 1.6 };
+                    let speed = if p.thrall > 0.0 {
+                        p.walk_speed * 3.4
+                    } else if d.abs() > 120.0 {
+                        p.walk_speed * 3.0
+                    } else {
+                        p.walk_speed * 1.6
+                    } * (1.0 - p.chill * 0.8);
                     let nx = p.x + p.facing * speed * DT;
                     if !Self::body_hits(w, nx, p.y) {
                         p.x = nx;
@@ -515,7 +538,8 @@ impl People {
         } else if p.walk_speed > 0.0 && rng.chance(0.003) {
             p.facing = -p.facing;
         }
-        let speed = if p.fleeing > 0.0 { p.walk_speed.max(30.0) * 3.6 } else if rng.chance(0.0) { 0.0 } else { p.walk_speed };
+        // Cold slows them to a crawl.
+        let speed = if p.fleeing > 0.0 { p.walk_speed.max(30.0) * 3.6 } else { p.walk_speed } * (1.0 - p.chill * 0.8);
         let _ = threat;
         // Walk: blocked by walls (turn round), step up small ledges.
         let nx = p.x + p.facing * speed * DT;
@@ -985,7 +1009,7 @@ impl People {
     /// Living people within `r` of (x, y) panic and run from it.
     pub fn alarm(&mut self, x: f32, y: f32, r: f32) {
         for p in self.list.iter_mut() {
-            if p.alive && !p.role.fights() && (p.x - x).abs() < r && (p.y - y).abs() < r * 0.6 {
+            if p.alive && !p.role.fights() && p.thrall <= 0.0 && (p.x - x).abs() < r && (p.y - y).abs() < r * 0.6 {
                 p.fleeing = p.fleeing.max(8.0);
                 p.flee_from = x;
             }

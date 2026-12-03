@@ -56,6 +56,15 @@ pub enum Mat {
     PaintYellow,
     PaintGreen,
     PaintSilver,
+    /// Frozen people and what's left of them.
+    Ice,
+    IceShards,
+    /// Poison: a heavy green gas that lingers and drifts low.
+    Toxin,
+    /// Radioactive dust: glows and keeps dosing whoever stands in it.
+    Isotope,
+    /// What the sick bring up.
+    Bile,
     Count,
 }
 
@@ -132,6 +141,11 @@ pub static PROPS: [Props; COUNT] = [
     p("yellow paint", Kind::Solid, 220, [226, 196, 30], 10, 110.0, Mat::Metal, 0.0, false),
     p("green paint", Kind::Solid, 220, [70, 84, 50], 10, 110.0, Mat::Metal, 0.0, false),
     p("silver paint", Kind::Solid, 220, [150, 156, 164], 10, 110.0, Mat::Metal, 0.0, false),
+    p("ice", Kind::Solid, 120, [176, 222, 240], 14, 14.0, Mat::IceShards, 0.0, false),
+    p("ice shards", Kind::Powder, 110, [196, 232, 246], 24, 0.0, Mat::IceShards, 0.0, false),
+    p("toxin", Kind::Gas, 3, [120, 190, 60], 26, 0.0, Mat::Toxin, 0.0, false),
+    p("isotope", Kind::Powder, 150, [120, 255, 90], 40, 0.0, Mat::Isotope, 0.0, false),
+    p("bile", Kind::Liquid, 105, [170, 170, 50], 16, 0.0, Mat::Bile, 0.0, false),
 ];
 
 impl Mat {

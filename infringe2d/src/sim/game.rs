@@ -35,6 +35,7 @@ pub struct Game {
     pub explosions: u32,
     pub police_vehicles: u32,
     pub handler: super::handler::Handler,
+    pub powers: super::powers::Powers,
     last_stars: u32,
     last_grab: bool,
     last_punch: bool,
@@ -66,6 +67,10 @@ pub enum Cue {
     CarHit { x: f32, y: f32 },
     Explosion { x: f32, y: f32 },
     Recalled,
+    Bend,
+    Freeze { x: f32, y: f32 },
+    Thrall { x: f32, y: f32 },
+    Zap,
 }
 
 pub const HAND_REACH: f32 = 26.0;
@@ -96,6 +101,7 @@ impl Game {
             explosions: 0,
             police_vehicles: 0,
             handler: super::handler::Handler::new(seed),
+            powers: super::powers::Powers::new(seed),
             last_stars: 0,
             last_grab: false,
             last_punch: false,
@@ -291,11 +297,32 @@ impl Game {
 
     pub fn step(&mut self, inp: &Input) {
         self.cues.clear();
-        self.grab_or_throw(inp);
-        // While holding something LMB throws, it doesn't punch.
-        let pinp = if self.held != Held::None { Input { punch: false, ..*inp } } else { *inp };
+        // Time bend: you get several turns to the world's one.
+        let turns = if self.powers.bend { super::powers::BEND_K } else { 1 };
+        for k in 0..turns {
+            // A key press counts once.
+            let i = if k == 0 { *inp } else { Input { power: 0, bend: false, ..*inp } };
+            self.you_step(&i);
+        }
+        self.world_step();
+    }
+
+    /// Your part of a tick: move, strike, grab, use the power in hand.
+    fn you_step(&mut self, inp: &Input) {
+        let strength = self.powers.current == super::powers::Power::Strength;
+        if strength {
+            self.grab_or_throw(inp);
+        } else if self.held != Held::None {
+            self.throw();
+        }
+        // While holding something LMB throws, it doesn't punch; other powers use LMB.
+        let pinp = if self.held != Held::None || !strength { Input { punch: false, ..*inp } } else { *inp };
         self.player.step(&mut self.world, &pinp);
         self.carry(inp);
+        self.power_step(inp);
+        if self.player.down {
+            self.release_power();
+        }
         let events = std::mem::take(&mut self.player.events);
         let aim = self.player.aim;
         for e in &events {
@@ -373,6 +400,12 @@ impl Game {
                 self.people.hit(&mut self.world, cx, cy, 14.0, sp * 1.4, (pvx * 1.1, pvy * 1.1 - 120.0));
             }
         }
+    }
+
+    /// The world's part of a tick.
+    fn world_step(&mut self) {
+        self.afflictions();
+        self.bend_step();
         self.people.step(&mut self.world, self.player.chest());
         self.bodies.step(&mut self.world);
         self.people.log_deaths();

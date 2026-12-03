@@ -202,7 +202,7 @@ impl Game {
         let mut shots: Vec<(u32, (f32, f32), (f32, f32), f32, bool, f32)> = Vec::new();
         for i in 0..self.people.list.len() {
             let p = &self.people.list[i];
-            if !p.alive || !p.role.fights() || p.held || p.role == Role::Gang {
+            if !p.alive || !p.role.fights() || p.held || p.role == Role::Gang || p.thrall > 0.0 {
                 continue;
             }
             let id = p.id;

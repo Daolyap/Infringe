@@ -2,7 +2,7 @@
 //! game is checked by eye in the cloud. `infringe --shot <name> [--ticks N]
 //! [--out file.png] [--scale k] [--seed s]`.
 
-use crate::render::{draw_people, draw_player, draw_tracers, draw_vehicles, render, View};
+use crate::render::{draw_people, draw_player, draw_powers, draw_tracers, draw_vehicles, render, View};
 use crate::sim::game::Game;
 use crate::sim::player::{Input, Player};
 #[allow(unused_imports)]
@@ -81,6 +81,20 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             let _ = id;
             s.scripted = true;
         }
+        n if n.starts_with("p_") => {
+            // A power at work on a little crowd on open pavement.
+            let (x, y) = s.g.street.start;
+            s.g.player = Player::new(x, y);
+            s.g.vehicles.cars.clear();
+            s.g.people.list.retain(|p| (p.x - x).abs() > 500.0);
+            for k in 0..5 {
+                let id = s.g.people.spawn(x + 70.0 + k as f32 * 34.0, y);
+                if let Some(p) = s.g.people.list.iter_mut().find(|p| p.id == id) {
+                    p.walk_speed = 0.0;
+                }
+            }
+            s.scripted = true;
+        }
         "police" | "heli" | "army" => {
             // Wanted: they know where you are.
             let y = s.g.street.ground as f32 - 0.01;
@@ -135,6 +149,7 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32, seed: u64) {
     draw_vehicles(&s.g.vehicles, &view, &mut buf, ticks as f32 / 60.0);
     draw_player(&s.g.player, &view, &mut buf, ticks as f32 / 60.0);
     draw_tracers(&s.g.tracers, &view, &mut buf);
+    draw_powers(&s.g, &view, &mut buf, ticks as f32 / 60.0);
     let img = image::RgbaImage::from_raw(vw as u32, vh as u32, buf).unwrap();
     let img = if scale > 1 {
         image::imageops::resize(&img, vw as u32 * scale, vh as u32 * scale, image::imageops::FilterType::Nearest)
@@ -179,6 +194,41 @@ pub fn script(name: &str, t: f32) -> Input {
         "gore" => {
             if t > 0.1 && t < 0.85 {
                 i.punch = true;
+            }
+        }
+        n if n.starts_with("p_") => {
+            let key = match &n[2..] {
+                "tk" => 2,
+                "beam" => 3,
+                "laser" => 4,
+                "frost" => 5,
+                "lightning" => 6,
+                "pyre" => 7,
+                "thrall" => 8,
+                "rad" => 9,
+                "poison" => 10,
+                _ => 1,
+            };
+            if t < 0.02 {
+                i.power = key;
+            }
+            i.aim = (120.0, 6.0);
+            match key {
+                // Lift the crowd, raise them, swing them into the street.
+                2 => {
+                    i.aim = (100.0, -10.0 - (t - 0.2).clamp(0.0, 1.0) * 120.0);
+                    i.punch = t > 0.1;
+                }
+                3 => {
+                    i.aim = (110.0 + t * 30.0, 0.0);
+                    i.punch = t > 0.1;
+                }
+                // One press on the nearest.
+                8 => {
+                    i.aim = (70.0, 0.0);
+                    i.punch = (0.1..0.12).contains(&t);
+                }
+                _ => i.punch = t > 0.1,
             }
         }
         "throw" => {

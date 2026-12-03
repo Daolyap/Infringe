@@ -117,6 +117,7 @@ impl World {
         self.life[i] = match m {
             Mat::Fire => 30 + self.rng.below(40) as u8,
             Mat::Smoke => 90 + self.rng.below(120) as u8,
+            Mat::Toxin => 160 + self.rng.below(90) as u8,
             Mat::Dust => 0,
             _ => 0,
         };
@@ -372,8 +373,19 @@ impl World {
             self.wake(x as usize, y as usize);
             return;
         }
-        self.life[i] = l - 1;
+        // Toxin lingers (a quarter of the ticks age it) and creeps along low.
+        if mat != Mat::Toxin || self.rng.chance(0.25) {
+            self.life[i] = l - 1;
+        }
         self.keep_awake(x, y);
+        if mat == Mat::Toxin {
+            if self.rng.chance(0.6) {
+                return;
+            }
+            let (dx, dy) = [(1, 0), (-1, 0), (1, 1), (-1, 1), (0, 1), (0, -1), (1, -1), (-1, -1)][self.rng.below(8) as usize];
+            self.try_move(x, y, x + dx, y + dy);
+            return;
+        }
         if mat == Mat::Fire {
             self.ignite_around(x, y, 1.0);
         }

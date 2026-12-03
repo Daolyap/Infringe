@@ -13,3 +13,4 @@ pub mod wanted;
 pub mod response;
 pub mod handler;
 pub mod profile;
+pub mod powers;

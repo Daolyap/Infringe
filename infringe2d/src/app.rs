@@ -5,7 +5,7 @@
 //! `--capture <scenario> <ticks> <out.png>` runs a shot scenario in the real
 //! window (HUD and all) and saves the screen (for checks under xvfb).
 
-use crate::render::{draw_people, draw_player, draw_tracers, draw_vehicles, render, View};
+use crate::render::{draw_people, draw_player, draw_powers, draw_tracers, draw_vehicles, render, View};
 use crate::sim::game::Game;
 use crate::sim::player::{Event, Input};
 use crate::sim::profile::Profile;
@@ -74,6 +74,9 @@ const CONTROLS: &[(&str, &str)] = &[
     ("RMB", "grab someone, or tear a lump out of a wall  ·  LMB/RMB throws"),
     ("E (hold)", "harvest the one you hold"),
     ("V / ALT", "dodge"),
+    ("1 - 0", "powers: strength, telekinesis, the beam, heat vision, frost, lightning, pyre, thrall, radiance, miasma"),
+    ("RMB", "telekinesis: squeeze what you hold"),
+    ("T", "time bend: the world crawls, you don't"),
     ("Z", "slow motion"),
     ("ESC", "this menu"),
     ("F3", "numbers"),
@@ -153,6 +156,8 @@ pub async fn run() {
             grab: is_mouse_button_down(MouseButton::Right),
             use_: key(&[KeyCode::E]),
             dodge: key(&[KeyCode::V, KeyCode::LeftAlt]),
+            power: if paused { 0 } else { number_key() },
+            bend: !paused && is_key_pressed(KeyCode::T),
         };
         if let Some((name, _)) = &scripted {
             inp = crate::shots::script(name, tick as f32 / 60.0);
@@ -182,7 +187,10 @@ pub async fn run() {
             if g.g.hitstop > 0.0 && scripted.is_none() {
                 g.g.hitstop -= frame;
             } else {
-                acc += frame * if slow { 0.3 } else { 1.0 };
+                // Time bend: the world crawls while you keep your speed
+                // (the game gives you extra turns per world tick).
+                let bend = if g.g.powers.bend { 1.0 / crate::sim::powers::BEND_K as f32 } else { 1.0 };
+                acc += frame * if slow { 0.3 } else { 1.0 } * bend;
             }
         }
         let t0 = std::time::Instant::now();
@@ -231,6 +239,7 @@ pub async fn run() {
         draw_vehicles(&g.g.vehicles, &view, &mut buf, time);
         draw_player(&g.g.player, &view, &mut buf, time);
         draw_tracers(&g.g.tracers, &view, &mut buf);
+        draw_powers(&g.g, &view, &mut buf, time);
         tex.update_from_bytes(VW as u32, VH as u32, &buf);
         clear_background(BLACK);
         draw_texture_ex(&tex, offx, offy, WHITE, DrawTextureParams { dest_size: Some(vec2(VW as f32 * scale, VH as f32 * scale)), ..Default::default() });
@@ -279,6 +288,23 @@ pub async fn run() {
         }
         next_frame().await
     }
+}
+
+/// A number key pressed this frame: 1..9, 10 for 0.
+fn number_key() -> u8 {
+    const KEYS: [KeyCode; 10] = [
+        KeyCode::Key1,
+        KeyCode::Key2,
+        KeyCode::Key3,
+        KeyCode::Key4,
+        KeyCode::Key5,
+        KeyCode::Key6,
+        KeyCode::Key7,
+        KeyCode::Key8,
+        KeyCode::Key9,
+        KeyCode::Key0,
+    ];
+    KEYS.iter().position(|k| is_key_pressed(*k)).map(|i| i as u8 + 1).unwrap_or(0)
 }
 
 enum MenuAction {
