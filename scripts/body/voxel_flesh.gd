@@ -335,50 +335,91 @@ static func _i(c: Vector3i, n: Vector3i) -> int:
 # --- Meshes --------------------------------------------------------------------
 
 ## Exposed faces only; vertex colour, UV.x = class (for the look tints).
+static var _faces: Array = []  # per face [axis, sgn, PackedVector3Array corners (unit), normal]
+
+
+static func _face_table() -> Array:
+	if _faces.is_empty():
+		for a in 3:
+			for sgn: int in [-1, 1]:
+				var u := (a + 1) % 3
+				var v := (a + 2) % 3
+				var o := Vector3.ZERO
+				if sgn > 0:
+					o[a] = 1.0
+				var du := Vector3.ZERO
+				du[u] = 1.0
+				var dv := Vector3.ZERO
+				dv[v] = 1.0
+				var nrm := Vector3.ZERO
+				nrm[a] = sgn
+				_faces.append([a, sgn, PackedVector3Array([o, o + du, o + du + dv, o + dv]), nrm])
+	return _faces
+
+
+## Exposed faces of the solid cells, one quad each. No allocations per cell
+## (the old version built small Arrays per block: ~5 ms for a torso here).
 static func build_mesh(n: Vector3i, org: Vector3, m: float, cls: PackedByteArray, col: PackedColorArray) -> ArrayMesh:
+	return _to_mesh(mesh_arrays(n, org, m, cls, col))
+
+
+static func _to_mesh(arr: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	if not arr.is_empty():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
+
+
+## The surface arrays (empty if nothing is solid). Pure: safe on a worker
+## thread.
+static func mesh_arrays(n: Vector3i, org: Vector3, m: float, cls: PackedByteArray, col: PackedColorArray) -> Array:
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var idx := PackedInt32Array()
-	var stride := [1, n.x * n.z, n.x]
-	var dims := [n.x, n.y, n.z]
+	var faces := _face_table()
+	var nx := n.x
+	var ny := n.y
+	var nz := n.z
+	var sxz := nx * nz
+	var pos_idx := PackedInt32Array([0, 2, 1, 0, 3, 2])
+	var neg_idx := PackedInt32Array([0, 1, 2, 0, 2, 3])
 	for i in cls.size():
 		var k := cls[i]
 		if k == EMPTY:
 			continue
-		var c := [i % n.x, i / (n.x * n.z), (i / n.x) % n.z]
-		var lo := org + Vector3(c[0], c[1], c[2]) * m
-		for a in 3:
-			for sgn in [-1, 1]:
-				var q: int = c[a] + sgn
-				if q >= 0 and q < dims[a] and cls[i + sgn * stride[a]] != EMPTY:
+		var x := i % nx
+		var y := i / sxz
+		var z := (i / nx) % nz
+		var lo := org + Vector3(x, y, z) * m
+		var cc := col[i]
+		var uv := Vector2(k, 0)
+		for f: Array in faces:
+			var a: int = f[0]
+			var sgn: int = f[1]
+			# Covered by a solid neighbour?
+			if a == 0:
+				if (sgn < 0 and x > 0 and cls[i - 1] != EMPTY) or (sgn > 0 and x < nx - 1 and cls[i + 1] != EMPTY):
 					continue
-				var u := (a + 1) % 3
-				var v := (a + 2) % 3
-				var o := lo
-				if sgn > 0:
-					o[a] += m
-				var du := Vector3.ZERO
-				du[u] = m
-				var dv := Vector3.ZERO
-				dv[v] = m
-				var b0 := verts.size()
-				verts.append_array(PackedVector3Array([o, o + du, o + du + dv, o + dv]))
-				var nrm := Vector3.ZERO
-				nrm[a] = sgn
-				var cc := col[i]
-				for t in 4:
-					norms.append(nrm)
-					colors.append(cc)
-					uvs.append(Vector2(k, 0))
-				if sgn > 0:
-					idx.append_array(PackedInt32Array([b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2]))
-				else:
-					idx.append_array(PackedInt32Array([b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3]))
-	var mesh := ArrayMesh.new()
+			elif a == 1:
+				if (sgn < 0 and y > 0 and cls[i - sxz] != EMPTY) or (sgn > 0 and y < ny - 1 and cls[i + sxz] != EMPTY):
+					continue
+			else:
+				if (sgn < 0 and z > 0 and cls[i - nx] != EMPTY) or (sgn > 0 and z < nz - 1 and cls[i + nx] != EMPTY):
+					continue
+			var b0 := verts.size()
+			var cs: PackedVector3Array = f[2]
+			var nrm: Vector3 = f[3]
+			for t in 4:
+				verts.append(lo + cs[t] * m)
+				norms.append(nrm)
+				colors.append(cc)
+				uvs.append(uv)
+			for t: int in (pos_idx if sgn > 0 else neg_idx):
+				idx.append(b0 + t)
 	if verts.is_empty():
-		return mesh
+		return []
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
@@ -386,8 +427,7 @@ static func build_mesh(n: Vector3i, org: Vector3, m: float, cls: PackedByteArray
 	arr[Mesh.ARRAY_COLOR] = colors
 	arr[Mesh.ARRAY_TEX_UV] = uvs
 	arr[Mesh.ARRAY_INDEX] = idx
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	return mesh
+	return arr
 
 
 ## Everything a person's first spawn would build (block meshes per segment,
@@ -560,8 +600,12 @@ func burst(seg: String, dir: Vector3, energy: float) -> void:
 		spray = avg
 		var wp := body.global_transform * c
 		var vel := (wp - body.global_position).normalized() * push * rng.randf_range(0.5, 1.2) + dir * push * 0.6 + Vector3.UP * rng.randf_range(1.0, 3.0)
-		Blocks.piece(parent, Transform3D(body.global_transform.basis, wp), bx * rng.randf_range(0.6, 0.9), m * 1.5, avg.lerp(Color(0.5, 0.04, 0.05), 0.35),
+		var pc := Blocks.piece(parent, Transform3D(body.global_transform.basis, wp), bx * rng.randf_range(0.6, 0.9), m * 1.5, avg.lerp(Color(0.5, 0.04, 0.05), 0.35),
 			r.plan.segment_mass(seg) / parts, vel, rng, 0.45, 0.0)
+		# Gore, not scenery: the gib layer, and not against bodies (spawned
+		# inside one, it shoved the body through the floor).
+		pc.collision_layer = 4
+		pc.collision_mask = 1 | 4 | 64
 	var vx := r.get_tree().get_first_node_in_group("voxels") as Voxels
 	if vx:
 		vx.burst(body.global_position, size * 0.5, spray.lerp(Color(0.5, 0.03, 0.04), 0.6), clampi(int(cl.size() / 40), 20, 90), dir * push + Vector3.UP * 3.0, m * 1.2)
@@ -573,16 +617,18 @@ func tear(seg: String, at: Vector3, radius: float) -> void:
 
 
 ## Rebuild what's been carved, within the frame's shared budget.
-func step() -> void:
+func step(sync := false) -> void:
+	_poll_jobs()
 	if _dirty.is_empty():
 		return
+	var threaded := not sync and Tuning.number("body.voxel_threads", 1.0) > 0.5
 	var f := Engine.get_process_frames()
 	if f != _budget_frame:
 		_budget_frame = f
 		_budget_used = 0.0
 	var budget := Tuning.number("body.voxel_rebuild_ms", 3.0)
 	for seg: String in _dirty.keys():
-		if _budget_used >= budget:
+		if not threaded and _budget_used >= budget:
 			return
 		var t0 := Time.get_ticks_usec()
 		_dirty.erase(seg)
@@ -590,14 +636,61 @@ func step() -> void:
 		if mi == null or not is_instance_valid(mi) or not mi.visible:
 			continue
 		var s: Dictionary = d["segs"][seg]
+		if threaded:
+			_submit(mi, s["n"], s["org"], float(d["m"]), (cells[seg] as PackedByteArray).duplicate(), (cols[seg] as PackedColorArray).duplicate())
+			continue
+		mi.set_meta("vox_ver", int(mi.get_meta("vox_ver", 0)) + 1)  # a pending job is stale now
 		mi.mesh = build_mesh(s["n"], s["org"], float(d["m"]), cells[seg], cols[seg])
 		_budget_used += (Time.get_ticks_usec() - t0) / 1000.0
+
+
+# Carved segments re-mesh on worker threads (a torso is ~4-5 ms of
+# GDScript here; a massacre carves dozens at once). Each job: [task id,
+# result holder, the MeshInstance (weak), its version, frame submitted].
+static var _jobs: Array = []
+static var _poll_frame := -1
+
+
+static func _submit(mi: MeshInstance3D, n: Vector3i, org: Vector3, m: float, cls: PackedByteArray, col: PackedColorArray) -> void:
+	var ver := int(mi.get_meta("vox_ver", 0)) + 1
+	mi.set_meta("vox_ver", ver)
+	var holder: Array = [null]
+	var id := WorkerThreadPool.add_task(func() -> void: holder[0] = VoxelFlesh.mesh_arrays(n, org, m, cls, col))
+	_jobs.append([id, holder, weakref(mi), ver, Engine.get_process_frames()])
+
+
+## Hands finished meshes over (once a frame). A job two frames old is waited
+## for, so a carve never shows late by more than that.
+static func _poll_jobs() -> void:
+	var f := Engine.get_process_frames()
+	if f == _poll_frame or _jobs.is_empty():
+		return
+	_poll_frame = f
+	var keep: Array = []
+	for j: Array in _jobs:
+		var id: int = j[0]
+		if not WorkerThreadPool.is_task_completed(id) and f - int(j[4]) < 2:
+			keep.append(j)
+			continue
+		WorkerThreadPool.wait_for_task_completion(id)
+		var mi := (j[2] as WeakRef).get_ref() as MeshInstance3D
+		if mi and is_instance_valid(mi) and int(mi.get_meta("vox_ver", 0)) == int(j[3]):
+			mi.mesh = _to_mesh((j[1] as Array)[0])
+	_jobs = keep
+
+
+## Every pending job finished and handed over now (tests, restore).
+static func finish_jobs() -> void:
+	_poll_frame = -1
+	for j: Array in _jobs:
+		j[4] = -100
+	_poll_jobs()
 
 
 func rebuild_now() -> void:
 	_budget_frame = -1
 	_budget_used = -1000000.0
-	step()
+	step(true)
 
 
 ## The carved state, for Ragdoll.capture()/restore().

@@ -194,14 +194,43 @@ func _process(_dt: float) -> void:
 	Prof.add("vox.mesh", _pp)
 
 
+## Time left this frame/tick for all buildings together (several falling at
+## once each spent their own budget: 3 x 4 ms meshing + 3 x 3 ms pieces).
+static var _frame_key := -1
+static var _left_us := 0
+static var _tick_key := -1
+static var _tick_left_us := 0
+
+
+static func _frame_budget(ms: float) -> int:
+	var f := Engine.get_process_frames()
+	if f != _frame_key:
+		_frame_key = f
+		_left_us = int(ms * 1000.0)
+	return _left_us
+
+
+static func _tick_budget(ms: float) -> int:
+	var f := Engine.get_physics_frames()
+	if f != _tick_key:
+		_tick_key = f
+		_tick_left_us = int(ms * 1000.0)
+	return _tick_left_us
+
+
 func _mesh_step() -> void:
-	var budget := int(Tuning.number("voxel.mesh_ms", 4.0) * (1000.0 if _built else 2000.0))
+	var budget := _frame_budget(Tuning.number("voxel.mesh_ms", 4.0) * 2.0)
+	if _built:
+		budget = mini(budget, int(Tuning.number("voxel.mesh_ms", 4.0) * 1000.0))
 	var t0 := Time.get_ticks_usec()
 	for s: int in _dirty.keys():
+		if budget <= 0:
+			break  # other buildings used this frame's time
 		_dirty.erase(s)
 		_rebuild_sub(s)
 		if Time.get_ticks_usec() - t0 > budget:
 			break
+	_left_us -= Time.get_ticks_usec() - t0
 	if not _built and _dirty.is_empty():
 		_built = true
 		visible = true
@@ -619,6 +648,10 @@ func _check() -> void:
 func _break_off(budget_ms: float) -> void:
 	if _piece_queue.is_empty():
 		return
+	if budget_ms > 0.0:
+		budget_ms = _tick_budget(budget_ms) / 1000.0
+		if budget_ms <= 0.0:
+			return  # other buildings spent this tick's time
 	var t0 := Time.get_ticks_usec()
 	var box := AABB()
 	var first := true
@@ -637,6 +670,8 @@ func _break_off(budget_ms: float) -> void:
 			first = false
 		if budget_ms > 0.0 and Time.get_ticks_usec() - t0 > budget_ms * 1000.0:
 			break
+	if budget_ms > 0.0:
+		_tick_left_us -= Time.get_ticks_usec() - t0
 	if not first:
 		if _lod:
 			_lod.wake_sphere(box.get_center(), box.size.length() * 0.5 + 1.5)

@@ -415,16 +415,10 @@ static func _concat(a: Array, b: Array) -> Variant:
 # --- Setup -----------------------------------------------------------------
 
 func _add_visual(segs: PackedStringArray) -> Dictionary:
-	var _q := Prof.t0()
 	var vox := flesh != null or (visuals.is_empty() and VoxelFlesh.enabled())
-	Prof.add("av.enabled", _q)
-	_q = Prof.t0()
 	var node: Node3D = (bare_scene_for(variant) if vox else scene_for(variant)).instantiate()
-	Prof.add("av.inst", _q)
-	_q = Prof.t0()
 	node.name = "Visual%d" % visuals.size()
 	add_child(node)
-	Prof.add("av.add", _q)
 	var skel: Skeleton3D = node.find_children("*", "Skeleton3D", true, false)[0]
 	var set := {}
 	for s in segs:
@@ -433,17 +427,13 @@ func _add_visual(segs: PackedStringArray) -> Dictionary:
 	var v := {"node": node, "skeleton": skel, "segs": set, "meshes": meshes}
 	if look_seed == 0:
 		look_seed = 1 + int(FxRng.randf() * 2147483000.0)
-	_q = Prof.t0()
 	var look := BodyLook.variation(look_seed)
-	Prof.add("av.variation", _q)
 	if variant.begins_with("civ_") or variant.begins_with("rival_"):
 		look["skin"] = Color(1, 1, 1)  # real skin tones (a rival's suit is its skin); vary clothes and hair only
 	look.merge(look_override, true)
-	var _pa := Prof.t0()
 	# Voxel people never show the skinned pieces (rest data only): no per-body
 	# gore materials for them.
 	v["wound_mats"] = {} if vox else BodyLook.apply(meshes, BodyPlan.load_variant(variant).tallyman, _shared_mats, look)
-	Prof.add("rd.look_apply", _pa)
 	if condition != Vector4.ZERO:
 		for m: ShaderMaterial in (v["wound_mats"] as Dictionary).values():
 			m.set_shader_parameter("condition", condition)

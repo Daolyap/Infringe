@@ -140,7 +140,7 @@ func test_person_spawn_cost() -> void:
 		await ticks(1)
 	var per := PackedStringArray()
 	for k: String in Prof.totals:
-		if k.begins_with("rd.") or k.begins_with("av.") or k.ends_with("spawn"):
+		if k.begins_with("rd.") or k.ends_with("spawn"):
 			per.append("%s %.2f x%d" % [k, float(Prof.totals[k]) / 1000.0 / maxi(int(Prof.counts[k]), 1), int(Prof.counts[k])])
 	note("20 people: avg %.1f, worst %.1f ms | per call: %s" % [total / 20.0, worst, ", ".join(per)])
 	Prof.enabled = false

@@ -42,7 +42,7 @@ func test_chest_burst_spills_guts_from_the_belly() -> void:
 	for c in _guts.get_children():
 		for b in c.get_children():
 			if b is RigidBody3D:
-				check((b as RigidBody3D).global_position.y > -0.1, "gut above the floor")
+				check((b as RigidBody3D).global_position.y > -0.1, "gut above the floor (%.2f)" % (b as RigidBody3D).global_position.y)
 				check((b as RigidBody3D).global_position.length() < 12.0, "gut stays near the body")
 
 

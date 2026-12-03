@@ -52,12 +52,30 @@ These are counts from the same run here. The cloud has no GPU, so its timings me
 
 - **Draw calls:** about a third with voxel people. Intact segments of the same body type share one mesh, so the engine draws them together.
 - **Settled corpses:** realistic ones spend about 22–34 ms per frame here building their still meshes. Voxel corpses don't need them.
-- **The heaviest scripts in both:**
-  - the ragdolls' physics step;
-  - civilian AI;
-  - blood during a massacre.
+- **Script time per tick** is small here: about 1 ms each for ragdolls and civilian AI, and 0.6 ms for blood in a massacre. The earlier "ms per frame" figures counted several physics ticks per slow cloud frame.
 
-  These are the next targets for the performance pass. Your numbers will say how much they cost on a real CPU.
+### Performance pass (done overnight, before your run)
+I timed this container per physics tick (headless, so scripts and physics only, no rendering) and went after the **hitches**: single long frames you feel as stutter. Worst frames here, before and after:
+
+| What | Before | After |
+|---|---|---|
+| Walking (a new city block builds) | 30–60 ms | 9 ms (built in stages, 4 ms a frame) |
+| A person spawning | 12 ms (48 ms the first of each kind) | 2.3 ms (worst 4.7) |
+| Several people spawning in one frame | up to 92 ms | one spawn a tick |
+| A building's storey giving way | 65–105 ms | 11 ms (pieces break off over a few ticks) |
+| Three buildings collapsing at once (timed run) | 174 ms | ~40 ms |
+| A torso re-meshing after a wound | 5 ms on the main thread | worker threads |
+
+How:
+- **City blocks** now build in stages within `city.build_ms`. The block under you still builds at once.
+- **Trim and street-furniture boxes** are now instances of one cube. Before, each box was 36 vertices written one by one. The trim went from 8.3 to 0.7 ms a block.
+- **Voxel people** skip the hidden skinned meshes and gore materials they never show. Each body type's first-use work now happens at boot.
+- **Collapse pieces** come away within `voxel.piece_ms`; several buildings share one budget.
+- **Carved voxel bodies** re-mesh on worker threads (`body.voxel_threads`, 0 = main thread).
+
+What's left in a massacre is the physics engine itself, with 40 bodies flying at once. I tried fewer solver iterations, but the gain was within this machine's run-to-run noise. It also changes how stiff joints and piles feel, so physics stays at Jolt's defaults.
+
+The timed run's file now gives script times **per physics tick**. It also lists any **hitch** over 33 ms with the systems that ran long in it. Send it as before.
 
 ## 3. Play (as long as you like)
 - **Voxel people:**
