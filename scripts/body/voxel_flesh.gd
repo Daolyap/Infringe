@@ -39,6 +39,11 @@ var _look := {}
 
 
 static func enabled() -> bool:
+	if OS.has_environment("VOXEL"):
+		return OS.get_environment("VOXEL") == "1"  # shots: A/B
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("voxel_people="):
+			return a.ends_with("1")  # the perf run's A/B
 	return Tuning.number("body.voxel", 1.0) > 0.5
 
 

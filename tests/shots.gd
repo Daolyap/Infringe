@@ -4,7 +4,7 @@ extends RefCounted
 ## under `root` and returns a timeline Callable(t_seconds) called every frame
 ## (t = -1 while warping), or an invalid Callable for a still.
 
-const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash", "city_inside", "lineup", "city_voxel"]
+const NAMES := ["range", "towers", "tower_top", "leap", "perf", "bench_heap", "bench_cars", "bench_collapse", "bench_debris", "bench_all", "bench_pileup", "bench_massacre", "gore", "gore_multi", "burst", "wall_burst", "rampage", "face_burst", "guts", "baked", "crowd80", "wall_throw", "panic", "city", "city_up", "city_smash", "city_blood", "conscience", "city_police", "city_takedown", "tk_lift", "tk_squeeze", "pause", "city_traffic", "city_slaughter", "gun_hold", "city_fly", "dying", "city_park", "ship", "ship_window", "ship_terminal", "ship_tanks", "debrief", "city_specimen", "city_descend", "city_cruiser", "city_fell", "city_beam", "city_heli", "city_fire", "city_hydrant", "city_ruin", "city_rival", "city_life", "city_homes", "city_high", "city_aerial", "city_mall", "city_rival_tell", "city_rival_leap", "city_rival_grab", "city_laser", "city_frost", "city_lightning", "city_cover", "city_yards", "ship_exhibits", "ship_dog", "ship_nuke", "power_fire", "power_mind", "power_radiation", "power_poison", "power_time", "city_at", "city_clash", "city_inside", "lineup", "city_voxel", "vox_people"]
 
 
 static func names() -> PackedStringArray:
@@ -948,6 +948,28 @@ static func build(scenario: String, root: Node) -> Callable:
 			r.velocity = Vector3.ZERO
 			r.rotation.y = 0.35 if close else 0.0
 			r.head.rotation.x = deg_to_rad(-14.0 if close else -6.0)
+	if scenario == "vox_people":
+		# Voxel people (VOXEL=1): four in a row; at 0.3 s the first takes a
+		# blow to the chest, the second loses a forearm, the third's head
+		# bursts, the fourth is left whole. HURT=0 keeps them all whole.
+		var padv := (main.world as TestRange).get_node("GorePad") as GorePad
+		var cv := TestRange.GORE_PAD + Vector3(0, 0.1, 0)
+		var ppl: Array[Ragdoll] = []
+		for i in 4:
+			ppl.append(padv.spawn_person(Transform3D(Basis(Vector3.UP, PI), cv + Vector3(-2.1 + i * 1.4, 0, 0))))
+		var hit := [false]
+		return func(t: float) -> void:
+			r.global_position = cv + Vector3(0, 0, float(OS.get_environment("DIST")) if OS.get_environment("DIST") != "" else 3.4)
+			r.velocity = Vector3.ZERO
+			r.head.rotation.x = deg_to_rad(-12.0)
+			if t > 0.3 and not hit[0] and OS.get_environment("HURT") != "0":
+				hit[0] = true
+				var a := ppl[0]
+				a.take_hit("torso_upper", 2200.0, false, a.segment_position("torso_upper") + Vector3(0.05, 0.05, 0.12), Vector3.FORWARD, Vector3.FORWARD * 20.0)
+				var b := ppl[1]
+				b.take_hit("forearm_l", 5000.0, true, b.segment_position("forearm_l"), Vector3.LEFT, Vector3.LEFT * 30.0)
+				var c := ppl[2]
+				c.take_hit("head", 9000.0, true, c.segment_position("head"), Vector3.FORWARD, Vector3.FORWARD * 40.0)
 	if scenario == "baked":
 		# Left pair: baked corpses (static meshes). Right pair: live frozen ragdolls.
 		var pad8 := (main.world as TestRange).get_node("GorePad") as GorePad

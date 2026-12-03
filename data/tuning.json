@@ -113,7 +113,7 @@
 	},
 	"body": {
 		"_voxel_doc": "Voxel people (owner 2026-12-03): voxel 1 draws every body as blocks of voxel_m (VoxelFlesh; data from tools/voxel_bodies, regenerate after changing voxel_m), 0 the realistic skinned bodies. voxel_rebuild_ms: the frame budget for re-meshing carved segments across all bodies.",
-		"voxel": 0,
+		"voxel": 1,
 		"voxel_m": 0.025,
 		"voxel_rebuild_ms": 3.0,
 		"pale_s": 25.0,
