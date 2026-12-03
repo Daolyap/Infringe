@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Play the game from source.
+set -euo pipefail
+source "$(dirname "$0")/_env.sh"
+need_godot
+cd "$ROOT"
+"$GODOT" --headless --path . --import >/dev/null 2>&1
+with_display "$GODOT" --path . "$@"

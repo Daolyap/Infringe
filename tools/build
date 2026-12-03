@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Export Windows (primary) and Linux builds, check the Linux one boots, and zip both.
+#   tools/build            both platforms
+#   tools/build linux      one platform (linux | windows)
+set -euo pipefail
+source "$(dirname "$0")/_env.sh"
+need_godot
+[ -f "$TEMPLATES_DIR/linux_release.x86_64" ] || { echo "Export templates missing; run tools/install_godot" >&2; exit 2; }
+cd "$ROOT"
+VERSION="$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)"
+REV="$(git rev-parse --short HEAD 2>/dev/null || echo nogit)"
+TAG="$VERSION-$REV"
+"$GODOT" --headless --path . --import >/dev/null 2>&1
+targets=("${@:-windows linux}"); targets=(${targets[@]})
+for t in "${targets[@]}"; do
+  case "$t" in
+    windows) preset="Windows Desktop"; out="build/windows/Infringe.exe" ;;
+    linux)   preset="Linux";           out="build/linux/Infringe.x86_64" ;;
+    *) echo "unknown target $t" >&2; exit 2 ;;
+  esac
+  rm -rf "$(dirname "$out")"; mkdir -p "$(dirname "$out")"
+  echo "build: exporting $preset"
+  "$GODOT" --headless --path . --export-release "$preset" "$out" 2>&1 | grep -E "ERROR|error|WARNING" || true
+  test -s "$out" || { echo "build: $out was not produced" >&2; exit 1; }
+  (cd "$(dirname "$out")" && rm -f ../Infringe-$t-*.zip && zip -q -r "../Infringe-$t-$TAG.zip" .)
+  echo "build: $out ($(du -sh "$(dirname "$out")" | cut -f1)) -> build/Infringe-$t-$TAG.zip"
+done
+if [[ " ${targets[*]} " == *" linux "* ]]; then
+  echo "build: launching the Linux build for 120 frames"
+  LOG="$(mktemp)"
+  with_display build/linux/Infringe.x86_64 --audio-driver Dummy --resolution 1280x720 --quit-after 120 >"$LOG" 2>&1 || { cat "$LOG"; exit 1; }
+  # Godot's exit-time leak report ("N resources still in use at exit") fires
+  # intermittently when --quit-after lands mid-frame (something in flight is
+  # torn down late). It doesn't affect play; every other error still fails.
+  if grep -E "SCRIPT ERROR|^ERROR:" "$LOG" | grep -vq "resources still in use at exit"; then cat "$LOG"; echo "build: Linux build logged errors" >&2; exit 1; fi
+  if grep -q "resources still in use at exit" "$LOG"; then echo "build: note: exit-time leak report (ignored, see tools/build)"; fi
+  grep -m1 -E "Vulkan|OpenGL" "$LOG" || true
+  echo "build: Linux build ran cleanly"
+  rm -f "$LOG"
+fi

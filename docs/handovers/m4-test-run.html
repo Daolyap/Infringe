@@ -1,0 +1,240 @@
+<title>Infringe M4 Test Run</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: one column of numbered test areas (the order to play them in), a sticky progress bar, each check a row with Pass / Issue / Skip and a note. Identity borrowed from the game's own pause menu: slate panel, blood-red rule. */
+:root {
+  --bg: #eef0f1; --panel: #ffffff; --ink: #1b1f23; --muted: #5d656d; --line: #d5d9dd;
+  --accent: #a3201a; --pass: #2f7a43; --issue: #b8461b; --skip: #7a8189; --chip: #e3e6e9;
+  --display: "Barlow Condensed", "Arial Narrow", Arial, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111417; --panel: #191d21; --ink: #e6e8ea; --muted: #959ca3; --line: #2b3137;
+  --accent: #e0483f; --pass: #5bbd78; --issue: #f08a4b; --skip: #8b939b; --chip: #252b31; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111417; --panel: #191d21; --ink: #e6e8ea; --muted: #959ca3; --line: #2b3137;
+  --accent: #e0483f; --pass: #5bbd78; --issue: #f08a4b; --skip: #8b939b; --chip: #252b31; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--body); }
+.wrap { max-width: 860px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 64px; }
+header h1 { font: 700 2.6rem/1 var(--display); letter-spacing: .01em; margin: 0; text-transform: uppercase; text-wrap: balance }
+header h1 span { color: var(--accent) }
+.lede { color: var(--muted); max-width: 62ch; margin: .6rem 0 0 }
+.setup { margin-top: 18px; background: var(--panel); border-left: 3px solid var(--accent); padding: 14px 16px; display: grid; gap: 6px }
+.setup b { font-weight: 600 }
+kbd, code { font: 500 .82em var(--mono); background: var(--chip); padding: .08em .4em; border-radius: 3px; white-space: nowrap }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg) }
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding: 12px 0 10px; margin-top: 18px; border-bottom: 1px solid var(--line); display: flex; gap: 14px; align-items: center; flex-wrap: wrap }
+.meter { flex: 1 1 220px; height: 8px; background: var(--chip); display: flex; overflow: hidden; border-radius: 2px }
+.meter i { display: block; height: 100% }
+.counts { font: 500 .85rem var(--mono); color: var(--muted); font-variant-numeric: tabular-nums }
+.save { font-size: .82rem; color: var(--muted); min-width: 9ch }
+button { font: inherit; cursor: pointer }
+.copy { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 12px; border-radius: 3px; font-size: .85rem; font-weight: 600 }
+.copy:focus-visible, .st button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+section { margin-top: 30px }
+section h2 { font: 700 1.5rem/1.1 var(--display); text-transform: uppercase; letter-spacing: .02em; margin: 0 0 4px; display: flex; gap: 10px; align-items: baseline }
+section h2 .n { color: var(--accent); font-variant-numeric: tabular-nums }
+section .where { color: var(--muted); margin: 0 0 10px; font-size: .9rem }
+.item { background: var(--panel); border: 1px solid var(--line); padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; margin-top: -1px }
+.item[data-s="pass"] { box-shadow: inset 3px 0 var(--pass) }
+.item[data-s="issue"] { box-shadow: inset 3px 0 var(--issue) }
+.item[data-s="skip"] { box-shadow: inset 3px 0 var(--skip) }
+.item .what { min-width: 0 }
+.item .what p { margin: 0 }
+.item .look { color: var(--muted); font-size: .88rem; margin-top: 3px }
+.st { display: flex; gap: 4px; align-self: start }
+.st button { border: 1px solid var(--line); background: transparent; color: var(--muted); padding: 4px 9px; font-size: .78rem; font-weight: 600; border-radius: 3px; text-transform: uppercase; letter-spacing: .04em }
+.st button[aria-pressed="true"][data-v="pass"] { background: var(--pass); border-color: var(--pass); color: #fff }
+.st button[aria-pressed="true"][data-v="issue"] { background: var(--issue); border-color: var(--issue); color: #fff }
+.st button[aria-pressed="true"][data-v="skip"] { background: var(--skip); border-color: var(--skip); color: #fff }
+textarea { grid-column: 1 / -1; width: 100%; min-height: 2.4em; resize: vertical; font: .9rem/1.4 var(--body); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 3px; padding: 6px 8px }
+.note { margin-top: 30px; color: var(--muted); font-size: .88rem; max-width: 62ch }
+@media (max-width: 560px) { .item { grid-template-columns: 1fr } .st { order: -1 } header h1 { font-size: 2.1rem } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+
+<div class="wrap">
+<header>
+  <h1>Infringe <span>M4</span> test run, round 2</h1>
+  <p class="lede">Your fixes, plus flight, sound and new buildings. Mark each check <b>Pass</b>, <b>Issue</b> or <b>Skip</b> and add a note where something is off. Your answers save as you go and I read them back here, so there's nothing to send.</p>
+</header>
+
+<div class="setup">
+  <div><b>Build:</b> <code>Infringe-windows-0.0.1-c1cc1ff.zip</code>. Unzip it and run <code>Infringe.exe</code>. You start in the city.</div>
+  <div><b>Keys:</b> <kbd>Esc</kbd> pause menu, <kbd>F1</kbd> debug menu, <kbd>F2</kbd> tuning and sounds, <kbd>F3</kbd> performance, <kbd>Z</kbd> slow motion, <kbd>1</kbd>/<kbd>2</kbd> strength / telekinesis, double-tap <kbd>Space</kbd> to fly.</div>
+  <div><b>For FPS checks:</b> turn V-Sync off (F1 &gt; Performance) and read the F3 overlay.</div>
+</div>
+
+<div class="bar" role="status">
+  <div class="meter" aria-hidden="true"><i id="m-pass" style="background:var(--pass)"></i><i id="m-issue" style="background:var(--issue)"></i><i id="m-skip" style="background:var(--skip)"></i></div>
+  <span class="counts" id="counts">0 / 0 done</span>
+  <span class="save" id="save"></span>
+  <button class="copy" id="copy" type="button">Copy results</button>
+</div>
+
+<main id="list"></main>
+
+<p class="note">If saving isn't available where you open this page, the status says so. Then use <b>Copy results</b> and paste the text into our chat.</p>
+</div>
+
+<script>
+const AREAS = [
+  { n: "01", t: "Your issues, fixed?", where: "From your last run.", items: [
+    ["r2-stream", "Leap far in one direction for a while, including toward the test range (F1 > World > Teleport to city first).", "You fell off the map last time. The ground should be there all the way; if you ever do fall out, you're put back on a street."],
+    ["r2-fps-kill", "Kill a big crowd (gore pad: spawn a crowd of 12 a few times, or in the street) and stand among the dead.", "FPS? Last time 40 after killing. Settled bodies now draw far cheaper. Write the number in the note."],
+    ["r2-stutter", "The first kill after starting the game.", "Last time it stuttered. Gore shaders now compile at startup."],
+    ["r2-fps-fight", "FPS in a big police fight (F1 > Morality > Set heat > 5 stars).", "Last time about 30. Write the number."],
+    ["r2-cue", "Kill a civilian at corruption 0 while looking at them.", "The drain now eases in, holds, and fades (last time it snapped on and off)."],
+    ["r2-guns", "Get close to police and heavy units.", "They keep facing you and aim their guns at you, even while backing off."],
+    ["r2-blood", "Look at blood pools in the street.", "Dark thick middles, brighter thin edges, a wet sheen, raised rims. No flat red."],
+  ]},
+  { n: "02", t: "Flight (new)", where: "Double-tap Space in the air.", items: [
+    ["fl-takeoff", "Jump, then press Space again quickly.", "You fly. Double-tap again to drop; touching down while descending lands you."],
+    ["fl-steer", "Fly where you look; hold Space to rise, Ctrl to sink. Let go of everything.", "Snappy, never floaty: you stop and hover."],
+    ["fl-boost", "Hold Shift.", "72 m/s boost, wider view, wind roaring. Does speed feel fast and weighty?"],
+    ["fl-ram", "Boost through a crowd, a car and a building.", "People burst, cars fly, the building breaks and you slow."],
+    ["fl-dive", "While boosting, tap Ctrl.", "You dive into a slam shockwave."],
+  ]},
+  { n: "03", t: "Sound (new)", where: "Everything in the city now makes noise. F2 > Sounds lets you swap candidates.", items: [
+    ["sd-voices", "Scare and hurt people.", "Panic screams (male/female), cries of pain, death sounds. Do they vary enough, or repeat?"],
+    ["sd-sirens", "Raise heat.", "A siren from the direction of the police, louder with more stars."],
+    ["sd-amb", "Stand in a street, climb a roof, watch a crowd flee.", "Traffic at street level, wind up high, crowd shouting when people run."],
+    ["sd-world", "Punch a building, bring one down, hit a car, fire at police.", "Glass, a collapse rumble, a metal crunch, louder gunshots, heavy thuds when thrown bodies hit."],
+    ["sd-swap", "Which sounds would you swap or drop?", "Name the event and the candidate (F2 > Sounds)."],
+  ]},
+  { n: "04", t: "Buildings (new)", where: "Look around and break things.", items: [
+    ["bd-look", "Look at the street and the roofs.", "Cornices, parapets, ledges, shop signs and awnings, rooftop plant; four facade styles (render, tall windows, office ribbons, brick) with recessed windows and sills."],
+    ["bd-collapse", "Bring a building down.", "The facade crumbles, lumpy rubble (some wearing the facade), dust clouds. Still Turbo Dismount?"],
+    ["bd-fps", "FPS during a collapse.", "Write the number."],
+  ]},
+  { n: "05", t: "Overall", where: "", items: [
+    ["r2-worst", "The single biggest problem now.", ""],
+    ["r2-best", "What felt best.", ""],
+    ["r2-3p", "Flight works now: do you want a third-person camera toggle?", "Yes / no / later, and anything about how it should work."],
+    ["r2-next", "What next?", "More powers (energy blasts, mind control), smarter enemies (cover, cars, helicopters), a real building kit, story and handler voice, or something else."],
+  ]},
+];
+const ALL = AREAS.flatMap(a => a.items.map(i => i[0]));
+const state = {};   // id -> {status, note}
+let db = null;
+
+function el(tag, attrs, kids) {
+  const e = document.createElement(tag);
+  for (const k in attrs || {}) { if (k === "text") e.textContent = attrs[k]; else e.setAttribute(k, attrs[k]); }
+  for (const c of kids || []) e.append(c);
+  return e;
+}
+
+function build() {
+  const list = document.getElementById("list");
+  for (const a of AREAS) {
+    const sec = el("section", {"aria-labelledby": "h-" + a.n});
+    sec.append(el("h2", {id: "h-" + a.n}, [el("span", {class: "n", text: a.n}), a.t]));
+    if (a.where) sec.append(el("p", {class: "where", text: a.where}));
+    for (const [id, what, look] of a.items) {
+      const row = el("div", {class: "item", id: "i-" + id});
+      const w = el("div", {class: "what"}, [el("p", {text: what})]);
+      if (look) w.append(el("p", {class: "look", text: look}));
+      const st = el("div", {class: "st", role: "group", "aria-label": "Result"});
+      for (const v of ["pass", "issue", "skip"]) {
+        const b = el("button", {type: "button", "data-v": v, "aria-pressed": "false", text: v === "issue" ? "Issue" : v[0].toUpperCase() + v.slice(1)});
+        b.addEventListener("click", () => setStatus(id, state[id]?.status === v ? "" : v));
+        st.append(b);
+      }
+      const ta = el("textarea", {id: "n-" + id, rows: "1", placeholder: "Notes (optional)", "aria-label": "Notes for: " + what});
+      let timer = null;
+      ta.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => setNote(id, ta.value), 700); });
+      ta.addEventListener("blur", () => { clearTimeout(timer); setNote(id, ta.value); });
+      row.append(w, st, ta);
+      sec.append(row);
+    }
+    list.append(sec);
+  }
+}
+
+function paint(id) {
+  const s = state[id] || {};
+  const row = document.getElementById("i-" + id);
+  if (!row) return;
+  row.dataset.s = s.status || "";
+  row.querySelectorAll(".st button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === s.status)));
+  const ta = row.querySelector("textarea");
+  if (document.activeElement !== ta && ta.value !== (s.note || "")) ta.value = s.note || "";
+}
+
+function tally() {
+  const c = {pass: 0, issue: 0, skip: 0};
+  for (const id of ALL) { const s = state[id]?.status; if (c[s] !== undefined) c[s]++; }
+  const done = c.pass + c.issue + c.skip;
+  document.getElementById("counts").textContent = `${done} / ${ALL.length} done · ${c.pass} pass · ${c.issue} issue · ${c.skip} skip`;
+  for (const k of ["pass", "issue", "skip"]) document.getElementById("m-" + k).style.width = (100 * c[k] / ALL.length) + "%";
+}
+
+function saving(t) { document.getElementById("save").textContent = t; }
+
+async function write(id) {
+  const s = state[id] || {};
+  const body = {status: s.status || "", note: s.note || "", updated: new Date().toISOString()};
+  if (db) {
+    saving("Saving…");
+    try { await db.doc("round2/" + id).set(body); saving("Saved"); }
+    catch (e) { saving(e && e.code === "invalid_argument" ? "Read-only" : "Not saved"); }
+  } else {
+    try { localStorage.setItem("inf-m4r2-" + id, JSON.stringify(body)); saving("Saved on this device"); } catch (e) { saving("Not saved"); }
+  }
+}
+
+function setStatus(id, v) { state[id] = {...(state[id] || {}), status: v}; paint(id); tally(); write(id); }
+function setNote(id, text) {
+  if ((state[id]?.note || "") === text) return;
+  state[id] = {...(state[id] || {}), note: text}; tally(); write(id);
+}
+
+function summary() {
+  const lines = ["Infringe M4 test run, round 2"];
+  for (const a of AREAS) {
+    lines.push("", `${a.n} ${a.t}`);
+    for (const [id, what] of a.items) {
+      const s = state[id] || {};
+      lines.push(`- [${(s.status || "todo").toUpperCase()}] ${what}${s.note ? "\n    " + s.note.replace(/\n/g, "\n    ") : ""}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+document.getElementById("copy").addEventListener("click", async () => {
+  const text = summary();
+  try { await navigator.clipboard.writeText(text); saving("Copied"); }
+  catch (e) {
+    const ta = document.createElement("textarea"); ta.value = text; document.body.append(ta); ta.select();
+    saving("Select all and copy"); setTimeout(() => ta.remove(), 15000);
+  }
+});
+
+build();
+tally();
+// Device copy first (fallback), then the shared store once it answers.
+for (const id of ALL) { try { const v = localStorage.getItem("inf-m4r2-" + id); if (v) { state[id] = JSON.parse(v); paint(id); } } catch (e) {} }
+tally();
+(async () => {
+  const api = window.claude ? await window.claude.use("db") : null;
+  if (!api) { saving("Saving on this device"); return; }
+  db = api;
+  saving("Loading…");
+  const slow = setTimeout(() => saving("Can't reach saved results yet"), 10000);
+  db.collection("round2").onSnapshot(snap => {
+    if (!snap.metadata.fromCache) clearTimeout(slow);
+    for (const d of snap.docs) {
+      const v = d.data() || {};
+      state[d.id] = {status: String(v.status || ""), note: String(v.note || "")};
+      paint(d.id);
+    }
+    tally();
+    if (!snap.metadata.hasPendingWrites && document.getElementById("save").textContent === "Loading…") saving("Synced");
+  }, () => { clearTimeout(slow); saving("Saving unavailable"); db = null; });
+})();
+</script>

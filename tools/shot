@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Render a named scenario to a PNG: tools/shot <scenario> <seconds> <out.png> [WxH]
+# WARP=<s> simulates that many seconds with drawing off first.
+set -uo pipefail
+source "$(dirname "$0")/_env.sh"
+need_godot
+[ $# -ge 3 ] || { echo "usage: tools/shot <scenario> <seconds> <out.png> [WxH]" >&2; exit 2; }
+OUT="$(realpath -m "$3")"; mkdir -p "$(dirname "$OUT")"
+cd "$ROOT"
+"$GODOT" --headless --path . --import >/dev/null 2>&1
+# A script error leaves Godot idling forever: watch the log and stop at the first one.
+LOG="$(mktemp)"
+INF_START="$(case "${1:-}" in city*) echo city;; ship*|debrief*) echo ship;; *) echo range;; esac)" INF_RANGE=$([[ "${1:-}" == city* || "${1:-}" == ship* || "${1:-}" == debrief* ]] || echo 1) INF_FIXED_FPS=60 with_display "$GODOT" --path . --audio-driver Dummy --resolution "${4:-1920x1080}" --fixed-fps 60 \
+  --script res://tests/shot.gd -- --scenario="$1" --seconds="$2" --warp="${WARP:-0}" --out="$OUT" >"$LOG" 2>&1 &
+PID=$!
+# End a process and everything under it (Godot, xvfb-run and its Xvfb).
+kill_tree() { local c; for c in $(pgrep -P "$1"); do kill_tree "$c"; done; kill "$1" 2>/dev/null; }
+while kill -0 "$PID" 2>/dev/null; do
+  if grep -qE "SCRIPT ERROR|Failed to load script" "$LOG"; then
+    kill "$PID" 2>/dev/null; pkill -P "$PID" 2>/dev/null; pkill -f -- "--out=$OUT" 2>/dev/null
+    grep -vE "^Godot Engine|^Vulkan|^$" "$LOG"; rm -f "$LOG"; exit 1
+  fi
+  # The image is out and the shot said so: a shutdown that hangs (seen under
+  # lavapipe) must not hold the tool forever.
+  if grep -q "^shot: .*(.*, OK)" "$LOG" && [ -s "$OUT" ]; then
+    for i in $(seq 1 10); do kill -0 "$PID" 2>/dev/null || break; sleep 2; done
+    if kill -0 "$PID" 2>/dev/null; then
+      echo "tools/shot: Godot hung on exit after saving; ending it" >&2
+      kill_tree "$PID"
+    fi
+    break
+  fi
+  sleep 2
+done
+wait "$PID" 2>/dev/null
+grep -vE "^Godot Engine|^Vulkan|^$" "$LOG"; rm -f "$LOG"
+test -s "$OUT"

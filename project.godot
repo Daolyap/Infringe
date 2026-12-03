@@ -1,0 +1,95 @@
+; Engine configuration file. Edited by hand and by the Godot editor.
+config_version=5
+
+[application]
+
+config/name="Infringe"
+config/description="First-person superpower sandbox: save the world or end it."
+config/version="0.0.1"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+
+[autoload]
+
+Debug="*res://scripts/dev/debug_menu.gd"
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/window_width_override=1600
+window/size/window_height_override=900
+window/stretch/aspect="expand"
+
+[filesystem]
+
+import/blender/enabled=false
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=60
+common/physics_interpolation=true
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=0
+anti_aliasing/quality/use_taa=false
+anti_aliasing/quality/screen_space_aa=1
+occlusion_culling/use_occlusion_culling=true
+lights_and_shadows/directional_shadow/size=4096
+
+[shader_globals]
+
+night={
+"type": "float",
+"value": 0.0
+}
+wet={
+"type": "float",
+"value": 0.0
+}
+pixel_art={
+"type": "float",
+"value": 0.0
+}
+px_facades={
+"type": "sampler2D",
+"value": "res://assets/pixel/facades.png"
+}
+px_roof={
+"type": "sampler2D",
+"value": "res://assets/pixel/roof_tar.png"
+}
+px_asphalt={
+"type": "sampler2D",
+"value": "res://assets/pixel/asphalt.png"
+}
+px_pavement={
+"type": "sampler2D",
+"value": "res://assets/pixel/pavement.png"
+}
+px_vehicle={
+"type": "sampler2D",
+"value": "res://assets/pixel/vehicle.png"
+}
+px_sand={
+"type": "sampler2D",
+"value": "res://assets/pixel/sand.png"
+}
+px_sea={
+"type": "sampler2D",
+"value": "res://assets/pixel/sea.png"
+}
+px_grass={
+"type": "sampler2D",
+"value": "res://assets/pixel/grass.png"
+}
+px_signs={
+"type": "sampler2D",
+"value": "res://assets/pixel/signs.png"
+}
+px_leaves={
+"type": "sampler2D",
+"value": "res://assets/pixel/leaves.png"
+}

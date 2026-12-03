@@ -1,0 +1,343 @@
+//! Headless scenarios rendered straight to PNG (no window, no GPU): how the
+//! game is checked by eye in the cloud. `infringe --shot <name> [--ticks N]
+//! [--out file.png] [--scale k] [--seed s]`.
+
+use crate::render::{draw_people, draw_player, draw_powers, draw_rival, draw_tracers, draw_vehicles, render, View};
+use crate::sim::game::Game;
+use crate::sim::player::{Input, Player};
+#[allow(unused_imports)]
+use crate::sim::people::State;
+
+pub const VIEW_W: usize = 640;
+pub const VIEW_H: usize = 360;
+
+pub struct Shot {
+    pub g: Game,
+    pub cam: (f32, f32),
+    /// Scripted shots drive the player; others leave it standing off-screen.
+    pub scripted: bool,
+}
+
+pub fn setup(name: &str, seed: u64) -> Shot {
+    let g = Game::new(seed, 2400, 800);
+    let b = g.street.buildings.first().map(|b| (b.x0, b.top)).unwrap_or((0, 0));
+    let cam = (b.0 as f32 - 60.0, g.street.ground as f32 - VIEW_H as f32 + 40.0);
+    let mut s = Shot { g, cam, scripted: false };
+    match name {
+        "street" => {}
+        "wide" => {}
+        "blast" => {
+            // A blow into the first building's side wall, then a few in.
+            let b = s.g.street.buildings[0].clone();
+            let y = s.g.street.ground as f32 - 40.0;
+            s.g.world.damage(b.x0 as f32 + 4.0, y, 22.0, 600.0, (500.0, -150.0));
+            s.g.world.damage(b.x0 as f32 + 60.0, y - 80.0, 18.0, 400.0, (300.0, -200.0));
+            s.g.world.blood_spray(b.x0 as f32 + 40.0, y, 300.0, -200.0, 300, 80.0);
+        }
+        "punch" | "fly" | "slam" => {
+            let b = s.g.street.buildings[0].clone();
+            let mut p = Player::new(b.x0 as f32 - 40.0, s.g.street.ground as f32 - 1.0);
+            if name == "slam" {
+                p.x = b.x0 as f32 - 120.0;
+            }
+            s.g.player = p;
+            s.scripted = true;
+        }
+        "gore" => {
+            // A knot of people on the pavement: a haymaker into them.
+            let y = s.g.street.ground as f32 - 0.001;
+            let x0 = s.g.street.buildings[0].x0 as f32 - 120.0;
+            for k in 0..5 {
+                s.g.people.spawn(x0 + 12.0 * k as f32, y);
+            }
+            // They stand still talking (no walking for this shot).
+            for p in s.g.people.list.iter_mut().rev().take(5) {
+                p.walk_speed = 0.0;
+                p.facing = -1.0;
+            }
+            s.g.player = Player::new(x0 - 20.0, y);
+            s.scripted = true;
+        }
+        "collapse" => {
+            // Take out the ground floor across the whole building.
+            let b = s.g.street.buildings[1].clone();
+            let y = s.g.street.ground as f32 - 40.0;
+            let mut x = b.x0 as f32 - 4.0;
+            while x < b.x1 as f32 + 4.0 {
+                s.g.world.damage(x, y, 16.0, 4000.0, (0.0, 0.0));
+                x += 10.0;
+            }
+            s.g.bodies.check(b.x0 - 10, b.top - 100, b.x1 + 10, s.g.street.ground - 1);
+            s.cam = ((b.x0 + b.x1) as f32 * 0.5 - VIEW_W as f32 * 0.5, s.g.street.ground as f32 - VIEW_H as f32 + 30.0);
+        }
+        "throw" => {
+            // Grab someone on the pavement and hurl them through a terrace wall.
+            let b = s.g.street.buildings.iter().find(|b| matches!(b.style, crate::sim::worldgen::Style::Terrace | crate::sim::worldgen::Style::Tenement)).unwrap().clone();
+            let y = s.g.street.ground as f32 - 0.01;
+            s.g.player = Player::new(b.x0 as f32 - 70.0, y);
+            s.g.people.spawn(b.x0 as f32 - 84.0, y);
+            let id = s.g.people.list.last().unwrap().id;
+            s.g.people.list.last_mut().unwrap().walk_speed = 0.0;
+            let _ = id;
+            s.scripted = true;
+        }
+        n if n.starts_with("p_") => {
+            // A power at work on a little crowd on open pavement.
+            let (x, y) = s.g.street.start;
+            s.g.player = Player::new(x, y);
+            s.g.vehicles.cars.clear();
+            s.g.people.list.retain(|p| (p.x - x).abs() > 500.0);
+            for k in 0..5 {
+                let id = s.g.people.spawn(x + 70.0 + k as f32 * 34.0, y);
+                if let Some(p) = s.g.people.list.iter_mut().find(|p| p.id == id) {
+                    p.walk_speed = 0.0;
+                }
+            }
+            s.scripted = true;
+        }
+        n if n.starts_with("rival") || n.starts_with("clash") => {
+            // A duel on open pavement by the first building.
+            let (x, y) = s.g.street.start;
+            let x = x + 60.0;
+            s.g.player = Player::new(x, y);
+            s.g.vehicles.cars.retain(|c| (c.x - x).abs() > 600.0 || n == "rival_throw");
+            s.g.people.list.retain(|p| (p.x - x).abs() > 300.0);
+            let kind = if n.contains("carrion") { crate::sim::rival::RKind::Carrion } else { crate::sim::rival::RKind::Paragon };
+            s.g.spawn_rival(Some(kind));
+            let r = s.g.rival.as_mut().unwrap();
+            r.body = Player::new(x + 110.0, y);
+            r.body.t = crate::sim::rival::Rival::new(kind, 0, 0.0, 0.0, 1).body.t;
+            r.cd = 99.0;
+            use crate::sim::rival::Attack;
+            let a = if n.contains("grab") || n.contains("carry") { Some(Attack::Grab) } else if n.contains("leap") { Some(Attack::Leap) } else if n.contains("throw") { Some(Attack::Throw) } else if n.contains("haymaker") { Some(Attack::Haymaker) } else { None };
+            if let Some(a) = a {
+                s.g.force_attack(a);
+            }
+            if n == "rival_throw" {
+                // A parked car to throw, between it and you.
+                let id = s.g.vehicles.spawn(crate::sim::vehicles::VKind::Saloon, x + 200.0, y + 0.01, -1.0);
+                if let Some(c) = s.g.vehicles.cars.iter_mut().find(|c| c.id == id) {
+                    c.cruise = 0.0;
+                    c.speed = 0.0;
+                }
+            }
+            if n.starts_with("clash") {
+                let r = s.g.rival.as_mut().unwrap();
+                r.mode = crate::sim::rival::Mode::Open;
+                r.body.x = x + 24.0;
+            }
+            if n.ends_with("officer") {
+                s.g.rival = None;
+                let id = s.g.people.spawn(x + 16.0, y);
+                s.g.people.list.iter_mut().find(|p| p.id == id).unwrap().dress(crate::sim::people::Role::Police);
+            }
+            s.scripted = true;
+        }
+        "police" | "heli" | "army" => {
+            // Wanted: they know where you are.
+            let y = s.g.street.ground as f32 - 0.01;
+            let x = s.g.street.buildings[1].x1 as f32 + 30.0;
+            s.g.player = Player::new(x, y);
+            s.g.wanted.stars = match name { "police" => 1, "heli" => 3, _ => 4 };
+            s.g.wanted.last_known = Some((x, y));
+            s.scripted = true;
+        }
+        "traffic" => {
+            let y = s.g.street.ground as f32;
+            let x = s.g.street.buildings[1].x1 as f32 + 30.0;
+            s.g.player = Player::new(x, y - 0.01);
+            s.g.vehicles.spawn(crate::sim::vehicles::VKind::Hatch, x - 200.0, y, 1.0);
+            s.g.vehicles.spawn(crate::sim::vehicles::VKind::Van, x + 150.0, y, -1.0);
+            s.g.vehicles.spawn(crate::sim::vehicles::VKind::Police, x + 300.0, y, -1.0);
+            s.g.vehicles.spawn(crate::sim::vehicles::VKind::Truck, x - 380.0, y, 1.0);
+            for c in s.g.vehicles.cars.iter_mut() {
+                c.cruise = 0.0;
+                c.speed = 0.0;
+            }
+            s.scripted = true;
+        }
+        "fire" => {
+            let b = s.g.street.buildings[0].clone();
+            s.g.world.ignite(b.x0 + 40, s.g.street.ground - 10, 6);
+        }
+        _ => panic!("unknown shot {name}"),
+    }
+    s
+}
+
+pub fn run(name: &str, ticks: u32, out: &str, scale: u32, seed: u64) {
+    let mut s = setup(name, seed);
+    let t0 = std::time::Instant::now();
+    for k in 0..ticks {
+        let inp = if s.scripted { drive(name, k as f32 / 60.0, &s.g) } else { Input::default() };
+        s.g.step(&inp);
+        if s.scripted {
+            let p = &s.g.player;
+            s.cam = (p.x - VIEW_W as f32 * 0.5, p.y - VIEW_H as f32 * 0.62);
+        }
+    }
+    let dt = t0.elapsed().as_secs_f64() * 1000.0 / ticks.max(1) as f64;
+    let (vw, vh) = if name == "wide" { (2400, 800) } else { (VIEW_W, VIEW_H) };
+    let cam = if name == "wide" { (0.0, 0.0) } else { s.cam };
+    let cam = (cam.0.clamp(0.0, (s.g.world.w - vw) as f32), cam.1.clamp(0.0, (s.g.world.h - vh) as f32));
+    let mut buf = vec![0u8; vw * vh * 4];
+    let view = View { x: cam.0, y: cam.1, w: vw, h: vh };
+    render(&s.g.world, &view, s.g.street.ground, &mut buf);
+    draw_people(&s.g.people, &view, &mut buf);
+    draw_vehicles(&s.g.vehicles, &view, &mut buf, ticks as f32 / 60.0);
+    draw_rival(&s.g, &view, &mut buf, ticks as f32 / 60.0);
+    draw_player(&s.g.player, &view, &mut buf, ticks as f32 / 60.0);
+    draw_tracers(&s.g.tracers, &view, &mut buf);
+    draw_powers(&s.g, &view, &mut buf, ticks as f32 / 60.0);
+    let img = image::RgbaImage::from_raw(vw as u32, vh as u32, buf).unwrap();
+    let img = if scale > 1 {
+        image::imageops::resize(&img, vw as u32 * scale, vh as u32 * scale, image::imageops::FilterType::Nearest)
+    } else {
+        img
+    };
+    img.save(out).unwrap();
+    println!(
+        "shot: {name} {ticks} ticks ({dt:.2} ms/tick, {} particles, {} active chunks) -> {out}",
+        s.g.world.particles.len(),
+        s.g.world.active_chunks()
+    );
+    println!("stars {} calls {} cars {} heli {} tracers {} health {:.0} notes {:?}", s.g.wanted.stars, s.g.wanted.calls.len(), s.g.vehicles.cars.len(), s.g.vehicles.heli.is_some(), s.g.tracers.len(), s.g.player.health, s.g.wanted.notes);
+    if std::env::var("DBG").is_ok() {
+        for p in s.g.people.list.iter().filter(|p| p.role.fights()) {
+            let you = s.g.player.chest();
+            let h = p.pts[0];
+            println!("  {:?} x {:.0} y {:.0} goal {:?} aim {:?} state {:?} alive {} flee {:.1} morale {:.2} clear {} you {:?}", p.role, p.x, p.y, p.goal_x, p.aim_at, p.state, p.alive, p.fleeing, p.morale, crate::sim::response::line_clear(&s.g.world, (h.x, h.y), you), you);
+        }
+    }
+    println!("people {} alive {} kills {}, pieces {} ({} cells)", s.g.people.list.len(), s.g.people.alive_count(), s.g.kills, s.g.bodies.pieces.len(), s.g.bodies.cells_in_flight());
+}
+
+/// Scripted input for the player shots, by time in seconds.
+/// The input for a scripted shot; takedown shots answer each prompt as it comes.
+pub fn drive(name: &str, t: f32, g: &Game) -> Input {
+    let mut i = script(name, t);
+    if name.starts_with("clash") {
+        let tick = (t * 60.0).round() as i32;
+        i.use_ = tick == 6;
+        if tick % 2 == 0 {
+            match g.clash.as_ref().and_then(|c| c.prompt) {
+                Some(crate::sim::clash::Key::Lmb) => i.punch = true,
+                Some(crate::sim::clash::Key::Space) => i.jump = true,
+                Some(crate::sim::clash::Key::Rmb) => i.grab = true,
+                None => {}
+            }
+        }
+    }
+    i
+}
+
+pub fn script(name: &str, t: f32) -> Input {
+    let mut i = Input { aim: (1.0, 0.0), ..Default::default() };
+    match name {
+        // Walk up to the wall, haymaker it, walk in, haymaker the next thing up.
+        "punch" => {
+            if t < 0.5 {
+                i.move_x = 1.0;
+            } else if t < 1.4 {
+                i.punch = true;
+            } else if t < 1.9 {
+                i.move_x = 1.0;
+            } else if t < 2.8 {
+                i.punch = true;
+                i.aim = (1.0, -0.6);
+            }
+        }
+        // Wind up a haymaker and let it go into the crowd, then a slam.
+        "gore" => {
+            if t > 0.1 && t < 0.85 {
+                i.punch = true;
+            }
+        }
+        n if n.starts_with("p_") => {
+            let key = match &n[2..] {
+                "tk" => 2,
+                "beam" => 3,
+                "laser" => 4,
+                "frost" => 5,
+                "lightning" => 6,
+                "pyre" => 7,
+                "thrall" => 8,
+                "rad" => 9,
+                "poison" => 10,
+                _ => 1,
+            };
+            if t < 0.02 {
+                i.power = key;
+            }
+            i.aim = (120.0, 6.0);
+            match key {
+                // Lift the crowd, raise them, swing them into the street.
+                2 => {
+                    i.aim = (100.0, -10.0 - (t - 0.2).clamp(0.0, 1.0) * 120.0);
+                    i.punch = t > 0.1;
+                }
+                3 => {
+                    i.aim = (110.0 + t * 30.0, 0.0);
+                    i.punch = t > 0.1;
+                }
+                // One press on the nearest.
+                8 => {
+                    i.aim = (70.0, 0.0);
+                    i.punch = (0.1..0.12).contains(&t);
+                }
+                _ => i.punch = t > 0.1,
+            }
+        }
+        "throw" => {
+            i.aim = if t < 0.3 { (-1.0, 0.1) } else { (1.0, -0.05) };
+            i.grab = (0.1..0.12).contains(&t);
+            i.punch = (0.6..0.62).contains(&t);
+        }
+        // Stand still and take it (the police shots); in "army" fight back a little.
+        "police" | "heli" | "army" | "traffic" => {}
+        // Up, then boost sideways through the building's storeys.
+        "fly" => {
+            if (0.2..0.25).contains(&t) || (0.4..0.45).contains(&t) {
+                i.jump = true;
+            }
+            if (0.45..0.62).contains(&t) {
+                i.move_y = -1.0;
+            }
+            if t >= 1.0 {
+                i.move_x = 1.0;
+                i.boost = true;
+            }
+        }
+        // Jump high, slam down onto the pavement.
+        "slam" => {
+            if (0.2..0.25).contains(&t) || (0.4..0.45).contains(&t) {
+                i.jump = true;
+            }
+            if (0.45..1.4).contains(&t) {
+                i.move_y = -1.0;
+            }
+            if (1.6..1.65).contains(&t) {
+                i.down = true;
+                i.boost = true;
+            }
+        }
+        _ => {}
+    }
+    i
+}
+#[test]
+fn boosting_flight_carves_through_the_first_building() {
+    let mut s = setup("fly", 1);
+    for k in 0..90 {
+        let inp = script("fly", k as f32 / 60.0);
+        s.g.step(&inp);
+    }
+    let p = &s.g.player;
+    let mut seen = std::collections::BTreeMap::new();
+    for y in (p.y as i32 - 47)..(p.y as i32 + 1) {
+        for x in (p.x as i32 - 8)..(p.x as i32 + 10) {
+            *seen.entry(format!("{:?}", s.g.world.get(x, y))).or_insert(0) += 1;
+        }
+    }
+    assert!(p.x > 300.0, "through it (x {}, around: {:?})", p.x, seen);
+}

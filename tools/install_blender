@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Installs the pinned Blender (LTS) and the MPFB2 add-on plus its CC0 system
+# assets, for the art pipeline (pipeline/blender). Nothing here ships in the game.
+set -euo pipefail
+BLENDER_VERSION="4.5.15"
+MPFB_TAG="v2010-submitted-to-blender"   # MPFB 2.0.10
+ASSETS_URL="https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip"
+DIR="${BLENDER_HOME:-$HOME/.local/blender}"
+mkdir -p "$DIR"; cd "$DIR"
+TAR="blender-$BLENDER_VERSION-linux-x64.tar.xz"
+if [ ! -x "blender-$BLENDER_VERSION-linux-x64/blender" ]; then
+  curl -fsSL -o "blender-$BLENDER_VERSION.sha256" "https://download.blender.org/release/Blender${BLENDER_VERSION%.*}/blender-$BLENDER_VERSION.sha256"
+  curl -fsSL --retry 4 -o "$TAR" "https://download.blender.org/release/Blender${BLENDER_VERSION%.*}/$TAR"
+  grep " $TAR\$" "blender-$BLENDER_VERSION.sha256" | sha256sum -c
+  tar -xf "$TAR" && rm -f "$TAR"
+fi
+BLENDER="$DIR/blender-$BLENDER_VERSION-linux-x64/blender"
+ln -sf "$BLENDER" "$DIR/blender"
+if [ ! -d mpfb2-src ]; then
+  git clone -q --depth 1 --branch "$MPFB_TAG" https://github.com/makehumancommunity/mpfb2 mpfb2-src
+fi
+(cd mpfb2-src/src && rm -f "$DIR/mpfb.zip" && zip -q -r "$DIR/mpfb.zip" mpfb)
+"$BLENDER" --background --factory-startup --command extension install-file -r user_default -e "$DIR/mpfb.zip" 2>&1 | tail -2
+if [ ! -f makehuman_system_assets_cc0.zip ]; then
+  curl -fsSL --retry 4 -o makehuman_system_assets_cc0.zip "$ASSETS_URL"
+fi
+echo "b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107  makehuman_system_assets_cc0.zip" | sha256sum -c
+"$BLENDER" --version | head -1

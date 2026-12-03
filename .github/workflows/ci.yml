@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages (virtual display, software Vulkan)
+        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb mesa-vulkan-drivers libvulkan1
+      - name: Cache Godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/godot
+          key: godot-${{ hashFiles('tools/_env.sh') }}
+      - name: Install Godot (editor only)
+        run: tools/install_godot --no-templates
+      - name: Tests
+        run: tools/test
+      - name: Smoke
+        run: tools/smoke
+
+  windows-build:
+    needs: test-and-smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: System packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb mesa-vulkan-drivers libvulkan1 zip
+      - name: Cache Godot and export templates
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/godot
+            ~/.local/share/godot/export_templates
+          key: godot-templates-${{ hashFiles('tools/_env.sh') }}
+      - name: Install Godot and templates
+        run: tools/install_godot
+      - name: Build (Windows, plus Linux boot check)
+        run: tools/build windows linux
+      # The build above is the check; the upload is a convenience. It must not
+      # turn CI red when the account's artifact storage quota is full.
+      - name: Upload the Windows build
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Infringe-windows
+          path: build/Infringe-windows-*.zip
+          retention-days: 7

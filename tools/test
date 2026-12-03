@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Headless simulation and physics tests. Filter: TEST=<substring> tools/test
+set -uo pipefail
+source "$(dirname "$0")/_env.sh"
+need_godot
+cd "$ROOT"
+"$GODOT" --headless --path . --import >/dev/null 2>&1
+LOG="$(mktemp)"
+INF_RANGE=1 INF_FIXED_FPS=60 "$GODOT" --headless --path . --audio-driver Dummy --fixed-fps 60 --script res://tests/run.gd 2>&1 | tee "$LOG"
+code=${PIPESTATUS[0]}
+if grep -qE "SCRIPT ERROR|^ERROR:" "$LOG"; then
+  echo "tools/test: engine errors in the log (see above)" >&2; code=1
+fi
+rm -f "$LOG"
+exit $code

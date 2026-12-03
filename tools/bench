@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Physics stress bench (M1): every scene with Physics LOD off, then on.
+#   tools/bench [seconds_per_scene]
+# Writes the report to user://infringe_bench.txt and prints it. Under the
+# software renderer here only the counts mean anything: real timings come
+# from the owner's PC (`Infringe.exe -- bench`, see docs/handovers/m1.md).
+set -euo pipefail
+source "$(dirname "$0")/_env.sh"
+need_godot
+cd "$ROOT"
+"$GODOT" --headless --path . --import >/dev/null 2>&1
+with_display "$GODOT" --path . --audio-driver Dummy --resolution "${RES:-1280x720}" -- bench bench_user_dir "bench_seconds=${1:-10}" 2>&1 \
+  | grep -vE "^Godot Engine|^Vulkan|^$"

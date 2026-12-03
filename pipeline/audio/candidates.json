@@ -1,0 +1,431 @@
+{
+ "_doc": "Sound candidates cut by prepare.py from the CC0 OpenGameArt packs in sources.json (fetch them first). loop: crossfades the tail into the head for a seamless bed.",
+ "events": {
+  "scream_m": {
+   "candidates": [
+    {
+     "id": "3yell13",
+     "src": "male-gruntyelling-sounds/3yell13.wav",
+     "max_s": 3.4
+    },
+    {
+     "id": "3yell16",
+     "src": "male-gruntyelling-sounds/3yell16.wav",
+     "max_s": 3.0
+    },
+    {
+     "id": "2yell6",
+     "src": "male-gruntyelling-sounds/2yell6.wav",
+     "max_s": 2.2
+    },
+    {
+     "id": "yell10",
+     "src": "male-gruntyelling-sounds/yell10.wav",
+     "max_s": 1.8
+    },
+    {
+     "id": "yell11",
+     "src": "male-gruntyelling-sounds/yell11.wav",
+     "max_s": 1.7
+    },
+    {
+     "id": "3yell6",
+     "src": "male-gruntyelling-sounds/3yell6.wav",
+     "max_s": 2.2
+    },
+    {
+     "id": "3yell9",
+     "src": "male-gruntyelling-sounds/3yell9.wav",
+     "max_s": 1.8
+    }
+   ]
+  },
+  "pain_m": {
+   "candidates": [
+    {
+     "id": "pre1",
+     "src": "pain-sounds-by-emopreben/Painsounds v2 - Track 1 - Arrrch.ogg",
+     "max_s": 1.0
+    },
+    {
+     "id": "pre2",
+     "src": "pain-sounds-by-emopreben/Painsounds v2 - Track 2 - Hurgh.ogg",
+     "max_s": 1.0
+    },
+    {
+     "id": "pre3",
+     "src": "pain-sounds-by-emopreben/Painsounds v2 - Track 3 - Huuurh.ogg",
+     "max_s": 1.0
+    },
+    {
+     "id": "pre5",
+     "src": "pain-sounds-by-emopreben/Painsounds v2 - Track 5 - Urggh.ogg",
+     "max_s": 1.0
+    },
+    {
+     "id": "pre6",
+     "src": "pain-sounds-by-emopreben/Painsounds v2 - Track 6 - hyyrdhh.ogg",
+     "max_s": 1.0
+    },
+    {
+     "id": "slight02",
+     "src": "15-vocal-male-strainhurtpainjump-sounds/slightscream-02.flac",
+     "max_s": 1.2
+    },
+    {
+     "id": "slight05",
+     "src": "15-vocal-male-strainhurtpainjump-sounds/slightscream-05.flac",
+     "max_s": 1.2
+    },
+    {
+     "id": "slight08",
+     "src": "15-vocal-male-strainhurtpainjump-sounds/slightscream-08.flac",
+     "max_s": 1.2
+    },
+    {
+     "id": "slight11",
+     "src": "15-vocal-male-strainhurtpainjump-sounds/slightscream-11.flac",
+     "max_s": 1.2
+    },
+    {
+     "id": "slight14",
+     "src": "15-vocal-male-strainhurtpainjump-sounds/slightscream-14.flac",
+     "max_s": 1.2
+    },
+    {
+     "id": "hurt1",
+     "src": "hurt-sound-effects/hurt_01_0.mp3",
+     "max_s": 0.6
+    },
+    {
+     "id": "hurt3",
+     "src": "hurt-sound-effects/hurt_03.mp3",
+     "max_s": 0.6
+    },
+    {
+     "id": "hurt5",
+     "src": "hurt-sound-effects/hurt_05.mp3",
+     "max_s": 0.6
+    }
+   ]
+  },
+  "pain_f": {
+   "candidates": [
+    {
+     "id": "groan0",
+     "src": "female-hurt-grunts-groans/female_hurt_grunts_groans_1.ogg",
+     "segment": 0,
+     "max_s": 1.3
+    },
+    {
+     "id": "groan1",
+     "src": "female-hurt-grunts-groans/female_hurt_grunts_groans_1.ogg",
+     "segment": 1,
+     "max_s": 1.3
+    },
+    {
+     "id": "groan2",
+     "src": "female-hurt-grunts-groans/female_hurt_grunts_groans_1.ogg",
+     "segment": 2,
+     "max_s": 1.3
+    },
+    {
+     "id": "groan3",
+     "src": "female-hurt-grunts-groans/female_hurt_grunts_groans_1.ogg",
+     "segment": 3,
+     "max_s": 1.3
+    },
+    {
+     "id": "groan4",
+     "src": "female-hurt-grunts-groans/female_hurt_grunts_groans_1.ogg",
+     "segment": 4,
+     "max_s": 1.3
+    },
+    {
+     "id": "groan5",
+     "src": "female-hurt-grunts-groans/female_hurt_grunts_groans_1.ogg",
+     "segment": 5,
+     "max_s": 1.3
+    },
+    {
+     "id": "groan6",
+     "src": "female-hurt-grunts-groans/female_hurt_grunts_groans_1.ogg",
+     "segment": 6,
+     "max_s": 1.3
+    }
+   ]
+  },
+  "death_m": {
+   "candidates": [
+    {
+     "id": "grunt00",
+     "src": "grunts-male-death-and-pain/death pain grunts.wav",
+     "segment": 0,
+     "max_s": 2.4
+    },
+    {
+     "id": "grunt01",
+     "src": "grunts-male-death-and-pain/death pain grunts.wav",
+     "segment": 1,
+     "max_s": 2.4
+    },
+    {
+     "id": "grunt03",
+     "src": "grunts-male-death-and-pain/death pain grunts.wav",
+     "segment": 3,
+     "max_s": 2.4
+    },
+    {
+     "id": "grunt04",
+     "src": "grunts-male-death-and-pain/death pain grunts.wav",
+     "segment": 4,
+     "max_s": 2.4
+    },
+    {
+     "id": "grunt05",
+     "src": "grunts-male-death-and-pain/death pain grunts.wav",
+     "segment": 5,
+     "max_s": 2.4
+    },
+    {
+     "id": "grunt06",
+     "src": "grunts-male-death-and-pain/death pain grunts.wav",
+     "segment": 6,
+     "max_s": 2.4
+    },
+    {
+     "id": "grunt07",
+     "src": "grunts-male-death-and-pain/death pain grunts.wav",
+     "segment": 7,
+     "max_s": 2.4
+    },
+    {
+     "id": "grunt09",
+     "src": "grunts-male-death-and-pain/death pain grunts.wav",
+     "segment": 9,
+     "max_s": 2.4
+    },
+    {
+     "id": "grunt11",
+     "src": "grunts-male-death-and-pain/death pain grunts.wav",
+     "segment": 11,
+     "max_s": 2.4
+    },
+    {
+     "id": "exe1",
+     "src": "death-sounds-0/1.ogg",
+     "max_s": 1.2
+    },
+    {
+     "id": "exe6",
+     "src": "death-sounds-0/6.ogg",
+     "max_s": 1.2
+    },
+    {
+     "id": "exe11",
+     "src": "death-sounds-0/11.ogg",
+     "max_s": 1.2
+    }
+   ]
+  },
+  "death_f": {
+   "candidates": [
+    {
+     "id": "groan3",
+     "src": "female-hurt-grunts-groans/female_hurt_grunts_groans_1.ogg",
+     "segment": 3,
+     "max_s": 1.3,
+     "rate": 0.92
+    },
+    {
+     "id": "groan5",
+     "src": "female-hurt-grunts-groans/female_hurt_grunts_groans_1.ogg",
+     "segment": 5,
+     "max_s": 1.1,
+     "rate": 0.9
+    },
+    {
+     "id": "scream_low",
+     "src": "female-scream-1/female_scream_1.ogg",
+     "max_s": 1.4,
+     "rate": 0.85
+    }
+   ]
+  },
+  "siren": {
+   "candidates": [
+    {
+     "id": "wail",
+     "src": "sirens-and-alarm-noise/siren_0.mp3",
+     "start_s": 13.5,
+     "max_s": 12.0,
+     "loop": true
+    },
+    {
+     "id": "storm",
+     "src": "storm-siren/storm_3_siren.ogg",
+     "start_s": 6.0,
+     "max_s": 16.0,
+     "loop": true
+    }
+   ]
+  },
+  "amb_traffic": {
+   "candidates": [
+    {
+     "id": "road",
+     "src": "high-traffic-road-sounds/gatve Varniu_2.ogg",
+     "max_s": 40.0,
+     "loop": true
+    },
+    {
+     "id": "highway",
+     "src": "100-cc0-sfx-2/sfx100v2_loop_highway.ogg",
+     "max_s": 14.0,
+     "loop": true
+    }
+   ]
+  },
+  "amb_wind": {
+   "candidates": [
+    {
+     "id": "mild",
+     "src": "mild-wind-background-noise/wind background noise 2.wav",
+     "start_s": 2.0,
+     "max_s": 30.0,
+     "loop": true
+    },
+    {
+     "id": "park",
+     "src": "park-ambiences/park_ambience_wind.wav",
+     "start_s": 25.0,
+     "max_s": 30.0,
+     "loop": true
+    }
+   ]
+  },
+  "rumble": {
+   "candidates": [
+    {
+     "id": "low",
+     "src": "low-rumbling/low-rumbling-176033.mp3",
+     "max_s": 5.0
+    },
+    {
+     "id": "thunder",
+     "src": "100-cc0-sfx-2/sfx100v2_thunder_01.ogg",
+     "max_s": 4.0,
+     "rate": 0.75
+    }
+   ]
+  },
+  "impact_heavy": {
+   "candidates": [
+    {
+     "id": "hit_01",
+     "src": "100-cc0-sfx-2/sfx100v2_hit_01.ogg",
+     "max_s": 1.2
+    },
+    {
+     "id": "hit_02",
+     "src": "100-cc0-sfx-2/sfx100v2_hit_02.ogg",
+     "max_s": 1.2
+    },
+    {
+     "id": "hit_03",
+     "src": "100-cc0-sfx-2/sfx100v2_hit_03.ogg",
+     "max_s": 1.2
+    },
+    {
+     "id": "stones_01",
+     "src": "100-cc0-sfx-2/sfx100v2_stones_01.ogg",
+     "max_s": 1.2
+    },
+    {
+     "id": "stones_02",
+     "src": "100-cc0-sfx-2/sfx100v2_stones_02.ogg",
+     "max_s": 1.2
+    },
+    {
+     "id": "wood_hit_01",
+     "src": "100-cc0-sfx-2/sfx100v2_wood_hit_01.ogg",
+     "max_s": 1.2
+    }
+   ]
+  },
+  "glass": {
+   "candidates": [
+    {
+     "id": "glass1",
+     "src": "100-cc0-sfx-2/sfx100v2_glass_01.ogg",
+     "max_s": 1.6
+    },
+    {
+     "id": "glass2",
+     "src": "100-cc0-sfx-2/sfx100v2_glass_02.ogg",
+     "max_s": 1.6
+    },
+    {
+     "id": "glass3",
+     "src": "100-cc0-sfx-2/sfx100v2_glass_03.ogg",
+     "max_s": 1.6
+    },
+    {
+     "id": "glass4",
+     "src": "100-cc0-sfx-2/sfx100v2_glass_04.ogg",
+     "max_s": 1.6
+    },
+    {
+     "id": "glass5",
+     "src": "100-cc0-sfx-2/sfx100v2_glass_05.ogg",
+     "max_s": 1.6
+    },
+    {
+     "id": "glass6",
+     "src": "100-cc0-sfx-2/sfx100v2_glass_06.ogg",
+     "max_s": 1.6
+    }
+   ]
+  },
+  "car_hit": {
+   "candidates": [
+    {
+     "id": "metal_hit_01",
+     "src": "100-cc0-sfx-2/sfx100v2_metal_hit_01.ogg",
+     "max_s": 1.4
+    },
+    {
+     "id": "metal_hit_02",
+     "src": "100-cc0-sfx-2/sfx100v2_metal_hit_02.ogg",
+     "max_s": 1.4
+    },
+    {
+     "id": "metal_01",
+     "src": "100-cc0-sfx-2/sfx100v2_metal_01.ogg",
+     "max_s": 1.4
+    },
+    {
+     "id": "metal_03",
+     "src": "100-cc0-sfx-2/sfx100v2_metal_03.ogg",
+     "max_s": 1.4
+    }
+   ]
+  }
+ },
+ "_rejected": {
+  "note": "Owner rejected these by ear (round 2); never regenerate them",
+  "list": [
+   "punch_hit/crunch01",
+   "punch_hit/squish01",
+   "bone_break/crunch03",
+   "sever/rip_a",
+   "sever/rip_b",
+   "burst/rip_b",
+   "body_fall/*",
+   "grab/*",
+   "slam/*",
+   "scream_f/*",
+   "amb_panic/*"
+  ]
+ }
+}

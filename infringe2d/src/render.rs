@@ -1,0 +1,725 @@
+//! Draws the world into an RGBA pixel buffer, one buffer pixel per cell:
+//! the sky and a parallax skyline, the background layer (wallpaper,
+//! windows), the cells with their shade, blood soaked in and a lit top edge,
+//! then particles. The front-end scales the buffer up with nearest filtering.
+
+use crate::sim::material::{Kind, Mat, COUNT};
+use crate::sim::rng::hash2;
+use crate::sim::world::{World, F_BURN};
+use crate::sim::worldgen::bg;
+
+pub struct View {
+    pub x: f32,
+    pub y: f32,
+    pub w: usize,
+    pub h: usize,
+}
+
+const BLOOD_DARK: [f32; 3] = [86.0, 4.0, 8.0];
+
+/// Sky colour at screen row `y` of `h`: a warm late-afternoon gradient.
+fn sky(y: usize, h: usize) -> [f32; 3] {
+    let t = y as f32 / h as f32;
+    let top = [58.0, 92.0, 150.0];
+    let low = [214.0, 176.0, 140.0];
+    let k = t.powf(1.4);
+    [top[0] + (low[0] - top[0]) * k, top[1] + (low[1] - top[1]) * k, top[2] + (low[2] - top[2]) * k]
+}
+
+fn mix(a: [f32; 3], b: [f32; 3], k: f32) -> [f32; 3] {
+    [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
+}
+
+fn bg_colour(b: u8, x: i32, y: i32) -> [f32; 3] {
+    match b {
+        bg::PAPER_A => {
+            // Vertical stripes.
+            if (x / 6) % 2 == 0 { [118.0, 104.0, 84.0] } else { [104.0, 92.0, 76.0] }
+        }
+        bg::PAPER_B => {
+            // Small diamonds.
+            let d = ((x % 10) - 5).abs() + ((y % 10) - 5).abs();
+            if d < 2 { [96.0, 70.0, 70.0] } else { [124.0, 92.0, 88.0] }
+        }
+        bg::PAPER_C => {
+            // Pub: dark green below a dado rail, cream above (rail by row).
+            let r = y.rem_euclid(crate::sim::worldgen::STOREY);
+            if r > 46 { [42.0, 70.0, 52.0] } else if r > 43 { [90.0, 60.0, 34.0] } else { [150.0, 136.0, 100.0] }
+        }
+        bg::BRICK => {
+            let off = if (y / 3) % 2 == 0 { 0 } else { 4 };
+            if y % 3 == 0 || (x + off) % 8 == 0 {
+                [70.0, 62.0, 58.0]
+            } else {
+                let s = (hash2((x + off) / 8, y / 3, 11) % 20) as f32;
+                [100.0 + s, 52.0 + s * 0.4, 42.0]
+            }
+        }
+        bg::WINDOW => [0.0, 0.0, 0.0], // replaced by sky in `render`
+        bg::CONCRETE => {
+            let s = (hash2(x, y, 5) % 8) as f32;
+            [96.0 + s, 96.0 + s, 98.0 + s]
+        }
+        bg::TILE => {
+            if x % 8 == 0 || y % 8 == 0 { [150.0, 150.0, 144.0] } else { [196.0, 196.0, 188.0] }
+        }
+        bg::PANEL => {
+            if x % 40 == 0 { [80.0, 84.0, 92.0] } else { [118.0, 122.0, 128.0] }
+        }
+        bg::SHOP => [140.0, 128.0, 110.0],
+        _ => [0.0, 0.0, 0.0],
+    }
+}
+
+/// Distant rooftops behind everything, moving at a fraction of the camera.
+fn skyline(wx: f32, sy: usize, h: usize, ground_screen: f32) -> Option<[f32; 3]> {
+    for (layer, k, col) in [(0u32, 0.25f32, [120.0, 120.0, 140.0]), (1u32, 0.5f32, [92.0, 92.0, 112.0])] {
+        let px = (wx * k) as i32;
+        let w = 50 + (layer as i32) * 30;
+        let cell = px.div_euclid(w);
+        let hgt = 60 + (hash2(cell, layer as i32, 99) % 160) as i32 - layer as i32 * 30;
+        let top = ground_screen - hgt as f32 - 60.0 * (1.0 - k);
+        if (sy as f32) > top {
+            // Lit windows here and there.
+            let lx = px.rem_euclid(w);
+            let ly = (sy as f32 - top) as i32;
+            let win = lx % 8 > 4 && ly % 10 > 5 && hash2(px / 8, ly / 10, layer) % 7 == 0;
+            return Some(if win { [200.0, 180.0, 120.0] } else { col });
+        }
+        let _ = h;
+    }
+    None
+}
+
+pub fn render(world: &World, view: &View, ground: i32, out: &mut [u8]) {
+    let mut base = [[0f32; 3]; COUNT];
+    let mut vary = [0f32; COUNT];
+    for i in 0..COUNT {
+        let p = Mat::from_u8(i as u8).props();
+        base[i] = [p.rgb[0] as f32, p.rgb[1] as f32, p.rgb[2] as f32];
+        vary[i] = p.vary as f32 / 28.0;
+    }
+    let ox = view.x.floor() as i32;
+    let oy = view.y.floor() as i32;
+    let ground_screen = (ground - oy) as f32;
+    for sy in 0..view.h {
+        let skyc = sky(sy, view.h);
+        let wy = oy + sy as i32;
+        for sx in 0..view.w {
+            let wx = ox + sx as i32;
+            let o = (sy * view.w + sx) * 4;
+            let mut c;
+            if !world.inside(wx, wy) {
+                c = if wy >= ground { [30.0, 26.0, 24.0] } else { skyc };
+            } else {
+                let i = world.idx(wx as usize, wy as usize);
+                let m = world.mat[i] as usize;
+                let mat = Mat::from_u8(m as u8);
+                let kind = mat.kind();
+                // What's behind.
+                let back = {
+                    let b = world.bg[i];
+                    if b == bg::SKY || b == bg::WINDOW {
+                        let s = skyline(wx as f32, sy, view.h, ground_screen).unwrap_or(skyc);
+                        if b == bg::WINDOW { mix(s, [40.0, 50.0, 70.0], 0.35) } else { s }
+                    } else {
+                        // Interiors in shade.
+                        let c = bg_colour(b, wx, wy);
+                        [c[0] * 0.62, c[1] * 0.62, c[2] * 0.66]
+                    }
+                };
+                if m == 0 {
+                    c = back;
+                } else {
+                    let d = (world.shade[i] as f32 - 128.0) * vary[m];
+                    c = [base[m][0] + d, base[m][1] + d, base[m][2] + d];
+                    if kind == Kind::Gas {
+                        let a = if mat == Mat::Fire {
+                            let l = world.life[i] as f32 / 60.0;
+                            c = mix([255.0, 230.0, 120.0], [200.0, 60.0, 20.0], 1.0 - l.min(1.0));
+                            0.9
+                        } else {
+                            (world.life[i] as f32 / 160.0).clamp(0.15, 0.7)
+                        };
+                        c = mix(back, c, a);
+                    } else {
+                        let st = world.stain[i];
+                        if st > 0 {
+                            c = mix(c, BLOOD_DARK, (st as f32 / 255.0) * 0.9 + 0.1);
+                        }
+                        if mat == Mat::Blood {
+                            // Fresh blood shines on top.
+                            let above = world.get(wx, wy - 1);
+                            if above == Mat::Air {
+                                c = [150.0, 18.0, 22.0];
+                            }
+                        }
+                        if kind == Kind::Solid {
+                            let above = world.get(wx, wy - 1);
+                            let below = world.get(wx, wy + 1);
+                            if above.kind() != Kind::Solid {
+                                c = [c[0] * 1.18 + 6.0, c[1] * 1.18 + 6.0, c[2] * 1.18 + 6.0];
+                            } else if below.kind() != Kind::Solid {
+                                c = [c[0] * 0.78, c[1] * 0.78, c[2] * 0.78];
+                            }
+                            if mat == Mat::Glass {
+                                c = mix(back, c, 0.55);
+                            }
+                        }
+                        if world.flags[i] & F_BURN != 0 {
+                            let f = (hash2(wx, wy, world.tick as u32 / 4) % 100) as f32 / 100.0;
+                            c = mix(c, [255.0, 120.0, 30.0], 0.4 + 0.4 * f);
+                        }
+                    }
+                }
+            }
+            out[o] = c[0].clamp(0.0, 255.0) as u8;
+            out[o + 1] = c[1].clamp(0.0, 255.0) as u8;
+            out[o + 2] = c[2].clamp(0.0, 255.0) as u8;
+            out[o + 3] = 255;
+        }
+    }
+    // Particles on top.
+    for p in &world.particles {
+        let sx = p.x.floor() as i32 - ox;
+        let sy = p.y.floor() as i32 - oy;
+        if sx < 0 || sy < 0 || sx >= view.w as i32 || sy >= view.h as i32 {
+            continue;
+        }
+        let m = p.mat as usize;
+        let d = (p.shade as f32 - 128.0) * vary[m];
+        let mut c = [base[m][0] + d, base[m][1] + d, base[m][2] + d];
+        if p.mat == Mat::Blood {
+            c = [140.0 + d, 14.0, 18.0];
+        }
+        if p.stain > 0 {
+            c = mix(c, BLOOD_DARK, p.stain as f32 / 255.0 * 0.9);
+        }
+        let o = (sy as usize * view.w + sx as usize) * 4;
+        if p.mat == Mat::Dust {
+            for k in 0..3 {
+                out[o + k] = ((out[o + k] as f32) * 0.6 + c[k] * 0.4) as u8;
+            }
+            continue;
+        }
+        out[o] = c[0].clamp(0.0, 255.0) as u8;
+        out[o + 1] = c[1].clamp(0.0, 255.0) as u8;
+        out[o + 2] = c[2].clamp(0.0, 255.0) as u8;
+    }
+}
+
+fn rect(out: &mut [u8], view: &View, x0: i32, y0: i32, x1: i32, y1: i32, c: [u8; 3]) {
+    let ox = view.x.floor() as i32;
+    let oy = view.y.floor() as i32;
+    for y in y0.max(oy)..y1.min(oy + view.h as i32) {
+        for x in x0.max(ox)..x1.min(ox + view.w as i32) {
+            let o = (((y - oy) as usize) * view.w + (x - ox) as usize) * 4;
+            out[o] = c[0];
+            out[o + 1] = c[1];
+            out[o + 2] = c[2];
+        }
+    }
+}
+
+/// A thick line of square dots from a to b.
+fn limb(out: &mut [u8], view: &View, a: (f32, f32), b: (f32, f32), r: i32, c: [u8; 3]) {
+    let n = ((b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil() as i32).max(1);
+    for k in 0..=n {
+        let t = k as f32 / n as f32;
+        let x = (a.0 + (b.0 - a.0) * t) as i32;
+        let y = (a.1 + (b.1 - a.1) * t) as i32;
+        rect(out, view, x - r, y - r, x + r + 1, y + r + 1, c);
+    }
+}
+
+/// You: a long dark coat over a borrowed body, the eyes giving you away.
+pub fn draw_player(p: &crate::sim::player::Player, view: &View, out: &mut [u8], t: f32) {
+    use crate::sim::player::H;
+    let (x, y) = (p.x, p.y);
+    let f = p.facing;
+    let coat = [34, 38, 46];
+    let coat_hi = [58, 64, 76];
+    let skin = [196, 160, 136];
+    let dark = [18, 18, 22];
+    // Legs: a stride while moving on the ground.
+    let stride = if p.on_ground && p.vx.abs() > 20.0 { (t * 12.0).sin() * 6.0 } else if p.flying { -3.0 } else { 2.0 };
+    let hip = (x, y - 22.0);
+    limb(out, view, hip, (x + stride, y - 1.0), 2, dark);
+    limb(out, view, hip, (x - stride, y - 1.0), 2, [26, 26, 32]);
+    // Coat body.
+    rect(out, view, (x - 6.0) as i32, (y - 38.0) as i32, (x + 6.0) as i32, (y - 14.0) as i32, coat);
+    rect(out, view, (x - 6.0) as i32, (y - 38.0) as i32, (x - 4.0) as i32, (y - 14.0) as i32, coat_hi);
+    // Head.
+    let hx = x + f * 1.0;
+    rect(out, view, (hx - 4.0) as i32, (y - H as f32) as i32, (hx + 4.0) as i32, (y - 38.0) as i32, skin);
+    rect(out, view, (hx - 4.0) as i32, (y - H as f32) as i32, (hx + 4.0) as i32, (y - H as f32 + 2.0) as i32, dark);
+    // Eyes: a teal glow.
+    let ex = if f > 0.0 { hx + 1.0 } else { hx - 3.0 };
+    rect(out, view, ex as i32, (y - 42.0) as i32, ex as i32 + 2, (y - 41.0) as i32, [90, 255, 220]);
+    // Arms: the punching one out along the aim.
+    let sh = (x, y - 34.0);
+    let out_k = if p.punch_t < 0.12 { 1.0 } else if p.charge > 0.05 { -0.4 } else { 0.0 };
+    let reach = 14.0;
+    let hand = if out_k != 0.0 {
+        (sh.0 + p.aim.0 * reach * out_k, sh.1 + p.aim.1 * reach * out_k)
+    } else {
+        (sh.0 + f * 2.0, sh.1 + 13.0)
+    };
+    limb(out, view, sh, hand, 2, coat_hi);
+    rect(out, view, hand.0 as i32 - 2, hand.1 as i32 - 2, hand.0 as i32 + 2, hand.1 as i32 + 2, skin);
+    // A charged haymaker glows.
+    if p.charge >= p.t.haymaker_s {
+        rect(out, view, hand.0 as i32 - 3, hand.1 as i32 - 3, hand.0 as i32 + 3, hand.1 as i32 + 3, [120, 255, 230]);
+    }
+}
+
+fn shade(c: [u8; 3], k: f32) -> [u8; 3] {
+    [(c[0] as f32 * k).min(255.0) as u8, (c[1] as f32 * k).min(255.0) as u8, (c[2] as f32 * k).min(255.0) as u8]
+}
+
+fn bloody(c: [u8; 3], soak: f32) -> [u8; 3] {
+    let b = [110.0, 10.0, 14.0];
+    [
+        (c[0] as f32 + (b[0] - c[0] as f32) * soak) as u8,
+        (c[1] as f32 + (b[1] - c[1] as f32) * soak) as u8,
+        (c[2] as f32 + (b[2] - c[2] as f32) * soak) as u8,
+    ]
+}
+
+/// People: far limbs darker behind, torso, near limbs, head; torn ends red
+/// with a bone stub; clothes darken with blood.
+pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [u8]) {
+    use crate::sim::people::*;
+    for p in &people.list {
+        let (cx, cy) = p.centre();
+        if cx < view.x - 60.0 || cx > view.x + view.w as f32 + 60.0 || cy < view.y - 60.0 || cy > view.y + view.h as f32 + 60.0 {
+            continue;
+        }
+        let soak = p.soaked * 0.7;
+        let look = &p.look;
+        let colour = |part: Part| -> [u8; 3] {
+            match part {
+                Part::Head | Part::Neck | Part::Forearm => look.skin,
+                Part::Torso | Part::Belly | Part::UpperArm => bloody(look.top, soak),
+                Part::Thigh | Part::Shin => bloody(look.legs, soak * 0.6),
+            }
+        };
+        // Which side is near: the one facing you (left limbs when facing right).
+        let near_left = p.facing > 0.0;
+        let far = |i: usize| -> bool {
+            let left = matches!(i, 3 | 4 | 7 | 8);
+            let right = matches!(i, 5 | 6 | 9 | 10);
+            (left && !near_left) || (right && near_left)
+        };
+        let order: [usize; 11] = [3, 4, 5, 6, 7, 8, 9, 10, 2, 1, 0];
+        for pass in 0..3 {
+            for &i in order.iter() {
+                if p.gone[i] {
+                    continue;
+                }
+                let is_far = far(i);
+                let limb_bone = (3..11).contains(&i);
+                let draw_now = match pass {
+                    0 => limb_bone && is_far,
+                    1 => !limb_bone,
+                    _ => limb_bone && !is_far,
+                };
+                if !draw_now {
+                    continue;
+                }
+                let part = BONES[i].2;
+                let (a, b) = p.ends[i];
+                let (pa, pb) = (p.pts[a], p.pts[b]);
+                let mut c = afflicted(colour(part), p, i);
+                if is_far {
+                    c = shade(c, 0.72);
+                }
+                let r = part.radius();
+                if part == Part::Head {
+                    // A head: rounded block, hair on top, an eye.
+                    let (hx, hy) = (pa.x as i32, pa.y as i32);
+                    rect(out, view, hx - 3, hy - 4, hx + 4, hy + 4, c);
+                    rect(out, view, hx - 4, hy - 3, hx + 5, hy + 3, c);
+                    if !look.bald {
+                        rect(out, view, hx - 4, hy - 5, hx + 5, hy - 2, look.hair);
+                    }
+                    let ex = if p.facing > 0.0 { hx + 2 } else { hx - 2 };
+                    let eye = if p.thrall > 0.0 { [90, 255, 220] } else if p.alive { [30, 24, 24] } else { [140, 120, 120] };
+                    rect(out, view, ex, hy - 1, ex + 1, hy, eye);
+                    if !p.alive {
+                        rect(out, view, hx - 1, hy + 2, hx + 2, hy + 3, [90, 20, 20]);
+                    }
+                    continue;
+                }
+                if part == Part::Torso {
+                    // Torso as a thick column, the shoulders a touch wider.
+                    limb(out, view, (pa.x, pa.y), (pb.x, pb.y), 3, c);
+                    limb(out, view, (pa.x, pa.y - 4.0), (pa.x, pa.y + 2.0), 4, c);
+                } else {
+                    limb(out, view, (pa.x, pa.y), (pb.x, pb.y), r.min(2) - if matches!(part, Part::Forearm | Part::Neck) { 1 } else { 0 }, c);
+                }
+                // Hands and shoes.
+                if part == Part::Forearm {
+                    rect(out, view, pb.x as i32 - 1, pb.y as i32 - 1, pb.x as i32 + 2, pb.y as i32 + 2, look.skin);
+                }
+                if part == Part::Shin {
+                    let fx = if p.facing > 0.0 { 0 } else { -3 };
+                    rect(out, view, pb.x as i32 - 1 + fx, pb.y as i32 - 2, pb.x as i32 + 3 + fx, pb.y as i32 + 1, shade(look.shoes, if is_far { 0.72 } else { 1.0 }));
+                }
+            }
+        }
+        // A gun in the hands of those who carry one; a phone at the ear of a caller.
+        if p.alive && p.state == State::Up {
+            if let (Some(g), Some((tx, ty))) = (&p.armed, p.aim_at) {
+                let h = p.pts[L_HAND];
+                let (dx, dy) = (tx - h.x, ty - h.y);
+                let l = (dx * dx + dy * dy).sqrt().max(1.0);
+                let len = if g.rifle { 11.0 } else { 5.0 };
+                limb(out, view, (h.x, h.y), (h.x + dx / l * len, h.y + dy / l * len), 0, [22, 22, 24]);
+                if g.rifle {
+                    limb(out, view, (h.x, h.y), (h.x + dx / l * len, h.y + dy / l * len + 1.0), 0, [30, 30, 32]);
+                }
+            }
+            if p.calling {
+                let hd = p.pts[HEAD];
+                let x = hd.x as i32 + if p.facing > 0.0 { -1 } else { 1 };
+                rect(out, view, x - 1, hd.y as i32 - 1, x + 1, hd.y as i32 + 3, [30, 30, 34]);
+                rect(out, view, x - 1, hd.y as i32, x, hd.y as i32 + 2, [140, 200, 255]);
+            }
+        }
+        // Torn ends: raw meat round a white bone.
+        for (i, cut) in p.cut.iter().enumerate() {
+            if !*cut || p.gone[i] {
+                continue;
+            }
+            let (a, b) = p.ends[i];
+            let base = BONES[i].0;
+            for pt in [a, base] {
+                let q = p.pts[pt];
+                rect(out, view, q.x as i32 - 2, q.y as i32 - 2, q.x as i32 + 2, q.y as i32 + 2, [150, 24, 30]);
+                rect(out, view, q.x as i32 - 1, q.y as i32 - 1, q.x as i32 + 1, q.y as i32 + 1, [226, 214, 196]);
+            }
+            let _ = b;
+        }
+        for (i, g) in p.gone.iter().enumerate() {
+            if !*g {
+                continue;
+            }
+            let (a, b) = p.ends[i];
+            for pt in [a, b] {
+                let q = p.pts[pt];
+                rect(out, view, q.x as i32 - 2, q.y as i32 - 2, q.x as i32 + 3, q.y as i32 + 3, [120, 14, 20]);
+                rect(out, view, q.x as i32, q.y as i32 - 1, q.x as i32 + 1, q.y as i32 + 1, [220, 206, 186]);
+            }
+        }
+    }
+}
+
+/// A rival: taller in the shoulders, a suit (Paragon white and gold with a
+/// cape, Carrion red-black and gaunt), a glow when it tells, a flicker when
+/// open, on its knees when broken, upside down when held overhead.
+pub fn draw_rival(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f32) {
+    use crate::sim::rival::{Mode, RKind};
+    let Some(r) = &g.rival else { return };
+    if r.mode == Mode::Dead {
+        return;
+    }
+    let p = &r.body;
+    let f = p.facing;
+    let (suit, trim, skin, cape) = match r.kind {
+        RKind::Paragon => ([224, 220, 208], [200, 164, 56], [220, 186, 160], Some([40, 60, 130])),
+        RKind::Carrion => ([74, 18, 24], [26, 24, 28], [150, 140, 136], None),
+    };
+    // Upside down when held over someone's head in a takedown.
+    let flip = r.mode == Mode::Held && g.clash.as_ref().map(|c| !matches!(c.phase, crate::sim::clash::Phase::Strike | crate::sim::clash::Phase::Lift | crate::sim::clash::Phase::Drive)).unwrap_or(false);
+    let kneel = if r.mode == Mode::Broken { 12.0 } else { 0.0 };
+    let (fx, fy) = (p.x, p.y);
+    let at = |dx: f32, dy: f32| -> (f32, f32) {
+        if flip {
+            (fx + dx, fy - 48.0 - dy)
+        } else {
+            (fx + dx, fy + dy + if dy < -20.0 { kneel } else { kneel * 0.5 })
+        }
+    };
+    let rr = |out: &mut [u8], a: (f32, f32), b: (f32, f32), c: [u8; 3]| {
+        let (x0, x1) = (a.0.min(b.0), a.0.max(b.0));
+        let (y0, y1) = (a.1.min(b.1), a.1.max(b.1));
+        rect(out, view, x0 as i32, y0 as i32, x1 as i32, y1 as i32, c);
+    };
+    let open_flash = r.is_open() && ((t * 14.0) as i32) % 2 == 0;
+    let tell = r.tell();
+    let mut suit_c = suit;
+    if open_flash {
+        suit_c = [255, 255, 255];
+    }
+    // Cape behind.
+    if let Some(c) = cape {
+        let sway = (t * 4.0).sin() * 2.0 - p.vx.signum() * 4.0;
+        rr(out, at(-f * 6.0 + sway, -40.0), at(-f * 2.0, -10.0), c);
+    }
+    // Legs (bent when kneeling).
+    let stride = if p.on_ground && p.vx.abs() > 20.0 { (t * 11.0).sin() * 7.0 } else { 2.0 };
+    let hip = at(0.0, -24.0);
+    limb(out, view, hip, at(stride, -1.0), 3, trim);
+    limb(out, view, hip, at(-stride, -1.0), 3, shade(trim, 0.7));
+    // Torso, broad shoulders.
+    rr(out, at(-7.0, -42.0), at(7.0, -16.0), suit_c);
+    rr(out, at(-9.0, -42.0), at(9.0, -37.0), trim);
+    rr(out, at(-2.0, -36.0), at(2.0, -30.0), trim);
+    // Head.
+    let hx = f * 1.0;
+    rr(out, at(hx - 4.0, -51.0), at(hx + 4.0, -42.0), skin);
+    match r.kind {
+        RKind::Paragon => rr(out, at(hx - 4.0, -52.0), at(hx + 4.0, -49.0), [210, 180, 90]),
+        RKind::Carrion => rr(out, at(hx - 4.0, -47.0), at(hx + 4.0, -45.0), [40, 10, 12]),
+    }
+    let eye = if tell > 0.0 { [255, (200.0 - tell * 150.0) as u8, 40] } else if r.kind == RKind::Carrion { [255, 60, 50] } else { [140, 200, 255] };
+    let e = at(if f > 0.0 { hx + 1.0 } else { hx - 3.0 }, -48.0);
+    rect(out, view, e.0 as i32, e.1 as i32, e.0 as i32 + 2, e.1 as i32 + 1, eye);
+    // Arms: out when striking, up when throwing or carrying.
+    let sh = at(0.0, -38.0);
+    let hand = match r.mode {
+        Mode::Tell(crate::sim::rival::Attack::Throw) | Mode::Carry => at(f * 10.0, -56.0),
+        Mode::Strike(_) => at(f * 18.0, -34.0),
+        Mode::Tell(_) => at(-f * 8.0, -30.0),
+        _ => at(f * 4.0, -24.0),
+    };
+    limb(out, view, sh, hand, 3, suit_c);
+    rect(out, view, hand.0 as i32 - 2, hand.1 as i32 - 2, hand.0 as i32 + 3, hand.1 as i32 + 3, trim);
+    // The tell: an orange halo that tightens.
+    if tell > 0.0 {
+        let (cx, cy) = at(0.0, -28.0);
+        let rad = 34.0 - tell * 14.0;
+        for k in 0..64 {
+            let a = k as f32 / 64.0 * 6.283 + t * 2.0;
+            blend(out, view, (cx + a.cos() * rad) as i32, (cy + a.sin() * rad * 1.3) as i32, [255, 150, 40], 0.4 + tell * 0.5);
+        }
+    }
+    // Where the leap comes down.
+    if let (Some((x, y)), Mode::Tell(crate::sim::rival::Attack::Leap) | Mode::Strike(crate::sim::rival::Attack::Leap)) = (r.ring, r.mode) {
+        let pulse = 0.5 + 0.5 * (t * 12.0).sin();
+        for dx in -40..=40 {
+            let edge = (dx as f32).abs() > 34.0;
+            blend(out, view, x as i32 + dx, y as i32 - 1, [255, 40, 30], if edge { 0.8 } else { 0.15 + 0.2 * pulse });
+        }
+    }
+}
+
+/// Powers' marks on a body: frost, char, radiation sickness, poison, shock.
+fn afflicted(c: [u8; 3], p: &crate::sim::people::Person, bone: usize) -> [u8; 3] {
+    let mut f = [c[0] as f32, c[1] as f32, c[2] as f32];
+    let lerp = |f: &mut [f32; 3], t: [f32; 3], k: f32| {
+        for i in 0..3 {
+            f[i] += (t[i] - f[i]) * k.clamp(0.0, 1.0);
+        }
+    };
+    if p.chill > 0.0 {
+        lerp(&mut f, [190.0, 225.0, 245.0], p.chill * 0.8);
+    }
+    if p.rad > 0.3 {
+        lerp(&mut f, [130.0, 190.0, 70.0], (p.rad - 0.3) * 0.35);
+    }
+    if p.poison > 0.3 {
+        lerp(&mut f, [120.0, 130.0, 110.0], (p.poison - 0.3) * 0.4);
+    }
+    if p.char_ > 0.0 {
+        // Charring in patches along the body.
+        let k = p.char_ * if (bone * 7 + p.id as usize) % 3 == 0 { 1.0 } else { 0.75 };
+        lerp(&mut f, [28.0, 22.0, 20.0], k);
+    }
+    if p.shock > 0.0 && (p.id as usize + bone) % 2 == 0 {
+        lerp(&mut f, [230.0, 245.0, 255.0], 0.6);
+    }
+    [f[0] as u8, f[1] as u8, f[2] as u8]
+}
+
+/// What the powers put on screen: heat vision's ray, lightning, the
+/// ship's beam, telekinesis' grip, and a haze round the sprays.
+pub fn draw_powers(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f32) {
+    use crate::sim::powers::Power;
+    let pw = &g.powers;
+    let ground = g.street.ground as f32;
+    if let Some(bx) = pw.beam_x {
+        // A column of green light from the sky.
+        let top = view.y as i32;
+        for y in top..ground as i32 + 2 {
+            let k = 0.5 + 0.5 * ((y as f32 * 0.08 - t * 6.0).sin());
+            for dx in -20..=20 {
+                let edge = 1.0 - (dx as f32 / 21.0).abs();
+                blend(out, view, bx as i32 + dx, y, [120, 255, 200], (0.08 + 0.1 * k) * edge + if dx.abs() == 20 { 0.35 } else { 0.0 });
+            }
+        }
+        for dx in -24..=24 {
+            blend(out, view, bx as i32 + dx, ground as i32 - 1, [170, 255, 220], 0.6);
+        }
+    }
+    if let Some((a, b)) = pw.ray {
+        let n = ((b.0 - a.0).abs().max((b.1 - a.1).abs()) as i32).max(1);
+        for k in 0..=n {
+            let s = k as f32 / n as f32;
+            let (x, y) = (a.0 + (b.0 - a.0) * s, a.1 + (b.1 - a.1) * s);
+            let w = if s < 0.05 { 0 } else { 1 };
+            for d in -w - 1..=w + 1 {
+                blend(out, view, x as i32, y as i32 + d, [255, 60, 20], 0.35);
+            }
+            blend(out, view, x as i32, y as i32, [255, 240, 200], 0.95);
+        }
+        // Where it bites: a white-hot spot.
+        rect(out, view, b.0 as i32 - 2, b.1 as i32 - 2, b.0 as i32 + 3, b.1 as i32 + 3, [255, 220, 160]);
+    }
+    for arc in &pw.arcs {
+        for w in arc.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            let n = ((b.0 - a.0).abs().max((b.1 - a.1).abs()) as i32).max(1);
+            for k in 0..=n {
+                let s = k as f32 / n as f32;
+                let (x, y) = ((a.0 + (b.0 - a.0) * s) as i32, (a.1 + (b.1 - a.1) * s) as i32);
+                for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                    blend(out, view, x + dx, y + dy, [120, 170, 255], 0.4);
+                }
+                blend(out, view, x, y, [240, 248, 255], 1.0);
+            }
+        }
+    }
+    if pw.current == Power::Telekinesis && !pw.tk.is_empty() {
+        let (cx, cy) = pw.cursor;
+        for k in 0..48 {
+            let a = k as f32 / 48.0 * 6.283 + t * 3.0;
+            let r = 30.0 + (t * 5.0 + k as f32).sin() * 3.0;
+            blend(out, view, (cx + a.cos() * r) as i32, (cy + a.sin() * r) as i32, [200, 140, 255], 0.7);
+        }
+        for p in &g.people.list {
+            if p.held {
+                for q in p.pts.iter().take(12) {
+                    blend(out, view, q.x as i32, q.y as i32 - 1, [200, 140, 255], 0.5);
+                }
+            }
+        }
+    }
+    if let Some((a, b)) = pw.spray {
+        let col = match pw.current {
+            Power::Frost => [200, 235, 255],
+            Power::Pyro => [255, 150, 50],
+            Power::Radiation => [130, 255, 90],
+            _ => [150, 200, 70],
+        };
+        let n = ((b.0 - a.0).abs().max((b.1 - a.1).abs()) as i32).max(1);
+        for k in 0..n {
+            let s = k as f32 / n as f32;
+            let w = (2.0 + s * n as f32 * 0.3) as i32;
+            let (x, y) = (a.0 + (b.0 - a.0) * s, a.1 + (b.1 - a.1) * s);
+            let (nx, ny) = (-(b.1 - a.1) / n as f32, (b.0 - a.0) / n as f32);
+            for d in (-w..=w).step_by(2) {
+                let j = ((k * 13 + d * 7) as f32 + t * 40.0).sin();
+                if j > 0.4 {
+                    blend(out, view, (x + nx * d as f32) as i32, (y + ny * d as f32) as i32, col, 0.12 * (1.0 - s));
+                }
+            }
+        }
+    }
+}
+
+fn blend(out: &mut [u8], view: &View, x: i32, y: i32, c: [u8; 3], a: f32) {
+    let ox = view.x.floor() as i32;
+    let oy = view.y.floor() as i32;
+    let (sx, sy) = (x - ox, y - oy);
+    if sx < 0 || sy < 0 || sx >= view.w as i32 || sy >= view.h as i32 {
+        return;
+    }
+    let o = (sy as usize * view.w + sx as usize) * 4;
+    for k in 0..3 {
+        out[o + k] = (out[o + k] as f32 * (1.0 - a) + c[k] as f32 * a).min(255.0) as u8;
+    }
+}
+
+fn mat_rgb(m: Mat, shade: u8) -> [u8; 3] {
+    let p = m.props();
+    let d = (shade as f32 - 128.0) * p.vary as f32 / 28.0;
+    [(p.rgb[0] as f32 + d).clamp(0.0, 255.0) as u8, (p.rgb[1] as f32 + d).clamp(0.0, 255.0) as u8, (p.rgb[2] as f32 + d).clamp(0.0, 255.0) as u8]
+}
+
+fn draw_cells(out: &mut [u8], view: &View, cx: i32, cy: i32, cells: &[crate::sim::vehicles::VCell], t: f32, flash: bool) {
+    for c in cells {
+        let (x, y) = (cx + c.dx as i32, cy + c.dy as i32);
+        let mut col = mat_rgb(c.mat, c.shade);
+        if c.mat == Mat::Glass {
+            // Light bar cells carry shade 60/61: blue and red, flashing.
+            if flash && (c.shade == 60 || c.shade == 61) {
+                let on = ((t * 6.0) as i32 + c.shade as i32) % 2 == 0;
+                col = if c.shade == 60 { if on { [60, 120, 255] } else { [20, 30, 70] } } else if on { [255, 60, 60] } else { [70, 20, 20] };
+            } else if c.shade == 200 {
+                col = [255, 240, 190];
+            } else {
+                col = [90, 120, 140];
+            }
+        }
+        rect(out, view, x, y, x + 1, y + 1, col);
+    }
+}
+
+/// Cars, the response, wrecks are cells already; the helicopter with its light.
+pub fn draw_vehicles(v: &crate::sim::vehicles::Vehicles, view: &View, out: &mut [u8], t: f32) {
+    for c in &v.cars {
+        if c.x + c.len < view.x - 20.0 || c.x - c.len > view.x + view.w as f32 + 20.0 {
+            continue;
+        }
+        // Wheels turn: a dark spoke sweeps.
+        draw_cells(out, view, c.x as i32, c.y as i32 - 1, &c.cells, t, c.siren);
+        if c.siren {
+            let on = (t * 6.0) as i32 % 2 == 0;
+            let (lx, ly) = (c.x as i32, (c.y - c.height) as i32);
+            for r in 1..10 {
+                let a = 0.12 * (1.0 - r as f32 / 10.0);
+                for dx in -r..=r {
+                    blend(out, view, lx + dx * 2, ly - r / 2, if on { [80, 140, 255] } else { [255, 80, 80] }, a);
+                }
+            }
+        }
+    }
+    if let Some(h) = &v.heli {
+        // The searchlight: a soft cone down to where it looks.
+        let (x0, y0) = (h.x, h.y + 10.0);
+        let (x1, y1) = h.light;
+        let n = ((y1 - y0).abs().max((x1 - x0).abs()) as i32).max(1);
+        for k in 0..n {
+            let t2 = k as f32 / n as f32;
+            let (cx, cy) = (x0 + (x1 - x0) * t2, y0 + (y1 - y0) * t2);
+            let w = 2.0 + 26.0 * t2;
+            let mut dx = -w;
+            while dx <= w {
+                blend(out, view, (cx + dx) as i32, cy as i32, [255, 250, 220], 0.05);
+                dx += 1.0;
+            }
+        }
+        for r in 0..30 {
+            for a in 0..24 {
+                let ang = a as f32 / 24.0 * 6.283;
+                blend(out, view, (x1 + ang.cos() * r as f32) as i32, (y1 + ang.sin() * r as f32 * 0.5) as i32, [255, 250, 220], 0.02);
+            }
+        }
+        draw_cells(out, view, h.x as i32, h.y as i32, &h.cells, t, false);
+        // Rotor: a blurred bar that shimmers.
+        let span = 80.0 * (0.6 + 0.4 * (h.rotor).sin().abs());
+        for dx in -(span as i32)..(span as i32) {
+            blend(out, view, h.x as i32 + dx, h.y as i32 - 25, [40, 40, 46], 0.7);
+        }
+        // Tail rotor.
+        let tr = 8.0 * (h.rotor * 1.7).sin();
+        limb(out, view, (h.x - 75.0, h.y - 12.0 - tr), (h.x - 75.0, h.y - 12.0 + tr), 0, [40, 40, 46]);
+    }
+}
+
+pub fn draw_tracers(ts: &[crate::sim::response::Tracer], view: &View, out: &mut [u8]) {
+    for tr in ts {
+        let n = ((tr.x1 - tr.x0).abs().max((tr.y1 - tr.y0).abs()) as i32).max(1);
+        for k in 0..n {
+            let t = k as f32 / n as f32;
+            let a = 0.85 * (tr.t / 0.06) * (0.3 + 0.7 * t);
+            blend(out, view, (tr.x0 + (tr.x1 - tr.x0) * t) as i32, (tr.y0 + (tr.y1 - tr.y0) * t) as i32, [255, 230, 150], a);
+        }
+        // Muzzle flash.
+        if tr.t > 0.04 {
+            rect(out, view, tr.x0 as i32 - 2, tr.y0 as i32 - 2, tr.x0 as i32 + 2, tr.y0 as i32 + 2, [255, 240, 180]);
+        }
+    }
+}

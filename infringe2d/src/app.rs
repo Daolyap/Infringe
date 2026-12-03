@@ -1,0 +1,415 @@
+//! The window: fixed 60 Hz simulation, the pixel buffer scaled up nearest,
+//! mouse aim, a following camera with shake, the living HUD on top, the
+//! pause menu, the handler's intro on first launch, the profile.
+//!
+//! `--capture <scenario> <ticks> <out.png>` runs a shot scenario in the real
+//! window (HUD and all) and saves the screen (for checks under xvfb).
+
+use crate::render::{draw_people, draw_player, draw_powers, draw_rival, draw_tracers, draw_vehicles, render, View};
+use crate::sim::game::Game;
+use crate::sim::player::{Event, Input};
+use crate::sim::profile::Profile;
+use crate::sim::world::DT;
+use crate::ui::hud::Hud;
+use crate::ui::organ::{self, Fonts, BONE, FLESH};
+use macroquad::prelude::*;
+
+pub const VW: usize = 640;
+pub const VH: usize = 360;
+
+pub fn conf() -> Conf {
+    Conf {
+        window_title: "Infringe".to_owned(),
+        window_width: 1280,
+        window_height: 720,
+        high_dpi: false,
+        ..Default::default()
+    }
+}
+
+pub struct Play {
+    pub g: Game,
+    pub cam: (f32, f32),
+    pub shake: f32,
+    pub seed: u64,
+}
+
+impl Play {
+    pub fn new(seed: u64) -> Play {
+        let g = Game::new(seed, 3200, 900);
+        let cam = (g.player.x - VW as f32 / 2.0, g.player.y - VH as f32 * 0.6);
+        Play { g, cam, shake: 0.0, seed }
+    }
+
+    fn from_profile(&mut self, p: &Profile) {
+        self.g.souls = p.souls;
+        self.g.wanted.corruption = p.corruption;
+        self.g.handler.beats = p.beats.clone();
+        self.g.handler.said_first_kill = p.innocents > 0;
+    }
+
+    fn to_profile(&self, p: &mut Profile) {
+        p.souls = self.g.souls;
+        p.corruption = self.g.wanted.corruption;
+        p.kills = p.kills.max(self.g.kills);
+        p.innocents = p.innocents.max(self.g.wanted.innocents);
+        p.beats = self.g.handler.beats.clone();
+    }
+}
+
+#[derive(PartialEq)]
+enum Menu {
+    None,
+    Main,
+    Controls,
+    Settings,
+}
+
+const CONTROLS: &[(&str, &str)] = &[
+    ("A / D", "walk"),
+    ("SPACE / W", "jump (on press)  ·  double-tap in the air: fly"),
+    ("SHIFT", "boost in flight: drive through walls"),
+    ("S / CTRL", "slam from the air  ·  hold on the ground, then jump: leap"),
+    ("LMB", "punch  ·  hold for a haymaker"),
+    ("RMB", "grab someone, or tear a lump out of a wall  ·  LMB/RMB throws"),
+    ("E (hold)", "harvest the one you hold"),
+    ("V / ALT", "dodge"),
+    ("1 - 0", "powers: strength, telekinesis, the beam, heat vision, frost, lightning, pyre, thrall, radiance, miasma"),
+    ("RMB", "telekinesis: squeeze what you hold"),
+    ("T", "time bend: the world crawls, you don't"),
+    ("E", "on an OPEN rival: takedown  ·  on an officer: finish  ·  carried: mash"),
+    ("Z", "slow motion"),
+    ("ESC", "this menu"),
+    ("F3", "numbers"),
+    ("F / G / B", "dev: fire, blast, blood at the cursor  ·  R: a new street"),
+    ("N / M", "dev: send a rival  ·  make it throw its next attack"),
+];
+
+pub async fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    let capture = args.iter().position(|a| a == "--capture").map(|i| (args[i + 1].clone(), args[i + 2].parse::<u32>().unwrap_or(60), args[i + 3].clone()));
+    let fonts = Fonts::load();
+    let mut profile = if capture.is_some() { Profile::default() } else { Profile::load() };
+    if profile.settings.fullscreen && capture.is_none() {
+        set_fullscreen(true);
+    }
+    profile.sessions += 1;
+    let mut g = Play::new(profile.sessions as u64);
+    g.from_profile(&profile);
+    if !profile.intro_seen && capture.is_none() {
+        let intro = g.g.handler.intro();
+        g.g.handler.tell(intro);
+        profile.intro_seen = true;
+    }
+    let mut scripted: Option<(String, u32)> = None;
+    if let Some((name, ticks, _)) = &capture {
+        let s = crate::shots::setup(name, 1);
+        g.g = s.g;
+        scripted = Some((name.clone(), *ticks));
+        if s.scripted {
+            g.cam = s.cam;
+        }
+    }
+    let mut hud = Hud::new();
+    let mut buf = vec![0u8; VW * VH * 4];
+    let tex = Texture2D::from_rgba8(VW as u16, VH as u16, &buf);
+    tex.set_filter(FilterMode::Nearest);
+    let mut acc = 0.0f32;
+    let mut slow = false;
+    let mut time = 0.0f32;
+    let mut sim_ms = 0.0f32;
+    let mut menu = if capture.is_some() && std::env::var("MENU").is_ok() { Menu::Main } else { Menu::None };
+    if capture.is_some() && std::env::var("INTRO").is_ok() {
+        let intro = g.g.handler.intro();
+        g.g.handler.tell(intro);
+    }
+    let mut save_t = 0.0f32;
+    let mut tick = 0u32;
+    let mut frames = 0u32;
+    let mut dev_attack = 0usize;
+    loop {
+        let frame = if scripted.is_some() { DT } else { get_frame_time().min(0.1) };
+        time += frame;
+        let scale = (screen_width() / VW as f32).min(screen_height() / VH as f32);
+        let (offx, offy) = ((screen_width() - VW as f32 * scale) * 0.5, (screen_height() - VH as f32 * scale) * 0.5);
+        let (mx, my) = mouse_position();
+        let mwx = g.cam.0 + (mx - offx) / scale;
+        let mwy = g.cam.1 + (my - offy) / scale;
+        let (cx, cy) = g.g.player.chest();
+        let key = |k: &[KeyCode]| k.iter().any(|c| is_key_down(*c));
+        if is_key_pressed(KeyCode::Escape) {
+            menu = if menu == Menu::None { Menu::Main } else { Menu::None };
+        }
+        if is_key_pressed(KeyCode::F3) {
+            hud.show_debug = !hud.show_debug;
+        }
+        // Any key skips the handler while it talks over a quiet start.
+        if get_last_key_pressed().is_some() && g.g.handler.busy() && g.g.kills == 0 && time > 0.5 && !profile.intro_seen {
+            g.g.handler.skip();
+        }
+        let paused = menu != Menu::None;
+        let mut inp = Input {
+            move_x: (key(&[KeyCode::D, KeyCode::Right]) as i32 - key(&[KeyCode::A, KeyCode::Left]) as i32) as f32,
+            move_y: (key(&[KeyCode::S, KeyCode::Down]) as i32 - key(&[KeyCode::W, KeyCode::Up]) as i32) as f32,
+            jump: key(&[KeyCode::Space, KeyCode::W]),
+            down: key(&[KeyCode::S, KeyCode::LeftControl]),
+            punch: is_mouse_button_down(MouseButton::Left),
+            boost: key(&[KeyCode::LeftShift]),
+            aim: (mwx - cx, mwy - cy),
+            grab: is_mouse_button_down(MouseButton::Right),
+            use_: key(&[KeyCode::E]),
+            dodge: key(&[KeyCode::V, KeyCode::LeftAlt]),
+            power: if paused { 0 } else { number_key() },
+            bend: !paused && is_key_pressed(KeyCode::T),
+        };
+        if let Some((name, _)) = &scripted {
+            inp = crate::shots::drive(name, tick as f32 / 60.0, &g.g);
+        }
+        if !paused {
+            if is_key_pressed(KeyCode::Z) {
+                slow = !slow;
+            }
+            if is_key_pressed(KeyCode::R) {
+                g.to_profile(&mut profile);
+                profile.sessions += 1;
+                g = Play::new(profile.sessions as u64);
+                g.from_profile(&profile);
+            }
+            if is_key_pressed(KeyCode::F) {
+                g.g.world.ignite(mwx as i32, mwy as i32, 5);
+            }
+            if is_key_pressed(KeyCode::G) {
+                g.g.world.damage(mwx, mwy, 40.0, 900.0, (0.0, -200.0));
+                g.g.bodies.check(mwx as i32 - 60, mwy as i32 - 60, mwx as i32 + 60, mwy as i32 + 60);
+                g.shake = 6.0;
+            }
+            // Dev: N sends a rival, M makes it throw its next attack.
+            if is_key_pressed(KeyCode::N) {
+                g.g.spawn_rival(None);
+            }
+            if is_key_pressed(KeyCode::M) {
+                use crate::sim::rival::Attack::*;
+                let all = [Combo, Haymaker, Dash, Leap, Throw, Grab];
+                dev_attack = (dev_attack + 1) % all.len();
+                g.g.force_attack(all[dev_attack]);
+                g.g.wanted.notes.push(format!("{:?}", all[dev_attack]).to_uppercase());
+            }
+            if is_key_pressed(KeyCode::B) {
+                g.g.world.blood_spray(mwx, mwy, 0.0, -120.0, 200, 160.0);
+            }
+            // Hitstop freezes the world for a few frames; Z is slow motion.
+            if g.g.hitstop > 0.0 && scripted.is_none() {
+                g.g.hitstop -= frame;
+            } else {
+                // Time bend: the world crawls while you keep your speed
+                // (the game gives you extra turns per world tick).
+                let bend = if g.g.powers.bend { 1.0 / crate::sim::powers::BEND_K as f32 } else { 1.0 };
+                acc += frame * if slow { 0.3 } else { 1.0 } * bend * g.g.slow_k();
+            }
+        }
+        let t0 = std::time::Instant::now();
+        let mut n = 0;
+        while acc >= DT && n < 4 {
+            g.g.step(&inp);
+            tick += 1;
+            for e in &g.g.player.events {
+                g.shake = g.shake.max(match e {
+                    Event::Punch { energy, broke, .. } => if *broke > 0 { (energy / 400.0).min(5.0) } else { 0.5 },
+                    Event::Ram { broke, .. } => (*broke as f32 / 60.0).min(4.0),
+                    Event::Slam { speed, .. } => (speed / 150.0).min(9.0),
+                    Event::Hurt(a) => (a / 6.0).min(4.0),
+                    Event::Leap(k) => 1.0 + k,
+                    _ => 0.0,
+                });
+            }
+            for c in &g.g.cues {
+                if let crate::sim::game::Cue::Explosion { .. } = c {
+                    g.shake = g.shake.max(8.0);
+                }
+            }
+            acc -= DT;
+            n += 1;
+        }
+        if n == 4 {
+            acc = 0.0;
+        }
+        sim_ms = sim_ms * 0.9 + t0.elapsed().as_secs_f32() * 1000.0 / n.max(1) as f32 * 0.1;
+        // Camera: ahead of you a little, smoothed.
+        let p = &g.g.player;
+        let tx = p.x - VW as f32 * 0.5 + p.vx * 0.15;
+        let ty = p.y - VH as f32 * 0.76 + p.vy * 0.08;
+        if scripted.is_none() || tick > 1 {
+            g.cam.0 += (tx - g.cam.0) * (1.0 - (-frame * 6.0).exp());
+            g.cam.1 += (ty - g.cam.1) * (1.0 - (-frame * 6.0).exp());
+        }
+        g.cam.0 = g.cam.0.clamp(0.0, (g.g.world.w - VW) as f32);
+        g.cam.1 = g.cam.1.clamp(0.0, (g.g.world.h - VH) as f32);
+        g.shake *= (-frame * 9.0).exp();
+        let k = profile.settings.shake;
+        let sh = (rand::gen_range(-1.0, 1.0) * g.shake * k, rand::gen_range(-1.0, 1.0) * g.shake * k);
+        let view = View { x: g.cam.0 + sh.0, y: g.cam.1 + sh.1, w: VW, h: VH };
+        render(&g.g.world, &view, g.g.street.ground, &mut buf);
+        draw_people(&g.g.people, &view, &mut buf);
+        draw_vehicles(&g.g.vehicles, &view, &mut buf, time);
+        draw_rival(&g.g, &view, &mut buf, time);
+        draw_player(&g.g.player, &view, &mut buf, time);
+        draw_tracers(&g.g.tracers, &view, &mut buf);
+        draw_powers(&g.g, &view, &mut buf, time);
+        tex.update_from_bytes(VW as u32, VH as u32, &buf);
+        clear_background(BLACK);
+        draw_texture_ex(&tex, offx, offy, WHITE, DrawTextureParams { dest_size: Some(vec2(VW as f32 * scale, VH as f32 * scale)), ..Default::default() });
+        let debug = format!(
+            "{:.0} fps  sim {:.2} ms  particles {}  pieces {}  people {}  dead {}",
+            get_fps(),
+            sim_ms,
+            g.g.world.particles.len(),
+            g.g.bodies.pieces.len(),
+            g.g.people.list.len(),
+            g.g.kills
+        );
+        hud.draw(&mut g.g, &fonts, time, frame, vec2(mx, my), &debug);
+        if paused {
+            if let Some(a) = pause_menu(&fonts, &mut menu, &mut profile, time) {
+                match a {
+                    MenuAction::Quit => {
+                        g.to_profile(&mut profile);
+                        profile.save();
+                        std::process::exit(0);
+                    }
+                    MenuAction::NewStreet => {
+                        g.to_profile(&mut profile);
+                        profile.sessions += 1;
+                        g = Play::new(profile.sessions as u64);
+                        g.from_profile(&profile);
+                        menu = Menu::None;
+                    }
+                }
+            }
+        }
+        // Keep the profile safe now and then.
+        save_t += frame;
+        if save_t > 20.0 && scripted.is_none() {
+            save_t = 0.0;
+            g.to_profile(&mut profile);
+            profile.save();
+        }
+        if let (Some((_, ticks)), Some((_, _, out))) = (&scripted, &capture) {
+            frames += 1;
+            if tick >= *ticks || frames >= *ticks + 30 {
+                get_screen_data().export_png(out);
+                println!("capture: {out}");
+                std::process::exit(0);
+            }
+        }
+        next_frame().await
+    }
+}
+
+/// A number key pressed this frame: 1..9, 10 for 0.
+fn number_key() -> u8 {
+    const KEYS: [KeyCode; 10] = [
+        KeyCode::Key1,
+        KeyCode::Key2,
+        KeyCode::Key3,
+        KeyCode::Key4,
+        KeyCode::Key5,
+        KeyCode::Key6,
+        KeyCode::Key7,
+        KeyCode::Key8,
+        KeyCode::Key9,
+        KeyCode::Key0,
+    ];
+    KEYS.iter().position(|k| is_key_pressed(*k)).map(|i| i as u8 + 1).unwrap_or(0)
+}
+
+enum MenuAction {
+    Quit,
+    NewStreet,
+}
+
+/// A row of the menu: a membrane button. Returns true when clicked.
+fn button(f: &Fonts, label: &str, x: f32, y: f32, w: f32, k: f32, t: f32) -> bool {
+    let r = Rect::new(x, y, w, 40.0 * k);
+    let (mx, my) = mouse_position();
+    let hot = r.contains(vec2(mx, my));
+    if hot {
+        organ::membrane(r, t, label.len() as f32, FLESH, 0.7);
+    }
+    organ::rune(label.chars().next().unwrap_or('x') as u32, vec2(x + 10.0 * k, y + 12.0 * k), 16.0 * k, organ::with_a(organ::BILE, if hot { 1.0 } else { 0.5 }), t);
+    organ::text(&f.semi, label, x + 36.0 * k, y + 28.0 * k, 26.0 * k, organ::with_a(BONE, if hot { 1.0 } else { 0.75 }));
+    hot && is_mouse_button_pressed(MouseButton::Left)
+}
+
+fn pause_menu(f: &Fonts, menu: &mut Menu, profile: &mut Profile, t: f32) -> Option<MenuAction> {
+    let (sw, sh) = (screen_width(), screen_height());
+    let k = (sh / 720.0).max(0.6);
+    draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.02, 0.0, 0.01, 0.55));
+    let panel = Rect::new(sw * 0.5 - 330.0 * k, sh * 0.5 - 250.0 * k, 660.0 * k, 500.0 * k);
+    organ::membrane(panel, t, 1.1, FLESH, 0.94);
+    organ::glyphs("INFRINGE", vec2(panel.x + 40.0 * k, panel.y + 28.0 * k), 14.0 * k, organ::BILE, t);
+    organ::text(&f.bold, "INFRINGE", panel.x + 40.0 * k, panel.y + 86.0 * k, 46.0 * k, BONE);
+    let (x, mut y, w) = (panel.x + 40.0 * k, panel.y + 110.0 * k, panel.w - 80.0 * k);
+    match menu {
+        Menu::Main => {
+            if button(f, "Resume", x, y, w, k, t) {
+                *menu = Menu::None;
+            }
+            y += 48.0 * k;
+            if button(f, "Controls", x, y, w, k, t) {
+                *menu = Menu::Controls;
+            }
+            y += 48.0 * k;
+            if button(f, "Settings", x, y, w, k, t) {
+                *menu = Menu::Settings;
+            }
+            y += 48.0 * k;
+            if button(f, "A new street", x, y, w, k, t) {
+                return Some(MenuAction::NewStreet);
+            }
+            y += 48.0 * k;
+            if button(f, "Save and quit", x, y, w, k, t) {
+                return Some(MenuAction::Quit);
+            }
+            y += 70.0 * k;
+            organ::text(&f.medium, &format!("Souls {}   ·   {}   ·   Session {}", profile.souls, crate::sim::handler::stage(profile.corruption), profile.sessions), x, y, 20.0 * k, organ::with_a(BONE, 0.6));
+        }
+        Menu::Controls => {
+            for (kname, what) in CONTROLS {
+                organ::text(&f.bold, kname, x, y + 20.0 * k, 20.0 * k, organ::BILE);
+                organ::text(&f.medium, what, x + 140.0 * k, y + 20.0 * k, 20.0 * k, organ::with_a(BONE, 0.85));
+                y += 26.0 * k;
+            }
+            if button(f, "Back", x, panel.y + panel.h - 60.0 * k, w, k, t) {
+                *menu = Menu::Main;
+            }
+        }
+        Menu::Settings => {
+            let rows: [(&str, f32); 2] = [("Volume", profile.settings.volume), ("Screen shake", profile.settings.shake)];
+            for (i, (name, v)) in rows.iter().enumerate() {
+                organ::text(&f.semi, name, x, y + 26.0 * k, 24.0 * k, BONE);
+                let r = Rect::new(x + 200.0 * k, y + 14.0 * k, 300.0 * k, 12.0 * k);
+                organ::sinew(r, *v, organ::BILE, t, i as f32, 4);
+                let (mx, my) = mouse_position();
+                if is_mouse_button_down(MouseButton::Left) && Rect::new(r.x - 10.0, r.y - 14.0, r.w + 20.0, r.h + 28.0).contains(vec2(mx, my)) {
+                    let nv = ((mx - r.x) / r.w).clamp(0.0, 1.0);
+                    if i == 0 {
+                        profile.settings.volume = nv;
+                    } else {
+                        profile.settings.shake = nv;
+                    }
+                }
+                y += 50.0 * k;
+            }
+            let fs = if profile.settings.fullscreen { "Fullscreen: on" } else { "Fullscreen: off" };
+            if button(f, fs, x, y, w, k, t) {
+                profile.settings.fullscreen = !profile.settings.fullscreen;
+                set_fullscreen(profile.settings.fullscreen);
+            }
+            if button(f, "Back", x, panel.y + panel.h - 60.0 * k, w, k, t) {
+                *menu = Menu::Main;
+            }
+        }
+        Menu::None => {}
+    }
+    None
+}

@@ -1,0 +1,1261 @@
+{
+ "_doc": "The high street (owner: 'make it look British: corner shops, bossman shops, supermarkets, vape shops, chippies, food stands, pubs, restaurants'). Every name is made up: parodies of real chains and pub names (owner: 'do parodies of real places'; 'The Red Lion is definitely a real pub'), never a real name. Each type: names, sign bg/fg colours, font (sans|serif|bold), light (the shop's glow at night), awning colour or empty, wide (spans two units), weight by district. pipeline/signs/make_signs.py renders the names into assets/signs/signs.png (+ signs.json); CityGen picks types and names; BuildingTrim builds the shopfronts. Cultural quarters (curry, chinatown, caribbean, georgian, student, seafront) weight their own shop types; types with no weight for a district get 0.5.",
+ "types": {
+  "corner": {
+   "names": [
+    "Kwik Stop",
+    "Spare Change",
+    "Nisa Nearly",
+    "One Stop Nearly",
+    "Open All Hours (Ish)",
+    "Co-Opportunity"
+   ],
+   "bg": "#1d4f91",
+   "fg": "#ffffff",
+   "font": "bold",
+   "light": "#f2f0e0",
+   "awning": "",
+   "weight": {
+    "downtown": 1.0,
+    "residential": 2.0,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "bossman": {
+   "names": [
+    "Bossman Food & Wine",
+    "Boss Man Express",
+    "Big Man Food & Wine",
+    "24/7 Food Wine Beers",
+    "Bossman Booze & News",
+    "Ur Mate's Off Licence"
+   ],
+   "bg": "#c8102e",
+   "fg": "#ffe14d",
+   "font": "bold",
+   "light": "#fff6d0",
+   "awning": "",
+   "weight": {
+    "downtown": 1.5,
+    "residential": 1.5,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "chicken": {
+   "names": [
+    "Kentucky Fraud Chicken",
+    "Tennessee Fried Kitchen",
+    "Dixxy Chicken",
+    "Chicken Cottage Pie",
+    "PFC Perfect Fried",
+    "Morley's Morelikely",
+    "Chick King",
+    "Hot Wings Express"
+   ],
+   "bg": "#e3120b",
+   "fg": "#ffd400",
+   "font": "bold",
+   "light": "#fffbe8",
+   "awning": "",
+   "weight": {
+    "downtown": 2.0,
+    "residential": 1.0,
+    "curry": 1.0,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 2.0,
+    "seafront": 0.25
+   }
+  },
+  "chippy": {
+   "names": [
+    "The Codfather",
+    "Oh My Cod!",
+    "The Plaice To Be",
+    "Batter Days",
+    "Frying Squad",
+    "A Salt & Battery"
+   ],
+   "bg": "#123c69",
+   "fg": "#ffffff",
+   "font": "serif",
+   "light": "#fff4dc",
+   "awning": "#1a5590",
+   "weight": {
+    "downtown": 1.2,
+    "residential": 1.2,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 4.0
+   }
+  },
+  "vape": {
+   "names": [
+    "Vape Haven",
+    "Cloud Nine Vapes",
+    "Big Clouds",
+    "Puff Daddy's",
+    "Vapes R Us",
+    "Lung Lab"
+   ],
+   "bg": "#14101f",
+   "fg": "#c77dff",
+   "font": "bold",
+   "light": "#b86bff",
+   "awning": "",
+   "weight": {
+    "downtown": 1.5,
+    "residential": 0.6,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 1.2,
+    "seafront": 0.25
+   }
+  },
+  "bookies": {
+   "names": [
+    "Ladbloke's",
+    "William Hull",
+    "Betfraud",
+    "Coral Reef Bets",
+    "Paddy Poorer",
+    "Sky Bets Nothing"
+   ],
+   "bg": "#00563b",
+   "fg": "#ffffff",
+   "font": "bold",
+   "light": "#e8fff0",
+   "awning": "",
+   "weight": {
+    "downtown": 1.0,
+    "residential": 0.4,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "pub": {
+   "names": [
+    "The Brown Shit",
+    "The King's Knob",
+    "The Mate's Mate",
+    "The Swimming Nut",
+    "The Goth & Baddie",
+    "The Horsepower",
+    "The Fox & Fiddle & Fondle",
+    "The Royal Oaf",
+    "The Three Legless",
+    "The Spoons & Regret",
+    "The Nag's Bladder",
+    "The Dog's Dinner",
+    "The Pickled Ferret",
+    "The Coach & Hearses"
+   ],
+   "bg": "#173d2b",
+   "fg": "#d9b45a",
+   "font": "serif",
+   "light": "#ffb85c",
+   "awning": "",
+   "weight": {
+    "downtown": 1.2,
+    "residential": 1.0,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.6,
+    "georgian": 1.0,
+    "student": 1.5,
+    "seafront": 1.2
+   }
+  },
+  "curry": {
+   "names": [
+    "Taj Spice",
+    "Bombay Nights",
+    "Spice of Bengal",
+    "Naan Stop",
+    "Korma Chameleon",
+    "Tikka Look"
+   ],
+   "bg": "#5a0f1f",
+   "fg": "#e8c36a",
+   "font": "serif",
+   "light": "#ffcf8a",
+   "awning": "#7a1428",
+   "weight": {
+    "downtown": 1.0,
+    "residential": 0.6,
+    "curry": 4.0,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "chinese": {
+   "names": [
+    "Golden Dragon",
+    "Wok This Way",
+    "Happy Wok",
+    "Lucky Star Takeaway",
+    "The Wok of Shame"
+   ],
+   "bg": "#b3001b",
+   "fg": "#ffd34d",
+   "font": "bold",
+   "light": "#ffe7b0",
+   "awning": "",
+   "weight": {
+    "downtown": 1.0,
+    "residential": 0.8,
+    "curry": 0.25,
+    "chinatown": 4.0,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "kebab": {
+   "names": [
+    "Kebab Kingdom",
+    "Doner Land",
+    "Midnight Kebabs",
+    "Abra Kebabra",
+    "Jason Donervan's"
+   ],
+   "bg": "#f2c200",
+   "fg": "#b00020",
+   "font": "bold",
+   "light": "#fff8e0",
+   "awning": "",
+   "weight": {
+    "downtown": 1.2,
+    "residential": 0.6,
+    "curry": 1.2,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 2.0,
+    "seafront": 0.25
+   }
+  },
+  "pizza": {
+   "names": [
+    "Dominoes Effect",
+    "Pizza Hurt",
+    "Papa Jo's",
+    "Big Slice",
+    "Mama Mia Pizza"
+   ],
+   "bg": "#ffffff",
+   "fg": "#1f7a3a",
+   "font": "bold",
+   "light": "#fff2dc",
+   "awning": "#1f7a3a",
+   "weight": {
+    "downtown": 0.8,
+    "residential": 0.6,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 1.5,
+    "seafront": 0.25
+   }
+  },
+  "cafe": {
+   "names": [
+    "The Greasy Spoon",
+    "Builders' Brew",
+    "Costalot Coffee",
+    "Starbux",
+    "Café Nervous",
+    "Pret A Mangle"
+   ],
+   "bg": "#f2e6c9",
+   "fg": "#5b3a1e",
+   "font": "serif",
+   "light": "#ffe0b0",
+   "awning": "#8a2b1e",
+   "weight": {
+    "downtown": 1.2,
+    "residential": 0.8,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.8,
+    "student": 0.25,
+    "seafront": 1.5
+   }
+  },
+  "bakery": {
+   "names": [
+    "Greggors",
+    "Craggs",
+    "Pasty Palace",
+    "Rise & Shine Bakery",
+    "Bun Intended"
+   ],
+   "bg": "#3c2a4d",
+   "fg": "#ffd9a0",
+   "font": "serif",
+   "light": "#ffe6c0",
+   "awning": "#6b4a8a",
+   "weight": {
+    "downtown": 1.0,
+    "residential": 0.6,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "barber": {
+   "names": [
+    "Turkish Barbers",
+    "Fade Kings",
+    "Blade Runners",
+    "Curl Up & Dye",
+    "Hair Today",
+    "Barber Streisand"
+   ],
+   "bg": "#111111",
+   "fg": "#ffffff",
+   "font": "bold",
+   "light": "#e0f0ff",
+   "awning": "",
+   "weight": {
+    "downtown": 1.2,
+    "residential": 0.8,
+    "curry": 0.8,
+    "chinatown": 0.25,
+    "caribbean": 1.2,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "nails": {
+   "names": [
+    "Nails & Brows",
+    "Nailed It",
+    "Pretty Polished",
+    "Claws & Effect"
+   ],
+   "bg": "#f7c8dc",
+   "fg": "#8a1c4a",
+   "font": "serif",
+   "light": "#ffe6f0",
+   "awning": "",
+   "weight": {
+    "downtown": 0.8,
+    "residential": 0.5,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "charity": {
+   "names": [
+    "Ox-flam",
+    "Help the Haggard",
+    "Barnyardo's",
+    "Paws for Thought",
+    "Second Chances"
+   ],
+   "bg": "#5b2a86",
+   "fg": "#ffffff",
+   "font": "bold",
+   "light": "#f4ecff",
+   "awning": "",
+   "weight": {
+    "downtown": 0.8,
+    "residential": 0.4,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "launderette": {
+   "names": [
+    "Bubbles Launderette",
+    "Wash & Go",
+    "Spin City",
+    "Sock Exchange"
+   ],
+   "bg": "#2ec4f1",
+   "fg": "#ffffff",
+   "font": "bold",
+   "light": "#e6f9ff",
+   "awning": "",
+   "weight": {
+    "downtown": 0.4,
+    "residential": 0.8,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 1.2,
+    "seafront": 0.25
+   }
+  },
+  "estate": {
+   "names": [
+    "Foxtons & Hounds",
+    "Rightmove Wrongmove",
+    "Keys & Co. Estates",
+    "Bricks & Mortgage"
+   ],
+   "bg": "#0c2340",
+   "fg": "#ffffff",
+   "font": "serif",
+   "light": "#f2f6ff",
+   "awning": "",
+   "weight": {
+    "downtown": 0.8,
+    "residential": 0.3,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 1.2,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "pound": {
+   "names": [
+    "Poundlad",
+    "Poundpound",
+    "98p Stores",
+    "B&M&M",
+    "Home Bargainz"
+   ],
+   "bg": "#ffdd00",
+   "fg": "#d6001c",
+   "font": "bold",
+   "light": "#fffbe0",
+   "awning": "",
+   "weight": {
+    "downtown": 1.0,
+    "residential": 0.4,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "phone": {
+   "names": [
+    "Carphone Wearhouse",
+    "Cell Doctor",
+    "Cracked Screens Fixed",
+    "Phones 4 Who?"
+   ],
+   "bg": "#0057b8",
+   "fg": "#ffffff",
+   "font": "bold",
+   "light": "#e6f0ff",
+   "awning": "",
+   "weight": {
+    "downtown": 1.0,
+    "residential": 0.4,
+    "curry": 0.8,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "pawn": {
+   "names": [
+    "Cash Convertibles",
+    "Cash 4 Gold",
+    "Quick Cash Loans",
+    "Wonger"
+   ],
+   "bg": "#ffcc00",
+   "fg": "#1a1a1a",
+   "font": "bold",
+   "light": "#fff8d0",
+   "awning": "",
+   "weight": {
+    "downtown": 0.6,
+    "residential": 0.3,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "chemist": {
+   "names": [
+    "Boats",
+    "Superdump",
+    "Floyds Pharmacy",
+    "Greenwell Chemist"
+   ],
+   "bg": "#ffffff",
+   "fg": "#00843d",
+   "font": "bold",
+   "light": "#f0fff4",
+   "awning": "",
+   "weight": {
+    "downtown": 0.7,
+    "residential": 0.5,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "supermarket": {
+   "names": [
+    "Tesgo",
+    "Painsbury's",
+    "Asdont",
+    "Liddle",
+    "Aldo",
+    "Morrisins",
+    "Waitrows",
+    "Iceland't"
+   ],
+   "bg": "#00703c",
+   "fg": "#ffffff",
+   "font": "bold",
+   "light": "#f4fff0",
+   "awning": "",
+   "wide": true,
+   "weight": {
+    "downtown": 0.7,
+    "residential": 0.5,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.25
+   }
+  },
+  "mall": {
+   "names": [
+    "Westfeel Shopping Centre",
+    "The Brandale Centre",
+    "Kingsgate Shopping Centre"
+   ],
+   "bg": "#1b1b2f",
+   "fg": "#ffffff",
+   "font": "bold",
+   "light": "#fff4e0",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "station": {
+   "names": [
+    "Central Station"
+   ],
+   "bg": "#8a1c1c",
+   "fg": "#ffffff",
+   "font": "bold",
+   "light": "#fff4e0",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "tolet": {
+   "names": [
+    "TO LET"
+   ],
+   "bg": "#f4f4f4",
+   "fg": "#c8102e",
+   "font": "bold",
+   "light": "#000000",
+   "awning": "",
+   "weight": {
+    "downtown": 0.4,
+    "residential": 0.2,
+    "curry": 0.25,
+    "chinatown": 0.25,
+    "caribbean": 0.25,
+    "georgian": 0.25,
+    "student": 0.25,
+    "seafront": 0.6
+   }
+  },
+  "sweets": {
+   "names": [
+    "Royal Mithai",
+    "Ladoo Lane",
+    "Sweet Dreams Mithai",
+    "Jalebi Junction"
+   ],
+   "bg": "#e8a317",
+   "fg": "#6a1b1b",
+   "font": "bold",
+   "light": "#ffd27a",
+   "awning": "#c2185b",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 2.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "sari": {
+   "names": [
+    "Silk Route Saris",
+    "Bridal Bazaar",
+    "Sari Not Sorry",
+    "Golden Thread Fashions"
+   ],
+   "bg": "#7b1fa2",
+   "fg": "#ffd54f",
+   "font": "serif",
+   "light": "#ffd9a0",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 1.6,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "halal": {
+   "names": [
+    "Crescent Halal Meats",
+    "Prime Cuts Halal",
+    "Bismillah Butchers"
+   ],
+   "bg": "#1b5e20",
+   "fg": "#ffffff",
+   "font": "bold",
+   "light": "#f2f0e0",
+   "awning": "#2e7d32",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 1.4,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "grocer": {
+   "names": [
+    "Spice Route Supermarket",
+    "Bombay Bazaar Grocers",
+    "Fresh & Spicy Cash'n'Carry"
+   ],
+   "bg": "#ff6f00",
+   "fg": "#ffffff",
+   "font": "bold",
+   "light": "#fff2d0",
+   "awning": "#2e7d32",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 1.5,
+    "chinatown": 0.0,
+    "caribbean": 0.6,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "dimsum": {
+   "names": [
+    "Dim Sum Thing",
+    "Bao Down",
+    "Golden Dumpling House",
+    "Wonton Of Fun"
+   ],
+   "bg": "#b71c1c",
+   "fg": "#ffd54f",
+   "font": "serif",
+   "light": "#ff9a6a",
+   "awning": "#b71c1c",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 2.5,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "asiamart": {
+   "names": [
+    "Lucky Star Supermart",
+    "Oriental Treasure Mart",
+    "Seven Fortunes Grocery"
+   ],
+   "bg": "#c62828",
+   "fg": "#ffffff",
+   "font": "bold",
+   "light": "#fff2d0",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 1.6,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "herbal": {
+   "names": [
+    "Jade Herbal Medicine",
+    "Harmony Herbalist",
+    "Ginseng & Things"
+   ],
+   "bg": "#1b5e20",
+   "fg": "#ffd54f",
+   "font": "serif",
+   "light": "#d8f0c0",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 1.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "karaoke": {
+   "names": [
+    "Lucky Mic Karaoke",
+    "Sing Song KTV",
+    "Off-Key Karaoke Palace"
+   ],
+   "bg": "#4a148c",
+   "fg": "#ff80ab",
+   "font": "bold",
+   "light": "#e070ff",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 1.2,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.5,
+    "seafront": 0.0
+   }
+  },
+  "bubbletea": {
+   "names": [
+    "Bubble Trouble",
+    "Tea-Rex",
+    "Tapioca Tapioca"
+   ],
+   "bg": "#f8bbd0",
+   "fg": "#4a148c",
+   "font": "bold",
+   "light": "#ffd0e8",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 1.2,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 1.0,
+    "seafront": 0.0
+   }
+  },
+  "jerk": {
+   "names": [
+    "Jerk Station",
+    "Yard Man Jerk",
+    "Jerk Shack",
+    "Scotch Bonnet Grill"
+   ],
+   "bg": "#1b5e20",
+   "fg": "#ffd600",
+   "font": "bold",
+   "light": "#ffcc66",
+   "awning": "#ffd600",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 3.0,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "patty": {
+   "names": [
+    "Patty Wagon",
+    "Golden Crust Patties",
+    "Hard Dough Bakery"
+   ],
+   "bg": "#ffd600",
+   "fg": "#1b5e20",
+   "font": "bold",
+   "light": "#fff2c0",
+   "awning": "#1b5e20",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 1.6,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "rumbar": {
+   "names": [
+    "The Rum Shack",
+    "Reggae Rum Bar",
+    "One Love Bar"
+   ],
+   "bg": "#2e7d32",
+   "fg": "#ffd600",
+   "font": "serif",
+   "light": "#ffb85c",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 1.5,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 0.4
+   }
+  },
+  "records": {
+   "names": [
+    "Dub Plate Records",
+    "Sound System Vinyl",
+    "Bass Culture Records"
+   ],
+   "bg": "#212121",
+   "fg": "#ffd600",
+   "font": "bold",
+   "light": "#ffcc66",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 1.0,
+    "georgian": 0.0,
+    "student": 1.0,
+    "seafront": 0.0
+   }
+  },
+  "braids": {
+   "names": [
+    "Island Braids",
+    "Locs & Fades",
+    "Crown & Glory Hair"
+   ],
+   "bg": "#880e4f",
+   "fg": "#ffffff",
+   "font": "serif",
+   "light": "#ffd0e0",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 1.2,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "bistro": {
+   "names": [
+    "Bistro Pretentieux",
+    "Smashed Avo",
+    "The Small Plates"
+   ],
+   "bg": "#263238",
+   "fg": "#e0e0e0",
+   "font": "serif",
+   "light": "#ffd59a",
+   "awning": "#263238",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 2.0,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "antiques": {
+   "names": [
+    "Ye Olde Junke",
+    "Antiques & Odd Things",
+    "Grandad's Attic"
+   ],
+   "bg": "#3e2723",
+   "fg": "#d7b46a",
+   "font": "serif",
+   "light": "#ffd59a",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 1.5,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "winebar": {
+   "names": [
+    "Grape Expectations",
+    "Wine Not?",
+    "The Merlot Way",
+    "Pinot Noir-mal"
+   ],
+   "bg": "#4a0e2e",
+   "fg": "#e8c79a",
+   "font": "serif",
+   "light": "#ffb07a",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 1.6,
+    "student": 0.4,
+    "seafront": 0.0
+   }
+  },
+  "florist": {
+   "names": [
+    "Petal Pushers",
+    "Bloom & Doom",
+    "Floral Fixation"
+   ],
+   "bg": "#f1f8e9",
+   "fg": "#2e7d32",
+   "font": "serif",
+   "light": "#fff6e0",
+   "awning": "#a5d6a7",
+   "weight": {
+    "downtown": 0.2,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 1.2,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "deli": {
+   "names": [
+    "Posh Nosh Deli",
+    "Artisanal Everything",
+    "Sourdough Snobs"
+   ],
+   "bg": "#33691e",
+   "fg": "#fff8e1",
+   "font": "serif",
+   "light": "#ffe0a0",
+   "awning": "#33691e",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 1.3,
+    "student": 0.0,
+    "seafront": 0.0
+   }
+  },
+  "vintage": {
+   "names": [
+    "Thrift Shop of Horrors",
+    "Vintage Vultures",
+    "Second Hand Rose"
+   ],
+   "bg": "#ff7043",
+   "fg": "#212121",
+   "font": "bold",
+   "light": "#ffd0a0",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 1.8,
+    "seafront": 0.0
+   }
+  },
+  "studentbar": {
+   "names": [
+    "The Student Loan",
+    "Freshers' Folly",
+    "The Overdraft",
+    "Two-Pint Tuesday"
+   ],
+   "bg": "#0d47a1",
+   "fg": "#ffeb3b",
+   "font": "bold",
+   "light": "#80b0ff",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 2.0,
+    "seafront": 0.0
+   }
+  },
+  "print": {
+   "names": [
+    "Print & Pray",
+    "Dissertation Binding Co.",
+    "Copy That"
+   ],
+   "bg": "#eceff1",
+   "fg": "#263238",
+   "font": "bold",
+   "light": "#f2f0e0",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.8,
+    "seafront": 0.0
+   }
+  },
+  "arcade": {
+   "names": [
+    "Pennies From Heaven Amusements",
+    "Golden Nugget Arcade",
+    "Coin Drop Palace",
+    "Lucky Seven Amusements"
+   ],
+   "bg": "#e91e63",
+   "fg": "#ffeb3b",
+   "font": "bold",
+   "light": "#ff60c0",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 3.0
+   }
+  },
+  "rock": {
+   "names": [
+    "Rock Bottom Rock Shop",
+    "Stick Of Rock",
+    "Kiss Me Quick Gifts"
+   ],
+   "bg": "#f8bbd0",
+   "fg": "#c2185b",
+   "font": "bold",
+   "light": "#ffd0e8",
+   "awning": "#f48fb1",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 1.6
+   }
+  },
+  "icecream": {
+   "names": [
+    "Mr Drippy",
+    "Ninety-Nine Problems",
+    "Cone Zone",
+    "Flake News"
+   ],
+   "bg": "#81d4fa",
+   "fg": "#ffffff",
+   "font": "bold",
+   "light": "#e0f6ff",
+   "awning": "#ff80ab",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 2.0
+   }
+  },
+  "bnb": {
+   "names": [
+    "Sea View B&B (No View)",
+    "The Cliffhanger B&B",
+    "Seagull's Rest Guest House"
+   ],
+   "bg": "#fff8e1",
+   "fg": "#1a237e",
+   "font": "serif",
+   "light": "#ffe8b0",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 1.2
+   }
+  },
+  "surf": {
+   "names": [
+    "Wave Goodbye Surf Shop",
+    "Board Stiff",
+    "Wipeout Surf Co."
+   ],
+   "bg": "#00838f",
+   "fg": "#ffffff",
+   "font": "bold",
+   "light": "#a0f0ff",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.0,
+    "seafront": 1.0
+   }
+  },
+  "tattoo": {
+   "names": [
+    "Sailor's Regret Tattoo",
+    "Ink Different",
+    "Needle & Fread"
+   ],
+   "bg": "#212121",
+   "fg": "#ef5350",
+   "font": "bold",
+   "light": "#ff6060",
+   "awning": "",
+   "weight": {
+    "downtown": 0.0,
+    "residential": 0.0,
+    "curry": 0.0,
+    "chinatown": 0.0,
+    "caribbean": 0.0,
+    "georgian": 0.0,
+    "student": 0.8,
+    "seafront": 0.8
+   }
+  }
+ }
+}

@@ -1,0 +1,44 @@
+{
+	"_doc": "Burn Their Response: destroy police vehicles (cruisers, army trucks, the helicopter) as they come for you. Fires sends vehicle_kill when one explodes.",
+	"title": "Burn Their Response",
+	"order": 7,
+	"locked_until": "who_you_were",
+	"brief": "Their vehicles. All of them. Burning.",
+	"briefing": [
+		"They come for you in machines. Cars with lights, trucks full of soldiers, a thing that flies.",
+		"Break the machines. Burn them where they stop.",
+		"Every one you leave burning is one less road for them."
+	],
+	"debrief": {
+		"won": [
+			"Their streets are full of burning metal. They will come slower next time.",
+			"The machines are ash. Good."
+		],
+		"failed": [
+			"Their machines still run. So will they."
+		]
+	},
+	"kind": "quota",
+	"count_label": "Vehicles",
+	"target_acts": [
+		"vehicle_kill"
+	],
+	"time_s": 300,
+	"targets_min": 4,
+	"targets_max": 6,
+	"points": {
+		"vehicle_kill": 900,
+		"police_kill": 120,
+		"innocent_kill": 20,
+		"time_left_s": 10
+	},
+	"ranks": {
+		"S": 7000,
+		"A": 5800,
+		"B": 4600,
+		"C": 3600,
+		"D": 0
+	},
+	"heat_start": 2.0,
+	"essence": 210
+}
