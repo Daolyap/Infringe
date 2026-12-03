@@ -75,8 +75,22 @@ func _ready() -> void:
 	_bind.call_deferred()
 
 
+## The HUD lays out at the screen size over `ui_k` and is drawn scaled up,
+## so it keeps its size on 1440p and 4K (owner: "a little too faint and
+## small" at 1440p); "hud.scale" on top.
 func _fit() -> void:
-	_sv.size = Vector2i(get_viewport().get_visible_rect().size)
+	var full := get_viewport().get_visible_rect().size
+	_sv.size = Vector2i(full)
+	var k := ui_k()
+	_c.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_c.position = Vector2.ZERO
+	_c.size = full / k
+	_c.scale = Vector2(k, k)
+
+
+func ui_k() -> float:
+	var hgt := get_viewport().get_visible_rect().size.y
+	return maxf(hgt / 1080.0, 0.75) * Tuning.number("hud.scale", 1.25)
 
 
 func _bind() -> void:
@@ -169,6 +183,14 @@ func _visor_step(dt: float, h: float) -> void:
 	_visor.set_shader_parameter("hurt", clampf(maxf(_flash, (1.0 - hp) * 0.6), 0.0, 1.0) if not aboard else 0.0)
 	_visor.set_shader_parameter("time", RealClock.ms() * 0.001)
 	_visor.set_shader_parameter("bulge", Tuning.number("hud.bulge", 0.07))
+	_visor.set_shader_parameter("low", clampf((0.6 - hp) / 0.6, 0.0, 1.0) if not aboard else 0.0)
+	var wet_k := Tuning.number("hud.wet", 0.08)
+	if not aboard:
+		wet_k = lerpf(wet_k, 1.0, clampf(Weather.wet, 0.0, 1.0))
+	_visor.set_shader_parameter("wet", wet_k)
+	_visor.set_shader_parameter("gain", Tuning.number("hud.gain", 1.3))
+	if absf(_c.scale.x - ui_k()) > 0.01:
+		_fit()
 
 
 func _health() -> float:
@@ -212,7 +234,7 @@ func _draw_hud() -> void:
 		var ew := s.x * 0.08
 		_c.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(ew, 0), Vector2(ew, s.y), Vector2(0, s.y)]), PackedColorArray([tc, clear, clear, tc]))
 		_c.draw_polygon(PackedVector2Array([Vector2(s.x - ew, 0), Vector2(s.x, 0), Vector2(s.x, s.y), Vector2(s.x - ew, s.y)]), PackedColorArray([clear, tc, tc, clear]))
-		_text(font, "DISGUISED", Vector2(s.x * 0.5, s.y - 70.0), 14, Color(TECH, 0.8))
+		_text(font, "DISGUISED", Vector2(s.x * 0.5, s.y - 70.0), 17, Color(TECH, 0.95))
 		var sus := float(player.get("suspicion"))
 		if sus > 0.02:
 			_c.draw_arc(s * 0.5, 30.0, -PI * 0.5, -PI * 0.5 + TAU * sus, 40, Color(1.0, 0.3, 0.25, 0.9), 3.0)
@@ -241,7 +263,7 @@ func _draw_hud() -> void:
 		_c.draw_circle(hc, 13.0 + hb * 3.0, Color(Organ.DARK, 0.8))
 		_c.draw_circle(hc, 7.0 + hb * 3.5, Color(col.darkened(0.2), 0.95))
 		_c.draw_arc(hc, 11.0 + hb * 3.0, 0.0, TAU, 24, Color(col, 0.5), 1.5, true)
-		Organ.glyphs(_c, "vitae", Vector2(58, s.y - 76) + jit, 11.0, Color(Organ.BILE, 0.45), t)
+		Organ.glyphs(_c, "vitae", Vector2(58, s.y - 76) + jit, 12.0, Color(Organ.BILE, 0.7), t)
 		Organ.tear(_c, r.grow(4.0), _hp_lost, floorf(t * 8.0))
 	_draw_powers(s, font)
 	if conscience:
@@ -367,7 +389,7 @@ func _draw_words(s: Vector2, font: Font) -> void:
 			lid.append(ec + Vector2((f - 0.5) * 34.0, sin(f * PI) * 8.0 * open))
 		_c.draw_colored_polygon(lid, Color(0.25, 0.02, 0.03, 0.85 * a))
 		_c.draw_circle(ec, 4.0 * open, Color(0.95, 0.25, 0.18, a))
-		Organ.text_c(_c, "J-RV7XBH", ec + Vector2(0, -14), 13, Color(0.85, 0.3, 0.25, 0.8 * a), "medium")
+		Organ.text_c(_c, "J-RV7XBH", ec + Vector2(0, -14), 15, Color(0.95, 0.35, 0.3, 0.95 * a), "semibold")
 		Organ.decode(_c, _sub, Vector2(s.x * 0.5, y), 25, Color(Organ.BONE, a), _sub_age, 38.0, true, "medium")
 	if _toast_t > 0.0 and _toast != "" and not aboard:
 		var a := clampf(_toast_t * 2.0, 0.0, 1.0)
@@ -390,7 +412,7 @@ func _draw_powers(s: Vector2, _font: Font) -> void:
 	var t := Organ.now()
 	var x := s.x - 40.0
 	var y0 := s.y - 44.0
-	var step := 25.0
+	var step := 30.0
 	var order := ["strength", "telekinesis", "beam", "laser", "frost", "lightning", "fire", "mind", "radiation", "poison"]
 	# The spine.
 	var spine := PackedVector2Array()
@@ -408,9 +430,9 @@ func _draw_powers(s: Vector2, _font: Font) -> void:
 			Organ.pod(_c, p, keys[k], t, col, 9.0 + 6.0 * grow, -1.0, 0.3)
 			Organ.decode(_c, names[k], Vector2(p.x - 26.0 - Organ.width(names[k], 26, "bold"), p.y + 9.0), 26, Color(col.lerp(Organ.BONE, 0.35), 1.0), _power_age, 40.0, false, "bold")
 		elif open:
-			_c.draw_circle(p, 6.0, Color(Organ.DARK, 0.85))
-			_c.draw_arc(p, 6.0, 0.0, TAU, 16, Color(col, 0.55), 1.5, true)
-			Organ.text(_c, keys[k], p + Vector2(-20.0, 6.0), 15, Color(Organ.BONE, 0.45), "medium")
+			_c.draw_circle(p, 8.0, Color(Organ.DARK, 0.9))
+			_c.draw_arc(p, 8.0, 0.0, TAU, 16, Color(col, 0.85), 2.0, true)
+			Organ.text(_c, keys[k], p + Vector2(-24.0, 7.0), 18, Color(Organ.BONE, 0.85), "semibold")
 		else:
 			# A husk: closed, a crack across it.
 			_c.draw_circle(p, 5.0, Color(0.12, 0.1, 0.1, 0.8))
@@ -419,7 +441,7 @@ func _draw_powers(s: Vector2, _font: Font) -> void:
 	var tb := player.get_node_or_null("TimeBend") as TimeBend
 	if tb:
 		var tt := "T  TIME %d%%%s" % [int(tb.charge * 100.0), "  ON" if tb.on else ""]
-		Organ.text(_c, tt, Vector2(s.x - 30 - Organ.width(tt, 17), top), 17, Color(0.6, 0.78, 1.0, 0.95 if tb.on else 0.55))
+		Organ.text(_c, tt, Vector2(s.x - 30 - Organ.width(tt, 17), top), 17, Color(0.6, 0.78, 1.0, 0.95 if tb.on else 0.8))
 	if bool(player.get("flying")):
 		var v: Vector3 = player.get("velocity")
 		var ft := "FLYING  %d m/s" % int(v.length())
@@ -468,7 +490,7 @@ func _draw_heat(s: Vector2) -> void:
 			_c.draw_line(c + Vector2(cos(a), sin(a)) * (r - 10.0), c + Vector2(cos(a), sin(a)) * (r + 1.0), Color(col, 0.9), 2.0)
 	_c.draw_arc(c, r + 5.0, PI * 1.05, PI * 1.95, 32, Color(Organ.FLESH.lightened(0.2), 0.45), 2.0, true)
 	Organ.text_c(_c, ALERT_NAMES[lvl], c + Vector2(0, 8), 19, Color(TECH if lvl < 3 else Color(1.0, 0.35, 0.3), 0.95), "bold")
-	Organ.glyphs(_c, "alert", c + Vector2(-20, 14), 9.0, Color(TECH, 0.4), t)
+	Organ.glyphs(_c, "alert", c + Vector2(-20, 14), 10.0, Color(TECH, 0.65), t)
 
 
 ## The device's resonance with its makers (corruption): a thin line under the
@@ -484,7 +506,7 @@ func _draw_corruption(s: Vector2) -> void:
 	if t > 0.5:
 		col = Color(0.6, 0.6, 0.6).lerp(Color(0.85, 0.1, 0.08), (t - 0.5) * 2.0)
 	_c.draw_rect(Rect2(x0 + w * t - 2.0, y - 5.0, 4.0, 10.0), Color(col, 0.9))
-	Organ.text_c(_c, "RESONANCE", Vector2(x0 + w * 0.5, y + 22.0), 13, Color(TECH, 0.5), "medium")
+	Organ.text_c(_c, "RESONANCE", Vector2(x0 + w * 0.5, y + 22.0), 15, Color(TECH, 0.8), "semibold")
 	if _seen_t > 0.0:
 		var a := clampf(_seen_t * 2.0, 0.0, 1.0)
 		var tag_col := Color(TECH, a) if _seen_tag == "UNSEEN" else Color(1.0, 0.4, 0.35, a)
@@ -497,7 +519,7 @@ func _draw_marker(s: Vector2, font: Font) -> void:
 	if cam == null:
 		return
 	var behind := cam.is_position_behind(marker)
-	var p := cam.unproject_position(marker)
+	var p := cam.unproject_position(marker) / ui_k()  # screen px -> HUD px
 	var m := 40.0
 	var inside := not behind and p.x > m and p.x < s.x - m and p.y > m and p.y < s.y - m
 	if not inside:
@@ -513,7 +535,7 @@ func _draw_marker(s: Vector2, font: Font) -> void:
 	var r := 9.0
 	_c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), col)
 	var dist := cam.global_position.distance_to(marker)
-	_text(font, "%d m" % int(dist), p + Vector2(0, 26), 14, Color(1, 1, 1, 0.85))
+	_text(font, "%d m" % int(dist), p + Vector2(0, 26), 16, Color(1, 1, 1, 0.95))
 
 
 func _star(c: Vector2, r: float, col: Color) -> void:

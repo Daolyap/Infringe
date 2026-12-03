@@ -46,6 +46,8 @@ func register(r: Ragdoll) -> void:
 	r.severed.connect(func(seg: String, _p: Node3D) -> void: _on_sever(r, seg))
 	r.wounded.connect(func(seg: String, p: Vector3, d: Vector3, e: float, k: int) -> void: _on_wound(r, seg, p, d, e, k))
 	r.burst.connect(func(seg: String, p: Vector3, d: Vector3, _e: float) -> void:
+		if r.flesh:
+			return  # voxel people throw chunks of blocks (VoxelFlesh.burst)
 		# Chunks by mass: ~4 per kg, 8 to 70; a head throws teeth and skull.
 		var n := clampi(int(r.plan.segment_mass(seg) * 2.5), 6, 40)
 		var bs := get_tree().get_first_node_in_group("blood_system") as BloodSystem
@@ -68,13 +70,15 @@ func register(r: Ragdoll) -> void:
 
 
 func _on_sever(r: Ragdoll, seg: String) -> void:
+	if r.flesh:
+		return
 	var jp: Vector3 = r.global_transform * r._joint_pos(seg)
 	var dir := (r.segment_position(seg) - jp).normalized()
 	burst(jp, dir, 5 + _rng.randi_range(0, 4), r.plan.tallyman, seg == "head", 2.5)
 
 
 func _on_wound(r: Ragdoll, seg: String, p: Vector3, d: Vector3, e: float, kind: int) -> void:
-	if kind != Ragdoll.EXIT or e < 140.0:
+	if kind != Ragdoll.EXIT or e < 140.0 or r.flesh:
 		return
 	var n := int(clampf(e / 90.0, 1, 5))
 	burst(p, d, n, r.plan.tallyman, seg == "head", 4.0)

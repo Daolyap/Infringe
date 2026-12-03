@@ -112,6 +112,10 @@
 		"storey_fail": 0.55
 	},
 	"body": {
+		"_voxel_doc": "Voxel people (owner 2026-12-03): voxel 1 draws every body as blocks of voxel_m (VoxelFlesh; data from tools/voxel_bodies, regenerate after changing voxel_m), 0 the realistic skinned bodies. voxel_rebuild_ms: the frame budget for re-meshing carved segments across all bodies.",
+		"voxel": 0,
+		"voxel_m": 0.025,
+		"voxel_rebuild_ms": 3.0,
 		"pale_s": 25.0,
 		"stuck_s": 4.0,
 		"rejoin_after_s": 1.0,
@@ -467,11 +471,14 @@
 		"panels": 5
 	},
 	"hud": {
-		"_doc": "The HUD as a biological visor (owner, 2026-12-02): visor 1 shows it through the lens (0 flat), bulge is the edge curvature, sway how far it lags a head turn, spring how fast it settles.",
+		"_doc": "The HUD as a biological visor (owner, 2026-12-02): visor 1 shows it through the lens (0 flat), bulge is the edge curvature, sway how far it lags a head turn, spring how fast it settles. wet: beads of moisture on the lens in dry weather (rain takes it toward 1). The lens fogs and blurs from the edges in below 60 % health. scale: HUD size on a 1080p screen (it grows with the screen height). gain: how bright and solid the HUD draws over the world.",
 		"visor": 1,
 		"bulge": 0.07,
 		"sway": 0.9,
-		"spring": 60.0
+		"spring": 60.0,
+		"wet": 0.08,
+		"scale": 1.25,
+		"gain": 1.3
 	},
 	"props": {
 		"hydrant_s": 25.0,

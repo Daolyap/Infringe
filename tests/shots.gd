@@ -51,6 +51,11 @@ static func build(scenario: String, root: Node) -> Callable:
 		r.global_transform = Transform3D(Basis(), cs0)
 		r.head.rotation.x = deg_to_rad(4.0)
 		main.city.build_all_now()
+		if scenario == "city" and OS.get_environment("HP") != "":
+			# The visor at a given health (fog, heartbeat), with RAIN=1 for beads.
+			var hp_k := float(OS.get_environment("HP"))
+			return func(_t: float) -> void:
+				r.health = r.max_health * hp_k
 		if scenario == "city" and OS.get_environment("DUST") != "":
 			var dd2 := [false]
 			return func(t: float) -> void:

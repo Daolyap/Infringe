@@ -20,6 +20,8 @@ var voyage: Voyage
 
 
 func _ready() -> void:
+	if "perf" in OS.get_cmdline_user_args():
+		Profile.enabled = false  # the timed run's massacre must not touch the owner's save
 	InputSetup.ensure()
 	add_to_group("main")
 	get_tree().auto_accept_quit = false  # closing the window goes through quit_cleanly
@@ -91,7 +93,7 @@ func _ready() -> void:
 	var start_in_range := OS.get_environment("INF_RANGE") != "" or "range" in OS.get_cmdline_user_args() or "bench" in OS.get_cmdline_user_args()
 	var start := OS.get_environment("INF_START")
 	if start == "":
-		start = "range" if start_in_range else ("city" if "city" in OS.get_cmdline_user_args() else "ship")
+		start = "range" if start_in_range else ("city" if "city" in OS.get_cmdline_user_args() or "perf" in OS.get_cmdline_user_args() else "ship")
 	player.global_transform = (world as TestRange).viewpoints["spawn"] if start == "range" else Transform3D(Basis(), City.START)
 	if start == "city":
 		city.build_all_now()  # ground under your feet on the first frame
@@ -109,6 +111,11 @@ func _ready() -> void:
 	bench = Bench.new()
 	bench.name = "Bench"
 	add_child(bench)
+	if "perf" in OS.get_cmdline_user_args():
+		var pr := PerfRun.new()  # `-- perf`: the owner's timed run (scripts/dev/perf_run.gd)
+		pr.name = "PerfRun"
+		pr.main = self
+		add_child(pr)
 	perf.add_line("Gore", func() -> String:
 		var g := get_node_or_null("Gibs") as Gibs
 		var ck := get_node_or_null("CorpseKeeper") as CorpseKeeper

@@ -163,6 +163,8 @@ func bake(r: Ragdoll) -> Node3D:
 ## distance LODs) in the space of `space` (world transform). Uses the body's
 ## own materials, so wounds and blood age keep updating. Null if nothing shows.
 static func posed_mesh(r: Ragdoll, space: Transform3D, lods := true) -> MeshInstance3D:
+	if r.flesh:
+		return r.flesh.posed_mesh(space)
 	# Pieces of the same look (texture, cloth/clip flags, shader) share ONE
 	# material carrying every wound on the body in this mesh's space (the
 	# wound shader works in model space): ~40 surfaces become ~8.

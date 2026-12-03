@@ -36,6 +36,7 @@ const VIEW := Vector2i(1120, 660)
 const PANE_W := 2.3  # metres
 const PANE_Y := 2.0  # above the table's floor
 const GLIDE_S := 0.55
+const FILL := 0.94  # share of the view height the framed pane fills
 const FRAME_FOV := 46.0  # a longer lens on the pane: flat, not keystoned
 const PANE_OUT := 1.6  # from the table's centre toward you
 
@@ -132,11 +133,21 @@ func _place(v: Voyage, pl: Reaper) -> void:
 		_root.get_parent().remove_child(_root)
 	_dim.visible = not diegetic
 	if not diegetic:
+		_root.scale = Vector2.ONE
+		_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 		add_child(_root)
 		return
-	# On the pane the membrane fills the glass, edge to edge.
+	# On the pane the membrane fills the glass, edge to edge. The UI lays out
+	# at VIEW and is drawn at the screen's own resolution (`ui_k`), so the
+	# words stay sharp on a 1440p screen instead of a stretched 660 lines.
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	var k := ui_k()
+	_sub.size = Vector2i(Vector2(VIEW) * k)
+	_root.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_root.position = Vector2.ZERO
+	_root.size = Vector2(VIEW)
+	_root.scale = Vector2(k, k)
 	_sub.add_child(_root)
 	_sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	var table := v.ship.at(Mothership.TABLE)
@@ -157,7 +168,7 @@ func _place(v: Voyage, pl: Reaper) -> void:
 	if vp:
 		var r := vp.get_visible_rect().size
 		aspect = r.x / maxf(r.y, 1.0)
-	var d := maxf((h / 0.86) / (2.0 * tan(fov * 0.5)), (PANE_W / 0.92) / (2.0 * tan(fov * 0.5) * aspect))
+	var d := maxf((h / FILL) / (2.0 * tan(fov * 0.5)), (PANE_W / 0.97) / (2.0 * tan(fov * 0.5) * aspect))
 	var eye := centre + to_you * d
 	_frame = Transform3D(Basis.looking_at(centre - eye, Vector3.UP), eye)
 	_cam.fov = pl.camera.fov
@@ -235,6 +246,13 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+## How many screen pixels a UI pixel covers on the framed pane (1..3).
+func ui_k() -> float:
+	var vp := get_viewport()
+	var hgt := vp.get_visible_rect().size.y if vp else 720.0
+	return clampf(hgt * FILL / VIEW.y, 1.0, 3.0)
+
+
 ## Where a point on the window lands on the pane, in the UI's pixels
 ## (outside the UI when it misses).
 func pane_point(screen_pos: Vector2) -> Vector2:
@@ -249,7 +267,7 @@ func pane_point(screen_pos: Vector2) -> Vector2:
 		return Vector2(-1, -1)
 	var l: Vector3 = xf.affine_inverse() * (hit as Vector3)
 	var h := PANE_W * VIEW.y / VIEW.x
-	return Vector2((l.x / PANE_W + 0.5) * VIEW.x, (0.5 - l.y / h) * VIEW.y)
+	return Vector2((l.x / PANE_W + 0.5) * _sub.size.x, (0.5 - l.y / h) * _sub.size.y)
 
 
 func _unhandled_input(event: InputEvent) -> void:

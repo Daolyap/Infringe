@@ -133,6 +133,8 @@ var _shared_mats := {}
 var look_seed := 0
 ## Tints that replace the random ones (a uniform: police wear navy).
 var look_override := {}
+## Voxel people: the body's block meshes and carving (null = realistic body).
+var flesh: VoxelFlesh = null
 var _wounds_dirty := false
 
 static var _scenes: Dictionary = {}
@@ -186,17 +188,34 @@ func build(register := true) -> void:
 	poser = BodyPoser.new(plan, jp)
 	_compute_target_pose()
 	_finish_visual(main)
-	if Tuning.number("body.merge_intact", 1.0) > 0.5:
+	if VoxelFlesh.enabled():
+		# Voxel people (VoxelFlesh): the skinned visual is only read for its
+		# rest data; each segment draws as its own block mesh.
+		flesh = VoxelFlesh.new(self)
+		(main["node"] as Node3D).visible = false
+	elif Tuning.number("body.merge_intact", 1.0) > 0.5:
 		_merge_intact(main)
 	for seg in plan.order:
 		_make_body(seg)
 	for seg in plan.order:
 		if plan.parent_of(seg) != "":
 			_make_joint(seg)
+	if flesh:
+		flesh.attach(_look())
 	_collision_exceptions()
 	_ignore_corpses_underfoot()
 	if register:
 		register_systems()
+
+
+## The person's look (BodyLook.variation by look_seed, real skin on civilians
+## and rivals, look_override on top).
+func _look() -> Dictionary:
+	var look := BodyLook.variation(look_seed)
+	if variant.begins_with("civ_") or variant.begins_with("rival_"):
+		look["skin"] = Color(1, 1, 1)
+	look.merge(look_override, true)
+	return look
 
 
 func register_systems() -> void:
@@ -258,6 +277,8 @@ func set_condition(c: Vector4) -> void:
 	if nc.is_equal_approx(condition):
 		return
 	condition = nc
+	if flesh:
+		flesh.set_condition(condition)
 	unmerge()
 	for v in visuals:
 		for m: ShaderMaterial in (v["wound_mats"] as Dictionary).values():
@@ -379,6 +400,8 @@ func _add_visual(segs: PackedStringArray) -> Dictionary:
 					v["by_seg"][seg] = []
 				(v["by_seg"][seg] as Array).append(v["wound_mats"][n])
 	visuals.append(v)
+	if flesh:
+		node.visible = false  # voxel people: pieces draw as block meshes
 	return v
 
 
@@ -988,7 +1011,8 @@ func capture() -> Dictionary:
 		xf[seg] = (bodies[seg] as Node3D).global_transform
 	return {"variant": variant, "look_seed": look_seed, "role": get_meta("role", ""), "look": look_override, "xform": global_transform, "bodies": xf,
 		"severed": damage.severed.keys(), "destroyed": damage.destroyed.keys(),
-		"broken": damage.broken.keys(), "wounds": wounds.duplicate(true), "taken": damage.taken.duplicate()}
+		"broken": damage.broken.keys(), "wounds": wounds.duplicate(true), "taken": damage.taken.duplicate(),
+		"vox": flesh.capture() if flesh else {}}
 
 
 ## A corpse rebuilt from capture(): same pose, missing parts, wounds and look,
@@ -1026,6 +1050,8 @@ static func restore(parent: Node, state: Dictionary) -> Ragdoll:
 			b.linear_velocity = Vector3.ZERO
 			b.angular_velocity = Vector3.ZERO
 			b.reset_physics_interpolation()
+	if r.flesh and not (state.get("vox", {}) as Dictionary).is_empty():
+		r.flesh.restore(state["vox"])
 	r.settle_now()
 	r._wounds_dirty = true
 	for v in r.visuals:
@@ -1048,6 +1074,8 @@ func _destroy_quietly(seg: String) -> void:
 	b.collision_layer = 0
 	b.collision_mask = 0
 	b.freeze = true
+	if flesh and flesh.mis.has(seg):
+		(flesh.mis[seg] as Node3D).visible = false
 
 
 ## Freeze a corpse where it lies right now (a rewind does this to every corpse:
@@ -1103,8 +1131,8 @@ func wound_arrays(space: Transform3D) -> Array:
 
 
 func make_still() -> bool:
-	if still_view or not frozen or is_alive():
-		return false
+	if still_view or not frozen or is_alive() or flesh:
+		return false  # voxel people: frozen block meshes are already cheap
 	# In the skeleton's space: the wound shader places wounds in model space.
 	var space: Transform3D = (visuals[0]["skeleton"] as Node3D).global_transform
 	var mi := CorpseKeeper.posed_mesh(self, space, false)
@@ -1255,6 +1283,8 @@ func burst_segment(seg: String, point: Vector3, dir: Vector3, energy: float) -> 
 	for n in plan.order:
 		if n != seg and (plan.parent_of(n) == seg or plan.parent_of(seg) == n):
 			add_wound(n, global_transform * _joint_pos(n if plan.parent_of(n) == seg else seg), Vector3.ZERO, r, TEAR)
+	if flesh:
+		flesh.burst(seg, dir, energy)
 	if seg == "head" or seg.begins_with("torso"):
 		kill()
 	burst.emit(seg, at if point == Vector3.ZERO else point, dir, energy)
@@ -1266,6 +1296,8 @@ func add_wound(seg: String, point: Vector3, dir: Vector3, radius: float, kind: i
 	if not bodies.has(seg):
 		return
 	unmerge()
+	if flesh and GameSettings.gore != GameSettings.GORE_OFF:
+		flesh.carve(seg, point, dir, radius)
 	var inv := (bodies[seg] as Node3D).global_transform.affine_inverse()
 	if not wounds.has(seg):
 		wounds[seg] = []
@@ -1499,6 +1531,9 @@ func _process(_delta: float) -> void:
 
 
 func _prof_process(_delta: float) -> void:
+	if flesh:
+		flesh.step()
+		return
 	var moving := not frozen or _wounds_dirty
 	# Animation LOD: a far body's skeleton follows only when its pose changed.
 	if moving and lod_every > 1 and kinematic and not _wounds_dirty and not _vis_dirty:

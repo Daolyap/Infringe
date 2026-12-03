@@ -9,7 +9,7 @@ uniform sampler2D screen : source_color, filter_linear, repeat_disable;
 uniform vec3 tint : source_color = vec3(0.35, 0.95, 0.8);
 uniform float open = 1.0;
 uniform float lines = 400.0;
-uniform float split = 0.0011;
+uniform float split = 0.0005;
 
 float hash(float p) { return fract(sin(p * 91.3) * 43758.5453); }
 
@@ -29,7 +29,7 @@ void fragment() {
 	float r = texture(screen, s + vec2(split, 0.0)).r;
 	float b = texture(screen, s - vec2(split, 0.0)).b;
 	c.rgb = vec3(r, c.g, b);
-	float scan = 0.84 + 0.16 * sin(s.y * lines * 6.2832);
+	float scan = 0.92 + 0.08 * sin(s.y * lines * 6.2832);
 	float flick = 0.95 + 0.05 * hash(tick);
 	// A sweep of brighter light climbing the pane.
 	float sweep = smoothstep(0.08, 0.0, abs(fract(s.y + TIME * 0.12) - 0.5)) * 0.12;
@@ -38,7 +38,7 @@ void fragment() {
 	float glow = (1.0 - smoothstep(0.0, 0.05, dist)) * 0.18;
 	// Unfolding: the seam is white-hot while it opens.
 	float seam = (1.0 - o) * (1.0 - smoothstep(0.0, 0.01, abs(abs(uv.y - 0.5) - half_h)));
-	vec3 col = c.rgb * (1.2 + sweep) * scan * flick;
+	vec3 col = c.rgb * (1.55 + sweep) * scan * flick;
 	ALBEDO = col + tint * (frame * 0.9 + glow + 0.03) + vec3(seam * 2.0);
-	ALPHA = clamp(max(0.62 + 0.38 * c.a, 0.1 + glow + frame * 0.8 + seam), 0.0, 1.0);
+	ALPHA = clamp(max(0.84 + 0.16 * c.a, 0.1 + glow + frame * 0.8 + seam), 0.0, 1.0);
 }
