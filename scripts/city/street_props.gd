@@ -20,6 +20,10 @@ static var _water: StandardMaterial3D
 ## While building: subtracted from collider positions (debris builds around
 ## its own origin), and the item key colliders are tagged with.
 static var _off := Vector3.ZERO
+## SurfaceTools whose boxes are collected as instances (build() only; the
+## same helpers build interiors and debris as plain meshes).
+static var _sinks: Dictionary = {}
+static var _cube: BoxMesh
 static var _item := ""
 ## Debris mass by type (kg); a type missing here doesn't break.
 const MASS := {"tree": 350.0, "bench": 60.0, "bin": 25.0, "hydrant": 90.0, "shelter": 180.0, "light": 120.0,
@@ -96,14 +100,21 @@ static func build(parent: Node3D, spec: Dictionary) -> MeshInstance3D:
 	var body := PropBody.new()
 	body.name = "PropBody"
 	body.chunk = parent
-	parent.add_child(body)
+	# Filled off the tree, added once: shapes added one by one to a body in
+	# the world rebuild its compound shape every time (most of a block build).
 	var broken: Dictionary = spec.get("broken", {})
 	_off = Vector3.ZERO
 	var trees: Array = spec["trees"]
+	_sinks[st] = []
+	var _pt := Prof.t0()
 	for i in trees.size():
 		_item = "t%d" % i
 		if not broken.has(_item):
 			_tree(st, body, trees[i])
+		if parent is CityChunk and i % 8 == 7:
+			await (parent as CityChunk).pause()
+			_off = Vector3.ZERO
+	Prof.add("props.trees", _pt)
 	var props: Array = spec["props"]
 	for i in props.size():
 		var p: Dictionary = props[i]
@@ -118,9 +129,17 @@ static func build(parent: Node3D, spec: Dictionary) -> MeshInstance3D:
 			any_water = true
 		else:
 			_prop(st, body, p)
+		if parent is CityChunk and i % 8 == 7:
+			await (parent as CityChunk).pause()
+			_off = Vector3.ZERO
+	parent.add_child(body)
+	var boxes: Array = _sinks[st]
+	_sinks.erase(st)
 	var mesh := ArrayMesh.new()
+	var _pn := Prof.t0()
 	st.generate_normals()
 	st.commit(mesh)
+	Prof.add("props.commit", _pn)
 	if any_water:
 		water.generate_normals()
 		water.commit(mesh)
@@ -134,6 +153,25 @@ static func build(parent: Node3D, spec: Dictionary) -> MeshInstance3D:
 		mi.set_surface_override_material(n - 1, mats[1])
 	mi.visibility_range_end = 320.0
 	parent.add_child(mi)
+	if not boxes.is_empty():
+		# Boxes are most of the furniture: one unit cube instanced, one call
+		# a box instead of 36 SurfaceTool vertices.
+		if _cube == null:
+			_cube = BoxMesh.new()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = _cube
+		mm.instance_count = boxes.size()
+		for i in boxes.size():
+			mm.set_instance_transform(i, boxes[i][0])
+			mm.set_instance_color(i, boxes[i][1])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Boxes"
+		mmi.multimesh = mm
+		mmi.material_override = mats[0]
+		mmi.visibility_range_end = 320.0
+		mi.add_child(mmi)
 	return mi
 
 
@@ -622,6 +660,10 @@ static func _box(st: SurfaceTool, c: Vector3, size: Vector3, yaw: float, col: Co
 
 ## A box with any orientation (deckchair canvas, hut roofs, sagging wires).
 static func _obox(st: SurfaceTool, c: Vector3, size: Vector3, b: Basis, col: Color) -> void:
+	if _sinks.has(st):
+		# A block's prop build: an instance of the unit cube (build()).
+		(_sinks[st] as Array).append([Transform3D(b.scaled_local(size), c), col])
+		return
 	var h := size * 0.5
 	for axis in 3:
 		for sgn: float in [-1.0, 1.0]:

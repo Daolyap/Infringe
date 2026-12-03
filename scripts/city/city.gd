@@ -17,6 +17,8 @@ var _last_block := Vector2i(999999, 999999)
 var _last_district := ""
 var chunks: Dictionary = {}  # Vector2i -> CityChunk
 var _queue: Array[Vector2i] = []
+## The block being built in stages (CityChunk.build with a budget).
+var _staged: CityChunk
 var _facade: ShaderMaterial
 var _street: ShaderMaterial
 var _t := 0.0
@@ -181,11 +183,19 @@ func _prof_process(dt: float) -> void:
 	if not chunks.has(here) and not reserved(here):
 		_build(here)
 		_queue.erase(here)
-	# Time-sliced: one block per frame.
-	if not _queue.is_empty():
+	elif chunks.has(here) and not (chunks[here] as CityChunk).built:
+		(chunks[here] as CityChunk).finish()
+	# Time-sliced: one block at a time, built in stages within
+	# `city.build_ms` a frame.
+	if is_instance_valid(_staged) and not _staged.built:
+		_staged.step.emit()
+		return
+	_staged = null
+	while not _queue.is_empty():
 		var c: Vector2i = _queue.pop_front()
 		if not chunks.has(c):
-			_build(c)
+			_staged = _build(c, Tuning.number("city.build_ms", 4.0))
+			break
 
 
 ## A title card when you walk (or fly) into a new district.
@@ -227,20 +237,25 @@ func _plan() -> void:
 			chunks.erase(c)
 
 
-func _build(c: Vector2i) -> void:
+func _build(c: Vector2i, budget_ms := 0.0) -> CityChunk:
 	var ch := CityChunk.new()
 	ch.name = "Block_%d_%d" % [c.x, c.y]
+	var _pg := Prof.t0()
 	ch.spec = gen.chunk(c.x, c.y)
+	Prof.add("city.gen", _pg)
 	ch.street_mat = _street
 	ch.facade_mat = _facade
 	ch.memory = memory.get(c, {})
 	add_child(ch)
-	ch.build()
 	chunks[c] = ch
+	ch.build(budget_ms)
+	return ch
 
 
 ## Build everything in range now (tests, and the first frame you arrive).
 func build_all_now() -> void:
+	if is_instance_valid(_staged):
+		_staged.finish()
 	_plan()
 	while not _queue.is_empty():
 		var c: Vector2i = _queue.pop_front()
@@ -304,6 +319,8 @@ func _spawn_spot(eye: Vector3) -> Vector3:
 	var near := Tuning.number("city.people_near_m", 60.0)
 	var cands: Array[Vector3] = []
 	for c: Vector2i in chunks:
+		if not (chunks[c] as CityChunk).built:
+			continue  # its props have no colliders yet
 		for s: Vector3 in (chunks[c] as CityChunk).spec["spawns"]:
 			var d := s.distance_to(Vector3(eye.x, 0, eye.z))
 			if d > 6.0 and d < near:

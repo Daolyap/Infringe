@@ -22,7 +22,21 @@ var doors: Array[Vector3] = []
 static var _car_mats: Array[StandardMaterial3D] = []
 
 
-func build() -> void:
+## City emits this each frame for the block it is building in stages.
+signal step
+## Done building (people spawn only on finished blocks).
+var built := false
+var _budget_ms := 0.0
+var _since := 0
+
+
+## Builds the block. `budget_ms` > 0 spreads it over frames: it pauses at
+## the next checkpoint once that much time has gone in a frame and goes on
+## when City emits `step` (a block built at once made a 30-60 ms frame here).
+## 0 builds it all now (the block under you, tests, boot).
+func build(budget_ms := 0.0) -> void:
+	_budget_ms = budget_ms
+	_since = Time.get_ticks_usec()
 	var o: Vector3 = spec["origin"]
 	position = Vector3.ZERO
 	var ground := StaticBody3D.new()
@@ -44,6 +58,7 @@ func build() -> void:
 			lot_slab.material_override = _grass()
 	if memory.has("broken"):
 		spec["broken"] = (memory["broken"] as Dictionary).duplicate()
+	var _pb := Prof.t0()
 	var ruined: Dictionary = memory.get("ruined", {})
 	var bl: Array = spec["buildings"]
 	for bi in bl.size():
@@ -62,6 +77,7 @@ func build() -> void:
 		cb.global_position = (b["pos"] as Vector3) + Vector3(0, 0.15, 0)
 		cb.make_trim()
 		buildings.append(cb)
+		await pause()
 		if b.has("shops") and b.has("front"):
 			var front: Vector3 = b["front"]
 			var sz: Vector3 = b["size"]
@@ -71,13 +87,40 @@ func build() -> void:
 				if str(sh.get("type", "")) == "tolet":
 					continue
 				doors.append((b["pos"] as Vector3) + front * (half + 0.5) + t * float(sh["off"]) + Vector3(0, 0.16, 0))
+	Prof.add("city.buildings", _pb)
 	_coast(ground, o)
+	await pause()
+	var _pt := Prof.t0()
 	rebuild_trim()
+	Prof.add("city.trim", _pt)
+	await pause()
 	_lamps(spec["lamps"])
-	_props = StreetProps.build(self, spec)
+	var _pp := Prof.t0()
+	_props = await StreetProps.build(self, spec)
+	Prof.add("city.props", _pp)
 	_steam()
+	var _pc := Prof.t0()
 	for car: Dictionary in spec["cars"]:
 		_car(car["pos"], car["yaw"])
+	Prof.add("city.cars", _pc)
+	built = true
+	_budget_ms = 0.0  # later rebuilds (rebuild_props) run at once
+
+
+## The rest of a staged build, now.
+func finish() -> void:
+	_budget_ms = 0.0
+	if not built:
+		step.emit()  # resumes the paused build, which now runs to the end
+
+
+## A checkpoint in a staged build: waits for the next `step` once this
+## frame's budget is spent (returns at once when building all now).
+func pause() -> void:
+	if _budget_ms <= 0.0 or (Time.get_ticks_usec() - _since) < _budget_ms * 1000.0:
+		return
+	await step
+	_since = Time.get_ticks_usec()
 
 
 static var _steam_pm: ParticleProcessMaterial
@@ -147,7 +190,7 @@ func rebuild_props() -> void:
 	if old:
 		old.name = "PropBodyOld"
 		old.queue_free()
-	_props = StreetProps.build(self, spec)
+	_props = await StreetProps.build(self, spec)
 
 
 ## What this block should remember if it streams out now.
@@ -215,42 +258,89 @@ func rebuild_trim() -> void:
 		_trim_mat = StandardMaterial3D.new()
 		_trim_mat.vertex_color_use_as_albedo = true
 		_trim_mat.roughness = 0.88
+	# Plain boxes (most of the trim) are instances of one unit cube: one call
+	# a box instead of 36 SurfaceTool vertices (a block's trim cost ~8 ms
+	# here). Roofs and signs stay in a mesh.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var gst := SurfaceTool.new()
-	gst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var sst := SurfaceTool.new()
 	sst.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var any := false
-	var any_glow := false
+	var plain: Array = []
+	var glow: Array = []
+	var rest: Array = []
+	var any_roof := false
 	var any_sign := false
 	for cb in buildings:
 		if is_instance_valid(cb) and not cb.trim.is_empty():
-			BuildingTrim.emit(st, cb.trim, Vector3.ZERO, gst, sst)
-			any = true
 			for b: Dictionary in cb.trim:
-				if bool(b.get("glow", false)):
-					any_glow = true
 				if b.has("sign"):
+					rest.append(b)
 					any_sign = true
+				elif b.has("roof"):
+					rest.append(b)
+					any_roof = true
+				elif bool(b.get("glow", false)):
+					glow.append(b)
+				else:
+					plain.append(b)
 	if _trim == null:
 		_trim = MeshInstance3D.new()
 		_trim.name = "Trim"
 		_trim.visibility_range_end = 320.0
 		add_child(_trim)
-	if not any:
+		_trim_boxes = _box_layer("TrimBoxes", _trim_mat)
+		_trim_glow = _box_layer("TrimGlow", glow_material())
+	_fill_boxes(_trim_boxes, plain, true)
+	_fill_boxes(_trim_glow, glow, false)
+	if rest.is_empty():
 		_trim.mesh = null
 		return
-	# Surface 0 the trim, surface 1 the lit parts (neon, billboards).
-	var mesh := st.commit()
-	mesh.surface_set_material(0, _trim_mat)
-	if any_glow:
-		gst.commit(mesh)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, glow_material())
+	BuildingTrim.emit(st, rest, Vector3.ZERO, null, sst)
+	var mesh := ArrayMesh.new()
+	if any_roof:
+		st.commit(mesh)
+		mesh.surface_set_material(0, _trim_mat)
 	if any_sign:
 		sst.commit(mesh)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, sign_material())
 	_trim.mesh = mesh
+
+
+var _trim_boxes: MultiMeshInstance3D
+var _trim_glow: MultiMeshInstance3D
+static var _unit_cube: BoxMesh
+
+
+func _box_layer(nm: String, mat: Material) -> MultiMeshInstance3D:
+	if _unit_cube == null:
+		_unit_cube = BoxMesh.new()
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = nm
+	mmi.material_override = mat
+	mmi.visibility_range_end = 320.0
+	add_child(mmi)
+	return mmi
+
+
+## Trim boxes {c, s, col} as unit-cube instances (instance colour is the
+## vertex COLOR the materials read; `opaque` forces alpha 1 as before).
+func _fill_boxes(mmi: MultiMeshInstance3D, list: Array, opaque: bool) -> void:
+	if list.is_empty():
+		mmi.multimesh = null
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _unit_cube
+	mm.instance_count = list.size()
+	for i in list.size():
+		var b: Dictionary = list[i]
+		var col: Color = b["col"]
+		if opaque:
+			col.a = 1.0
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(b["s"]), b["c"] - position))
+		mm.set_instance_color(i, col)
+	mmi.multimesh = mm
 
 
 static var _sign_mat: ShaderMaterial
@@ -594,7 +684,6 @@ func _lamps(points: Array) -> void:
 	mm.mesh = _lamp_mesh
 	mm.instance_count = points.size()
 	var body := StaticBody3D.new()
-	add_child(body)
 	for i in points.size():
 		var p: Vector3 = points[i]
 		mm.set_instance_transform(i, Transform3D(Basis(), p + Vector3(0, 3.15, 0)))
@@ -603,8 +692,9 @@ func _lamps(points: Array) -> void:
 		sh.radius = 0.1
 		sh.height = 6.0
 		cs.shape = sh
+		cs.position = p + Vector3(0, 3.15, 0) - position  # the block sits at the origin
 		body.add_child(cs)
-		cs.global_position = p + Vector3(0, 3.15, 0)
+	add_child(body)  # filled first: shapes added in the world rebuild the body each time
 	mmi.multimesh = mm
 	mmi.visibility_range_end = 220.0
 	add_child(mmi)
@@ -612,8 +702,10 @@ func _lamps(points: Array) -> void:
 
 func _car(p: Vector3, yaw: float) -> void:
 	var car := make_car(absi(hash(p)))
+	# Placed before add_child (frozen kinematic: moved after, Jolt sweeps it
+	# from the origin). The block sits at the origin.
+	car.transform = Transform3D(Basis(Vector3.UP, yaw), p - position)
 	add_child(car)
-	car.global_transform = Transform3D(Basis(Vector3.UP, yaw), p)
 
 
 ## A placeholder car (1,400 kg, body + cabin boxes), frozen static. Shared by

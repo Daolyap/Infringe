@@ -18,6 +18,11 @@ const MEASURE_S := 15.0
 var main: Main
 var _lines: PackedStringArray = []
 var _frames: PackedFloat32Array = []
+var _tick0 := 0
+## Hitches: frames over HITCH_MS with the systems that ran long in them.
+const HITCH_MS := 33.0
+var _hitches: Array[String] = []
+var _prev: Dictionary = {}
 var _cpu := 0.0
 var _gpu := 0.0
 var _n := 0
@@ -38,7 +43,29 @@ func _process(_dt: float) -> void:
 		_cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp)
 		_gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 		_n += 1
+		var ms := (now - _last) / 1000.0
+		if ms > HITCH_MS and _hitches.size() < 12:
+			_hitches.append(_hitch(ms))
+	if _recording:
+		_prev = Prof.totals.duplicate()
 	_last = now
+
+
+## What ran long in a slow frame (Prof's growth since the last frame); the
+## remainder is engine work (physics solver, node and render CPU).
+func _hitch(ms: float) -> String:
+	var grew: Array = []
+	var scripted := 0.0
+	for k: String in Prof.totals:
+		var d := (float(Prof.totals[k]) - float(_prev.get(k, 0.0))) / 1000.0
+		scripted += d
+		if d >= 1.0:
+			grew.append([k, d])
+	grew.sort_custom(func(a: Array, b: Array) -> bool: return float(a[1]) > float(b[1]))
+	var parts := PackedStringArray()
+	for g: Array in grew.slice(0, 4):
+		parts.append("%s %.0f" % [g[0], g[1]])
+	return "%.0f ms: %s; engine/other %.0f" % [ms, ", ".join(parts) if not parts.is_empty() else "no script", maxf(ms - scripted, 0.0)]
 
 
 func _wait(s: float) -> void:
@@ -144,6 +171,9 @@ func _start() -> void:
 	_cpu = 0.0
 	_gpu = 0.0
 	_n = 0
+	_hitches.clear()
+	_prev = {}
+	_tick0 = Engine.get_physics_frames()
 	Prof.enabled = true
 	Prof.reset()
 
@@ -184,5 +214,13 @@ func _report(label: String) -> void:
 		str(c.get("draw_calls", "?")), str(c.get("shadow_draw_calls", "?")), str(c.get("objects", "?")),
 		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), get_tree().get_nodes_in_group("ragdolls").size(),
 		_active()])
-	_lines.append("scripts (Prof, ms/frame): " + Prof.report(n))
+	# Per physics tick, not per frame: a slow frame runs several ticks (the
+	# cloud ran ~8 a frame), a fast one sometimes none.
+	var ticks := maxi(Engine.get_physics_frames() - _tick0, 1)
+	_lines.append("physics ticks %d (%.2f a frame)" % [ticks, float(ticks) / n])
+	_lines.append("scripts (Prof, ms per tick; render-side ones ride ticks too): " + Prof.report(ticks))
+	if not _hitches.is_empty():
+		_lines.append("hitches (> %d ms; script ms by system, rest engine):" % int(HITCH_MS))
+		for h in _hitches:
+			_lines.append("  " + h)
 	Prof.enabled = false
