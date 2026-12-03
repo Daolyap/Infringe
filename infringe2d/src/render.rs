@@ -415,6 +415,96 @@ pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [
     }
 }
 
+/// A rival: taller in the shoulders, a suit (Paragon white and gold with a
+/// cape, Carrion red-black and gaunt), a glow when it tells, a flicker when
+/// open, on its knees when broken, upside down when held overhead.
+pub fn draw_rival(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f32) {
+    use crate::sim::rival::{Mode, RKind};
+    let Some(r) = &g.rival else { return };
+    if r.mode == Mode::Dead {
+        return;
+    }
+    let p = &r.body;
+    let f = p.facing;
+    let (suit, trim, skin, cape) = match r.kind {
+        RKind::Paragon => ([224, 220, 208], [200, 164, 56], [220, 186, 160], Some([40, 60, 130])),
+        RKind::Carrion => ([74, 18, 24], [26, 24, 28], [150, 140, 136], None),
+    };
+    // Upside down when held over someone's head in a takedown.
+    let flip = r.mode == Mode::Held && g.clash.as_ref().map(|c| !matches!(c.phase, crate::sim::clash::Phase::Strike | crate::sim::clash::Phase::Lift | crate::sim::clash::Phase::Drive)).unwrap_or(false);
+    let kneel = if r.mode == Mode::Broken { 12.0 } else { 0.0 };
+    let (fx, fy) = (p.x, p.y);
+    let at = |dx: f32, dy: f32| -> (f32, f32) {
+        if flip {
+            (fx + dx, fy - 48.0 - dy)
+        } else {
+            (fx + dx, fy + dy + if dy < -20.0 { kneel } else { kneel * 0.5 })
+        }
+    };
+    let rr = |out: &mut [u8], a: (f32, f32), b: (f32, f32), c: [u8; 3]| {
+        let (x0, x1) = (a.0.min(b.0), a.0.max(b.0));
+        let (y0, y1) = (a.1.min(b.1), a.1.max(b.1));
+        rect(out, view, x0 as i32, y0 as i32, x1 as i32, y1 as i32, c);
+    };
+    let open_flash = r.is_open() && ((t * 14.0) as i32) % 2 == 0;
+    let tell = r.tell();
+    let mut suit_c = suit;
+    if open_flash {
+        suit_c = [255, 255, 255];
+    }
+    // Cape behind.
+    if let Some(c) = cape {
+        let sway = (t * 4.0).sin() * 2.0 - p.vx.signum() * 4.0;
+        rr(out, at(-f * 6.0 + sway, -40.0), at(-f * 2.0, -10.0), c);
+    }
+    // Legs (bent when kneeling).
+    let stride = if p.on_ground && p.vx.abs() > 20.0 { (t * 11.0).sin() * 7.0 } else { 2.0 };
+    let hip = at(0.0, -24.0);
+    limb(out, view, hip, at(stride, -1.0), 3, trim);
+    limb(out, view, hip, at(-stride, -1.0), 3, shade(trim, 0.7));
+    // Torso, broad shoulders.
+    rr(out, at(-7.0, -42.0), at(7.0, -16.0), suit_c);
+    rr(out, at(-9.0, -42.0), at(9.0, -37.0), trim);
+    rr(out, at(-2.0, -36.0), at(2.0, -30.0), trim);
+    // Head.
+    let hx = f * 1.0;
+    rr(out, at(hx - 4.0, -51.0), at(hx + 4.0, -42.0), skin);
+    match r.kind {
+        RKind::Paragon => rr(out, at(hx - 4.0, -52.0), at(hx + 4.0, -49.0), [210, 180, 90]),
+        RKind::Carrion => rr(out, at(hx - 4.0, -47.0), at(hx + 4.0, -45.0), [40, 10, 12]),
+    }
+    let eye = if tell > 0.0 { [255, (200.0 - tell * 150.0) as u8, 40] } else if r.kind == RKind::Carrion { [255, 60, 50] } else { [140, 200, 255] };
+    let e = at(if f > 0.0 { hx + 1.0 } else { hx - 3.0 }, -48.0);
+    rect(out, view, e.0 as i32, e.1 as i32, e.0 as i32 + 2, e.1 as i32 + 1, eye);
+    // Arms: out when striking, up when throwing or carrying.
+    let sh = at(0.0, -38.0);
+    let hand = match r.mode {
+        Mode::Tell(crate::sim::rival::Attack::Throw) | Mode::Carry => at(f * 10.0, -56.0),
+        Mode::Strike(_) => at(f * 18.0, -34.0),
+        Mode::Tell(_) => at(-f * 8.0, -30.0),
+        _ => at(f * 4.0, -24.0),
+    };
+    limb(out, view, sh, hand, 3, suit_c);
+    rect(out, view, hand.0 as i32 - 2, hand.1 as i32 - 2, hand.0 as i32 + 3, hand.1 as i32 + 3, trim);
+    // The tell: an orange halo that tightens.
+    if tell > 0.0 {
+        let (cx, cy) = at(0.0, -28.0);
+        let rad = 34.0 - tell * 14.0;
+        for k in 0..64 {
+            let a = k as f32 / 64.0 * 6.283 + t * 2.0;
+            blend(out, view, (cx + a.cos() * rad) as i32, (cy + a.sin() * rad * 1.3) as i32, [255, 150, 40], 0.4 + tell * 0.5);
+        }
+    }
+    // Where the leap comes down.
+    if let (Some((x, y)), Mode::Tell(crate::sim::rival::Attack::Leap) | Mode::Strike(crate::sim::rival::Attack::Leap)) = (r.ring, r.mode) {
+        let pulse = 0.5 + 0.5 * (t * 12.0).sin();
+        for dx in -40..=40 {
+            let edge = (dx as f32).abs() > 34.0;
+            blend(out, view, x as i32 + dx, y as i32 - 1, [255, 40, 30], if edge { 0.8 } else { 0.15 + 0.2 * pulse });
+        }
+    }
+}
+
 /// Powers' marks on a body: frost, char, radiation sickness, poison, shock.
 fn afflicted(c: [u8; 3], p: &crate::sim::people::Person, bone: usize) -> [u8; 3] {
     let mut f = [c[0] as f32, c[1] as f32, c[2] as f32];

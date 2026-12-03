@@ -5,7 +5,7 @@
 //! `--capture <scenario> <ticks> <out.png>` runs a shot scenario in the real
 //! window (HUD and all) and saves the screen (for checks under xvfb).
 
-use crate::render::{draw_people, draw_player, draw_powers, draw_tracers, draw_vehicles, render, View};
+use crate::render::{draw_people, draw_player, draw_powers, draw_rival, draw_tracers, draw_vehicles, render, View};
 use crate::sim::game::Game;
 use crate::sim::player::{Event, Input};
 use crate::sim::profile::Profile;
@@ -77,10 +77,12 @@ const CONTROLS: &[(&str, &str)] = &[
     ("1 - 0", "powers: strength, telekinesis, the beam, heat vision, frost, lightning, pyre, thrall, radiance, miasma"),
     ("RMB", "telekinesis: squeeze what you hold"),
     ("T", "time bend: the world crawls, you don't"),
+    ("E", "on an OPEN rival: takedown  ·  on an officer: finish  ·  carried: mash"),
     ("Z", "slow motion"),
     ("ESC", "this menu"),
     ("F3", "numbers"),
     ("F / G / B", "dev: fire, blast, blood at the cursor  ·  R: a new street"),
+    ("N / M", "dev: send a rival  ·  make it throw its next attack"),
 ];
 
 pub async fn run() {
@@ -124,6 +126,7 @@ pub async fn run() {
     let mut save_t = 0.0f32;
     let mut tick = 0u32;
     let mut frames = 0u32;
+    let mut dev_attack = 0usize;
     loop {
         let frame = if scripted.is_some() { DT } else { get_frame_time().min(0.1) };
         time += frame;
@@ -160,7 +163,7 @@ pub async fn run() {
             bend: !paused && is_key_pressed(KeyCode::T),
         };
         if let Some((name, _)) = &scripted {
-            inp = crate::shots::script(name, tick as f32 / 60.0);
+            inp = crate::shots::drive(name, tick as f32 / 60.0, &g.g);
         }
         if !paused {
             if is_key_pressed(KeyCode::Z) {
@@ -180,6 +183,17 @@ pub async fn run() {
                 g.g.bodies.check(mwx as i32 - 60, mwy as i32 - 60, mwx as i32 + 60, mwy as i32 + 60);
                 g.shake = 6.0;
             }
+            // Dev: N sends a rival, M makes it throw its next attack.
+            if is_key_pressed(KeyCode::N) {
+                g.g.spawn_rival(None);
+            }
+            if is_key_pressed(KeyCode::M) {
+                use crate::sim::rival::Attack::*;
+                let all = [Combo, Haymaker, Dash, Leap, Throw, Grab];
+                dev_attack = (dev_attack + 1) % all.len();
+                g.g.force_attack(all[dev_attack]);
+                g.g.wanted.notes.push(format!("{:?}", all[dev_attack]).to_uppercase());
+            }
             if is_key_pressed(KeyCode::B) {
                 g.g.world.blood_spray(mwx, mwy, 0.0, -120.0, 200, 160.0);
             }
@@ -190,7 +204,7 @@ pub async fn run() {
                 // Time bend: the world crawls while you keep your speed
                 // (the game gives you extra turns per world tick).
                 let bend = if g.g.powers.bend { 1.0 / crate::sim::powers::BEND_K as f32 } else { 1.0 };
-                acc += frame * if slow { 0.3 } else { 1.0 } * bend;
+                acc += frame * if slow { 0.3 } else { 1.0 } * bend * g.g.slow_k();
             }
         }
         let t0 = std::time::Instant::now();
@@ -237,6 +251,7 @@ pub async fn run() {
         render(&g.g.world, &view, g.g.street.ground, &mut buf);
         draw_people(&g.g.people, &view, &mut buf);
         draw_vehicles(&g.g.vehicles, &view, &mut buf, time);
+        draw_rival(&g.g, &view, &mut buf, time);
         draw_player(&g.g.player, &view, &mut buf, time);
         draw_tracers(&g.g.tracers, &view, &mut buf);
         draw_powers(&g.g, &view, &mut buf, time);

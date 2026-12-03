@@ -7,7 +7,7 @@ use rapier2d::prelude::RigidBodyHandle;
 use super::people::{Happened, People, State};
 use super::player::{Event, Input, Player, H, W};
 use super::rng::Rng;
-use super::world::World;
+use super::world::{World, DT as DT_};
 use super::worldgen::{street, Street, Style, STOREY};
 
 pub struct Game {
@@ -36,6 +36,15 @@ pub struct Game {
     pub police_vehicles: u32,
     pub handler: super::handler::Handler,
     pub powers: super::powers::Powers,
+    pub rival: Option<super::rival::Rival>,
+    /// Rival kinds absorbed (each comes back a tier higher).
+    pub rivals_beaten: Vec<String>,
+    pub(crate) rival_timer: f32,
+    /// Seconds you've been knocked flying (walls you go through hurt).
+    pub(crate) knock_t: f32,
+    pub clash: Option<super::clash::Clash>,
+    pub(crate) clash_done: bool,
+    pub(crate) last_use: bool,
     last_stars: u32,
     last_grab: bool,
     last_punch: bool,
@@ -71,6 +80,15 @@ pub enum Cue {
     Freeze { x: f32, y: f32 },
     Thrall { x: f32, y: f32 },
     Zap,
+    RivalArrives,
+    Tell { x: f32, y: f32 },
+    Open { x: f32, y: f32 },
+    Roar { x: f32, y: f32 },
+    Grabbed,
+    Absorb { x: f32, y: f32 },
+    Prompt,
+    QteOk,
+    QteFail,
 }
 
 pub const HAND_REACH: f32 = 26.0;
@@ -102,6 +120,13 @@ impl Game {
             police_vehicles: 0,
             handler: super::handler::Handler::new(seed),
             powers: super::powers::Powers::new(seed),
+            rival: None,
+            rivals_beaten: Vec::new(),
+            rival_timer: 0.0,
+            knock_t: 0.0,
+            clash: None,
+            clash_done: false,
+            last_use: false,
             last_stars: 0,
             last_grab: false,
             last_punch: false,
@@ -211,7 +236,7 @@ impl Game {
         }
     }
 
-    fn throw(&mut self) {
+    pub(crate) fn throw(&mut self) {
         let aim = self.player.aim;
         let (pvx, pvy) = (self.player.vx, self.player.vy);
         match self.held {
@@ -309,6 +334,19 @@ impl Game {
 
     /// Your part of a tick: move, strike, grab, use the power in hand.
     fn you_step(&mut self, inp: &Input) {
+        // A takedown in progress takes over your verbs.
+        if self.clash_step(inp) {
+            self.last_use = inp.use_;
+            let events = std::mem::take(&mut self.player.events);
+            for e in &events {
+                if let Event::Hurt(_) = e {
+                    self.cues.push(Cue::Hurt);
+                }
+            }
+            return;
+        }
+        self.rival_you_step(inp);
+        self.last_use = inp.use_;
         let strength = self.powers.current == super::powers::Power::Strength;
         if strength {
             self.grab_or_throw(inp);
@@ -335,6 +373,12 @@ impl Game {
             }
             match *e {
                 Event::Punch { x, y, energy, .. } => {
+                    if let Some(r) = &self.rival {
+                        let (rx, ry) = r.chest();
+                        if (rx - x).abs() < 20.0 && (ry - y).abs() < 30.0 {
+                            self.rival_take(energy, aim.0.signum());
+                        }
+                    }
                     self.hit_vehicle(x, y, 6.0, energy, (aim.0 * 700.0, aim.1 * 700.0 - 150.0));
                     let heavy = energy > 1000.0;
                     let r = if heavy { 20.0 } else { 11.0 };
@@ -350,12 +394,28 @@ impl Game {
                 }
                 Event::Ram { x, y, .. } => {
                     let v = (self.player.vx, self.player.vy);
+                    // Knocked through a wall: it hurts.
+                    if self.knock_t > 0.0 {
+                        self.player.take_damage(3.0);
+                        self.cues.push(Cue::Crash { x, y, big: true });
+                    }
+                    if let Some(r) = &self.rival {
+                        let (rx, ry) = r.chest();
+                        if (rx - x).abs() < 26.0 && (ry - y).abs() < 30.0 && self.knock_t <= 0.0 {
+                            self.rival_take(900.0, v.0.signum());
+                        }
+                    }
                     self.hit_vehicle(x, y, 10.0, 1200.0, (v.0, v.1 - 100.0));
                     self.people.hit(&mut self.world, x, y, 26.0, 900.0, (v.0 * 0.8, v.1 * 0.8 - 80.0));
                     self.people.alarm(x, y, 400.0);
                 }
                 Event::Slam { x, y, speed, .. } => {
                     let k = (speed / 900.0).clamp(0.4, 2.5);
+                    if let Some(r) = &self.rival {
+                        if (r.body.x - x).abs() < 70.0 * k && (r.body.y - y).abs() < 60.0 {
+                            self.rival_take(1400.0 * k, (r.body.x - x).signum());
+                        }
+                    }
                     let near: Vec<u32> = self.vehicles.cars.iter().filter(|c| (c.x - x).abs() < c.len * 0.5 + 40.0 * k).map(|c| c.id).collect();
                     for id in near {
                         let dir = self.vehicles.cars.iter().find(|c| c.id == id).map(|c| (c.x - x).signum()).unwrap_or(1.0);
@@ -404,6 +464,8 @@ impl Game {
 
     /// The world's part of a tick.
     fn world_step(&mut self) {
+        self.knock_t = (self.knock_t - DT_).max(0.0);
+        self.rival_step();
         self.afflictions();
         self.bend_step();
         self.people.step(&mut self.world, self.player.chest());

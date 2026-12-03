@@ -360,6 +360,24 @@ impl Person {
     }
 
     /// Dress for a role: uniforms, a gun.
+    /// A dead rival's body in its suit.
+    pub fn dress_rival(&mut self, kind: super::rival::RKind) {
+        match kind {
+            super::rival::RKind::Paragon => {
+                self.look.top = [226, 222, 210];
+                self.look.legs = [40, 58, 120];
+                self.look.shoes = [200, 166, 60];
+                self.look.hair = [210, 180, 90];
+            }
+            super::rival::RKind::Carrion => {
+                self.look.top = [70, 16, 22];
+                self.look.legs = [28, 26, 30];
+                self.look.shoes = [20, 20, 22];
+                self.look.bald = true;
+            }
+        }
+    }
+
     pub fn dress(&mut self, role: Role) {
         self.role = role;
         match role {

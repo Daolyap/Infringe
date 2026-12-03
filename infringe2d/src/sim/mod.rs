@@ -14,3 +14,5 @@ pub mod response;
 pub mod handler;
 pub mod profile;
 pub mod powers;
+pub mod rival;
+pub mod clash;

@@ -556,6 +556,14 @@ impl Game {
         'ray: for _ in 0..520 {
             x += dir.0;
             y += dir.1;
+            // A rival: its armour takes it.
+            if let Some(r) = &self.rival {
+                if r.mode != super::rival::Mode::Dead && (x - r.body.x).abs() < 7.0 && y > r.body.y - super::player::H as f32 && y < r.body.y {
+                    self.rival_take(2400.0 * DT, dir.0.signum());
+                    end = (x, y);
+                    break 'ray;
+                }
+            }
             // People first: the beam stops in whoever it crosses.
             for i in 0..self.people.list.len() {
                 let (mx, my) = self.people.list[i].centre();
@@ -785,6 +793,14 @@ impl Game {
             self.powers.chain = chain;
         }
         let mut pts = vec![hand];
+        // A rival near the cursor draws the bolt first.
+        if let Some(r) = &self.rival {
+            let (rx, ry) = r.chest();
+            if r.mode != super::rival::Mode::Dead && (rx - cur.0).abs() < 50.0 && (ry - cur.1).abs() < 50.0 {
+                self.rival_take(1800.0 * DT, (rx - hand.0).signum());
+                pts.push((rx, ry));
+            }
+        }
         let chain = self.powers.chain.clone();
         let mut rng = self.people.rng.clone();
         for id in &chain {
@@ -807,7 +823,7 @@ impl Game {
             pts.push(p.centre());
         }
         self.people.rng = rng;
-        if chain.is_empty() {
+        if chain.is_empty() && pts.len() == 1 {
             // Nobody: the bolt finds the nearest thing it hits.
             let dir = norm((cur.0 - hand.0, cur.1 - hand.1));
             let (mut x, mut y) = hand;

@@ -2,7 +2,7 @@
 //! game is checked by eye in the cloud. `infringe --shot <name> [--ticks N]
 //! [--out file.png] [--scale k] [--seed s]`.
 
-use crate::render::{draw_people, draw_player, draw_powers, draw_tracers, draw_vehicles, render, View};
+use crate::render::{draw_people, draw_player, draw_powers, draw_rival, draw_tracers, draw_vehicles, render, View};
 use crate::sim::game::Game;
 use crate::sim::player::{Input, Player};
 #[allow(unused_imports)]
@@ -95,6 +95,44 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             }
             s.scripted = true;
         }
+        n if n.starts_with("rival") || n.starts_with("clash") => {
+            // A duel on open pavement by the first building.
+            let (x, y) = s.g.street.start;
+            let x = x + 60.0;
+            s.g.player = Player::new(x, y);
+            s.g.vehicles.cars.retain(|c| (c.x - x).abs() > 600.0 || n == "rival_throw");
+            s.g.people.list.retain(|p| (p.x - x).abs() > 300.0);
+            let kind = if n.contains("carrion") { crate::sim::rival::RKind::Carrion } else { crate::sim::rival::RKind::Paragon };
+            s.g.spawn_rival(Some(kind));
+            let r = s.g.rival.as_mut().unwrap();
+            r.body = Player::new(x + 110.0, y);
+            r.body.t = crate::sim::rival::Rival::new(kind, 0, 0.0, 0.0, 1).body.t;
+            r.cd = 99.0;
+            use crate::sim::rival::Attack;
+            let a = if n.contains("grab") || n.contains("carry") { Some(Attack::Grab) } else if n.contains("leap") { Some(Attack::Leap) } else if n.contains("throw") { Some(Attack::Throw) } else if n.contains("haymaker") { Some(Attack::Haymaker) } else { None };
+            if let Some(a) = a {
+                s.g.force_attack(a);
+            }
+            if n == "rival_throw" {
+                // A parked car to throw, between it and you.
+                let id = s.g.vehicles.spawn(crate::sim::vehicles::VKind::Saloon, x + 200.0, y + 0.01, -1.0);
+                if let Some(c) = s.g.vehicles.cars.iter_mut().find(|c| c.id == id) {
+                    c.cruise = 0.0;
+                    c.speed = 0.0;
+                }
+            }
+            if n.starts_with("clash") {
+                let r = s.g.rival.as_mut().unwrap();
+                r.mode = crate::sim::rival::Mode::Open;
+                r.body.x = x + 24.0;
+            }
+            if n.ends_with("officer") {
+                s.g.rival = None;
+                let id = s.g.people.spawn(x + 16.0, y);
+                s.g.people.list.iter_mut().find(|p| p.id == id).unwrap().dress(crate::sim::people::Role::Police);
+            }
+            s.scripted = true;
+        }
         "police" | "heli" | "army" => {
             // Wanted: they know where you are.
             let y = s.g.street.ground as f32 - 0.01;
@@ -131,7 +169,7 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32, seed: u64) {
     let mut s = setup(name, seed);
     let t0 = std::time::Instant::now();
     for k in 0..ticks {
-        let inp = if s.scripted { script(name, k as f32 / 60.0) } else { Input::default() };
+        let inp = if s.scripted { drive(name, k as f32 / 60.0, &s.g) } else { Input::default() };
         s.g.step(&inp);
         if s.scripted {
             let p = &s.g.player;
@@ -147,6 +185,7 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32, seed: u64) {
     render(&s.g.world, &view, s.g.street.ground, &mut buf);
     draw_people(&s.g.people, &view, &mut buf);
     draw_vehicles(&s.g.vehicles, &view, &mut buf, ticks as f32 / 60.0);
+    draw_rival(&s.g, &view, &mut buf, ticks as f32 / 60.0);
     draw_player(&s.g.player, &view, &mut buf, ticks as f32 / 60.0);
     draw_tracers(&s.g.tracers, &view, &mut buf);
     draw_powers(&s.g, &view, &mut buf, ticks as f32 / 60.0);
@@ -174,6 +213,24 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32, seed: u64) {
 }
 
 /// Scripted input for the player shots, by time in seconds.
+/// The input for a scripted shot; takedown shots answer each prompt as it comes.
+pub fn drive(name: &str, t: f32, g: &Game) -> Input {
+    let mut i = script(name, t);
+    if name.starts_with("clash") {
+        let tick = (t * 60.0).round() as i32;
+        i.use_ = tick == 6;
+        if tick % 2 == 0 {
+            match g.clash.as_ref().and_then(|c| c.prompt) {
+                Some(crate::sim::clash::Key::Lmb) => i.punch = true,
+                Some(crate::sim::clash::Key::Space) => i.jump = true,
+                Some(crate::sim::clash::Key::Rmb) => i.grab = true,
+                None => {}
+            }
+        }
+    }
+    i
+}
+
 pub fn script(name: &str, t: f32) -> Input {
     let mut i = Input { aim: (1.0, 0.0), ..Default::default() };
     match name {

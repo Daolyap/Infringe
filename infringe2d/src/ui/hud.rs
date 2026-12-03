@@ -189,12 +189,75 @@ impl Hud {
             thorn_ring(mouse, 25.0 * k, 1.0 - pw.heat, if pw.locked { BLOOD } else { BILE }, t);
         }
 
+        self.rival_parts(g, f, t, sw, sh, k);
+
         // Down.
         if p.down {
             draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.1, 0.0, 0.0, 0.45));
             let s = "SIGNAL LOST";
             let w = width(&f.bold, s, 64.0 * k);
             decode(&f.bold, s, sw * 0.5 - w * 0.5, sh * 0.5, 64.0 * k, BONE, g.down_age());
+        }
+    }
+
+    /// The rival's bar, the takedown prompts, the mash bar, absorbing.
+    fn rival_parts(&mut self, g: &Game, f: &Fonts, t: f32, sw: f32, sh: f32, k: f32) {
+        use crate::sim::rival::{Mode, ABSORB_S, MASH_TO_ESCAPE};
+        if let Some(r) = &g.rival {
+            if r.mode != Mode::Dead {
+                // A bar of sinew across the top, its name, and what it's doing.
+                let bw = 520.0 * k;
+                let rect = Rect::new(sw * 0.5 - bw * 0.5, 74.0 * k, bw, 14.0 * k);
+                let col = if r.kind == crate::sim::rival::RKind::Paragon { mix(BONE, BILE, 0.2) } else { BLOOD };
+                sinew(rect, r.pool / r.max_pool, col, t, 4.0, 6);
+                let title = r.title();
+                let fs = 24.0 * k;
+                let w = width(&f.bold, &title, fs);
+                text(&f.bold, &title, sw * 0.5 - w * 0.5, rect.y - 8.0 * k, fs, BONE);
+                let state = match r.mode {
+                    Mode::Open | Mode::Stagger => Some(("OPEN", BILE)),
+                    Mode::Broken => Some(("BROKEN", BLOOD)),
+                    Mode::Tell(_) => Some(("!", Color::new(1.0, 0.6, 0.15, 1.0))),
+                    _ => None,
+                };
+                if let Some((s, c)) = state {
+                    if s != "OPEN" || ((t * 10.0) as i32) % 2 == 0 {
+                        let w = width(&f.bold, s, 22.0 * k);
+                        text(&f.bold, s, sw * 0.5 - w * 0.5, rect.y + 40.0 * k, 22.0 * k, c);
+                    }
+                }
+                if r.mode == Mode::Carry {
+                    // Mash E.
+                    let c = vec2(sw * 0.5, sh * 0.62);
+                    let left = r.mash as f32 / MASH_TO_ESCAPE as f32;
+                    pod(&f.bold, c, 34.0 * k + (t * 30.0).sin().abs() * 4.0 * k, "E", BILE, t, left, 1.0);
+                    let s = "BREAK FREE";
+                    let w = width(&f.bold, s, 22.0 * k);
+                    text(&f.bold, s, c.x - w * 0.5, c.y + 64.0 * k, 22.0 * k, BONE);
+                }
+            }
+            if r.corpse.is_some() {
+                let c = vec2(sw * 0.5, sh * 0.7);
+                pod(&f.bold, c, 26.0 * k, "E", BILE, t, r.absorb_t / ABSORB_S, if r.absorb_t > 0.0 { 1.0 } else { 0.0 });
+                let s = "HOLD: ABSORB";
+                let w = width(&f.semi, s, 20.0 * k);
+                text(&f.semi, s, c.x - w * 0.5, c.y + 52.0 * k, 20.0 * k, BONE);
+            }
+        }
+        // A takedown prompt: a big key, a ring closing on it.
+        if let Some(c) = &g.clash {
+            if let Some(key) = c.prompt {
+                let left = 1.0 - (c.t / crate::sim::clash::WINDOW).min(1.0);
+                let at = vec2(sw * 0.5, sh * 0.38);
+                draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.05, 0.0, 0.02, 0.25));
+                pod(&f.bold, at, 46.0 * k, key.label(), BILE, t, left, 1.0);
+                let w = width(&f.bold, c.label, 30.0 * k);
+                text(&f.bold, c.label, at.x - w * 0.5, at.y + 86.0 * k, 30.0 * k, BONE);
+            }
+        } else if let Some(h) = g.takedown_hint() {
+            let at = vec2(sw * 0.5 + 120.0 * k, sh * 0.55);
+            pod(&f.bold, at, 18.0 * k, "E", BILE, t, 0.0, 0.5);
+            text(&f.semi, h, at.x + 28.0 * k, at.y + 8.0 * k, 22.0 * k, BONE);
         }
     }
 
