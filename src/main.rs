@@ -14,5 +14,5 @@ fn main() {
         shots::run(&name, ticks, &out, scale, seed);
         return;
     }
-    println!("interactive front-end comes next; try --shot street");
+    macroquad::Window::from_config(infringe::app::conf(), infringe::app::run());
 }

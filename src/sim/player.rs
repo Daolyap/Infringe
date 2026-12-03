@@ -1,0 +1,425 @@
+//! You: a Jeimubian explorer in a borrowed body far stronger than it looks.
+//! A box that collides with the grid (solids and piled rubble), walks with
+//! step-up, jumps on press, flies (double-tap jump), punches where you aim
+//! (hold for a haymaker), slams down from the air (crater), and at speed
+//! smashes through whatever it hits instead of stopping.
+
+use super::material::{Kind, Mat};
+use super::world::{World, DT, GRAVITY};
+
+pub const W: i32 = 14;
+pub const H: i32 = 46;
+
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Input {
+    /// -1..1
+    pub move_x: f32,
+    /// -1..1 (up is -1), flight and climbing.
+    pub move_y: f32,
+    pub jump: bool,
+    pub down: bool,
+    pub punch: bool,
+    pub boost: bool,
+    /// Aim direction (any length) from the chest.
+    pub aim: (f32, f32),
+}
+
+#[derive(Clone, Debug)]
+pub struct Tuning {
+    pub walk: f32,
+    pub accel: f32,
+    pub jump: f32,
+    pub fly_accel: f32,
+    pub fly_top: f32,
+    pub boost_top: f32,
+    pub punch_j: f32,
+    pub haymaker_j: f32,
+    pub haymaker_s: f32,
+    pub ram_min: f32,
+    pub slam_speed: f32,
+}
+
+impl Default for Tuning {
+    fn default() -> Tuning {
+        Tuning {
+            walk: 190.0,       // 7.6 m/s
+            accel: 2400.0,
+            jump: 330.0,       // ~2.2 m hop
+            fly_accel: 1600.0,
+            fly_top: 520.0,    // 21 m/s
+            boost_top: 1100.0, // 44 m/s
+            punch_j: 260.0,
+            haymaker_j: 1600.0,
+            haymaker_s: 0.6,
+            ram_min: 420.0,
+            slam_speed: 900.0,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    Punch { x: f32, y: f32, energy: f32, broke: usize },
+    Ram { x: f32, y: f32, broke: usize },
+    Slam { x: f32, y: f32, speed: f32, broke: usize },
+    Fly(bool),
+}
+
+pub struct Player {
+    /// Feet centre (cells).
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub on_ground: bool,
+    pub flying: bool,
+    pub slamming: bool,
+    pub boosting: bool,
+    pub facing: f32,
+    pub aim: (f32, f32),
+    /// Seconds the punch has been held (haymaker charge).
+    pub charge: f32,
+    pub punch_t: f32,
+    pub t: Tuning,
+    last_jump: bool,
+    last_down: bool,
+    last_punch: bool,
+    jump_tap_t: f32,
+    pub events: Vec<Event>,
+}
+
+impl Player {
+    pub fn new(x: f32, y: f32) -> Player {
+        Player {
+            x,
+            y,
+            vx: 0.0,
+            vy: 0.0,
+            on_ground: false,
+            flying: false,
+            slamming: false,
+            boosting: false,
+            facing: 1.0,
+            aim: (1.0, 0.0),
+            charge: 0.0,
+            punch_t: 9.0,
+            t: Tuning::default(),
+            last_jump: false,
+            last_down: false,
+            last_punch: false,
+            jump_tap_t: 9.0,
+            events: Vec::new(),
+        }
+    }
+
+    pub fn chest(&self) -> (f32, f32) {
+        (self.x, self.y - H as f32 * 0.7)
+    }
+
+    fn blocks(m: Mat) -> bool {
+        matches!(m.kind(), Kind::Solid | Kind::Powder)
+    }
+
+    /// Is the box with feet at (x, y) overlapping anything solid?
+    fn hits(&self, w: &World, x: f32, y: f32) -> bool {
+        // At ram speed loose rubble doesn't stop you: you plough through it.
+        let fast = self.vx.abs().max(self.vy.abs()) > self.t.ram_min || (self.flying && self.boosting);
+        let x0 = (x - W as f32 * 0.5).floor() as i32;
+        let x1 = (x + W as f32 * 0.5).ceil() as i32;
+        let y0 = (y - H as f32).floor() as i32;
+        let y1 = y.ceil() as i32;
+        for yy in y0..y1 {
+            for xx in x0..x1 {
+                let m = w.get(xx, yy);
+                if Self::blocks(m) && !(fast && m.kind() == Kind::Powder) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    pub fn step(&mut self, w: &mut World, inp: &Input) {
+        self.events.clear();
+        let jump_pressed = inp.jump && !self.last_jump;
+        let down_pressed = inp.down && !self.last_down;
+        self.jump_tap_t += DT;
+        self.punch_t += DT;
+        let al = (inp.aim.0 * inp.aim.0 + inp.aim.1 * inp.aim.1).sqrt();
+        if al > 0.01 {
+            self.aim = (inp.aim.0 / al, inp.aim.1 / al);
+        }
+        if inp.move_x.abs() > 0.1 {
+            self.facing = inp.move_x.signum();
+        } else if self.aim.0.abs() > 0.2 {
+            self.facing = self.aim.0.signum();
+        }
+        // Double-tap jump toggles flight.
+        if jump_pressed {
+            if self.jump_tap_t < 0.28 && !self.on_ground {
+                self.flying = !self.flying;
+                self.slamming = false;
+                self.events.push(Event::Fly(self.flying));
+            } else if self.on_ground {
+                self.vy = -self.t.jump;
+            }
+            self.jump_tap_t = 0.0;
+        }
+        self.boosting = inp.boost;
+        if self.flying {
+            let top = if inp.boost { self.t.boost_top } else { self.t.fly_top };
+            let (mx, my) = (inp.move_x, inp.move_y + if inp.jump { -1.0 } else { 0.0 });
+            self.vx += mx * self.t.fly_accel * DT * if inp.boost { 1.8 } else { 1.0 };
+            self.vy += my.clamp(-1.0, 1.0) * self.t.fly_accel * DT * if inp.boost { 1.8 } else { 1.0 };
+            // Drag: quadratic so top speed is a soft wall; let go and you stop hard.
+            let sp = (self.vx * self.vx + self.vy * self.vy).sqrt();
+            if sp > top {
+                let k = (top / sp).max(0.96);
+                self.vx *= k;
+                self.vy *= k;
+            }
+            if mx.abs() < 0.1 {
+                self.vx *= 0.9;
+            }
+            if my.abs() < 0.1 {
+                self.vy *= 0.9;
+            }
+            if down_pressed && inp.boost {
+                // A dive into a slam.
+                self.flying = false;
+                self.slamming = true;
+                self.vy = self.t.slam_speed;
+            }
+        } else {
+            let target = inp.move_x * self.t.walk;
+            let a = self.t.accel * DT * if self.on_ground { 1.0 } else { 0.45 };
+            if (target - self.vx).abs() <= a {
+                self.vx = target;
+            } else {
+                self.vx += a * (target - self.vx).signum();
+            }
+            self.vy += GRAVITY * DT * 1.6; // heavier than the world: snappy, not floaty
+            if down_pressed && !self.on_ground && !self.slamming {
+                self.slamming = true;
+                self.vy = self.vy.max(self.t.slam_speed * 0.7);
+            }
+            if self.slamming {
+                self.vy += GRAVITY * DT * 2.0;
+            }
+        }
+        self.move_and_smash(w);
+        self.punch(w, inp);
+        self.last_jump = inp.jump;
+        self.last_down = inp.down;
+        self.last_punch = inp.punch;
+    }
+
+    fn move_and_smash(&mut self, w: &mut World) {
+        let speed_before = (self.vx * self.vx + self.vy * self.vy).sqrt();
+        let dx = self.vx * DT;
+        let dy = self.vy * DT;
+        let steps = dx.abs().max(dy.abs()).ceil().max(1.0) as i32;
+        let (sx, sy) = (dx / steps as f32, dy / steps as f32);
+        let was_ground = self.on_ground;
+        self.on_ground = false;
+        for _ in 0..steps {
+            // Horizontal.
+            if sx != 0.0 {
+                let nx = self.x + sx;
+                if !self.hits(w, nx, self.y) {
+                    self.x = nx;
+                } else if (was_ground || self.on_ground) && !self.hits(w, nx, self.y - 7.0) && !self.flying {
+                    // Step up onto rubble, kerbs, stairs.
+                    let mut up = 1.0;
+                    while self.hits(w, nx, self.y - up) {
+                        up += 1.0;
+                    }
+                    self.x = nx;
+                    self.y -= up;
+                } else if self.vx.abs() > self.t.ram_min || (self.flying && self.boosting) {
+                    // Through it (boosting in flight drives through even from a standstill).
+                    let (cx, cy) = (nx + sx.signum() * W as f32 * 0.5, self.y - H as f32 * 0.5);
+                    let e = self.vx.abs().max(self.t.ram_min) * 2.5;
+                    // The whole body hits: feet, middle and head.
+                    let mut broke = 0;
+                    for k in [0.12f32, 0.5, 0.85] {
+                        broke += w.damage(cx, self.y - H as f32 * k, W as f32 * 1.1, e, (self.vx * 1.3, -60.0));
+                    }
+                    let _ = cy;
+                    self.vx *= if broke > 0 { 0.9 } else { 0.0 };
+                    self.events.push(Event::Ram { x: cx, y: cy, broke });
+                    if !self.hits(w, nx, self.y) {
+                        self.x = nx;
+                    }
+                } else {
+                    self.vx = 0.0;
+                }
+            }
+            // Vertical.
+            if sy != 0.0 {
+                let ny = self.y + sy;
+                if !self.hits(w, self.x, ny) {
+                    self.y = ny;
+                } else if sy > 0.0 {
+                    if self.slamming {
+                        self.slam(w, speed_before);
+                    } else if self.vy > self.t.ram_min * 1.3 {
+                        // A hard fall cracks what you land on.
+                        let broke = w.damage(self.x, self.y + 2.0, 12.0, self.vy * 0.8, (0.0, -100.0));
+                        self.events.push(Event::Slam { x: self.x, y: self.y, speed: self.vy, broke });
+                    }
+                    if self.flying {
+                        // Touching down ends flight.
+                        self.flying = false;
+                        self.events.push(Event::Fly(false));
+                    }
+                    self.vy = 0.0;
+                    self.on_ground = true;
+                } else if self.vy < -self.t.ram_min {
+                    // Up through a ceiling.
+                    let broke = w.damage(self.x, self.y - H as f32 - 2.0, W as f32 * 1.4, -self.vy * 1.6, (0.0, self.vy * 0.6));
+                    self.events.push(Event::Ram { x: self.x, y: self.y - H as f32, broke });
+                    self.vy *= if broke > 0 { 0.8 } else { 0.0 };
+                } else {
+                    self.vy = 0.0;
+                }
+            }
+        }
+        if !self.on_ground && self.vy >= 0.0 && self.hits(w, self.x, self.y + 1.0) {
+            self.on_ground = true;
+        }
+    }
+
+    fn slam(&mut self, w: &mut World, speed: f32) {
+        self.slamming = false;
+        let k = (speed / self.t.slam_speed).clamp(0.5, 2.5);
+        let r = 18.0 + 22.0 * k;
+        let broke = w.damage(self.x, self.y + 4.0, r, 260.0 * k * k, (0.0, -300.0 * k));
+        // Loose stuff nearby is thrown up by the shock.
+        w.damage(self.x, self.y - 10.0, r * 1.6, 30.0 * k, (0.0, -200.0 * k));
+        self.events.push(Event::Slam { x: self.x, y: self.y, speed, broke });
+    }
+
+    fn punch(&mut self, w: &mut World, inp: &Input) {
+        if inp.punch {
+            self.charge += DT;
+        }
+        let released = !inp.punch && self.last_punch;
+        if !released || self.punch_t < 0.18 {
+            if !inp.punch {
+                self.charge = 0.0;
+            }
+            return;
+        }
+        let heavy = self.charge >= self.t.haymaker_s;
+        self.charge = 0.0;
+        self.punch_t = 0.0;
+        let (cx, cy) = self.chest();
+        let reach = if heavy { 20.0 } else { 16.0 };
+        let (fx, fy) = (cx + self.aim.0 * reach, cy + self.aim.1 * reach);
+        let (energy, radius, push) = if heavy { (self.t.haymaker_j, 16.0, 700.0) } else { (self.t.punch_j, 7.0, 300.0) };
+        let broke = w.damage(fx, fy, radius, energy, (self.aim.0 * push, self.aim.1 * push - 40.0));
+        // A haymaker carries on into what's behind the hole.
+        if heavy {
+            w.damage(fx + self.aim.0 * 14.0, fy + self.aim.1 * 14.0, radius * 0.8, energy * 0.5, (self.aim.0 * push, self.aim.1 * push));
+        }
+        self.events.push(Event::Punch { x: fx, y: fy, energy, broke });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn room() -> World {
+        let mut w = World::new(400, 200, 4);
+        for x in 0..400 {
+            for y in 180..200 {
+                w.set(x, y, Mat::Concrete);
+            }
+        }
+        // A brick wall at x 200..210.
+        for x in 200..210 {
+            for y in 100..180 {
+                w.set(x, y, Mat::Brick);
+            }
+        }
+        w
+    }
+
+    fn run(p: &mut Player, w: &mut World, inp: Input, n: usize) {
+        for _ in 0..n {
+            p.step(w, &inp);
+            w.step();
+        }
+    }
+
+    #[test]
+    fn walks_and_is_stopped_by_a_wall() {
+        let mut w = room();
+        let mut p = Player::new(100.0, 179.0);
+        run(&mut p, &mut w, Input::default(), 10);
+        assert!(p.on_ground);
+        run(&mut p, &mut w, Input { move_x: 1.0, ..Default::default() }, 120);
+        assert!(p.x < 200.0 && p.x > 180.0, "against the wall ({})", p.x);
+        assert!(w.count(Mat::Brick) == 800, "walking doesn't break it");
+    }
+
+    #[test]
+    fn jump_fires_on_press() {
+        let mut w = room();
+        let mut p = Player::new(100.0, 179.0);
+        run(&mut p, &mut w, Input::default(), 5);
+        p.step(&mut w, &Input { jump: true, ..Default::default() });
+        assert!(p.vy < 0.0, "up on the press, not the release");
+    }
+
+    #[test]
+    fn a_haymaker_breaks_brick_a_jab_doesnt_much() {
+        let mut w = room();
+        let mut p = Player::new(185.0, 179.0);
+        run(&mut p, &mut w, Input::default(), 5);
+        let aim = Input { aim: (1.0, 0.0), ..Default::default() };
+        let jab = Input { punch: true, ..aim };
+        run(&mut p, &mut w, jab, 3);
+        run(&mut p, &mut w, aim, 15);
+        let after_jab = 800 - w.count(Mat::Brick);
+        run(&mut p, &mut w, jab, 50);
+        run(&mut p, &mut w, aim, 2);
+        let after_hay = 800 - w.count(Mat::Brick);
+        assert!(after_jab < 110, "a jab chips ({after_jab})");
+        assert!(after_hay > after_jab + 120, "a haymaker holes it ({after_hay})");
+    }
+
+    #[test]
+    fn flying_fast_smashes_through() {
+        let mut w = room();
+        for x in 200..210 {
+            for y in 20..100 {
+                w.set(x, y, Mat::Brick);
+            }
+        }
+        let mut p = Player::new(60.0, 179.0);
+        run(&mut p, &mut w, Input::default(), 5);
+        // Double tap: up, then in the air again.
+        run(&mut p, &mut w, Input { jump: true, ..Default::default() }, 1);
+        run(&mut p, &mut w, Input::default(), 4);
+        run(&mut p, &mut w, Input { jump: true, ..Default::default() }, 1);
+        assert!(p.flying, "double tap flies");
+        run(&mut p, &mut w, Input { move_x: 1.0, boost: true, ..Default::default() }, 60);
+        assert!(p.x > 215.0, "through the wall ({})", p.x);
+        assert!(w.count(Mat::Brick) < 1600 - 200, "a hole the size of you ({} broke, y {})", 1600 - w.count(Mat::Brick), p.y);
+    }
+
+    #[test]
+    fn a_slam_makes_a_crater() {
+        let mut w = room();
+        let mut p = Player::new(100.0, 60.0);
+        let before = w.count(Mat::Concrete);
+        run(&mut p, &mut w, Input::default(), 3);
+        run(&mut p, &mut w, Input { down: true, ..Default::default() }, 1);
+        assert!(p.slamming);
+        run(&mut p, &mut w, Input::default(), 60);
+        assert!(w.count(Mat::Concrete) < before - 100, "a crater ({} cells)", before - w.count(Mat::Concrete));
+    }
+}

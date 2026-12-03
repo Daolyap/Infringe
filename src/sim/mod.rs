@@ -3,3 +3,4 @@ pub mod material;
 pub mod rng;
 pub mod world;
 pub mod worldgen;
+pub mod player;

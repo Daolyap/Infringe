@@ -207,3 +207,68 @@ pub fn render(world: &World, view: &View, ground: i32, out: &mut [u8]) {
         out[o + 2] = c[2].clamp(0.0, 255.0) as u8;
     }
 }
+
+fn rect(out: &mut [u8], view: &View, x0: i32, y0: i32, x1: i32, y1: i32, c: [u8; 3]) {
+    let ox = view.x.floor() as i32;
+    let oy = view.y.floor() as i32;
+    for y in y0.max(oy)..y1.min(oy + view.h as i32) {
+        for x in x0.max(ox)..x1.min(ox + view.w as i32) {
+            let o = (((y - oy) as usize) * view.w + (x - ox) as usize) * 4;
+            out[o] = c[0];
+            out[o + 1] = c[1];
+            out[o + 2] = c[2];
+        }
+    }
+}
+
+/// A thick line of square dots from a to b.
+fn limb(out: &mut [u8], view: &View, a: (f32, f32), b: (f32, f32), r: i32, c: [u8; 3]) {
+    let n = ((b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil() as i32).max(1);
+    for k in 0..=n {
+        let t = k as f32 / n as f32;
+        let x = (a.0 + (b.0 - a.0) * t) as i32;
+        let y = (a.1 + (b.1 - a.1) * t) as i32;
+        rect(out, view, x - r, y - r, x + r + 1, y + r + 1, c);
+    }
+}
+
+/// You: a long dark coat over a borrowed body, the eyes giving you away.
+pub fn draw_player(p: &crate::sim::player::Player, view: &View, out: &mut [u8], t: f32) {
+    use crate::sim::player::H;
+    let (x, y) = (p.x, p.y);
+    let f = p.facing;
+    let coat = [34, 38, 46];
+    let coat_hi = [58, 64, 76];
+    let skin = [196, 160, 136];
+    let dark = [18, 18, 22];
+    // Legs: a stride while moving on the ground.
+    let stride = if p.on_ground && p.vx.abs() > 20.0 { (t * 12.0).sin() * 6.0 } else if p.flying { -3.0 } else { 2.0 };
+    let hip = (x, y - 22.0);
+    limb(out, view, hip, (x + stride, y - 1.0), 2, dark);
+    limb(out, view, hip, (x - stride, y - 1.0), 2, [26, 26, 32]);
+    // Coat body.
+    rect(out, view, (x - 6.0) as i32, (y - 38.0) as i32, (x + 6.0) as i32, (y - 14.0) as i32, coat);
+    rect(out, view, (x - 6.0) as i32, (y - 38.0) as i32, (x - 4.0) as i32, (y - 14.0) as i32, coat_hi);
+    // Head.
+    let hx = x + f * 1.0;
+    rect(out, view, (hx - 4.0) as i32, (y - H as f32) as i32, (hx + 4.0) as i32, (y - 38.0) as i32, skin);
+    rect(out, view, (hx - 4.0) as i32, (y - H as f32) as i32, (hx + 4.0) as i32, (y - H as f32 + 2.0) as i32, dark);
+    // Eyes: a teal glow.
+    let ex = if f > 0.0 { hx + 1.0 } else { hx - 3.0 };
+    rect(out, view, ex as i32, (y - 42.0) as i32, ex as i32 + 2, (y - 41.0) as i32, [90, 255, 220]);
+    // Arms: the punching one out along the aim.
+    let sh = (x, y - 34.0);
+    let out_k = if p.punch_t < 0.12 { 1.0 } else if p.charge > 0.05 { -0.4 } else { 0.0 };
+    let reach = 14.0;
+    let hand = if out_k != 0.0 {
+        (sh.0 + p.aim.0 * reach * out_k, sh.1 + p.aim.1 * reach * out_k)
+    } else {
+        (sh.0 + f * 2.0, sh.1 + 13.0)
+    };
+    limb(out, view, sh, hand, 2, coat_hi);
+    rect(out, view, hand.0 as i32 - 2, hand.1 as i32 - 2, hand.0 as i32 + 2, hand.1 as i32 + 2, skin);
+    // A charged haymaker glows.
+    if p.charge >= p.t.haymaker_s {
+        rect(out, view, hand.0 as i32 - 3, hand.1 as i32 - 3, hand.0 as i32 + 3, hand.1 as i32 + 3, [120, 255, 230]);
+    }
+}

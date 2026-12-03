@@ -94,7 +94,7 @@ pub static PROPS: [Props; COUNT] = [
     p("paving", Kind::Solid, 200, [150, 146, 138], 12, 55.0, Mat::ConcreteRubble, 0.0, true),
     p("concrete", Kind::Solid, 200, [138, 134, 128], 10, 80.0, Mat::ConcreteRubble, 0.0, true),
     p("brick", Kind::Solid, 200, [150, 70, 52], 18, 55.0, Mat::BrickRubble, 0.0, true),
-    p("steel", Kind::Solid, 230, [86, 92, 104], 8, 400.0, Mat::Metal, 0.0, false),
+    p("steel", Kind::Solid, 230, [86, 92, 104], 8, 170.0, Mat::Metal, 0.0, false),
     p("glass", Kind::Solid, 150, [150, 196, 214], 10, 6.0, Mat::Shards, 0.0, false),
     p("wood", Kind::Solid, 120, [120, 82, 50], 14, 25.0, Mat::WoodChips, 0.02, true),
     p("plaster", Kind::Solid, 150, [206, 196, 176], 8, 18.0, Mat::Dust, 0.0, true),
