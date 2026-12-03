@@ -11,3 +11,5 @@ pub mod police;
 pub mod vehicles;
 pub mod wanted;
 pub mod response;
+pub mod handler;
+pub mod profile;

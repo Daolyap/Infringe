@@ -34,6 +34,8 @@ pub struct Game {
     pub(crate) dispatch_t: f32,
     pub explosions: u32,
     pub police_vehicles: u32,
+    pub handler: super::handler::Handler,
+    last_stars: u32,
     last_grab: bool,
     last_punch: bool,
 }
@@ -93,6 +95,8 @@ impl Game {
             dispatch_t: 0.0,
             explosions: 0,
             police_vehicles: 0,
+            handler: super::handler::Handler::new(seed),
+            last_stars: 0,
             last_grab: false,
             last_punch: false,
         };
@@ -133,6 +137,10 @@ impl Game {
                 }
             }
         }
+    }
+
+    pub fn down_age(&self) -> f32 {
+        self.down_t
     }
 
     /// Where held things are carried: over your head for lumps, out in front for people.
@@ -393,7 +401,19 @@ impl Game {
         }
         for h in std::mem::take(&mut self.people.log) {
             match h {
-                Happened::Died { x, y, .. } => {
+                Happened::Died { x, y, role, blamed, .. } => {
+                    if blamed {
+                        let c = self.wanted.corruption;
+                        if role.innocent() {
+                            if !self.handler.said_first_kill {
+                                self.handler.said_first_kill = self.handler.react("first_innocent_kill", c, 0.0, 1.0);
+                            } else {
+                                self.handler.react("innocent_kill", c, 14.0, 0.45);
+                            }
+                        } else {
+                            self.handler.react("police_kill", c, 18.0, 0.5);
+                        }
+                    }
                     self.kills += 1;
                     self.people.alarm(x, y, 500.0);
                     self.cues.push(Cue::Death { x, y });
@@ -427,10 +447,23 @@ impl Game {
                         self.cues.push(Cue::Sever { x, y });
                     }
                 }
-                _ => {}
             }
         }
         self.response_step();
+        // The handler remarks on the alert and on buildings coming down.
+        let st = self.wanted.stars;
+        if st != self.last_stars {
+            if st >= 5 && self.last_stars < 5 {
+                self.handler.react("heat_5", self.wanted.corruption, 30.0, 1.0);
+            } else if st >= 3 && self.last_stars < 3 {
+                self.handler.react("heat_3", self.wanted.corruption, 30.0, 1.0);
+            }
+            self.last_stars = st;
+        }
+        if self.bodies.pieces.iter().any(|p| p.age < 0.02 && p.size > 60.0) {
+            self.handler.react("collapse", self.wanted.corruption, 25.0, 0.8);
+        }
+        self.handler.step(super::world::DT);
         self.world.step();
     }
 }

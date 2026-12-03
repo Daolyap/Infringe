@@ -159,7 +159,7 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32, seed: u64) {
 }
 
 /// Scripted input for the player shots, by time in seconds.
-fn script(name: &str, t: f32) -> Input {
+pub fn script(name: &str, t: f32) -> Input {
     let mut i = Input { aim: (1.0, 0.0), ..Default::default() };
     match name {
         // Walk up to the wall, haymaker it, walk in, haymaker the next thing up.
