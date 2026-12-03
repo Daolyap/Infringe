@@ -1,0 +1,5 @@
+//! The simulation: no windowing, rendering or audio, so it runs headless in tests.
+pub mod material;
+pub mod rng;
+pub mod world;
+pub mod worldgen;
