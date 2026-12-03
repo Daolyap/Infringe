@@ -70,6 +70,17 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             s.g.bodies.check(b.x0 - 10, b.top - 100, b.x1 + 10, s.g.street.ground - 1);
             s.cam = ((b.x0 + b.x1) as f32 * 0.5 - VIEW_W as f32 * 0.5, s.g.street.ground as f32 - VIEW_H as f32 + 30.0);
         }
+        "throw" => {
+            // Grab someone on the pavement and hurl them through a terrace wall.
+            let b = s.g.street.buildings.iter().find(|b| matches!(b.style, crate::sim::worldgen::Style::Terrace | crate::sim::worldgen::Style::Tenement)).unwrap().clone();
+            let y = s.g.street.ground as f32 - 0.01;
+            s.g.player = Player::new(b.x0 as f32 - 70.0, y);
+            s.g.people.spawn(b.x0 as f32 - 84.0, y);
+            let id = s.g.people.list.last().unwrap().id;
+            s.g.people.list.last_mut().unwrap().walk_speed = 0.0;
+            let _ = id;
+            s.scripted = true;
+        }
         "fire" => {
             let b = s.g.street.buildings[0].clone();
             s.g.world.ignite(b.x0 + 40, s.g.street.ground - 10, 6);
@@ -136,6 +147,11 @@ fn script(name: &str, t: f32) -> Input {
             if t > 0.1 && t < 0.85 {
                 i.punch = true;
             }
+        }
+        "throw" => {
+            i.aim = if t < 0.3 { (-1.0, 0.1) } else { (1.0, -0.05) };
+            i.grab = (0.1..0.12).contains(&t);
+            i.punch = (0.6..0.62).contains(&t);
         }
         // Up, then boost sideways through the building's storeys.
         "fly" => {

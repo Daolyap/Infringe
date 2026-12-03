@@ -7,3 +7,4 @@ pub mod player;
 pub mod people;
 pub mod game;
 pub mod bodies;
+pub mod police;

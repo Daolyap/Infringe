@@ -151,6 +151,34 @@ pub struct Person {
     /// Blood on their clothes (0..1), from their own wounds and others'.
     pub soaked: f32,
     pub id: u32,
+    pub role: Role,
+    /// Seconds left in which hitting something counts the whole body's
+    /// speed (thrown by you: walls break, bodies burst).
+    pub thrown_t: f32,
+    /// In your grip (pinned to your hand by `Game`).
+    pub held: bool,
+    /// Thrown impacts so far (tests, sound).
+    pub impacts: u32,
+    /// Health for those who fight back (police, soldiers); civilians die by wounds.
+    pub armed: Option<super::police::Gun>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Role {
+    Civilian,
+    Police,
+    Swat,
+    Army,
+    Gang,
+}
+
+impl Role {
+    pub fn innocent(self) -> bool {
+        self == Role::Civilian
+    }
+    pub fn fights(self) -> bool {
+        !matches!(self, Role::Civilian)
+    }
 }
 
 const SKINS: [[u8; 3]; 6] = [[236, 196, 168], [214, 168, 132], [176, 124, 92], [132, 88, 60], [94, 62, 44], [226, 184, 150]];
@@ -204,6 +232,11 @@ impl Person {
             bleeders: Vec::new(),
             soaked: 0.0,
             id,
+            role: Role::Civilian,
+            thrown_t: 0.0,
+            held: false,
+            impacts: 0,
+            armed: None,
         };
         p.pose(0.0);
         for (i, (a, b, _)) in BONES.iter().enumerate() {
@@ -430,9 +463,14 @@ impl People {
 
     fn step_limp(p: &mut Person, w: &mut World, rng: &mut Rng) {
         p.down_t += DT;
+        p.thrown_t = (p.thrown_t - DT).max(0.0);
         // Verlet.
         let g = GRAVITY * DT * DT;
         let mut moving = 0.0f32;
+        // Thrown: the first point to hit something hard takes the whole body.
+        if p.thrown_t > 0.0 && !p.held {
+            Self::thrown_impact(p, w, rng);
+        }
         for q in p.pts.iter_mut() {
             let vx = (q.x - q.px) * 0.995;
             let vy = (q.y - q.py) * 0.995;
@@ -505,6 +543,61 @@ impl People {
         }
     }
 
+    /// A body flying fast (thrown) that is about to hit the grid: the wall
+    /// breaks where it hits and the body breaks too, by the speed.
+    fn thrown_impact(p: &mut Person, w: &mut World, rng: &mut Rng) {
+        let mut best: Option<(usize, f32, f32, f32)> = None;
+        for (i, q) in p.pts.iter().enumerate() {
+            let (vx, vy) = ((q.x - q.px) / DT, (q.y - q.py) / DT);
+            let sp = (vx * vx + vy * vy).sqrt();
+            if sp < 300.0 {
+                continue;
+            }
+            // Anything solid along the way it goes this tick (and a bit)?
+            let n = (sp * DT * 1.5).ceil() as i32;
+            let hit = (1..=n).any(|k| {
+                let t = k as f32 / n as f32 * 1.5 * DT;
+                blocks(w.get((q.x + vx * t) as i32, (q.y + vy * t) as i32))
+            });
+            // Resting on the ground isn't an impact (a dragging foot).
+            let resting = blocks(w.get(q.x as i32, q.y as i32 + 1)) && vy.abs() < sp * 0.3;
+            if hit && !resting && best.map(|b| sp > b.1).unwrap_or(true) {
+                best = Some((i, sp, vx, vy));
+            }
+        }
+        let Some((i, sp, vx, vy)) = best else { return };
+        let q = p.pts[i];
+        let e = sp * sp * 0.006;
+        let r = (6.0 + sp / 90.0).min(16.0);
+        let (ux, uy) = (vx / sp, vy / sp);
+        let broke = w.damage(q.x + ux * 4.0, q.y + uy * 4.0, r, e, (vx * 0.5, vy * 0.5));
+        // Lose speed for what it smashed (more if nothing gave).
+        let keep = if broke > 30 { 0.7 } else { 0.25 };
+        for pt in p.pts.iter_mut() {
+            pt.px = pt.x - (pt.x - pt.px) * keep;
+            pt.py = pt.y - (pt.y - pt.py) * keep;
+        }
+        // The body: the bone that hit takes it.
+        let bone = (0..BONES.len()).filter(|&b| !p.gone[b] && (p.ends[b].0 == i || p.ends[b].1 == i)).max_by_key(|&b| (BONES[b].2.vital() as i32, b));
+        if let Some(b) = bone {
+            let part = BONES[b].2;
+            let hit = e * 0.6;
+            if hit >= part.burst_e() {
+                Self::burst(p, w, b, (vx * 0.4, vy * 0.4), rng);
+            } else if hit >= part.sever_e() && b != 2 {
+                Self::sever(p, w, b, (vx * 0.4, vy * 0.4), rng);
+            } else if hit > 150.0 {
+                p.bleeders.push(Bleeder { pt: i, rate: (hit / 10.0).min(40.0), dir: (-ux, -uy) });
+                w.blood_spray(q.x, q.y, -vx * 0.2, -vy * 0.2 - 40.0, 40, 60.0);
+            }
+            if hit > 700.0 && p.alive {
+                p.alive = false;
+            }
+        }
+        p.impacts += 1;
+        p.thrown_t = if broke > 30 { p.thrown_t } else { 0.0 };
+    }
+
     fn collide(q: &mut Pt, w: &World) {
         let (cx, cy) = (q.x.floor() as i32, q.y.floor() as i32);
         if !blocks(w.get(cx, cy)) {
@@ -524,10 +617,21 @@ impl People {
             q.x = q.px;
             q.y = q.py;
         }
-        // Still stuck (inside rubble that fell on it): push up.
+        // Still stuck (inside rubble that fell on it, or driven into a
+        // wall): step to the nearest free cell.
         if blocks(w.get(q.x.floor() as i32, q.y.floor() as i32)) {
-            q.y -= 1.0;
-            q.py = q.y;
+            'find: for r in 1..5 {
+                for (dx, dy) in [(0, -r), (-r, 0), (r, 0), (0, r), (-r, -r), (r, -r), (-r, r), (r, r)] {
+                    let (nx, ny) = (q.x.floor() as i32 + dx, q.y.floor() as i32 + dy);
+                    if !blocks(w.get(nx, ny)) {
+                        q.x = nx as f32 + 0.5;
+                        q.y = ny as f32 + 0.5;
+                        q.px = q.x;
+                        q.py = q.y;
+                        break 'find;
+                    }
+                }
+            }
         }
     }
 
@@ -642,7 +746,7 @@ impl People {
         touched
     }
 
-    fn sever(p: &mut Person, w: &mut World, bi: usize, push: (f32, f32), rng: &mut Rng) {
+    pub(crate) fn sever(p: &mut Person, w: &mut World, bi: usize, push: (f32, f32), rng: &mut Rng) {
         if p.cut[bi] {
             return;
         }
@@ -671,7 +775,7 @@ impl People {
         let _ = rng;
     }
 
-    fn burst(p: &mut Person, w: &mut World, bi: usize, push: (f32, f32), rng: &mut Rng) {
+    pub(crate) fn burst(p: &mut Person, w: &mut World, bi: usize, push: (f32, f32), rng: &mut Rng) {
         if p.gone[bi] {
             return;
         }

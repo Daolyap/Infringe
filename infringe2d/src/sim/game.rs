@@ -3,6 +3,7 @@
 //! whoever is near.
 
 use super::bodies::Bodies;
+use rapier2d::prelude::RigidBodyHandle;
 use super::people::{Happened, People, State};
 use super::player::{Event, Input, Player, H, W};
 use super::rng::Rng;
@@ -16,14 +17,67 @@ pub struct Game {
     pub people: People,
     pub bodies: Bodies,
     pub kills: u32,
+    /// What's in your grip.
+    pub held: Held,
+    /// Souls taken (the UI says souls; code used to say essence).
+    pub souls: u32,
+    /// Seconds E has been held on the one you hold.
+    pub harvest_t: f32,
+    /// Freeze-frames to show (seconds of real time; the front-end eats them).
+    pub hitstop: f32,
+    /// Things that happened this tick, for sound and the HUD.
+    pub cues: Vec<Cue>,
+    last_grab: bool,
+    last_punch: bool,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Held {
+    None,
+    Person(u32),
+    Piece(RigidBodyHandle),
+}
+
+/// Something worth a sound or a flash (the front-end turns these into feedback).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Cue {
+    Hit { x: f32, y: f32, heavy: bool },
+    Burst { x: f32, y: f32 },
+    Sever { x: f32, y: f32 },
+    Death { x: f32, y: f32 },
+    Throw,
+    Grab,
+    Rip { x: f32, y: f32 },
+    Smash { x: f32, y: f32 },
+    Harvest { x: f32, y: f32 },
+    Hurt,
+    Evade,
+    Crash { x: f32, y: f32, big: bool },
+}
+
+pub const HAND_REACH: f32 = 26.0;
+pub const HARVEST_S: f32 = 1.2;
 
 impl Game {
     pub fn new(seed: u64, w: usize, h: usize) -> Game {
         let (world, street) = street(seed, w, h);
         let player = Player::new(street.start.0, street.start.1);
         let bodies = Bodies::new(&world, street.ground);
-        let mut g = Game { world, street, player, people: People::new(seed), bodies, kills: 0 };
+        let mut g = Game {
+            world,
+            street,
+            player,
+            people: People::new(seed),
+            bodies,
+            kills: 0,
+            held: Held::None,
+            souls: 0,
+            harvest_t: 0.0,
+            hitstop: 0.0,
+            cues: Vec::new(),
+            last_grab: false,
+            last_punch: false,
+        };
         g.populate(seed);
         g
     }
@@ -63,8 +117,158 @@ impl Game {
         }
     }
 
+    /// Where held things are carried: over your head for lumps, out in front for people.
+    pub fn hand(&self) -> (f32, f32) {
+        let (cx, cy) = self.player.chest();
+        match self.held {
+            Held::Piece(_) => (cx, cy - 34.0),
+            // People are hoisted by the chest, feet off the ground.
+            _ => (cx + self.player.aim.0 * 14.0, cy + self.player.aim.1 * 10.0 - 14.0),
+        }
+    }
+
+    fn grab_or_throw(&mut self, inp: &Input) {
+        let grab_pressed = inp.grab && !self.last_grab;
+        let punch_pressed = inp.punch && !self.last_punch;
+        self.last_grab = inp.grab;
+        self.last_punch = inp.punch;
+        if self.held != Held::None && (grab_pressed || punch_pressed) {
+            self.throw();
+            return;
+        }
+        if !grab_pressed || self.player.down {
+            return;
+        }
+        let (cx, cy) = self.player.chest();
+        let al = (inp.aim.0 * inp.aim.0 + inp.aim.1 * inp.aim.1).sqrt();
+        let aim = if al > 0.01 { (inp.aim.0 / al, inp.aim.1 / al) } else { self.player.aim };
+        self.player.aim = aim;
+        let (hx, hy) = (cx + aim.0 * HAND_REACH * 0.6, cy + aim.1 * HAND_REACH * 0.6);
+        // The nearest person (alive or dead) within reach of the hand.
+        let mut best: Option<(u32, f32)> = None;
+        for p in &self.people.list {
+            for q in p.pts.iter().take(12) {
+                let d = ((q.x - hx).powi(2) + (q.y - hy).powi(2)).sqrt();
+                if d < HAND_REACH && best.map(|b| d < b.1).unwrap_or(true) {
+                    best = Some((p.id, d));
+                }
+            }
+        }
+        if let Some((id, _)) = best {
+            if let Some(p) = self.people.list.iter_mut().find(|p| p.id == id) {
+                p.go_limp();
+                p.held = true;
+                p.fleeing = 0.0;
+                self.held = Held::Person(id);
+                self.cues.push(Cue::Grab);
+                self.people.alarm(cx, cy, 300.0);
+            }
+            return;
+        }
+        // Nobody: tear a lump out of whatever's in front of you.
+        let (rx, ry) = (cx + aim.0 * HAND_REACH, cy + aim.1 * HAND_REACH);
+        for k in [1.0f32, 0.7, 1.3] {
+            let (x, y) = (cx + aim.0 * HAND_REACH * k, cy + aim.1 * HAND_REACH * k);
+            if let Some(h) = self.bodies.rip(&mut self.world, x, y, 11.0) {
+                self.bodies.set_held(h, true);
+                self.held = Held::Piece(h);
+                self.cues.push(Cue::Rip { x: rx, y: ry });
+                self.world.blood_spray(x, y, 0.0, 0.0, 0, 0.0);
+                return;
+            }
+        }
+    }
+
+    fn throw(&mut self) {
+        let aim = self.player.aim;
+        let (pvx, pvy) = (self.player.vx, self.player.vy);
+        match self.held {
+            Held::Person(id) => {
+                if let Some(p) = self.people.list.iter_mut().find(|p| p.id == id) {
+                    p.held = false;
+                    p.thrown_t = 2.5;
+                    let (vx, vy) = (aim.0 * 950.0 + pvx * 0.6, aim.1 * 950.0 + pvy * 0.6 - 60.0);
+                    for (i, q) in p.pts.iter_mut().enumerate() {
+                        // A little spin: the head leads.
+                        let s = if i == 0 { 1.15 } else { 1.0 };
+                        q.px = q.x - vx * s * super::world::DT;
+                        q.py = q.y - vy * s * super::world::DT;
+                    }
+                }
+            }
+            Held::Piece(h) => {
+                let (vx, vy) = (aim.0 * 800.0 + pvx * 0.6, aim.1 * 800.0 + pvy * 0.6 - 40.0);
+                self.bodies.throw(h, vx, vy, aim.0 * 4.0);
+            }
+            Held::None => return,
+        }
+        self.held = Held::None;
+        self.harvest_t = 0.0;
+        self.cues.push(Cue::Throw);
+    }
+
+    /// Keep the held thing in your hand; harvest with E.
+    fn carry(&mut self, inp: &Input) {
+        let (hx, hy) = self.hand();
+        let (pvx, pvy) = (self.player.vx, self.player.vy);
+        match self.held {
+            Held::Person(id) => {
+                let Some(p) = self.people.list.iter_mut().find(|p| p.id == id) else {
+                    self.held = Held::None;
+                    return;
+                };
+                // Hold them by the chest (or whatever is left).
+                let pin = if !p.gone[2] { super::people::CHEST } else { super::people::PELVIS };
+                let q = &mut p.pts[pin];
+                q.x = hx;
+                q.y = hy;
+                q.px = hx - pvx * super::world::DT;
+                q.py = hy - pvy * super::world::DT;
+                p.asleep = false;
+                // Harvest: hold E on the living.
+                if inp.use_ && p.alive {
+                    self.harvest_t += super::world::DT;
+                    if self.harvest_t >= HARVEST_S {
+                        self.harvest_t = 0.0;
+                        let mut rng = self.people.rng.clone();
+                        People::burst(p, &mut self.world, 0, (0.0, -200.0), &mut rng);
+                        p.alive = false;
+                        self.people.rng = rng;
+                        self.souls += 1;
+                        self.kills += 1;
+                        self.cues.push(Cue::Harvest { x: hx, y: hy });
+                        // A wisp of the soul streams into you.
+                        let (cx, cy) = self.player.chest();
+                        for k in 0..40 {
+                            let t = k as f32 / 40.0;
+                            let s = self.world.rand_shade();
+                            self.world.spawn(hx + (cx - hx) * t * 0.3, hy - 10.0, (cx - hx) * 2.0, (cy - hy) * 2.0 - 60.0, super::material::Mat::Soul, s);
+                        }
+                        self.hitstop = self.hitstop.max(0.12);
+                        self.people.alarm(hx, hy, 500.0);
+                    }
+                } else {
+                    self.harvest_t = 0.0;
+                }
+            }
+            Held::Piece(h) => {
+                if !self.bodies.exists(h) {
+                    self.held = Held::None;
+                    return;
+                }
+                self.bodies.place(h, hx, hy, pvx, pvy);
+            }
+            Held::None => self.harvest_t = 0.0,
+        }
+    }
+
     pub fn step(&mut self, inp: &Input) {
-        self.player.step(&mut self.world, inp);
+        self.cues.clear();
+        self.grab_or_throw(inp);
+        // While holding something LMB throws, it doesn't punch.
+        let pinp = if self.held != Held::None { Input { punch: false, ..*inp } } else { *inp };
+        self.player.step(&mut self.world, &pinp);
+        self.carry(inp);
         let events = std::mem::take(&mut self.player.events);
         let aim = self.player.aim;
         for e in &events {
@@ -103,7 +307,19 @@ impl Game {
                     }
                     self.people.alarm(x, y, 600.0);
                 }
-                Event::Fly(_) => {}
+                Event::Hurt(_) => self.cues.push(Cue::Hurt),
+                Event::Evaded => self.cues.push(Cue::Evade),
+                Event::Fly(_) | Event::Dodge | Event::Leap(_) => {}
+            }
+            if let Event::Punch { x, y, energy, broke } = *e {
+                self.cues.push(Cue::Hit { x, y, heavy: energy > 1000.0 });
+                if energy > 1000.0 && broke > 0 {
+                    self.hitstop = self.hitstop.max(0.05);
+                }
+            }
+            if let Event::Slam { x, y, .. } = *e {
+                self.cues.push(Cue::Crash { x, y, big: true });
+                self.hitstop = self.hitstop.max(0.07);
             }
         }
         self.player.events = events;
@@ -149,9 +365,26 @@ impl Game {
             }
         }
         for h in std::mem::take(&mut self.people.log) {
-            if let Happened::Died { x, y, .. } = h {
-                self.kills += 1;
-                self.people.alarm(x, y, 500.0);
+            match h {
+                Happened::Died { x, y, .. } => {
+                    self.kills += 1;
+                    self.people.alarm(x, y, 500.0);
+                    self.cues.push(Cue::Death { x, y });
+                }
+                Happened::Burst { id, .. } => {
+                    if let Some(p) = self.people.get(id) {
+                        let (x, y) = p.centre();
+                        self.cues.push(Cue::Burst { x, y });
+                        self.hitstop = self.hitstop.max(0.06);
+                    }
+                }
+                Happened::Severed { id, .. } => {
+                    if let Some(p) = self.people.get(id) {
+                        let (x, y) = p.centre();
+                        self.cues.push(Cue::Sever { x, y });
+                    }
+                }
+                _ => {}
             }
         }
         self.world.step();
@@ -161,6 +394,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::player::Player;
 
     #[test]
     fn a_street_has_people_standing_in_it() {
@@ -172,5 +406,130 @@ mod tests {
         }
         let up = g.people.list.iter().filter(|p| p.state == State::Up).count();
         assert!(up as f32 > n as f32 * 0.9, "they stay on their feet ({up} of {n})");
+    }
+
+    /// You standing on the pavement left of the first building, nobody about.
+    fn quiet() -> Game {
+        let mut g = Game::new(1, 2400, 800);
+        g.people.list.clear();
+        // A building with a solid brick side (no shop door).
+        let b = g.street.buildings.iter().find(|b| matches!(b.style, Style::Terrace | Style::Tenement)).unwrap().clone();
+        g.player = Player::new(b.x0 as f32 - 60.0, g.street.ground as f32 - 0.01);
+        for _ in 0..10 {
+            g.step(&Input::default());
+        }
+        g
+    }
+
+    fn press(g: &mut Game, inp: Input, n: usize) {
+        for _ in 0..n {
+            g.step(&inp);
+        }
+    }
+
+    #[test]
+    fn grab_someone_and_throw_them_into_a_wall() {
+        let mut g = quiet();
+        let (px, py) = (g.player.x, g.player.y);
+        let id = g.people.spawn(px - 14.0, py);
+        g.people.list[0].walk_speed = 0.0;
+        press(&mut g, Input::default(), 5);
+        // Face them, grab.
+        let aim = Input { aim: (-1.0, 0.1), ..Default::default() };
+        press(&mut g, Input { grab: true, ..aim }, 1);
+        assert_eq!(g.held, Held::Person(id), "in your grip");
+        press(&mut g, aim, 10);
+        // Turn to the building and throw.
+        let at_wall = Input { aim: (1.0, 0.0), ..Default::default() };
+        press(&mut g, at_wall, 5);
+        let brick = g.world.count(super::super::material::Mat::Brick) + g.world.count(super::super::material::Mat::Concrete);
+        press(&mut g, Input { punch: true, ..at_wall }, 1);
+        assert_eq!(g.held, Held::None);
+        for k in 0..90 {
+            g.step(&at_wall);
+            if std::env::var("DBG").is_ok() && k % 3 == 0 {
+                let p = g.people.get(id).unwrap();
+                let q = p.pts[2];
+                println!("{k} chest {:.0},{:.0} v {:.0},{:.0} thrown {:.2} imp {} player x {:.0}", q.x, q.y, (q.x - q.px) * 60.0, (q.y - q.py) * 60.0, p.thrown_t, p.impacts, g.player.x);
+            }
+        }
+        let p = g.people.get(id).unwrap();
+        let now = g.world.count(super::super::material::Mat::Brick) + g.world.count(super::super::material::Mat::Concrete);
+        assert!(p.impacts > 0, "they hit the wall");
+        assert!(now < brick, "the wall broke ({} cells)", brick - now);
+        assert!(!p.alive, "and so did they");
+    }
+
+    #[test]
+    fn rip_a_lump_out_and_throw_it() {
+        let mut g = quiet();
+        // Walk up to the wall.
+        press(&mut g, Input { move_x: 1.0, aim: (1.0, 0.0), ..Default::default() }, 60);
+        press(&mut g, Input { grab: true, aim: (1.0, 0.0), ..Default::default() }, 1);
+        assert!(matches!(g.held, Held::Piece(_)), "a lump came away ({:?})", g.held);
+        press(&mut g, Input { aim: (-1.0, -0.2), ..Default::default() }, 20);
+        press(&mut g, Input { punch: true, aim: (-1.0, -0.2), ..Default::default() }, 1);
+        assert_eq!(g.held, Held::None);
+        let mut moved = 0.0f32;
+        for _ in 0..20 {
+            g.step(&Input::default());
+            for p in &g.bodies.pieces {
+                moved = moved.max(g.bodies.pw.bodies[p.h].linvel().length());
+            }
+        }
+        assert!(moved > 10.0, "it flew ({moved} m/s)");
+    }
+
+    #[test]
+    fn hold_e_on_someone_to_harvest_their_soul() {
+        let mut g = quiet();
+        let (px, py) = (g.player.x, g.player.y);
+        let id = g.people.spawn(px + 14.0, py);
+        g.people.list[0].walk_speed = 0.0;
+        press(&mut g, Input::default(), 3);
+        let aim = Input { aim: (1.0, 0.1), ..Default::default() };
+        press(&mut g, Input { grab: true, ..aim }, 1);
+        press(&mut g, aim, 2);
+        press(&mut g, Input { use_: true, ..aim }, (HARVEST_S * 60.0) as usize + 5);
+        assert_eq!(g.souls, 1, "a soul taken");
+        let p = g.people.get(id).unwrap();
+        assert!(!p.alive && p.gone[0]);
+    }
+
+    #[test]
+    fn a_dodge_slips_damage() {
+        let mut g = quiet();
+        press(&mut g, Input { dodge: true, ..Default::default() }, 1);
+        let h = g.player.health;
+        g.player.take_damage(30.0);
+        assert_eq!(g.player.health, h, "i-frames");
+        press(&mut g, Input::default(), 40);
+        g.player.take_damage(30.0);
+        assert!(g.player.health < h, "after it, it lands");
+    }
+
+    #[test]
+    fn a_charged_leap_goes_far() {
+        let mut g = quiet();
+        // An open stretch of pavement.
+        let gy = g.street.ground;
+        for y in 0..gy {
+            for x in 0..1400 {
+                g.world.set(x, y, super::super::material::Mat::Air);
+            }
+        }
+        g.player = Player::new(100.0, gy as f32 - 0.01);
+        press(&mut g, Input::default(), 10);
+        let x0 = g.player.x;
+        press(&mut g, Input { down: true, aim: (1.0, -0.5), ..Default::default() }, 60);
+        assert!(g.player.leap > 0.9);
+        press(&mut g, Input { down: true, jump: true, aim: (1.0, -0.5), ..Default::default() }, 1);
+        let mut top = g.player.y;
+        for _ in 0..40 {
+            g.step(&Input { aim: (1.0, -0.5), ..Default::default() });
+            top = top.min(g.player.y);
+        }
+        assert!(g.player.x - x0 > 150.0, "far ({})", g.player.x - x0);
+        assert!(g.street.ground as f32 - top > 100.0, "and high ({})", g.street.ground as f32 - top);
     }
 }

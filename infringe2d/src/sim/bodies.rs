@@ -41,6 +41,8 @@ pub struct Piece {
     pub age: f32,
     /// Half the largest extent in cells (for the crash blow).
     pub size: f32,
+    /// In your grip: placed every tick, never crashes or settles.
+    pub held: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -115,6 +117,12 @@ impl Bodies {
             };
             let p = &mut self.pieces[i];
             p.age += 1.0 / 60.0;
+            if p.held {
+                p.last_v = v;
+                p.still_t = 0.0;
+                i += 1;
+                continue;
+            }
             let prev = p.last_v;
             let dv = (v - prev).length();
             let speed_before = prev.length();
@@ -366,12 +374,12 @@ impl Bodies {
                     continue;
                 }
                 let isl = island.clone();
-                self.make_piece(w, &isl);
+                let _ = self.make_piece(w, &isl);
             }
         }
     }
 
-    fn make_piece(&mut self, w: &mut World, island: &[u32]) {
+    fn make_piece(&mut self, w: &mut World, island: &[u32]) -> RigidBodyHandle {
         let (mut sx, mut sy) = (0.0f64, 0.0f64);
         let (mut bx0, mut by0, mut bx1, mut by1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
         for &i in island {
@@ -422,7 +430,69 @@ impl Bodies {
         let h = self.pw.insert_body(body);
         self.pw.insert_collider(ColliderBuilder::compound(shapes).density(2.0).friction(0.7).restitution(0.05), Some(h));
         let size = (bw.max(bh) as f32) * 0.5;
-        self.pieces.push(Piece { h, cells, stamped: Vec::new(), last_v: Vector::ZERO, still_t: 0.0, age: 0.0, size });
+        self.pieces.push(Piece { h, cells, stamped: Vec::new(), last_v: Vector::ZERO, still_t: 0.0, age: 0.0, size, held: false });
+        h
+    }
+
+    /// Tear a lump of structure out at (x, y), up to `r` cells round: it
+    /// becomes a piece (to hold and throw). None if there's nothing solid.
+    pub fn rip(&mut self, w: &mut World, x: f32, y: f32, r: f32) -> Option<RigidBodyHandle> {
+        let mut cells = Vec::new();
+        let ri = r.ceil() as i32;
+        for dy in -ri..=ri {
+            for dx in -ri..=ri {
+                // A rough lump, not a circle.
+                let k = 1.0 + 0.25 * ((super::rng::hash2(dx, dy, w.tick as u32) % 100) as f32 / 100.0 - 0.5);
+                if ((dx * dx + dy * dy) as f32).sqrt() > r * k {
+                    continue;
+                }
+                let (cx, cy) = (x as i32 + dx, y as i32 + dy);
+                if !w.inside(cx, cy) || cy >= self.anchor_y {
+                    continue;
+                }
+                let i = w.idx(cx as usize, cy as usize);
+                let m = Mat::from_u8(w.mat[i]);
+                if m.kind() == Kind::Solid && w.flags[i] & F_BODY == 0 && m != Mat::Bedrock {
+                    cells.push(i as u32);
+                }
+            }
+        }
+        if cells.len() < 12 {
+            return None;
+        }
+        let h = self.make_piece(w, &cells);
+        // What it was attached to may now hang free.
+        self.check(x as i32 - r as i32 - 40, y as i32 - r as i32 - 40, x as i32 + r as i32 + 40, y as i32 + r as i32 + 40);
+        Some(h)
+    }
+
+    pub fn set_held(&mut self, h: RigidBodyHandle, held: bool) {
+        if let Some(p) = self.pieces.iter_mut().find(|p| p.h == h) {
+            p.held = held;
+            p.age = 0.0;
+        }
+    }
+
+    pub fn exists(&self, h: RigidBodyHandle) -> bool {
+        self.pieces.iter().any(|p| p.h == h)
+    }
+
+    /// Put a held piece at (x, y) cells, moving with (vx, vy) cells/s.
+    pub fn place(&mut self, h: RigidBodyHandle, x: f32, y: f32, vx: f32, vy: f32) {
+        if let Some(b) = self.pw.bodies.get_mut(h) {
+            b.set_translation(Vector::new(x * M, y * M), true);
+            b.set_linvel(Vector::new(vx * M, vy * M), true);
+            b.set_angvel(b.angvel() * 0.9, true);
+        }
+    }
+
+    /// Let go of a piece with this velocity (cells/s) and a spin.
+    pub fn throw(&mut self, h: RigidBodyHandle, vx: f32, vy: f32, spin: f32) {
+        self.set_held(h, false);
+        if let Some(b) = self.pw.bodies.get_mut(h) {
+            b.set_linvel(Vector::new(vx * M, vy * M), true);
+            b.set_angvel(spin, true);
+        }
     }
 
     /// Velocity (cells/s) of the piece covering (x, y), if any.

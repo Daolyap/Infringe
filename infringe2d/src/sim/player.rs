@@ -22,6 +22,11 @@ pub struct Input {
     pub boost: bool,
     /// Aim direction (any length) from the chest.
     pub aim: (f32, f32),
+    /// RMB: grab / let go. E (held): use (harvest the one you hold).
+    pub grab: bool,
+    pub use_: bool,
+    /// V / Alt: dodge.
+    pub dodge: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -63,6 +68,10 @@ pub enum Event {
     Ram { x: f32, y: f32, broke: usize },
     Slam { x: f32, y: f32, speed: f32, broke: usize },
     Fly(bool),
+    Hurt(f32),
+    Evaded,
+    Dodge,
+    Leap(f32),
 }
 
 pub struct Player {
@@ -86,9 +95,47 @@ pub struct Player {
     last_punch: bool,
     jump_tap_t: f32,
     pub events: Vec<Event>,
+    pub health: f32,
+    pub max_health: f32,
+    /// Seconds since you were last hurt (regeneration waits).
+    pub hurt_t: f32,
+    /// Dodge: dash time left, i-frames left, cooldown.
+    pub dodge_t: f32,
+    pub iframes: f32,
+    pub dodge_cd: f32,
+    /// Crouch held on the ground charges a leap (0..1).
+    pub leap: f32,
+    pub down: bool,
+    /// Damage taken scales by this (perks).
+    pub damage_k: f32,
+    /// You're held by something (a rival): no movement of your own.
+    pub carried: bool,
+    last_dodge: bool,
 }
 
 impl Player {
+    /// Take damage unless you're dodging through it. Returns what landed.
+    pub fn take_damage(&mut self, amount: f32) -> f32 {
+        if self.iframes > 0.0 || self.down {
+            self.events.push(Event::Evaded);
+            return 0.0;
+        }
+        let a = amount * self.damage_k;
+        self.health -= a;
+        self.hurt_t = 0.0;
+        self.events.push(Event::Hurt(a));
+        if self.health <= 0.0 {
+            self.health = 0.0;
+            self.down = true;
+            self.flying = false;
+        }
+        a
+    }
+
+    pub fn dodging(&self) -> bool {
+        self.iframes > 0.0
+    }
+
     pub fn new(x: f32, y: f32) -> Player {
         Player {
             x,
@@ -109,6 +156,17 @@ impl Player {
             last_punch: false,
             jump_tap_t: 9.0,
             events: Vec::new(),
+            health: 100.0,
+            max_health: 100.0,
+            hurt_t: 9.0,
+            dodge_t: 0.0,
+            iframes: 0.0,
+            dodge_cd: 0.0,
+            leap: 0.0,
+            down: false,
+            damage_k: 1.0,
+            carried: false,
+            last_dodge: false,
         }
     }
 
@@ -141,6 +199,56 @@ impl Player {
 
     pub fn step(&mut self, w: &mut World, inp: &Input) {
         self.events.clear();
+        // Health comes back after a quiet spell.
+        self.hurt_t += DT;
+        if self.hurt_t > 4.0 && !self.down {
+            self.health = (self.health + 8.0 * DT).min(self.max_health);
+        }
+        self.iframes = (self.iframes - DT).max(0.0);
+        self.dodge_cd = (self.dodge_cd - DT).max(0.0);
+        if self.down || self.carried {
+            self.last_jump = inp.jump;
+            self.last_down = inp.down;
+            self.last_punch = inp.punch;
+            self.last_dodge = inp.dodge;
+            if self.down {
+                // Fall where you are.
+                self.vx *= 0.9;
+                self.vy += GRAVITY * DT;
+                self.move_and_smash(w);
+            }
+            return;
+        }
+        // Dodge: a dash along the move keys (back with none), invulnerable a moment.
+        if inp.dodge && !self.last_dodge && self.dodge_cd <= 0.0 {
+            let dir = if inp.move_x.abs() > 0.1 || inp.move_y.abs() > 0.1 {
+                let l = (inp.move_x * inp.move_x + inp.move_y * inp.move_y).sqrt();
+                (inp.move_x / l, inp.move_y / l)
+            } else {
+                (-self.facing, 0.0)
+            };
+            self.vx = dir.0 * 620.0;
+            self.vy = if self.flying { dir.1 * 620.0 } else { self.vy.min(-60.0) };
+            self.dodge_t = 0.16;
+            self.iframes = 0.3;
+            self.dodge_cd = 0.45;
+            self.events.push(Event::Dodge);
+        }
+        self.last_dodge = inp.dodge;
+        if self.dodge_t > 0.0 {
+            self.dodge_t -= DT;
+            if !self.flying {
+                self.vy += GRAVITY * DT;
+            }
+            self.move_and_smash(w);
+            self.last_jump = inp.jump;
+            self.last_down = inp.down;
+            return;
+        }
+        // Crouch on the ground charges a leap; jump lets it go along your aim.
+        if self.on_ground && !self.flying && inp.down {
+            self.leap = (self.leap + DT / 0.9).min(1.0);
+        }
         let jump_pressed = inp.jump && !self.last_jump;
         let down_pressed = inp.down && !self.last_down;
         self.jump_tap_t += DT;
@@ -160,6 +268,15 @@ impl Player {
                 self.flying = !self.flying;
                 self.slamming = false;
                 self.events.push(Event::Fly(self.flying));
+            } else if self.on_ground && self.leap > 0.2 {
+                let k = self.leap;
+                let (ax, ay) = (self.aim.0, self.aim.1.min(-0.25));
+                let l = (ax * ax + ay * ay).sqrt();
+                let sp = self.t.jump * (1.4 + 2.6 * k);
+                self.vx = ax / l * sp;
+                self.vy = ay / l * sp;
+                self.events.push(Event::Leap(k));
+                self.leap = 0.0;
             } else if self.on_ground {
                 self.vy = -self.t.jump;
             }
@@ -191,9 +308,17 @@ impl Player {
                 self.vy = self.t.slam_speed;
             }
         } else {
-            let target = inp.move_x * self.t.walk;
+            if !inp.down {
+                self.leap = 0.0;
+            }
+            let target = inp.move_x * self.t.walk * if self.leap > 0.0 { 0.2 } else { 1.0 };
             let a = self.t.accel * DT * if self.on_ground { 1.0 } else { 0.45 };
-            if (target - self.vx).abs() <= a {
+            if !self.on_ground && inp.move_x.abs() < 0.1 {
+                // No air brake: a leap or a throw-back carries.
+                self.vx *= 0.998;
+            } else if !self.on_ground && self.vx.abs() > self.t.walk && self.vx.signum() == inp.move_x.signum() {
+                // Faster than you could run: keep it.
+            } else if (target - self.vx).abs() <= a {
                 self.vx = target;
             } else {
                 self.vx += a * (target - self.vx).signum();

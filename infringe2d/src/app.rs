@@ -41,11 +41,17 @@ pub async fn run() {
     let tex = Texture2D::from_rgba8(VW as u16, VH as u16, &buf);
     tex.set_filter(FilterMode::Nearest);
     let mut acc = 0.0f32;
+    let mut slow = false;
     let mut time = 0.0f32;
     let mut sim_ms = 0.0f32;
     loop {
         let frame = get_frame_time().min(0.1);
-        acc += frame;
+        // Hitstop freezes the world for a few frames; Z is slow motion.
+        if g.g.hitstop > 0.0 {
+            g.g.hitstop -= frame;
+        } else {
+            acc += frame * if slow { 0.3 } else { 1.0 };
+        }
         time += frame;
         let scale = (screen_width() / VW as f32).min(screen_height() / VH as f32);
         let (offx, offy) = ((screen_width() - VW as f32 * scale) * 0.5, (screen_height() - VH as f32 * scale) * 0.5);
@@ -62,7 +68,13 @@ pub async fn run() {
             punch: is_mouse_button_down(MouseButton::Left),
             boost: key(&[KeyCode::LeftShift]),
             aim: (mwx - cx, mwy - cy),
+            grab: is_mouse_button_down(MouseButton::Right),
+            use_: key(&[KeyCode::E]),
+            dodge: key(&[KeyCode::V, KeyCode::LeftAlt]),
         };
+        if is_key_pressed(KeyCode::Z) {
+            slow = !slow;
+        }
         // Dev keys.
         if is_key_pressed(KeyCode::R) {
             g = Play::new(g.seed + 1);
@@ -74,7 +86,7 @@ pub async fn run() {
             g.g.world.damage(mwx, mwy, 40.0, 900.0, (0.0, -200.0));
             g.shake = 6.0;
         }
-        if is_mouse_button_pressed(MouseButton::Right) {
+        if is_key_pressed(KeyCode::B) {
             g.g.world.blood_spray(mwx, mwy, 0.0, -120.0, 200, 160.0);
         }
         let t0 = std::time::Instant::now();
@@ -86,7 +98,9 @@ pub async fn run() {
                     Event::Punch { energy, broke, .. } => if *broke > 0 { (energy / 400.0).min(5.0) } else { 0.5 },
                     Event::Ram { broke, .. } => (*broke as f32 / 60.0).min(4.0),
                     Event::Slam { speed, .. } => (speed / 150.0).min(9.0),
-                    Event::Fly(_) => 0.0,
+                    Event::Hurt(a) => (a / 6.0).min(4.0),
+                    Event::Leap(k) => 1.0 + k,
+                    _ => 0.0,
                 });
             }
             acc -= DT;
@@ -134,7 +148,7 @@ pub async fn run() {
             Color::new(0.8, 1.0, 0.95, 0.8),
         );
         draw_text(
-            "A/D move  Space jump (double-tap: fly)  S slam  LMB punch (hold: haymaker)  Shift boost  F fire  G blast  RMB blood  R new street",
+            "A/D move  Space jump (double-tap: fly)  S slam / hold S then jump: leap  LMB punch (hold: haymaker)  RMB grab / rip, LMB or RMB throw  hold E: harvest  V dodge  Shift boost  Z slow  F fire  G blast  B blood  R new street",
             12.0,
             screen_height() - 12.0,
             16.0,
