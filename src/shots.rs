@@ -58,6 +58,18 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             s.g.player = Player::new(x0 - 20.0, y);
             s.scripted = true;
         }
+        "collapse" => {
+            // Take out the ground floor across the whole building.
+            let b = s.g.street.buildings[1].clone();
+            let y = s.g.street.ground as f32 - 40.0;
+            let mut x = b.x0 as f32 - 4.0;
+            while x < b.x1 as f32 + 4.0 {
+                s.g.world.damage(x, y, 16.0, 4000.0, (0.0, 0.0));
+                x += 10.0;
+            }
+            s.g.bodies.check(b.x0 - 10, b.top - 100, b.x1 + 10, s.g.street.ground - 1);
+            s.cam = ((b.x0 + b.x1) as f32 * 0.5 - VIEW_W as f32 * 0.5, s.g.street.ground as f32 - VIEW_H as f32 + 30.0);
+        }
         "fire" => {
             let b = s.g.street.buildings[0].clone();
             s.g.world.ignite(b.x0 + 40, s.g.street.ground - 10, 6);
@@ -99,7 +111,7 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32, seed: u64) {
         s.g.world.particles.len(),
         s.g.world.active_chunks()
     );
-    println!("people {} alive {} kills {}", s.g.people.list.len(), s.g.people.alive_count(), s.g.kills);
+    println!("people {} alive {} kills {}, pieces {} ({} cells)", s.g.people.list.len(), s.g.people.alive_count(), s.g.kills, s.g.bodies.pieces.len(), s.g.bodies.cells_in_flight());
 }
 
 /// Scripted input for the player shots, by time in seconds.

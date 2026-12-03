@@ -215,6 +215,14 @@ impl Player {
     }
 
     fn move_and_smash(&mut self, w: &mut World) {
+        // Buried (something fell on you): burst out.
+        if self.hits(w, self.x, self.y - 6.0) {
+            let (cx, cy) = self.chest();
+            let broke = w.damage(cx, cy, H as f32 * 0.7, 900.0, (0.0, -200.0));
+            if broke > 0 {
+                self.events.push(Event::Ram { x: cx, y: cy, broke });
+            }
+        }
         let speed_before = (self.vx * self.vx + self.vy * self.vy).sqrt();
         let dx = self.vx * DT;
         let dy = self.vy * DT;

@@ -55,6 +55,8 @@ pub struct World {
     pub ch: usize,
     keep: Vec<u8>,
     active: Vec<bool>,
+    /// Chunks whose cells changed since the rigid-body terrain was rebuilt.
+    pub dirty: Vec<bool>,
     pub tick: u64,
     pub rng: Rng,
     pub particles: Vec<Particle>,
@@ -78,6 +80,7 @@ impl World {
             cw,
             ch,
             keep: vec![KEEP; cw * ch],
+            dirty: vec![true; cw * ch],
             active: vec![true; cw * ch],
             tick: 0,
             rng: Rng::new(seed),
@@ -138,6 +141,12 @@ impl World {
     }
 
     pub fn wake(&mut self, x: usize, y: usize) {
+        self.dirty[(y / CHUNK) * self.cw + x / CHUNK] = true;
+        self.wake_only(x, y);
+    }
+
+    /// Wake without marking the terrain dirty (rigid bodies stamping themselves).
+    pub fn wake_only(&mut self, x: usize, y: usize) {
         let cx = x / CHUNK;
         let cy = y / CHUNK;
         let lx = x % CHUNK;

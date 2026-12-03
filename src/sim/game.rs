@@ -2,6 +2,7 @@
 //! player's blows land on the grid and on bodies; deaths and blows panic
 //! whoever is near.
 
+use super::bodies::Bodies;
 use super::people::{Happened, People, State};
 use super::player::{Event, Input, Player, H, W};
 use super::rng::Rng;
@@ -13,6 +14,7 @@ pub struct Game {
     pub street: Street,
     pub player: Player,
     pub people: People,
+    pub bodies: Bodies,
     pub kills: u32,
 }
 
@@ -20,7 +22,8 @@ impl Game {
     pub fn new(seed: u64, w: usize, h: usize) -> Game {
         let (world, street) = street(seed, w, h);
         let player = Player::new(street.start.0, street.start.1);
-        let mut g = Game { world, street, player, people: People::new(seed), kills: 0 };
+        let bodies = Bodies::new(&world, street.ground);
+        let mut g = Game { world, street, player, people: People::new(seed), bodies, kills: 0 };
         g.populate(seed);
         g
     }
@@ -65,6 +68,13 @@ impl Game {
         let events = std::mem::take(&mut self.player.events);
         let aim = self.player.aim;
         for e in &events {
+            // Whatever broke may have cut something off.
+            match *e {
+                Event::Punch { x, y, broke, .. } | Event::Ram { x, y, broke } | Event::Slam { x, y, broke, .. } if broke > 0 => {
+                    self.bodies.check(x as i32 - 60, y as i32 - 60, x as i32 + 60, y as i32 + 60);
+                }
+                _ => {}
+            }
             match *e {
                 Event::Punch { x, y, energy, .. } => {
                     let heavy = energy > 1000.0;
@@ -114,6 +124,30 @@ impl Game {
             }
         }
         self.people.step(&mut self.world, self.player.chest());
+        self.bodies.step(&mut self.world);
+        for c in self.bodies.crashes.clone() {
+            self.people.hit(&mut self.world, c.x, c.y, c.radius * 1.2, c.energy * 1.5, (c.vx * 0.4, c.vy * 0.3 - 120.0));
+            self.people.alarm(c.x, c.y, 500.0);
+        }
+        // Falling pieces crush whoever they pass through.
+        if !self.bodies.pieces.is_empty() {
+            let mut hits = Vec::new();
+            for p in &self.people.list {
+                for &pt in &[super::people::HEAD, super::people::CHEST, super::people::PELVIS] {
+                    let q = p.pts[pt];
+                    if let Some((vx, vy)) = self.bodies.velocity_at(&self.world, q.x, q.y) {
+                        let sp = (vx * vx + vy * vy).sqrt();
+                        if sp > 120.0 {
+                            hits.push((q.x, q.y, sp, vx, vy));
+                            break;
+                        }
+                    }
+                }
+            }
+            for (x, y, sp, vx, vy) in hits {
+                self.people.hit(&mut self.world, x, y, 10.0, sp * sp * 0.012, (vx, vy));
+            }
+        }
         for h in std::mem::take(&mut self.people.log) {
             if let Happened::Died { x, y, .. } = h {
                 self.kills += 1;
