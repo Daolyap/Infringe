@@ -428,6 +428,19 @@ impl Game {
                     }
                     self.people.alarm(x, y, 600.0);
                 }
+                Event::SonicBoom { x, y } => {
+                    // Sound-barrier shockwave: shatters nearby windows (energy 14 > Glass 6, < Plaster 18) and knocks crowds flat without killing.
+                    let broke = self.world.damage(x, y, 135.0, 14.0, (self.player.vx * 0.35, -90.0));
+                    if broke > 0 {
+                        self.bodies.check(x as i32 - 140, y as i32 - 140, x as i32 + 140, y as i32 + 140);
+                    }
+                    let old = self.people.blame;
+                    self.people.blame = false;
+                    self.people.hit(&mut self.world, x, y, 95.0, 95.0, (self.player.vx * 0.35, -180.0));
+                    self.people.blame = old;
+                    self.people.alarm(x, y, 650.0);
+                    self.cues.push(Cue::Crash { x, y, big: false });
+                }
                 Event::Hurt(_) => self.cues.push(Cue::Hurt),
                 Event::Evaded => self.cues.push(Cue::Evade),
                 Event::Fly(_) | Event::Dodge | Event::Leap(_) => {}

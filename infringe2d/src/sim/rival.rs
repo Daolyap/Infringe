@@ -191,7 +191,11 @@ impl Game {
         let mut r = Rival::new(kind, tier, x, y.max(40.0), self.world.tick ^ 0x77);
         r.body.flying = true;
         self.wanted.notes.push(format!("{} IS COMING", r.title()));
-        self.handler.react("rival_arrives", self.wanted.corruption, 30.0, 1.0);
+        let trigger = match kind {
+            RKind::Paragon => "rival_paragon",
+            RKind::Carrion => "rival_carrion",
+        };
+        self.handler.react(trigger, self.wanted.corruption, 30.0, 1.0);
         self.cues.push(Cue::RivalArrives);
         self.rival = Some(r);
     }

@@ -647,6 +647,12 @@ impl Game {
             }
             if m == Mat::Ice {
                 self.world.set(x as i32, y as i32, Mat::Water);
+            } else if m == Mat::Water {
+                // Flash water into dense rising steam.
+                self.world.set_shade(x as i32, y as i32, Mat::Smoke, 222);
+            } else if m == Mat::Toxin {
+                // Ignite poison gas clouds on beam contact.
+                self.world.ignite(x as i32, y as i32, 3);
             }
         }
         self.powers.ray = Some((from, end));
@@ -861,6 +867,38 @@ impl Game {
             arc.push(b);
             self.powers.arcs.push(arc);
         }
+        // Emergent conduction: if any arc endpoint touches Water or Blood, electrify everyone standing in the puddle.
+        if let Some(&(ex, ey)) = pts.last() {
+            let mut wet_hit = false;
+            for dy in -4..=6 {
+                for dx in -6..=6 {
+                    if matches!(self.world.get(ex as i32 + dx, ey as i32 + dy), Mat::Water | Mat::Blood) {
+                        wet_hit = true;
+                        if tick % 6 == 0 && self.powers.rng.chance(0.25) {
+                            self.world.set_shade(ex as i32 + dx, ey as i32 + dy, Mat::Smoke, 220);
+                        }
+                    }
+                }
+            }
+            if wet_hit {
+                for p in self.people.list.iter_mut() {
+                    if !p.alive || (p.x - ex).abs() > 140.0 || (p.y - ey).abs() > 36.0 {
+                        continue;
+                    }
+                    let standing_wet = (-4..=4).any(|dx| {
+                        (-2..=3).any(|dy| matches!(self.world.get(p.x as i32 + dx, p.y as i32 + dy), Mat::Water | Mat::Blood))
+                    });
+                    if standing_wet {
+                        p.shock = 0.3;
+                        p.blamed = true;
+                        p.blood -= 1.2 * DT;
+                        if p.blood < 2.0 {
+                            p.kill();
+                        }
+                    }
+                }
+            }
+        }
         if tick % 5 == 0 {
             self.cues.push(Cue::Zap);
         }
@@ -930,6 +968,29 @@ impl Game {
     // --- 8: thrall -------------------------------------------------------
 
     fn thrall_at(&mut self, at: (f32, f32)) -> bool {
+        // Canon rule (STORY.md): supes are immune to mind control — trying it provokes an immediate counter-clash.
+        if let Some(r) = &self.rival {
+            let (rx, ry) = r.chest();
+            if r.mode != super::rival::Mode::Dead && (rx - at.0).abs() < 36.0 && (ry - at.1).abs() < 42.0 {
+                self.wanted.notes.push("SUPES DO NOT BEND".into());
+                self.handler.react("mind_immune", self.wanted.corruption, 8.0, 1.0);
+                self.cues.push(Cue::Roar { x: rx, y: ry });
+                let close = (rx - self.player.x).abs() < 85.0 && (ry - self.player.chest().1).abs() < 60.0;
+                if close && self.open_sky(rx, ry) {
+                    if let Some(rm) = self.rival.as_mut() {
+                        rm.mode = super::rival::Mode::Held;
+                        rm.t = 0.0;
+                    }
+                    self.begin_pound();
+                } else {
+                    self.force_attack(super::rival::Attack::Grab);
+                    if let Some(rm) = self.rival.as_mut() {
+                        rm.t = super::rival::tell_s(super::rival::Attack::Grab);
+                    }
+                }
+                return true;
+            }
+        }
         let mut best: Option<(usize, f32)> = None;
         for (i, p) in self.people.list.iter().enumerate() {
             if !p.alive || p.held || p.thrall > 0.0 {
@@ -1402,5 +1463,23 @@ mod tests {
         }
         let plain = h.player.x - x1;
         assert!(bent > plain * 2.2, "bent {bent} vs {plain}");
+    }
+
+    #[test]
+    fn supe_is_immune_to_mind_control_and_counters() {
+        let mut g = field();
+        g.spawn_rival(Some(super::super::rival::RKind::Paragon));
+        let (px, py) = (g.player.x, g.player.y);
+        {
+            let r = g.rival.as_mut().unwrap();
+            r.body = Player::new(px + 60.0, py);
+            r.cd = 99.0;
+        }
+        g.step(&Input { power: 8, ..Default::default() });
+        let (cx, cy) = g.player.chest();
+        let (rx, ry) = g.rival.as_ref().unwrap().chest();
+        g.step(&Input { punch: true, aim: (rx - cx, ry - cy), ..Default::default() });
+        assert!(g.wanted.notes.iter().any(|n| n == "SUPES DO NOT BEND"), "rejected mind control");
+        assert!(g.clash.is_some() || matches!(g.rival.as_ref().unwrap().mode, super::super::rival::Mode::Strike(super::super::rival::Attack::Grab)), "started a counter-clash");
     }
 }

@@ -127,7 +127,7 @@ impl Wanted {
 }
 
 pub fn stars_word(n: u32) -> &'static str {
-    ["CALM", "POLICE", "ARMED RESPONSE", "THE HELICOPTER", "THE ARMY", "EVERYTHING"][n.min(5) as usize]
+    ["DORMANT", "CONSTABULARY", "ARMED RESPONSE", "AIR SUPPORT", "THE ARMY", "DEP / DECON"][n.min(5) as usize]
 }
 
 #[cfg(test)]

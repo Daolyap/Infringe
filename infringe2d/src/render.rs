@@ -177,6 +177,18 @@ pub fn render(world: &World, view: &View, ground: i32, out: &mut [u8]) {
             out[o + 1] = c[1].clamp(0.0, 255.0) as u8;
             out[o + 2] = c[2].clamp(0.0, 255.0) as u8;
             out[o + 3] = 255;
+            // Subtle emissive light bleed for glowing materials (Fire, Soul, Isotope).
+            if world.inside(wx, wy) {
+                let m = world.mat[world.idx(wx as usize, wy as usize)];
+                if m != 0 && Mat::from_u8(m).props().glow && sx > 0 && sy > 0 {
+                    let gc = Mat::from_u8(m).props().rgb;
+                    for prev_o in [o - 4, o - view.w * 4] {
+                        out[prev_o] = (out[prev_o] as u16 + gc[0] as u16 / 9).min(255) as u8;
+                        out[prev_o + 1] = (out[prev_o + 1] as u16 + gc[1] as u16 / 9).min(255) as u8;
+                        out[prev_o + 2] = (out[prev_o + 2] as u16 + gc[2] as u16 / 9).min(255) as u8;
+                    }
+                }
+            }
         }
     }
     // Particles on top.
@@ -387,19 +399,24 @@ pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [
                 rect(out, view, x - 1, hd.y as i32, x, hd.y as i32 + 2, [140, 200, 255]);
             }
         }
-        // Torn ends: raw meat round a white bone.
+        // Torn ends: raw meat round a white bone (handles head/neck severs cleanly).
         for (i, cut) in p.cut.iter().enumerate() {
             if !*cut || p.gone[i] {
                 continue;
             }
             let (a, b) = p.ends[i];
-            let base = BONES[i].0;
-            for pt in [a, base] {
+            let stumps = if i == 0 {
+                [b, NECK]
+            } else if i == 1 {
+                [b, CHEST]
+            } else {
+                [a, BONES[i].0]
+            };
+            for pt in stumps {
                 let q = p.pts[pt];
                 rect(out, view, q.x as i32 - 2, q.y as i32 - 2, q.x as i32 + 2, q.y as i32 + 2, [150, 24, 30]);
                 rect(out, view, q.x as i32 - 1, q.y as i32 - 1, q.x as i32 + 1, q.y as i32 + 1, [226, 214, 196]);
             }
-            let _ = b;
         }
         for (i, g) in p.gone.iter().enumerate() {
             if !*g {
@@ -513,6 +530,10 @@ fn afflicted(c: [u8; 3], p: &crate::sim::people::Person, bone: usize) -> [u8; 3]
             f[i] += (t[i] - f[i]) * k.clamp(0.0, 1.0);
         }
     };
+    if p.pale > 0.05 {
+        let luma = f[0] * 0.3 + f[1] * 0.59 + f[2] * 0.11;
+        lerp(&mut f, [luma * 0.85 + 32.0, luma * 0.85 + 30.0, luma * 0.88 + 34.0], p.pale * 0.55);
+    }
     if p.chill > 0.0 {
         lerp(&mut f, [190.0, 225.0, 245.0], p.chill * 0.8);
     }

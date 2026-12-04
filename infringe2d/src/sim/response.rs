@@ -265,7 +265,17 @@ impl Game {
                 p.crouch = (p.crouch + DT * 4.0).min(1.0);
                 continue;
             }
-            p.crouch = (p.crouch - DT * 3.0).max(0.0);
+            // GTA-style vehicle cover: crouch behind a nearby parked car between bursts, rise to peek and fire.
+            let behind_car = self.vehicles.cars.iter().any(|c| {
+                c.speed < 35.0
+                    && (c.x - p.x).abs() < c.len * 0.62
+                    && (you.0 - p.x).signum() == (c.x - p.x).signum()
+            });
+            if behind_car && gun.cool > gun.rate * 1.4 {
+                p.crouch = (p.crouch + DT * 5.0).min(0.82);
+            } else {
+                p.crouch = (p.crouch - DT * 6.0).max(0.0);
+            }
             let at_post = p.goal_x.map(|g| (g - p.x).abs() < 30.0).unwrap_or(false);
             if sees && at_post && gun.cool <= 0.0 && dist < 620.0 {
                 gun.cool = gun.rate;
@@ -334,6 +344,12 @@ impl Game {
                     break;
                 }
             }
+            // Rounds chip vehicles, shatter car windows and pop tyres.
+            if k % 3 == 0 && self.vehicles.car_at(x, y, 0.0).is_some() {
+                self.hit_vehicle(x, y, 4.0, if rifle { 95.0 } else { 65.0 }, (ux * 180.0, uy * 180.0));
+                end = (x, y);
+                break;
+            }
             let i = self.world.idx(cx as usize, cy as usize);
             let m = Mat::from_u8(self.world.mat[i]);
             if m.kind() == Kind::Solid {
@@ -365,8 +381,20 @@ impl Game {
                 c.crew = 0;
             }
         }
-        // Cars run down whoever is in the road (not your doing).
+        // Blown tyres throw rim sparks; badly battered engines trail smoke.
+        for c in &self.vehicles.cars {
+            if c.flat_tires > 0 && c.speed > 35.0 && self.world.tick % 3 == 0 {
+                let s = self.world.rand_shade();
+                self.world.spawn(c.x - c.dir * c.len * 0.28, c.y - 2.0, -c.dir * 80.0, -55.0, Mat::Fire, s);
+            }
+            if c.hp < 700.0 && self.world.tick % 5 == 0 {
+                let s = self.world.rand_shade();
+                self.world.spawn(c.x + c.dir * c.len * 0.3, c.y - c.height * 0.65, -c.dir * 25.0, -50.0, Mat::Smoke, s);
+            }
+        }
+        // Self-preservation dive reflex: alert fighters and pedestrians leap clear of speeding cars; others get run down.
         let mut runs = Vec::new();
+        let mut dives = Vec::new();
         for c in &self.vehicles.cars {
             if c.speed < 90.0 {
                 continue;
@@ -377,8 +405,23 @@ impl Game {
                     continue;
                 }
                 let (px, py) = p.centre();
-                if (px - front).abs() < 8.0 && (py - ground).abs() < 50.0 {
+                if (py - ground).abs() >= 50.0 {
+                    continue;
+                }
+                let ahead = (px - front) * c.dir;
+                if c.speed > 170.0 && (14.0..52.0).contains(&ahead) && (p.role.fights() || p.fleeing > 0.0) {
+                    dives.push((p.id, -c.dir));
+                } else if ahead.abs() < 8.0 {
                     runs.push((px, py, c.dir * c.speed));
+                }
+            }
+        }
+        for (pid, back_dir) in dives {
+            if let Some(p) = self.people.list.iter_mut().find(|p| p.id == pid && p.state == State::Up) {
+                p.go_limp();
+                for q in p.pts.iter_mut() {
+                    q.px = q.x - back_dir * 130.0 * DT;
+                    q.py = q.y + 165.0 * DT;
                 }
             }
         }
@@ -417,10 +460,14 @@ impl Game {
     /// A blow to whatever vehicle is at (x, y). Returns whether there was one.
     pub(crate) fn hit_vehicle(&mut self, x: f32, y: f32, r: f32, energy: f32, push: (f32, f32)) -> bool {
         if let Some(id) = self.vehicles.car_at(x, y, r) {
-            let car = self.vehicles.cars.iter_mut().find(|c| c.id == id).unwrap();
-            car.hp -= energy;
+            let should_wreck = {
+                let car = self.vehicles.cars.iter_mut().find(|c| c.id == id).unwrap();
+                car.hp -= energy;
+                car.deform(x, y, r, energy, push, &mut self.world);
+                car.hp <= 0.0 || energy > 900.0
+            };
             self.cues.push(Cue::CarHit { x, y });
-            if car.hp <= 0.0 || energy > 900.0 {
+            if should_wreck {
                 self.wreck_car(id, push, energy);
             }
             return true;
@@ -445,9 +492,10 @@ impl Game {
         let k = (energy / 1500.0).clamp(0.3, 2.0);
         let (vx, vy) = (push.0 * k + c.dir * c.speed * 0.8, push.1 * k - 80.0 * k);
         let police = c.police();
+        let paint = c.paint;
         if let Some(h) = self.bodies.make_from_cells(&mut self.world, &cells, vx, vy, push.0.signum() * 2.0 * k) {
             let burn = if energy > 3000.0 { 0.15 } else { 3.0 + self.vehicles.rng.range(0.0, 2.5) };
-            self.vehicles.wrecks.push(Wreck { h, x: c.x, y: c.y - c.height * 0.5, burn, police });
+            self.vehicles.wrecks.push(Wreck { h, x: c.x, y: c.y - c.height * 0.5, burn, police, paint });
         }
         // Whoever was inside the response car gets out the hard way.
         for k in 0..c.crew {
@@ -467,7 +515,7 @@ impl Game {
         let Some(h) = self.vehicles.heli.take() else { return };
         let cells: Vec<(i32, i32, Mat, u8)> = h.cells.iter().map(|v| ((h.x as i32) + v.dx as i32, (h.y as i32) + v.dy as i32, v.mat, v.shade)).collect();
         if let Some(b) = self.bodies.make_from_cells(&mut self.world, &cells, h.vx + push.0 * 0.4, h.vy + push.1 * 0.4, 3.0) {
-            self.vehicles.wrecks.push(Wreck { h: b, x: h.x, y: h.y, burn: 6.0, police: true });
+            self.vehicles.wrecks.push(Wreck { h: b, x: h.x, y: h.y, burn: 6.0, police: true, paint: Mat::PaintBlue });
         }
         self.police_vehicles += 1;
         self.wanted.notes.push("HELICOPTER DOWN".into());
@@ -547,20 +595,38 @@ impl Game {
                 self.world.spawn(fx, fy, rng.range(-20.0, 20.0), rng.range(-90.0, -30.0), m, s);
             }
             if wr.burn <= 0.0 {
-                boom.push((wr.x, wr.y, wr.police));
+                boom.push((wr.x, wr.y, wr.paint));
             }
         }
         self.vehicles.wrecks.retain(|w| w.burn > 0.0);
-        for (x, y, _) in boom {
-            self.explode(x, y);
+        for (x, y, paint) in boom {
+            self.explode_painted(x, y, paint);
         }
     }
 
     /// A fuel tank goes: everything near is thrown, burnt, broken.
     pub fn explode(&mut self, x: f32, y: f32) {
+        self.explode_painted(x, y, Mat::Metal);
+    }
+
+    pub fn explode_painted(&mut self, x: f32, y: f32, paint: Mat) {
         self.explosions += 1;
         self.world.damage(x, y, 30.0, 1100.0, (0.0, -260.0));
         self.world.ignite(x as i32, y as i32 - 8, 10);
+        // Shear off scorched painted bonnet/door panels that fly outward as rigid shrapnel.
+        for side in [-1i32, 1] {
+            let mut panel = Vec::new();
+            let bx = x as i32 + side * 14;
+            let by = y as i32 - 14;
+            for dy in 0..4 {
+                for dx in 0..10 {
+                    panel.push((bx + dx, by + dy, paint, 96));
+                }
+            }
+            let vx = side as f32 * self.vehicles.rng.range(360.0, 620.0);
+            let vy = -self.vehicles.rng.range(260.0, 480.0);
+            self.bodies.make_from_cells(&mut self.world, &panel, vx, vy, side as f32 * 6.0);
+        }
         let rng = &mut self.vehicles.rng;
         for _ in 0..260 {
             let a = rng.range(0.0, 6.283);
@@ -714,5 +780,22 @@ mod tests {
             g.step(&Input::default());
         }
         assert_eq!(g.explosions, 1, "it went up");
+    }
+
+    #[test]
+    fn sub_wreck_blows_shatter_windscreen_and_pop_tires() {
+        let mut g = quiet();
+        let y = g.street.ground as f32;
+        let id = g.vehicles.spawn(VKind::Saloon, 780.0, y, 1.0);
+        let glass_before = g.vehicles.cars[0].cells.iter().filter(|c| c.mat == super::super::material::Mat::Glass).count();
+        let cruise_before = g.vehicles.cars[0].cruise;
+        // Shoot out the cabin glass.
+        assert!(g.hit_vehicle(785.0, y - 28.0, 10.0, 120.0, (200.0, 0.0)));
+        // Shoot the front wheel.
+        assert!(g.hit_vehicle(815.0, y - 8.0, 10.0, 120.0, (200.0, 0.0)));
+        let c = g.vehicles.cars.iter().find(|c| c.id == id).expect("still intact");
+        let glass_after = c.cells.iter().filter(|cl| cl.mat == super::super::material::Mat::Glass).count();
+        assert!(glass_after < glass_before, "windscreen shattered ({glass_before} -> {glass_after})");
+        assert!(c.flat_tires >= 1 && c.cruise < cruise_before * 0.6, "tyre blown and slowed");
     }
 }

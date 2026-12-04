@@ -127,8 +127,12 @@ pub struct Person {
     /// Bone rest lengths; `cut[i]` once severed (the bone's b end is free).
     pub len: [f32; 11],
     pub cut: [bool; 11],
+    /// Fractured bones (crippled without severing: causes limping or crawling).
+    pub crippled: [bool; 11],
     /// Burst bones are gone entirely.
     pub gone: [bool; 11],
+    /// Blood-loss and post-mortem pallor (0..1).
+    pub pale: f32,
     pub state: State,
     pub alive: bool,
     /// Blood left (litres ~ 5).
@@ -235,7 +239,9 @@ impl Person {
             ends: BONES.map(|(a, b, _)| (a, b)),
             len: [0.0; 11],
             cut: [false; 11],
+            crippled: [false; 11],
             gone: [false; 11],
+            pale: 0.0,
             state: State::Up,
             alive: true,
             blood: 5.0,
@@ -292,13 +298,14 @@ impl Person {
     fn pose(&mut self, speed: f32) {
         let f = self.facing;
         let (x, y) = (self.x, self.y);
+        let limping = self.has_limp();
         let run = (speed / 120.0).clamp(0.0, 1.0);
         let walk = (speed / 30.0).clamp(0.0, 1.0);
         let s = self.phase.sin();
         let c = self.phase.cos();
-        let stride = 7.0 * walk + 5.0 * run;
-        let lean = f * (1.0 + 4.0 * run);
-        let bob = -(c.abs()) * 1.5 * walk;
+        let stride = (7.0 * walk + 5.0 * run) * if limping { 0.65 } else { 1.0 };
+        let lean = f * (1.0 + 4.0 * run + if limping { 3.5 } else { 0.0 });
+        let bob = -(c.abs()) * 1.5 * walk + if limping && s > 0.0 { 2.8 * s } else { 0.0 };
         let set = |p: &mut Pt, nx: f32, ny: f32| {
             // Keep the old position as "previous" so velocity carries into a ragdoll.
             p.px = p.x;
@@ -419,7 +426,17 @@ impl Person {
     }
 
     pub fn legs_ok(&self) -> bool {
-        (7..11).all(|i| !self.cut[i] && !self.gone[i])
+        (7..11).all(|i| !self.cut[i] && !self.gone[i]) && !self.both_legs_crippled()
+    }
+
+    pub fn both_legs_crippled(&self) -> bool {
+        let l_bad = self.cut[7] || self.gone[7] || self.crippled[7] || self.cut[8] || self.gone[8] || self.crippled[8];
+        let r_bad = self.cut[9] || self.gone[9] || self.crippled[9] || self.cut[10] || self.gone[10] || self.crippled[10];
+        l_bad && r_bad
+    }
+
+    pub fn has_limp(&self) -> bool {
+        (7..11).any(|i| self.crippled[i]) && !self.both_legs_crippled()
     }
 
     /// Fall limp (keeps current velocity).
@@ -507,6 +524,12 @@ impl People {
                     p.still_t = 0.0;
                 }
             }
+            // Exsanguination and post-mortem pallor.
+            let blood_pallor = ((4.2 - p.blood) / 3.0).clamp(0.0, 0.85);
+            p.pale = p.pale.max(blood_pallor);
+            if !p.alive {
+                p.pale = (p.pale + DT / 22.0).min(1.0);
+            }
             Self::bleed(p, w, &mut rng);
         }
         self.rng = rng;
@@ -525,13 +548,14 @@ impl People {
                 if d.abs() > 6.0 {
                     p.facing = d.signum();
                     p.crouch = (p.crouch - DT * 4.0).max(0.0);
+                    let limp_k = if p.has_limp() { 0.45 } else { 1.0 };
                     let speed = if p.thrall > 0.0 {
                         p.walk_speed * 3.4
                     } else if d.abs() > 120.0 {
                         p.walk_speed * 3.0
                     } else {
                         p.walk_speed * 1.6
-                    } * (1.0 - p.chill * 0.8);
+                    } * (1.0 - p.chill * 0.8) * limp_k;
                     let nx = p.x + p.facing * speed * DT;
                     if !Self::body_hits(w, nx, p.y) {
                         p.x = nx;
@@ -556,8 +580,9 @@ impl People {
         } else if p.walk_speed > 0.0 && rng.chance(0.003) {
             p.facing = -p.facing;
         }
-        // Cold slows them to a crawl.
-        let speed = if p.fleeing > 0.0 { p.walk_speed.max(30.0) * 3.6 } else { p.walk_speed } * (1.0 - p.chill * 0.8);
+        // Cold or a fractured leg slows them down.
+        let limp_k = if p.has_limp() { 0.45 } else { 1.0 };
+        let speed = if p.fleeing > 0.0 { p.walk_speed.max(30.0) * 3.6 } else { p.walk_speed } * (1.0 - p.chill * 0.8) * limp_k;
         let _ = threat;
         // Walk: blocked by walls (turn round), step up small ledges.
         let nx = p.x + p.facing * speed * DT;
@@ -647,6 +672,11 @@ impl People {
         if p.thrown_t > 0.0 && !p.held {
             Self::thrown_impact(p, w, rng);
         }
+        // Record core velocities before collision so high falls and drops crush on landing.
+        let pre_v: [(usize, f32, f32); 3] = [HEAD, CHEST, PELVIS].map(|idx| {
+            let q = p.pts[idx];
+            (idx, (q.x - q.px) / DT, (q.y - q.py) / DT)
+        });
         for q in p.pts.iter_mut() {
             let vx = (q.x - q.px) * 0.995;
             let vy = (q.y - q.py) * 0.995;
@@ -692,13 +722,48 @@ impl People {
                 Self::collide(q, w);
             }
         }
-        // A hard landing hurts (falls, being thrown into walls).
+        // A hard landing hurts (terminal falls from roofs, telekinesis or beam drops).
+        if p.thrown_t <= 0.0 && !p.held {
+            for (pt_i, vx, vy) in pre_v {
+                let sp = (vx * vx + vy * vy).sqrt();
+                if sp < 400.0 {
+                    continue;
+                }
+                let q = p.pts[pt_i];
+                let hit_ground = (-1..=1).any(|dx| blocks(w.get(q.x.floor() as i32 + dx, q.y.floor() as i32 + 1)))
+                    || (-1..=1).any(|dy| blocks(w.get(q.x.floor() as i32 + vx.signum() as i32, q.y.floor() as i32 + dy)));
+                let now_vy = (q.y - q.py) / DT;
+                if hit_ground && (vy - now_vy).abs() > 260.0 {
+                    let fall_e = (sp - 350.0) * (sp - 350.0) * 0.009;
+                    let bi = match pt_i {
+                        HEAD => 0,
+                        CHEST => 2,
+                        _ => 7,
+                    };
+                    if !p.gone[bi] {
+                        if fall_e >= BONES[bi].2.burst_e() {
+                            Self::burst(p, w, bi, (vx * 0.25, -vy.abs() * 0.2), rng);
+                        } else if fall_e > 220.0 {
+                            p.crippled[bi] = true;
+                            p.bleeders.push(Bleeder { pt: pt_i, rate: (fall_e / 12.0).min(38.0), dir: (0.0, -1.0) });
+                            w.blood_spray(q.x, q.y, vx * 0.15, -80.0, 45, 70.0);
+                            p.soaked = (p.soaked + 0.25).min(1.0);
+                        }
+                    }
+                    if fall_e > 420.0 && p.alive {
+                        p.kill();
+                    }
+                    p.impacts += 1;
+                    break;
+                }
+            }
+        }
         if moving < 0.08 {
             p.still_t += DT;
         } else {
             p.still_t = 0.0;
         }
-        // Get back up when knocked down but whole.
+        // Get back up when knocked down and at least one leg can still bear weight.
         if p.alive && p.legs_ok() && p.down_t > 2.5 && p.still_t > 0.4 && p.blood > 2.5 {
             p.state = State::Up;
             p.x = p.pts[PELVIS].x;
@@ -706,6 +771,20 @@ impl People {
             p.vy = 0.0;
             p.fleeing = 6.0;
             return;
+        }
+        // Crippled / legless survivors drag themselves along the ground with intact arms.
+        let can_crawl = (!p.cut[3] && !p.gone[3]) || (!p.cut[5] && !p.gone[5]);
+        if p.alive && !p.legs_ok() && can_crawl && !p.held && p.down_t > 1.8 && w.tick % 16 == (p.id as u64 % 16) {
+            let dir = if (p.pts[PELVIS].x - p.flee_from).abs() > 1.0 { (p.pts[PELVIS].x - p.flee_from).signum() } else { p.facing };
+            let on_floor = blocks(w.get(p.pts[PELVIS].x as i32, p.pts[PELVIS].y as i32 + 2))
+                || blocks(w.get(p.pts[CHEST].x as i32, p.pts[CHEST].y as i32 + 2));
+            if on_floor && !blocks(w.get((p.pts[CHEST].x + dir * 5.0) as i32, p.pts[CHEST].y as i32 - 2)) {
+                p.facing = dir;
+                for &k in &[CHEST, NECK, HEAD, PELVIS] {
+                    p.pts[k].px = p.pts[k].x - dir * 0.75;
+                }
+                p.still_t = 0.0;
+            }
         }
         // Writhing: the living twitch now and then.
         if p.alive && rng.chance(0.05) {
@@ -823,10 +902,11 @@ impl People {
                 n += 1;
             }
             let q = p.pts[b.pt];
-            // A beating heart spurts.
-            let pulse = if p.alive { 1.0 + 0.8 * ((w.tick as f32) * 0.25).sin().max(0.0) } else { 0.35 };
+            // Arterial pressure drops as blood volume empties.
+            let pressure = (p.blood / 5.0).clamp(0.22, 1.0);
+            let pulse = if p.alive { (0.85 + 0.95 * ((w.tick as f32) * 0.25).sin().max(0.0)) * pressure } else { 0.3 * pressure };
             for _ in 0..n {
-                let sp = rng.range(20.0, 80.0) * pulse;
+                let sp = rng.range(20.0, 86.0) * pulse;
                 let s = w.rand_shade();
                 w.spawn(q.x, q.y, b.dir.0 * sp + rng.range(-15.0, 15.0), b.dir.1 * sp + rng.range(-15.0, 10.0), Mat::Blood, s);
             }
@@ -922,6 +1002,10 @@ impl People {
                 Self::sever(p, w, bi, push, &mut rng);
                 log.push(Happened::Severed { id: p.id, part });
             } else if e > 120.0 {
+                // A fracture snaps the limb without tearing it free.
+                if e >= part.sever_e() * 0.55 {
+                    p.crippled[bi] = true;
+                }
                 // A wound: it bleeds where it landed.
                 let pt = p.ends[bi].1;
                 p.bleeders.push(Bleeder { pt, rate: (e / 8.0).min(40.0), dir: norm(push) });
@@ -949,24 +1033,43 @@ impl People {
         }
         p.cut[bi] = true;
         let (a, b) = p.ends[bi];
-        // The piece gets its own copy of the joint it tore from.
         let piece = p.pts.len();
-        p.pts.push(p.pts[a]);
-        p.ends[bi].0 = piece;
-        // The stump on the body and the torn end of the piece both bleed.
+        // BONES[0] is (HEAD, NECK) and BONES[1] is (NECK, CHEST), where `a` is the
+        // upper/distal end and `b` is the parent side; limb bones have `a` as parent.
+        let (body_stump, idx) = if bi == 0 {
+            p.pts.push(p.pts[b]);
+            p.ends[0].1 = piece;
+            p.kill();
+            (b, vec![HEAD, piece])
+        } else if bi == 1 {
+            p.pts.push(p.pts[b]);
+            p.ends[1].1 = piece;
+            if !p.cut[3] {
+                p.ends[3].0 = CHEST;
+            }
+            if !p.cut[5] {
+                p.ends[5].0 = CHEST;
+            }
+            p.kill();
+            (b, vec![HEAD, NECK, piece])
+        } else {
+            p.pts.push(p.pts[a]);
+            p.ends[bi].0 = piece;
+            let mut v = descendants(b);
+            v.push(piece);
+            (a, v)
+        };
         let d = norm((p.pts[b].x - p.pts[a].x, p.pts[b].y - p.pts[a].y));
-        p.bleeders.push(Bleeder { pt: a, rate: 90.0, dir: (-d.0, -d.1) });
-        p.bleeders.push(Bleeder { pt: piece, rate: 45.0, dir: (-d.0, -d.1) });
-        // The piece flies a little faster.
-        let k = 1.4;
-        let mut idx = descendants(b);
-        idx.push(piece);
+        let out_dir = if bi <= 1 { (-d.0, -d.1) } else { (d.0, d.1) };
+        p.bleeders.push(Bleeder { pt: body_stump, rate: 95.0, dir: out_dir });
+        p.bleeders.push(Bleeder { pt: piece, rate: 45.0, dir: (-out_dir.0, -out_dir.1) });
+        let k = 1.45;
         for &i in idx.iter() {
             let q = &mut p.pts[i];
-            q.px -= push.0 * DT * (k - 1.0) * 0.4;
-            q.py -= push.1 * DT * (k - 1.0) * 0.4;
+            q.px -= push.0 * DT * (k - 1.0) * 0.45;
+            q.py -= push.1 * DT * (k - 1.0) * 0.45;
         }
-        let q = p.pts[a];
+        let q = p.pts[body_stump];
         w.blood_spray(q.x, q.y, push.0 * 0.3, push.1 * 0.3 - 60.0, 120, 90.0);
         p.soaked = (p.soaked + 0.35).min(1.0);
         let _ = rng;
@@ -1001,8 +1104,42 @@ impl People {
             let s = w.rand_shade();
             w.spawn_stained(x, y, vx, vy, m, s, if m == Mat::Flesh { rng.below(120) as u8 } else { 0 });
         }
+        // Distinct organ clusters (brain halves & skull on head burst; heart, lungs, ribs & bile on torso burst).
+        let (mx, my) = ((pa.x + pb.x) * 0.5, (pa.y + pb.y) * 0.5);
+        match part {
+            Part::Head => {
+                for lobe in [-1.0f32, 1.0] {
+                    let bx = push.0 * 0.45 + lobe * rng.range(70.0, 160.0);
+                    let by = push.1 * 0.35 - rng.range(90.0, 210.0);
+                    for _ in 0..10 {
+                        w.spawn_stained(mx + rng.range(-1.5, 1.5), my + rng.range(-1.5, 1.5), bx + rng.range(-18.0, 18.0), by + rng.range(-18.0, 18.0), Mat::Flesh, 214, 20);
+                    }
+                }
+                for _ in 0..14 {
+                    w.spawn(mx, my, push.0 * 0.5 + rng.range(-180.0, 180.0), -rng.range(80.0, 240.0), Mat::Bone, 150);
+                }
+            }
+            Part::Torso | Part::Belly => {
+                // Heart & lungs (dense crimson/pink clusters) + rib cage arcs + stomach bile.
+                for &(ox, shade, st) in &[(-45.0f32, 72u8, 180u8), (45.0, 185, 60), (0.0, 90, 140)] {
+                    let vx = push.0 * 0.4 + ox + rng.range(-40.0, 40.0);
+                    let vy = push.1 * 0.3 - rng.range(80.0, 190.0);
+                    for _ in 0..9 {
+                        w.spawn_stained(mx + rng.range(-2.0, 2.0), my + rng.range(-2.0, 2.0), vx + rng.range(-15.0, 15.0), vy + rng.range(-15.0, 15.0), Mat::Flesh, shade, st);
+                    }
+                }
+                for _ in 0..16 {
+                    w.spawn(mx, my, push.0 * 0.35 + rng.range(-160.0, 160.0), -rng.range(50.0, 190.0), Mat::Bone, 145);
+                }
+                for _ in 0..14 {
+                    let s = w.rand_shade();
+                    w.spawn(mx, my + 2.0, push.0 * 0.25 + rng.range(-70.0, 70.0), -rng.range(20.0, 100.0), Mat::Bile, s);
+                }
+            }
+            _ => {}
+        }
         // A mist hangs.
-        w.blood_spray((pa.x + pb.x) * 0.5, (pa.y + pb.y) * 0.5, push.0 * 0.5, push.1 * 0.5 - 50.0, 260, 260.0);
+        w.blood_spray(mx, my, push.0 * 0.5, push.1 * 0.5 - 50.0, 260, 260.0);
         // Torn ends bleed.
         for end in [a, b] {
             p.bleeders.push(Bleeder { pt: end, rate: 70.0, dir: (rng.range(-0.5, 0.5), -1.0) });
@@ -1175,5 +1312,37 @@ mod tests {
         ps.alarm(250.0, 170.0, 200.0);
         steps(&mut ps, &mut w, 60);
         assert!(ps.list[0].x > 330.0, "ran away from it (x {})", ps.list[0].x);
+    }
+
+    #[test]
+    fn decapitation_detaches_head_from_neck() {
+        let mut w = floor();
+        let mut ps = People::new(6);
+        let id = ps.spawn(300.0, 179.0);
+        steps(&mut ps, &mut w, 5);
+        let h = ps.list[0].pts[HEAD];
+        ps.hit(&mut w, h.x, h.y, 4.0, 600.0, (450.0, -180.0));
+        let p = ps.get(id).unwrap();
+        assert!(p.cut[0], "head severed");
+        assert!(!p.alive, "decapitation kills");
+        assert_ne!(p.ends[0].1, NECK, "head bone is no longer tethered to NECK");
+        steps(&mut ps, &mut w, 30);
+        let p = ps.get(id).unwrap();
+        let gap = ((p.pts[HEAD].x - p.pts[NECK].x).powi(2) + (p.pts[HEAD].y - p.pts[NECK].y).powi(2)).sqrt();
+        assert!(gap > 14.0, "the severed head flew clear of the neck (gap {gap})");
+    }
+
+    #[test]
+    fn a_terminal_fall_kills_a_limp_person() {
+        let mut w = floor();
+        let mut ps = People::new(7);
+        let id = ps.spawn(300.0, 20.0);
+        ps.list[0].go_limp();
+        for q in ps.list[0].pts.iter_mut() {
+            q.py = q.y - 520.0 * DT;
+        }
+        steps(&mut ps, &mut w, 60);
+        let p = ps.get(id);
+        assert!(p.map(|p| !p.alive && p.impacts > 0).unwrap_or(true), "terminal impact killed them");
     }
 }

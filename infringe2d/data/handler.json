@@ -388,6 +388,39 @@
 				"The drive. It folded a galaxy to bring you here. Do not lean on the rail.",
 				"Listen to it. That is the only heartbeat on this ship that never slows."
 			]
+		},
+		"rival_dead": {
+			"corrupt": [
+				"Broken meat in a costume. Take what is inside it.",
+				"Their idol, split open on the paving. Drink it dry."
+			],
+			"neutral": [
+				"The vessel is open. Claim its souls before it cools.",
+				"Down. Stand over the remains and draw the yield."
+			],
+			"cold": [
+				"You killed their champion anyway. Take what you earned.",
+				"Even restrained, you leave their best in pieces."
+			],
+			"hostile": [
+				"Another protector dead at your feet. Go on—take its soul."
+			]
+		},
+		"mind_immune": {
+			"corrupt": [
+				"Our crop is warded against that trick. Break its skull the honest way.",
+				"You cannot whisper into a supe's head. Use your hands."
+			],
+			"neutral": [
+				"Exceptional minds do not bend. Prepare for the counter.",
+				"Mind control fails on our seeded stock. It knows you tried."
+			],
+			"cold": [
+				"Did you hope to take it without blood? It is coming for you."
+			],
+			"hostile": [
+				"Clever, Reaper. Now it is angry."
+			]
 		}
 	}
 }

@@ -150,14 +150,14 @@ impl Handler {
     }
 }
 
-/// Corruption stage names (Project Infringe D18).
+/// Corruption stage names (STORY.md: no good path — you are always a monster).
 pub fn stage(corruption: f32) -> &'static str {
     match corruption {
         c if c >= 70.0 => "Destroyer",
         c if c >= 30.0 => "Ruthless",
         c if c > -30.0 => "Unaligned",
-        c if c > -70.0 => "Guardian",
-        _ => "Saviour",
+        c if c > -70.0 => "Detached",
+        _ => "Restrained",
     }
 }
 

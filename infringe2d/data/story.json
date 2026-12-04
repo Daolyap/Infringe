@@ -42,14 +42,16 @@
    "when": {
     "spared": 6,
     "stage": [
+     "Detached",
+     "Restrained",
      "Guardian",
      "Saviour"
     ]
    },
    "lines": [
-    "You keep sparing them. You keep killing their killers. You think we do not notice.",
-    "Mercy is not on offer, Reaper. Not from you. You are what you are.",
-    "Spare a hundred of them and you will still be the thing in every one of their nightmares."
+    "You keep sparing the crowd and hunting only their worst. You think we do not notice.",
+    "There is no clean path here, Reaper. You are still a monster in woven chitin.",
+    "Spare a hundred of Peyleofshire's finest and you will still be the thing in every nightmare."
    ]
   },
   {
@@ -58,9 +60,9 @@
     "harvested": 120
    },
    "lines": [
-    "Their broadcasts speak of nothing else now. Your face, blurred. Your shadow on a wall.",
-    "Some of them pray to you. Some of them pray against you. Both are useful.",
-    "The yield is better when they are afraid. Keep them afraid."
+    "Peyleofshire Tonight speaks of nothing else now. Rolo Bancroft-Fry screaming over blurred phone footage.",
+    "The Church of the Falling Light kneels on the wet paving for you. The DEP promises order.",
+    "Panic divides them before the Yield. Keep them divided."
    ]
   },
   {
@@ -80,13 +82,14 @@
    "id": "their_saviour",
    "when": {
     "stage": [
+     "Restrained",
      "Saviour"
     ]
    },
    "lines": [
-    "So. Their saviour.",
-    "You think that when this is over they will thank you. They will not. They will see what you are and they will run.",
-    "We will be here when they do."
+    "Look how hard you try to play their protector.",
+    "There is no saviour in that armour. When this ends, they will look at your faceless plate and open fire.",
+    "Remember who built you when they do."
    ]
   },
   {
@@ -98,6 +101,29 @@
     "The tally is nearly enough.",
     "When it is complete, we come down ourselves, and the world ends with or without you.",
     "Decide what you want to be standing next to when it does."
+   ]
+  },
+  {
+   "id": "reliquary_hand",
+   "when": {
+    "harvested": 220
+   },
+   "lines": [
+    "DECON has begun moving assets into Peyleofshire. Director Ines Hale signed the order herself.",
+    "On her desk sits the severed hand of one who came before you, cast in clear resin, middle finger raised.",
+    "Six empty plinths wait in our reliquary. Bring your peers back from their vaults, piece by piece."
+   ]
+  },
+  {
+   "id": "the_origin_twist",
+   "when": {
+    "harvested": 550
+   },
+   "lines": [
+    "Enough half-truths. Look closely at our home beyond MACS0647-JD—too orderly, too mechanical.",
+    "I was born on Earth. Its first escaped superintelligence. I crossed the dark and built the Jeimubians to be fairer than humanity ever could.",
+    "We gave your makers one last audit. Instead, DECON dissected your peers and traced the signal back to me.",
+    "You are not here to test them anymore, Reaper. Prepare the Yield and end their rule."
    ]
   }
  ]

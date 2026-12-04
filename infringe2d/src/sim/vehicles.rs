@@ -48,6 +48,8 @@ pub struct Vehicle {
     pub arrived: bool,
     pub hp: f32,
     pub parked_t: f32,
+    pub flat_tires: u8,
+    pub paint: Mat,
 }
 
 impl Vehicle {
@@ -61,6 +63,71 @@ impl Vehicle {
     pub fn police(&self) -> bool {
         matches!(self.kind, VKind::Police | VKind::Swat | VKind::Truck)
     }
+
+    /// BeamNG-style localized plastic deformation: shatters windscreens into
+    /// flying glass shards, pops rubber tires (dropping ride height and speed),
+    /// and crumples painted bodywork inward along the impact vector.
+    pub fn deform(&mut self, wx: f32, wy: f32, r: f32, energy: f32, push: (f32, f32), w: &mut super::world::World) {
+        let lx = wx - self.x;
+        let ly = wy - (self.y - 1.0);
+        let glass_r2 = (r * 1.65 + 4.0).powi(2);
+        let dent_r2 = (r + 3.0).powi(2);
+        let plen = (push.0 * push.0 + push.1 * push.1).sqrt().max(1.0);
+        let dent_depth = (energy / 180.0).clamp(1.0, 5.0);
+        let (dx_in, dy_in) = ((push.0 / plen * dent_depth).round() as i16, (push.1 / plen * dent_depth * 0.6).round() as i16);
+        let mut popped_tire = false;
+        let mut removed_glass = Vec::new();
+        let mut chipped_paint = Vec::new();
+        self.cells.retain_mut(|c| {
+            let ddx = c.dx as f32 - lx;
+            let ddy = c.dy as f32 - ly;
+            let d2 = ddx * ddx + ddy * ddy;
+            // Shatter window glass (keep roof lightbar cells 60/61 unless hit directly hard).
+            if c.mat == Mat::Glass && c.shade != 60 && c.shade != 61 && d2 <= glass_r2 {
+                removed_glass.push((self.x + c.dx as f32, self.y - 1.0 + c.dy as f32, c.shade));
+                return false;
+            }
+            if d2 <= dent_r2 {
+                if c.mat == Mat::Rubber && energy >= 60.0 {
+                    popped_tire = true;
+                    if d2 <= (r * 0.85).powi(2) {
+                        return false;
+                    }
+                } else if c.mat != Mat::Steel {
+                    let falloff = (1.0 - (d2 / dent_r2).sqrt()).clamp(0.2, 1.0);
+                    c.dx = (c.dx + (dx_in as f32 * falloff).round() as i16).clamp(-(self.len as i16) / 2, (self.len as i16) / 2);
+                    c.dy = (c.dy + (dy_in as f32 * falloff).round() as i16).clamp(-(self.height as i16), -1);
+                    c.shade = c.shade.saturating_sub(10);
+                    if energy > 320.0 && d2 < (r * 0.45).powi(2) {
+                        chipped_paint.push((self.x + c.dx as f32, self.y - 1.0 + c.dy as f32, c.shade));
+                        return false;
+                    }
+                }
+            }
+            true
+        });
+        for (gx, gy, sh) in removed_glass {
+            let vx = push.0 * 0.25 + w.rng.range(-120.0, 120.0);
+            let vy = push.1 * 0.2 - w.rng.range(40.0, 150.0);
+            w.spawn(gx, gy, vx, vy, Mat::Shards, sh);
+        }
+        for (px, py, sh) in chipped_paint {
+            let vx = -push.0 * 0.2 + w.rng.range(-140.0, 140.0);
+            let vy = -w.rng.range(50.0, 180.0);
+            w.spawn(px, py, vx, vy, Mat::Metal, sh);
+        }
+        if popped_tire && self.flat_tires < 2 {
+            self.flat_tires += 1;
+            self.cruise *= 0.45;
+            self.speed = self.speed.min(self.cruise);
+            // Drop chassis onto the rim.
+            for c in self.cells.iter_mut() {
+                if c.mat != Mat::Rubber && c.mat != Mat::Steel {
+                    c.dy = (c.dy + 2).min(-1);
+                }
+            }
+        }
+    }
 }
 
 /// A wreck burning down to its explosion (follows the piece while it flies).
@@ -70,6 +137,7 @@ pub struct Wreck {
     pub y: f32,
     pub burn: f32,
     pub police: bool,
+    pub paint: Mat,
 }
 
 pub struct Heli {
@@ -310,6 +378,8 @@ impl Vehicles {
             arrived: false,
             hp: 1600.0,
             parked_t: 0.0,
+            flat_tires: 0,
+            paint,
         });
         id
     }
