@@ -1646,3 +1646,77 @@ mod tests {
         assert!(alive, "a short fall doesn't");
     }
 }
+
+/// A body kept between visits (persist.rs): its pose, what's missing, its look.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+pub struct Corpse {
+    pub pts: Vec<(f32, f32)>,
+    pub ends: [(usize, usize); 11],
+    pub len: [f32; 11],
+    pub cut: [bool; 11],
+    pub crippled: [bool; 11],
+    pub gone: [bool; 11],
+    pub look: [[u8; 3]; 5],
+    pub bald: bool,
+    pub soaked: f32,
+    pub char_: f32,
+    pub role: u8,
+    pub facing: f32,
+}
+
+impl Person {
+    pub fn corpse(&self) -> Corpse {
+        let l = &self.look;
+        Corpse {
+            pts: self.pts.iter().map(|p| (p.x, p.y)).collect(),
+            ends: self.ends,
+            len: self.len,
+            cut: self.cut,
+            crippled: self.crippled,
+            gone: self.gone,
+            look: [l.skin, l.hair, l.top, l.legs, l.shoes],
+            bald: l.bald,
+            soaked: self.soaked,
+            char_: self.char_,
+            role: self.role as u8,
+            facing: self.facing,
+        }
+    }
+}
+
+impl People {
+    /// A body from an earlier visit, lying where it was left (long dead).
+    pub fn lay(&mut self, c: &Corpse) -> u32 {
+        let (x, y) = c.pts.get(PELVIS).copied().unwrap_or((0.0, 0.0));
+        let id = self.spawn(x, y);
+        let p = self.list.last_mut().unwrap();
+        p.pts = c.pts.iter().map(|&(x, y)| Pt { x, y, px: x, py: y }).collect();
+        p.ends = c.ends;
+        p.len = c.len;
+        p.cut = c.cut;
+        p.crippled = c.crippled;
+        p.gone = c.gone;
+        let [skin, hair, top, legs, shoes] = c.look;
+        p.look = Look { skin, hair, top, legs, shoes, bald: c.bald };
+        p.soaked = c.soaked;
+        p.char_ = c.char_;
+        p.role = match c.role {
+            1 => Role::Police,
+            2 => Role::Swat,
+            3 => Role::Army,
+            4 => Role::Gang,
+            _ => Role::Civilian,
+        };
+        p.armed = None;
+        p.facing = c.facing;
+        p.state = State::Limp;
+        p.alive = false;
+        p.dead_logged = true;
+        p.blood = 0.0;
+        p.pale = 1.0;
+        p.bleeders.clear();
+        p.asleep = true;
+        p.blamed = false;
+        id
+    }
+}

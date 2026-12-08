@@ -34,13 +34,22 @@ pub struct Play {
     pub cam: (f32, f32),
     pub shake: f32,
     pub seed: u64,
+    /// Read and write the street's file (persist.rs); off under the tools.
+    persist: bool,
+    /// Visits to this street so far (this one included) and how it was left.
+    visits: u32,
+    back: Option<crate::sim::persist::Return>,
 }
 
 impl Play {
-    pub fn new(seed: u64) -> Play {
-        let g = Game::new(seed, 3200, 900);
+    /// The street a session's descent lands on, as it was left.
+    pub fn new(session: u64, persist: bool) -> Play {
+        let seed = crate::sim::persist::street_seed(session);
+        let mut g = Game::new(seed, 3200, 900);
+        let back = if persist { crate::sim::persist::load(seed).and_then(|b| g.restore(&b)) } else { None };
+        let visits = back.map(|r| r.visits + 1).unwrap_or(1);
         let cam = (g.player.x - VW as f32 / 2.0, g.player.y - VH as f32 * 0.6);
-        Play { g, cam, shake: 0.0, seed }
+        Play { g, cam, shake: 0.0, seed, persist, visits, back }
     }
 
     fn from_profile(&mut self, p: &Profile) {
@@ -54,6 +63,9 @@ impl Play {
         self.g.handler.said_first_kill = p.innocents > 0;
         self.g.memories = p.memories.clone();
         self.g.place_relic(self.seed);
+        if let Some(r) = self.back.take() {
+            self.g.welcome_back(r);
+        }
     }
 
     fn to_profile(&self, p: &mut Profile) {
@@ -69,6 +81,14 @@ impl Play {
     }
 
     /// Leaving the street: the tallies go into the profile once.
+    /// Walking away from the street: it keeps what you did (once).
+    fn leave(&mut self) {
+        if self.persist {
+            crate::sim::persist::save(self.seed, &self.g.snapshot(self.seed, self.visits));
+            self.persist = false;
+        }
+    }
+
     fn bank(&mut self, p: &mut Profile) {
         p.hour = Some(self.g.sky.hour);
         p.harvested += self.g.harvested;
@@ -125,7 +145,7 @@ pub async fn run() {
         set_fullscreen(true);
     }
     profile.sessions += 1;
-    let mut g = Play::new(profile.sessions as u64);
+    let mut g = Play::new(profile.sessions as u64, capture.is_none());
     g.from_profile(&profile);
     // The game starts aboard; the first time, the handler wakes you.
     let mut ship = Ship::new(profile.sessions as u64);
@@ -217,7 +237,7 @@ pub async fn run() {
                 if let ShipAction::Descend(id) = ship.draw(&mut profile, &fonts, time, frame) {
                     profile.sessions += 1;
                     profile.save();
-                    g = Play::new(profile.sessions as u64);
+                    g = Play::new(profile.sessions as u64, capture.is_none());
                     g.from_profile(&profile);
                     if let Some(d) = id.and_then(|id| crate::sim::assignment::get(&id)) {
                         g.g.start_assignment(d);
@@ -293,9 +313,10 @@ pub async fn run() {
                 slow = !slow;
             }
             if is_key_pressed(KeyCode::R) {
+                g.leave();
                 g.bank(&mut profile);
                 profile.sessions += 1;
-                g = Play::new(profile.sessions as u64);
+                g = Play::new(profile.sessions as u64, capture.is_none());
                 g.from_profile(&profile);
             }
             if is_key_pressed(KeyCode::F) {
@@ -453,6 +474,7 @@ pub async fn run() {
             if let Some(a) = pause_menu(&fonts, &mut menu, &mut profile, time) {
                 match a {
                     MenuAction::Quit => {
+                        g.leave();
                         g.bank(&mut profile);
                         profile.save();
                         std::process::exit(0);
@@ -465,6 +487,7 @@ pub async fn run() {
                             }
                             scene = Scene::Debrief(end_run(&mut g, &mut profile));
                         } else {
+                            g.leave();
                             g.bank(&mut profile);
                             ship.board(&mut profile);
                             profile.save();
@@ -531,6 +554,7 @@ fn end_run(g: &mut Play, profile: &mut Profile) -> Debrief {
     if won {
         g.g.handler.react("scenario_win", g.g.wanted.corruption, 0.0, 1.0);
     }
+    g.leave();
     g.bank(profile);
     profile.save();
     let mut d = Debrief::new(&run, best);

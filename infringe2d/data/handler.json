@@ -590,6 +590,56 @@
 			"hostile": [
 				"Fifty. I hope you remember every one."
 			]
+		},
+		"return": {
+			"corrupt": [
+				"This street again. It doesn't know you yet.",
+				"Back here. Let's give them a reason to remember."
+			],
+			"neutral": [
+				"We've been here before. Quiet, still.",
+				"This street again."
+			],
+			"cold": [
+				"Here again. They're living their lives."
+			],
+			"hostile": [
+				"Here again. Leave them be."
+			]
+		},
+		"return_scarred": {
+			"corrupt": [
+				"They haven't fixed what you broke. Good.",
+				"Your marks are still here. Add to them."
+			],
+			"neutral": [
+				"They haven't cleared it all. The stains are still there.",
+				"Your work from last time. Nobody has moved the bodies."
+			],
+			"cold": [
+				"The bodies are still where you left them.",
+				"Nobody came to clean up."
+			],
+			"hostile": [
+				"Look at it. They're still lying there."
+			]
+		},
+		"return_ruined": {
+			"corrupt": [
+				"What's left of it. A monument to you.",
+				"The ruin you made. It's still smoking in their memory."
+			],
+			"neutral": [
+				"This street is a ruin. You made it one.",
+				"They've abandoned most of it. It still smells of blood."
+			],
+			"cold": [
+				"You did this. All of it.",
+				"Nobody has dared come back to bury them."
+			],
+			"hostile": [
+				"A graveyard. Yours."
+			]
 		}
 	}
 }

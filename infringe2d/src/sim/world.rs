@@ -157,6 +157,16 @@ impl World {
         self.shade[i] = shade;
     }
 
+    /// Everything changed (a street laid back down): every chunk awake and
+    /// the rigid-body terrain rebuilt.
+    pub fn wake_all(&mut self) {
+        for c in 0..self.cw * self.ch {
+            self.dirty[c] = true;
+            self.keep[c] = KEEP;
+            self.rect[c] = (0, 0, (CHUNK - 1) as u8, (CHUNK - 1) as u8);
+        }
+    }
+
     pub fn wake(&mut self, x: usize, y: usize) {
         self.dirty[(y / CHUNK) * self.cw + x / CHUNK] = true;
         self.wake_only(x, y);

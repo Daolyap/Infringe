@@ -43,6 +43,33 @@ pub fn setup(name: &str, seed: u64) -> Shot {
     }
     match name {
         "street" => {}
+        "return" => {
+            // A street wrecked last visit, laid back down over a fresh copy.
+            let seed = 2;
+            let mut old = crate::sim::game::Game::new(seed, s.g.world.w, s.g.world.h);
+            old.vehicles.traffic = 0;
+            let (x, ground) = (old.player.x, old.street.ground as f32);
+            for k in 0..6 {
+                old.world.damage(x + 120.0 + k as f32 * 70.0, ground - 40.0 - (k % 3) as f32 * 50.0, 26.0, 9000.0, (0.0, -100.0));
+            }
+            old.people.blame = false;
+            let ids: Vec<u32> = (0..5).map(|k| old.people.spawn(x + 60.0 + k as f32 * 45.0, ground - 1.0)).collect();
+            for id in ids {
+                if let Some(p) = old.people.list.iter_mut().find(|p| p.id == id) {
+                    p.alive = false;
+                    p.state = crate::sim::people::State::Limp;
+                    p.blood = 0.5;
+                }
+            }
+            for _ in 0..240 {
+                old.step(&crate::sim::player::Input::default());
+            }
+            let bytes = old.snapshot(seed, 1);
+            s.g = crate::sim::game::Game::new(seed, old.world.w, old.world.h);
+            s.g.restore(&bytes);
+            s.g.sky.hold = true;
+            s.g.events.enabled = false;
+        }
         "combo" => {
             // Mid-rampage: a chain of 17 and its pot (the meter is drawn by the HUD).
             for _ in 0..17 {
