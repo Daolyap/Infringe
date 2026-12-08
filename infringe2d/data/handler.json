@@ -557,6 +557,39 @@
 			"hostile": [
 				"You threw a train full of people off a bridge."
 			]
+		},
+		"combo": {
+			"corrupt": [
+				"Yes. Don't stop.",
+				"Faster. They can't even run.",
+				"More. The ship is drinking it in."
+			],
+			"neutral": [
+				"A chain. The yield climbs while you keep it going.",
+				"Keep the rhythm. Every one counts double soon."
+			],
+			"cold": [
+				"You're not even slowing down.",
+				"Is this what you are now?"
+			],
+			"hostile": [
+				"Stop. Please stop."
+			]
+		},
+		"combo_big": {
+			"corrupt": [
+				"Fifty. I have never seen one of us do this.",
+				"They will write songs of terror about this street."
+			],
+			"neutral": [
+				"Fifty without a breath. The harvest is enormous."
+			],
+			"cold": [
+				"Fifty lives in a minute. I am recording it."
+			],
+			"hostile": [
+				"Fifty. I hope you remember every one."
+			]
 		}
 	}
 }

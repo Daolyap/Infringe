@@ -182,6 +182,43 @@ impl Hud {
             text(&f.medium, debug, r3.x, r3.y + 140.0 * k, 16.0 * k, with_a(BILE, 0.8));
         }
 
+        // The rampage: the chain, its multiplier, the window draining.
+        let cb = &g.combo;
+        if cb.n >= 2 {
+            let pulse = 1.0 + 0.35 * (1.0 - cb.since / 0.25).clamp(0.0, 1.0);
+            let hot = ((cb.mult() - 1.0) / (crate::sim::combo::MAX_K - 1.0)).clamp(0.0, 1.0);
+            let col = mix(BONE, BLOOD, 0.3 + 0.7 * hot);
+            let right = sw - 40.0 * k;
+            let y = sh * 0.36;
+            // A dark lobe behind it so it reads over a lit street.
+            membrane(Rect::new(right - 200.0 * k, y - 62.0 * k, 214.0 * k, 140.0 * k), t, 3.3, BLOOD, 0.7);
+            let num = format!("{}", cb.n);
+            let size = 64.0 * k * pulse;
+            let nw = width(&f.bold, &num, size);
+            text(&f.bold, &num, right - nw, y, size, col);
+            let lab = format!("RAMPAGE  x{:.1}", cb.mult());
+            let lw = width(&f.semi, &lab, 20.0 * k);
+            text(&f.semi, &lab, right - lw, y + 28.0 * k, 20.0 * k, with_a(col, 0.85));
+            let r = Rect::new(right - 180.0 * k, y + 40.0 * k, 180.0 * k, 6.0 * k);
+            sinew(r, cb.t / cb.window(), col, t, 4.0, 3);
+            if cb.pot >= 1.0 {
+                let ps = format!("+{} SOULS", cb.pot.floor() as u32);
+                let pw2 = width(&f.medium, &ps, 16.0 * k);
+                text(&f.medium, &ps, right - pw2, y + 66.0 * k, 16.0 * k, with_a(BILE, 0.8));
+            }
+        } else if let Some((n, souls, age)) = cb.last {
+            let a = (1.0 - (age - 2.5).max(0.0)).clamp(0.0, 1.0);
+            let s = format!("CHAIN OF {n}");
+            let right = sw - 40.0 * k;
+            let w = width(&f.bold, &s, 30.0 * k);
+            decode(&f.bold, &s, right - w, sh * 0.36, 30.0 * k, with_a(BONE, a), age);
+            if souls > 0 {
+                let s2 = format!("+{souls} SOULS");
+                let w2 = width(&f.semi, &s2, 20.0 * k);
+                text(&f.semi, &s2, right - w2, sh * 0.36 + 28.0 * k, 20.0 * k, with_a(BILE, a));
+            }
+        }
+
         // Prompts: what's in your grip.
         let base = vec2(sw * 0.5, sh - 150.0 * k);
         match g.held {

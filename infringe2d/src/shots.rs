@@ -43,6 +43,13 @@ pub fn setup(name: &str, seed: u64) -> Shot {
     }
     match name {
         "street" => {}
+        "combo" => {
+            // Mid-rampage: a chain of 17 and its pot (the meter is drawn by the HUD).
+            for _ in 0..17 {
+                s.g.combo.kill();
+            }
+            s.g.combo.since = 0.05;
+        }
         "news" => {
             // A story has broken: the TVs in the first pub (or shop) carry it.
             s.g.news.tally("innocent_kill", "High Street", "Ruthless");

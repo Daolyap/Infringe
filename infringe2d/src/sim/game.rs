@@ -21,6 +21,8 @@ pub struct Game {
     pub held: Held,
     /// Souls taken (the UI says souls; code used to say essence).
     pub souls: u32,
+    /// The rampage meter.
+    pub combo: super::combo::Combo,
     /// Seconds E has been held on the one you hold.
     pub harvest_t: f32,
     /// Freeze-frames to show (seconds of real time; the front-end eats them).
@@ -172,6 +174,7 @@ impl Game {
             kills: 0,
             held: Held::None,
             souls: 0,
+            combo: Default::default(),
             harvest_t: 0.0,
             hitstop: 0.0,
             flash: 0.0,
@@ -922,6 +925,7 @@ impl Game {
             self.cues.push(Cue::Slam { x, y, speed });
         }
         self.finisher_step();
+        self.combo_step();
     }
 
     /// A huge hit: flash and punch in (k 0..1).
