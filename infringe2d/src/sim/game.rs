@@ -107,6 +107,8 @@ pub enum Cue {
     QteFail,
     /// A mugging stopped.
     Saved { x: f32, y: f32 },
+    /// A pane went (how many cells of glass).
+    Glass { x: f32, y: f32, n: u32 },
 }
 
 pub const HAND_REACH: f32 = 26.0;
@@ -736,6 +738,9 @@ impl Game {
         }
         self.handler.step(super::world::DT);
         self.world.step();
+        for (x, y, n) in std::mem::take(&mut self.world.glass) {
+            self.cues.push(Cue::Glass { x, y, n });
+        }
     }
 }
 

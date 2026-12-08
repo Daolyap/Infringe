@@ -64,6 +64,8 @@ pub struct World {
     pub particles: Vec<Particle>,
     /// Rain now (0..1, set by the game from the sky): fire in the open goes out.
     pub rain: f32,
+    /// Panes broken since the game last looked (where, how many cells): for sound.
+    pub glass: Vec<(f32, f32, u32)>,
 }
 
 impl World {
@@ -91,6 +93,7 @@ impl World {
             rng: Rng::new(seed),
             particles: Vec::new(),
             rain: 0.0,
+            glass: Vec::new(),
         }
     }
 
@@ -799,6 +802,7 @@ impl World {
         let (ix, iy) = (cx as i32, cy as i32);
         let mut broke = 0;
         let mut spawned = 0usize;
+        let mut glass_hit = 0u32;
         // A huge blast doesn't need every cell as a particle.
         let area = (radius * radius * 3.14).max(1.0);
         let keep = (2500.0 / area).clamp(0.12, 1.0);
@@ -832,6 +836,9 @@ impl World {
                     continue;
                 }
                 broke += usize::from(!loose);
+                if m == Mat::Glass {
+                    glass_hit += 1;
+                }
                 let debris = if loose { m } else { m.props().debris };
                 let shade = self.shade[i];
                 let stain = self.stain[i];
@@ -859,7 +866,52 @@ impl World {
         }
         let _ = spawned;
         self.wake_rect(ix - r - 1, iy - r - 1, ix + r + 1, iy + r + 1);
+        // Glass that broke takes the rest of its pane with it.
+        if glass_hit > 0 {
+            let n = glass_hit + self.shatter_pane(cx, cy, (radius * 2.5 + 6.0).max(20.0), push);
+            self.glass.push((cx, cy, n));
+        }
         broke
+    }
+
+    /// The pane round (cx, cy): connected glass within `reach` breaks and
+    /// flies with the blow, spreading as it goes. Returns the cells broken.
+    pub fn shatter_pane(&mut self, cx: f32, cy: f32, reach: f32, push: (f32, f32)) -> u32 {
+        let r = reach.ceil() as i32;
+        let (ix, iy) = (cx as i32, cy as i32);
+        let mut stack = Vec::new();
+        for dy in -3..=3 {
+            for dx in -3..=3 {
+                if self.get(ix + dx, iy + dy) == Mat::Glass {
+                    stack.push((ix + dx, iy + dy));
+                }
+            }
+        }
+        let mut n = 0;
+        let pm = (push.0 * push.0 + push.1 * push.1).sqrt();
+        while let Some((x, y)) = stack.pop() {
+            if self.get(x, y) != Mat::Glass || (x - ix).abs() > r || (y - iy).abs() > r {
+                continue;
+            }
+            let i = self.idx(x as usize, y as usize);
+            let shade = self.shade[i];
+            self.mat[i] = 0;
+            self.flags[i] = 0;
+            self.wake(x as usize, y as usize);
+            n += 1;
+            // Out along the blow, faster near it, a fan of spread.
+            let d = (((x - ix).pow(2) + (y - iy).pow(2)) as f32).sqrt();
+            let k = (1.0 - d / reach).max(0.2);
+            let base = (pm * 0.7).clamp(90.0, 600.0) * k;
+            let (ux, uy) = if pm > 1.0 { (push.0 / pm, push.1 / pm) } else { (0.0, -1.0) };
+            let vx = ux * base + self.rng.range(-80.0, 80.0);
+            let vy = uy * base + self.rng.range(-110.0, 30.0);
+            self.spawn(x as f32 + 0.5, y as f32 + 0.5, vx, vy, Mat::Shards, shade);
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                stack.push((x + dx, y + dy));
+            }
+        }
+        n
     }
 
     /// A spray of blood from (x, y) along (vx, vy) with some spread.
@@ -1021,6 +1073,23 @@ mod tests {
             w.step();
         }
         assert!(w.count(Mat::Wood) < wood / 2, "most of it burned ({} of {wood} left)", w.count(Mat::Wood));
+    }
+
+    #[test]
+    fn a_blow_shatters_the_whole_pane_and_the_shards_fly_with_it() {
+        let mut w = World::new(200, 200, 4);
+        // A pane 2 wide, 30 tall.
+        for y in 60..90 {
+            for x in 100..102 {
+                w.set(x, y, Mat::Glass);
+            }
+        }
+        w.damage(100.0, 75.0, 2.0, 40.0, (400.0, -50.0));
+        assert_eq!(w.count(Mat::Glass), 0, "the whole pane goes");
+        assert_eq!(w.glass.len(), 1, "one breakage reported");
+        assert!(w.glass[0].2 >= 50);
+        let right = w.particles.iter().filter(|p| p.mat == Mat::Shards && (p.vx > 60.0)).count();
+        assert!(right * 2 > w.particles.iter().filter(|p| p.mat == Mat::Shards).count(), "most shards fly with the blow");
     }
 
     #[test]

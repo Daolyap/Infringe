@@ -194,6 +194,7 @@ impl Sfx {
                     self.play("impact_heavy", at(x, y), 0.0);
                     self.play("glass", at(x, y), 0.0);
                 }
+                Cue::Glass { x, y, n } => self.play("glass", at(x, y) * (0.35 + (n as f32 / 80.0).min(0.65)), 45.0),
                 Cue::Freeze { x, y } => self.play("glass", at(x, y) * 0.7, 150.0),
                 Cue::RivalArrives | Cue::Roar { .. } => self.play("rumble", 0.8, 800.0),
                 Cue::Open { x, y } => self.play("impact_heavy", at(x, y) * 0.6, 200.0),

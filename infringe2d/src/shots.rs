@@ -35,6 +35,13 @@ pub fn setup(name: &str, seed: u64) -> Shot {
     }
     match name {
         "street" => {}
+        "glass" => {
+            // A blow into a first-floor side window, from outside.
+            let b = s.g.street.buildings[0].clone();
+            let y = (s.g.street.ground - crate::sim::worldgen::STOREY - 36) as f32;
+            s.g.world.damage(b.x0 as f32 + 2.0, y, 3.0, 60.0, (420.0, -60.0));
+            s.cam = (b.x0 as f32 - 120.0, y - 180.0);
+        }
         n if n.starts_with("event_") => {
             use crate::sim::events::Kind;
             let k = match &n[6..] { "mugging" => Kind::Mugging, "brawl" => Kind::Brawl, _ => Kind::Shootout };

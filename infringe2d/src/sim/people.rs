@@ -192,6 +192,8 @@ pub struct Person {
     pub panicked: bool,
     /// Someone they're fighting in a street event (not you).
     pub foe: Option<u32>,
+    /// Cuts from glass they went through.
+    pub cuts: u32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -287,6 +289,7 @@ impl Person {
             shock: 0.0,
             panicked: false,
             foe: None,
+            cuts: 0,
         };
         p.pose(0.0);
         for (i, (a, b, _)) in BONES.iter().enumerate() {
@@ -678,6 +681,25 @@ impl People {
         // Verlet.
         let g = GRAVITY * DT * DT;
         let mut moving = 0.0f32;
+        // Through glass: a body moving fast breaks the pane it meets and is cut by it.
+        if !p.held {
+            for (pi, q) in p.pts.iter().enumerate().take(12) {
+                let (vx, vy) = ((q.x - q.px) / DT, (q.y - q.py) / DT);
+                let sp = (vx * vx + vy * vy).sqrt();
+                if sp < 150.0 {
+                    continue;
+                }
+                let (nx, ny) = (q.x + vx * DT * 1.5, q.y + vy * DT * 1.5);
+                if w.get(nx as i32, ny as i32) == Mat::Glass {
+                    w.damage(nx, ny, 3.0, 40.0, (vx * 0.6, vy * 0.6));
+                    if p.bleeders.len() < 14 {
+                        p.bleeders.push(Bleeder { pt: pi, rate: rng.range(4.0, 12.0), dir: (vx / sp, vy / sp) });
+                    }
+                    p.soaked = (p.soaked + 0.08).min(1.0);
+                    p.cuts += 1;
+                }
+            }
+        }
         // Thrown: the first point to hit something hard takes the whole body.
         if p.thrown_t > 0.0 && !p.held {
             Self::thrown_impact(p, w, rng);
@@ -1254,6 +1276,37 @@ mod tests {
             ps.step(w, (0.0, 0.0));
             w.step();
         }
+    }
+
+    #[test]
+    fn a_body_thrown_through_a_window_breaks_it_and_is_cut() {
+        let mut w = World::new(300, 200, 2);
+        for x in 0..300 {
+            w.set(x, 150, Mat::Concrete);
+        }
+        // A window: glass 3 wide from 100 to 140.
+        for y in 100..140 {
+            for x in 200..203 {
+                w.set(x, y, Mat::Glass);
+            }
+        }
+        let mut ppl = People::new(3);
+        let id = ppl.spawn(150.0, 149.0);
+        let p = ppl.list.iter_mut().find(|p| p.id == id).unwrap();
+        p.go_limp();
+        // Flying sideways at the window, chest high.
+        for q in p.pts.iter_mut() {
+            q.y -= 15.0;
+            q.px = q.x - 600.0 * DT;
+            q.py = q.y;
+        }
+        for _ in 0..30 {
+            ppl.step(&mut w, (0.0, 0.0));
+        }
+        let p = ppl.get(id).unwrap();
+        assert!(w.count(Mat::Glass) < 120 - 20, "the window broke: {} left", w.count(Mat::Glass));
+        assert!(p.cuts > 0, "and cut them");
+        assert!(!w.glass.is_empty(), "the breakage is reported (for sound)");
     }
 
     #[test]
