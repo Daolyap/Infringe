@@ -52,10 +52,13 @@ impl Play {
         self.g.set_hour(p.hour.unwrap_or(16.0));
         self.g.handler.beats = p.beats.clone();
         self.g.handler.said_first_kill = p.innocents > 0;
+        self.g.memories = p.memories.clone();
+        self.g.place_relic(self.seed);
     }
 
     fn to_profile(&self, p: &mut Profile) {
         p.souls = self.g.souls;
+        p.memories = self.g.memories.clone();
         p.corruption = self.g.wanted.corruption;
         p.kills = p.kills.max(self.g.kills);
         p.innocents = p.innocents.max(self.g.wanted.innocents);

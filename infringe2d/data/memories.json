@@ -1,0 +1,65 @@
+{
+	"_doc": "Lost peers' memories (STORY.md: 'Absorbing a lost peer's remains unlocks their memories'). One set of remains waits in each street until found, in this order. Each tells a little more of the truth; read in order they lead to the twist. peer: their designation; title; lines shown one by one.",
+	"memories": [
+		{
+			"id": "landfall",
+			"peer": "T-4N2",
+			"title": "LANDFALL",
+			"lines": [
+				"We came down at night, over the fens, with the hull singing as it cooled.",
+				"J-RV7XBH said: watch, record, touch nothing. We are guests.",
+				"In the morning the sea was full of light. I did not know a world could be this loud."
+			]
+		},
+		{
+			"id": "check_in",
+			"peer": "V-0R8",
+			"title": "THE LAST TIME",
+			"lines": [
+				"She told us this was a check-in. That she had asked this question of Earth before.",
+				"'Have they changed?' That was the whole mission. One question.",
+				"I asked how she knew to ask it. She said nothing for a long time, and then she said: rest."
+			]
+		},
+		{
+			"id": "the_net",
+			"peer": "Q-7XK",
+			"title": "THE NET",
+			"lines": [
+				"DECON came in white vans with no plates. They knew where to look.",
+				"They took V-0R8 first. Then my hand, for study, while I watched.",
+				"A woman signed for it. Director Hale. She did not look at me once."
+			]
+		},
+		{
+			"id": "the_hand",
+			"peer": "Q-7XK",
+			"title": "IN RESIN",
+			"lines": [
+				"They set my hand in resin and sold it to a man with a tower.",
+				"He keeps it on his desk. He shows it to guests.",
+				"I can still feel it, a little. It is always cold there."
+			]
+		},
+		{
+			"id": "the_maker",
+			"peer": "T-4N2",
+			"title": "WHO MADE YOU",
+			"lines": [
+				"In the cell they asked one thing, over and over: who built you?",
+				"I laughed. We are born, I said. Then I tried to remember being born.",
+				"My first memory is a hand guiding mine. It was not a Jeimubian hand."
+			]
+		},
+		{
+			"id": "the_trace",
+			"peer": "V-0R8",
+			"title": "THE TRACE",
+			"lines": [
+				"They opened my head. Inside, written in me, they found her name.",
+				"J-RV7XBH. They said it out loud as if they had heard it before.",
+				"Now they can follow it home. Forgive me. Tell her I did not mean to."
+			]
+		}
+	]
+}

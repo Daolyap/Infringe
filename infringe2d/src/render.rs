@@ -900,6 +900,7 @@ pub fn frame_dark(g: &crate::sim::game::Game, view: &View, t: f32, dark: f32, ou
     let front: Vec<bool> = out.chunks(4).zip(base.chunks(4)).map(|(a, b)| a != b).collect();
     light(g, view, &look, &base, out);
     draw_tvs(g, view, out, t, &front);
+    draw_relic(g, view, out, t);
     draw_tracers(&g.tracers, view, out);
     draw_powers(g, view, out, t);
     draw_marks(g, view, out, t);
@@ -1011,6 +1012,53 @@ fn draw_tvs(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f32, fro
                 }
             }
         }
+    }
+}
+
+/// A lost peer's remains: a curled shard of dark chitin with veins that
+/// pulse teal, a faint halo and motes rising off it.
+fn draw_relic(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f32) {
+    let Some(r) = &g.relic else { return };
+    let (x, y) = (r.x as i32, r.y as i32);
+    let pulse = 0.5 + 0.5 * (t * 2.2).sin();
+    let hold = r.hold / crate::sim::relics::ABSORB_S;
+    // Halo.
+    let rad = 22.0 + 6.0 * pulse + hold * 14.0;
+    for dy in -(rad as i32)..=(rad as i32) {
+        for dx in -(rad as i32)..=(rad as i32) {
+            let d = ((dx * dx + dy * dy) as f32).sqrt();
+            if d < rad {
+                let a = (1.0 - d / rad).powi(2) * (0.18 + 0.12 * pulse + hold * 0.4);
+                blend(out, view, x + dx, y - 8 + dy, [110, 255, 225], a * 1.4);
+            }
+        }
+    }
+    // The shard: a hooked fragment of plate, darker at the edge.
+    const SHAPE: [&str; 8] = [
+        "..##..", ".####.", "##o###", "#o##o#", "##o##.", ".##o#.", ".###..", "..#...",
+    ];
+    for (row, line) in SHAPE.iter().enumerate() {
+        for (col, c) in line.chars().enumerate() {
+            let (px, py) = (x - 6 + col as i32 * 2, y - 16 + row as i32 * 2);
+            let col = match c {
+                '#' => [34, 26, 40],
+                'o' => {
+                    let k = 0.4 + 0.6 * pulse;
+                    [(60.0 + 50.0 * k) as u8, (150.0 + 105.0 * k) as u8, (140.0 + 85.0 * k) as u8]
+                }
+                _ => continue,
+            };
+            for (ox, oy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                blend(out, view, px + ox, py + oy, col, 1.0);
+            }
+        }
+    }
+    // Motes.
+    for k in 0..4 {
+        let ph = (t * 0.6 + k as f32 * 0.25).fract();
+        let mx = x as f32 + ((k as f32 * 2.3 + t * 1.1).sin()) * 4.0;
+        let my = y as f32 - 12.0 - ph * 34.0;
+        blend(out, view, mx as i32, my as i32, [140, 255, 230], 0.8 * (1.0 - ph));
     }
 }
 

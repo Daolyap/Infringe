@@ -470,6 +470,26 @@
 			"hostile": [
 				"It loved you. Look at it."
 			]
+		},
+		"relic": {
+			"corrupt": [
+				"One of ours. Keep what it shows you. Doubt what it means.",
+				"They were weak, Reaper. That is how they were taken. You are not.",
+				"Their memories are damaged. Do not trust every word."
+			],
+			"neutral": [
+				"A lost one. Take what is left of them home inside you.",
+				"They were careless. Remember them anyway.",
+				"Some of what they saw was fear. Fear lies."
+			],
+			"cold": [
+				"You found one. Do not dwell on what it says.",
+				"Their minds were broken by what DECON did. Remember that."
+			],
+			"hostile": [
+				"Leave the dead their confusion, Reaper.",
+				"What they remember is not the whole truth."
+			]
 		}
 	}
 }

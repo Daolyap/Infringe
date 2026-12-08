@@ -22,3 +22,4 @@ pub mod sky;
 pub mod events;
 pub mod life;
 pub mod news;
+pub mod relics;

@@ -51,6 +51,11 @@ pub struct Game {
     pub ally: Option<super::rival::Rival>,
     /// Peyleofshire Tonight (news.rs).
     pub news: super::news::News,
+    /// The lost peer's remains hidden in this street, the memories found so
+    /// far (all visits), and the one playing now.
+    pub relic: Option<super::relics::Relic>,
+    pub memories: Vec<String>,
+    pub memory: Option<super::relics::Playing>,
     /// Rival kinds absorbed (each comes back a tier higher).
     pub rivals_beaten: Vec<String>,
     pub(crate) rival_timer: f32,
@@ -174,6 +179,9 @@ impl Game {
             rival: None,
             ally: None,
             news: super::news::News::new(seed),
+            relic: None,
+            memories: Vec::new(),
+            memory: None,
             rivals_beaten: Vec::new(),
             rival_timer: 0.0,
             ally_timer: 0.0,
@@ -198,6 +206,7 @@ impl Game {
             last_punch: false,
         };
         g.populate(seed);
+        g.place_relic(seed);
         g
     }
 
@@ -528,6 +537,7 @@ impl Game {
             return;
         }
         self.rival_you_step(inp);
+        self.relic_step(inp.use_);
         self.last_use = inp.use_;
         let strength = self.powers.current == super::powers::Power::Strength;
         if strength {

@@ -47,6 +47,8 @@ pub struct Profile {
     pub sessions: u32,
     /// The street's clock when you last left it (it runs on between visits).
     pub hour: Option<f32>,
+    /// Lost peers' memories recovered (data/memories.json ids).
+    pub memories: Vec<String>,
 }
 
 pub fn path() -> std::path::PathBuf {

@@ -118,6 +118,19 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             s.g.player = Player::new(x, y);
             s.scripted = true;
         }
+        "relic" => {
+            // A lost peer's remains, you beside them; MEMORY=1: the memory plays.
+            s.g.memories.clear();
+            s.g.place_relic(1);
+            if let Some(r) = s.g.relic.clone() {
+                s.g.player = Player::new(r.x - 16.0, r.y);
+                s.cam = (r.x - 320.0, r.y - 220.0);
+                if std::env::var("MEMORY").is_ok() {
+                    s.g.memory = crate::sim::relics::get(&r.id).map(|m| crate::sim::relics::Playing { memory: m, age: 9.0 });
+                }
+            }
+            s.scripted = true;
+        }
         "church" => {
             // The Church of the Falling Light at your feet: some kneel, one
             // films, two more in white on their way.

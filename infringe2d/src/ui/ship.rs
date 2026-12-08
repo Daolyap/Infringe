@@ -114,6 +114,11 @@ impl Ship {
         let w = width(&f.bold, &souls, 24.0 * k);
         rune(0x53, vec2(panel.x + panel.w - w - 64.0 * k, panel.y + 18.0 * k), 20.0 * k, BILE, t);
         text(&f.bold, &souls, panel.x + panel.w - w - 30.0 * k, panel.y + 40.0 * k, 24.0 * k, BONE);
+        // Your lost peers recovered so far.
+        let total = crate::sim::relics::all().len();
+        let mem = format!("PEERS RECOVERED {}/{}", p.memories.len().min(total), total);
+        let mw = width(&f.medium, &mem, 16.0 * k);
+        text(&f.medium, &mem, panel.x + panel.w - w - mw - 100.0 * k, panel.y + 40.0 * k, 16.0 * k, with_a(BILE, 0.75));
         let body = Rect::new(panel.x + 30.0 * k, panel.y + 64.0 * k, panel.w - 60.0 * k, panel.h - 90.0 * k);
         match self.tab {
             Tab::Directives => {

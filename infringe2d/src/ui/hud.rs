@@ -237,6 +237,7 @@ impl Hud {
 
         self.rival_parts(g, f, t, sw, sh, k);
         news_ticker(g, f, t, sw, sh, k);
+        relic_parts(g, f, t, sw, sh, k);
 
         // Down.
         if p.down {
@@ -412,4 +413,62 @@ fn news_ticker(g: &Game, f: &Fonts, t: f32, sw: f32, _sh: f32, k: f32) {
     text(&f.semi, &shown, left + skipped - off, y + h * 0.7, size, Color::new(0.97, 0.93, 0.86, fade));
     let blink = if ((t * 3.0) as i32) % 2 == 0 { 1.0 } else { 0.35 };
     draw_circle(x0 + w - 10.0 * k, y + h * 0.5, 4.0 * k, Color::new(1.0, 0.2, 0.15, fade * blink));
+}
+
+/// A lost peer: the visor feels the remains (a pulse at the edge on their
+/// side, stronger as you near), the hold-E prompt at arm's reach, and the
+/// memory itself, line by line, once you've taken them in.
+fn relic_parts(g: &Game, f: &Fonts, t: f32, sw: f32, sh: f32, k: f32) {
+    use crate::sim::relics::{ABSORB_S, LINE_S, REACH};
+    if let (Some(r), Some((near, side))) = (&g.relic, g.relic_sense()) {
+        let (px, py) = g.player.chest();
+        let reach = (r.x - px).abs() < REACH && (r.y - py).abs() < REACH + 10.0;
+        if reach {
+            let c = vec2(sw * 0.5, sh * 0.7);
+            pod(&f.bold, c, 26.0 * k, "E", BILE, t, r.hold / ABSORB_S, if r.hold > 0.0 { 1.0 } else { 0.0 });
+            let s = "HOLD: TAKE THEM IN";
+            let w = width(&f.semi, s, 20.0 * k);
+            text(&f.semi, s, c.x - w * 0.5, c.y + 52.0 * k, 20.0 * k, BONE);
+        }
+        let near = if reach || near > 0.97 { 0.0 } else { near };
+        let beat = 0.5 + 0.5 * (t * (2.0 + near * 4.0)).sin();
+        let a = near * (0.25 + 0.35 * beat);
+        let x = if side > 0.0 { sw - 26.0 * k } else { 26.0 * k };
+        for i in 0..10 {
+            let y = sh * 0.3 + i as f32 * sh * 0.04;
+            draw_circle(x, y, (6.0 + near * 8.0) * k, with_a(BILE, a * (1.0 - (i as f32 - 4.5).abs() / 5.0)));
+        }
+        if near > 0.15 {
+            let s = "SOMETHING OF YOUR KIND";
+            let w = width(&f.semi, s, 18.0 * k);
+            let tx = if side > 0.0 { sw - w - 48.0 * k } else { 48.0 * k };
+            text(&f.semi, s, tx, sh * 0.5, 18.0 * k, with_a(BILE, a + 0.15));
+        }
+    }
+    let Some(p) = &g.memory else { return };
+    let m = &p.memory;
+    let end = 1.5 + m.lines.len() as f32 * LINE_S + 1.0;
+    let fade = (p.age / 0.8).min(1.0) * ((end - p.age) / 1.0).clamp(0.0, 1.0);
+    // The world dims and tints while it plays.
+    draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.02, 0.06, 0.07, 0.45 * fade));
+    let cx = sw * 0.5;
+    let y0 = sh * 0.26;
+    let head = format!("MEMORY OF {}", m.peer);
+    let hw = width(&f.medium, &head, 17.0 * k);
+    text(&f.medium, &head, cx - hw * 0.5, y0, 17.0 * k, with_a(BILE, 0.85 * fade));
+    glyphs(&m.peer, vec2(cx - 40.0 * k, y0 + 10.0 * k), 12.0 * k, with_a(BILE, 0.6 * fade), t);
+    let tw = width(&f.bold, &m.title, 40.0 * k);
+    decode(&f.bold, &m.title, cx - tw * 0.5, y0 + 64.0 * k, 40.0 * k, with_a(BONE, fade), p.age);
+    let mut y = y0 + 120.0 * k;
+    for (i, l) in m.lines.iter().enumerate() {
+        let start = 1.5 + i as f32 * LINE_S;
+        if p.age < start {
+            break;
+        }
+        let shown: String = l.chars().take(((p.age - start) * 40.0) as usize).collect();
+        let lw = width(&f.semi, l, 24.0 * k);
+        let la = if i + 1 == m.lines.len() || p.age < start + LINE_S { 1.0 } else { 0.55 };
+        text(&f.semi, &shown, cx - lw * 0.5, y, 24.0 * k, with_a(BONE, la * fade));
+        y += 36.0 * k;
+    }
 }
