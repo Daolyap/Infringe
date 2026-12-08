@@ -298,6 +298,79 @@ fn rect(out: &mut [u8], view: &View, x0: i32, y0: i32, x1: i32, y1: i32, c: [u8;
     }
 }
 
+/// A figure's silhouette on screen (pixels a draw changed in a box), so a
+/// dark outline and a pale rim can be laid round it after the lighting.
+struct Sil {
+    x0: i32,
+    y0: i32,
+    w: i32,
+    h: i32,
+    m: Vec<bool>,
+    snap: Vec<u8>,
+}
+
+impl Sil {
+    /// Remember the box (screen pixels round a world point) before drawing.
+    fn before(out: &[u8], view: &View, cx: f32, cy: f32, rx: i32, ry: i32) -> Sil {
+        let (ox, oy) = (view.x.floor() as i32, view.y.floor() as i32);
+        let x0 = (cx as i32 - rx - ox).max(0);
+        let y0 = (cy as i32 - ry - oy).max(0);
+        let x1 = (cx as i32 + rx - ox).min(view.w as i32);
+        let y1 = (cy as i32 + ry - oy).min(view.h as i32);
+        let (w, h) = ((x1 - x0).max(0), (y1 - y0).max(0));
+        let mut snap = Vec::with_capacity((w * h * 3) as usize);
+        for y in y0..y0 + h {
+            for x in x0..x0 + w {
+                let o = (y as usize * view.w + x as usize) * 4;
+                snap.extend_from_slice(&out[o..o + 3]);
+            }
+        }
+        Sil { x0, y0, w, h, m: Vec::new(), snap }
+    }
+
+    /// What the draw changed is the figure.
+    fn after(&mut self, out: &[u8], view: &View) {
+        self.m = vec![false; (self.w * self.h) as usize];
+        for y in 0..self.h {
+            for x in 0..self.w {
+                let o = ((self.y0 + y) as usize * view.w + (self.x0 + x) as usize) * 4;
+                let i = (y * self.w + x) as usize;
+                self.m[i] = out[o..o + 3] != self.snap[i * 3..i * 3 + 3];
+            }
+        }
+    }
+
+    fn at(&self, x: i32, y: i32) -> bool {
+        x >= 0 && y >= 0 && x < self.w && y < self.h && self.m[(y * self.w + x) as usize]
+    }
+
+    /// A 1 px near-black outline outside, and a pale rim on the edge pixels
+    /// that face up and back (`back` = -facing), so the figure reads on any
+    /// wall, by day or night.
+    fn edge(&self, out: &mut [u8], view: &View, back: i32, rim: [u8; 3], rim_a: f32) {
+        if self.m.is_empty() {
+            return;
+        }
+        for y in 0..self.h {
+            for x in 0..self.w {
+                let o = ((self.y0 + y) as usize * view.w + (self.x0 + x) as usize) * 4;
+                if self.at(x, y) {
+                    let lit = !self.at(x, y - 1) || !self.at(x + back, y);
+                    if lit {
+                        for c in 0..3 {
+                            out[o + c] = (out[o + c] as f32 + (rim[c] as f32 - out[o + c] as f32) * rim_a) as u8;
+                        }
+                    }
+                } else if self.at(x - 1, y) || self.at(x + 1, y) || self.at(x, y - 1) || self.at(x, y + 1) {
+                    for c in 0..3 {
+                        out[o + c] = (out[o + c] as f32 * 0.25 + 6.0) as u8;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// A filled round blob (pixel centres within r of the point).
 fn disc(out: &mut [u8], view: &View, cx: f32, cy: f32, r: f32, c: [u8; 3]) {
     for y in (cy - r).floor() as i32..=(cy + r).ceil() as i32 {
@@ -424,6 +497,26 @@ fn head_regions(hh: f32, dd: f32) -> (bool, bool, bool) {
 
 /// You: a tall humanoid in living biomechanical armour, plates like woven
 /// chitin, a faceless head with a teal slit where eyes would be.
+/// The eye slit's glow, thrown a few pixels the way you aim (it reads at
+/// night, after the lighting).
+fn draw_visor(p: &crate::sim::player::Player, view: &View, out: &mut [u8], t: f32) {
+    let f = if p.facing >= 0.0 { 1.0 } else { -1.0 };
+    let k = 1.1;
+    let walking = p.on_ground && p.vx.abs() > 20.0;
+    let bob = if walking { -((t * 12.0).cos().abs()) * 1.2 } else { 0.0 };
+    let lean = if p.flying { f * 4.0 } else if walking { f * (p.vx.abs() / 200.0).min(1.0) * 2.5 } else { 0.0 };
+    let hx = p.x + lean * 1.1 + f * 0.3 + p.aim.0.abs() * f * 0.6;
+    let hy = p.y - 43.5 * k + bob + p.aim.1 * 1.6;
+    let eye = (hx + f * 2.2 * k, hy - 0.6 * k);
+    // Aim on the facing side only (you turn to face behind you).
+    let a = if p.aim.0 * f >= -0.2 { p.aim } else { (f, 0.0) };
+    for i in 0..6 {
+        let d = i as f32 * 1.3;
+        let al = 0.85 * (1.0 - i as f32 / 6.0);
+        blend(out, view, (eye.0 + a.0 * d) as i32, (eye.1 + a.1 * d) as i32, [120, 255, 230], al);
+    }
+}
+
 /// You: the human form while disguised, yourself otherwise; a change
 /// flickers between the two behind teal scan lines.
 fn draw_you(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f32) {
@@ -456,7 +549,8 @@ fn draw_you(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f32) {
 pub fn draw_player(p: &crate::sim::player::Player, view: &View, out: &mut [u8], t: f32) {
     let (x, y) = (p.x, p.y);
     let f = if p.facing >= 0.0 { 1.0 } else { -1.0 };
-    let k = 1.04;
+    // A touch bigger than anyone on the street.
+    let k = 1.1;
     let walking = p.on_ground && p.vx.abs() > 20.0;
     let ph = t * 12.0;
     let stride = if walking { ph.sin() * 7.0 } else if p.flying { 0.0 } else { 2.0 };
@@ -465,7 +559,8 @@ pub fn draw_player(p: &crate::sim::player::Player, view: &View, out: &mut [u8], 
     let pelvis = (x, y - 22.0 * k + bob);
     let chest = (x + lean * 0.6, y - 33.5 * k + bob);
     let neck = (x + lean, y - 39.5 * k + bob);
-    let head = (x + lean * 1.1 + f * 0.3, y - 43.5 * k + bob);
+    // The head turns to what you aim at (a nod up or down, a lean in).
+    let head = (x + lean * 1.1 + f * 0.3 + p.aim.0.abs() * f * 0.6, y - 43.5 * k + bob + p.aim.1 * 1.6);
     // Legs: a stride on the ground, trailing in flight.
     let (nf, ff) = if p.flying {
         ((x - f * 5.0, y - 3.0), (x - f * 8.0, y - 5.0))
@@ -498,8 +593,8 @@ pub fn draw_player(p: &crate::sim::player::Player, view: &View, out: &mut [u8], 
         far_knee: knee(ff),
         far_foot: ff,
     };
-    let base = [44, 46, 60];
-    let plate = [78, 82, 104];
+    let base = [54, 58, 76];
+    let plate = [96, 102, 130];
     let seam = [18, 20, 26];
     let glow = [90, 255, 220];
     let pulse = 0.5 + 0.5 * (t * 2.4).sin();
@@ -527,8 +622,13 @@ pub fn draw_player(p: &crate::sim::player::Player, view: &View, out: &mut [u8], 
         if part == FPart::Hand {
             c = [30, 32, 40];
         }
+        // Near limbs lighter than the trunk, far limbs well back: you can
+        // tell which arm and leg is which.
+        let limb = matches!(part, FPart::UpperArm | FPart::Forearm | FPart::Thigh | FPart::Shin | FPart::Foot | FPart::Hand);
         if far {
-            shade(c, 0.7)
+            shade(c, 0.5)
+        } else if limb {
+            shade(c, 1.3)
         } else {
             c
         }
@@ -554,7 +654,7 @@ pub fn draw_player(p: &crate::sim::player::Player, view: &View, out: &mut [u8], 
         }
         Some(c)
     };
-    draw_fig(out, view, &fg, f, k, 1.12, &paint, &headp);
+    draw_fig(out, view, &fg, f, k, 1.2, &paint, &headp);
     // A charged haymaker glows.
     if p.charge >= p.t.haymaker_s {
         disc(out, view, near_hand.0, near_hand.1, 3.2, [120, 255, 230]);
@@ -1344,10 +1444,36 @@ pub fn frame_dark(g: &crate::sim::game::Game, view: &View, t: f32, dark: f32, ou
     for c in g.carried_car.iter().chain(g.vehicles.flying.iter().map(|f| &f.car)) {
         draw_cells(out, view, c.x as i32, c.y as i32 - 1, &c.cells, t, false);
     }
-    draw_rival(g, view, out, t);
-    draw_you(g, view, out, t);
+    let mut sils: Vec<(Sil, i32, [u8; 3], f32)> = Vec::new();
+    for r in g.ally.iter().chain(g.rival.iter()) {
+        if r.mode == crate::sim::rival::Mode::Dead {
+            continue;
+        }
+        let c = r.chest();
+        let mut s = Sil::before(out, view, c.0, c.1, 34, 44);
+        draw_one_rival(g, r, view, out, t);
+        s.after(out, view);
+        let back = if r.body.facing >= 0.0 { -1 } else { 1 };
+        sils.push((s, back, [255, 220, 200], 0.35));
+    }
+    {
+        let p = &g.player;
+        let mut s = Sil::before(out, view, p.x, p.y - 26.0, 30, 42);
+        draw_you(g, view, out, t);
+        s.after(out, view);
+        let back = if p.facing >= 0.0 { -1 } else { 1 };
+        if !g.disguised {
+            sils.push((s, back, [190, 255, 240], 0.5));
+        }
+    }
     let front: Vec<bool> = out.chunks(4).zip(base.chunks(4)).map(|(a, b)| a != b).collect();
     light(g, view, &look, &base, out);
+    for (s, back, rim, a) in &sils {
+        s.edge(out, view, *back, *rim, *a);
+    }
+    if !g.disguised {
+        draw_visor(&g.player, view, out, t);
+    }
     draw_tvs(g, view, out, t, &front);
     draw_relic(g, view, out, t);
     draw_tracers(&g.tracers, view, out);
