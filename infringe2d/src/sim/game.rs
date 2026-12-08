@@ -68,6 +68,10 @@ pub struct Game {
     /// The car in your hands, a swing under way (seconds left, which side)
     /// and who it has already hit.
     pub carried_car: Option<super::vehicles::Vehicle>,
+    /// The train on the viaduct, the wait for the next, derailments so far.
+    pub train: Option<super::train::Train>,
+    pub train_t: f32,
+    pub derails: u32,
     pub swing_t: f32,
     pub swing_dir: f32,
     pub(crate) swing_hit: Vec<u32>,
@@ -200,6 +204,9 @@ impl Game {
             clash_done: false,
             last_use: false,
             carried_car: None,
+            train: None,
+            train_t: 12.0,
+            derails: 0,
             swing_t: 0.0,
             swing_dir: 1.0,
             swing_hit: Vec::new(),
@@ -757,6 +764,7 @@ impl Game {
         self.life_step();
         self.mains_step();
         self.flying_step();
+        self.train_step();
         let before = self.news.latest().map(|s| s.headline.clone());
         self.news.step(DT_);
         if self.news.latest().map(|s| s.headline.clone()) != before {

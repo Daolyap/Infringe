@@ -540,6 +540,23 @@
 			"hostile": [
 				"You killed it badly."
 			]
+		},
+		"derail": {
+			"corrupt": [
+				"A whole train. Count them as they fall.",
+				"They built their rails in the sky. Foolish.",
+				"Beautiful. Gather what you can."
+			],
+			"neutral": [
+				"The train is down. Many were aboard.",
+				"Off the rails. The harvest is heavy today."
+			],
+			"cold": [
+				"A train full of them. Was it necessary?"
+			],
+			"hostile": [
+				"You threw a train full of people off a bridge."
+			]
 		}
 	}
 }

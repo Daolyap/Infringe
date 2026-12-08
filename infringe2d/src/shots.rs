@@ -19,7 +19,12 @@ pub struct Shot {
 }
 
 pub fn setup(name: &str, seed: u64) -> Shot {
-    let g = Game::new(seed, 2400, 800);
+    // The railway shots need a street with the viaduct (the game's width).
+    let g = if name.starts_with("train") {
+        (seed..seed + 30).map(|k| Game::new(k, 3200, 900)).find(|g| g.street.line.is_some()).expect("a street with a railway")
+    } else {
+        Game::new(seed, 2400, 800)
+    };
     let b = g.street.buildings.first().map(|b| (b.x0, b.top)).unwrap_or((0, 0));
     let cam = (b.0 as f32 - 60.0, g.street.ground as f32 - VIEW_H as f32 + 40.0);
     let mut s = Shot { g, cam, scripted: false };
@@ -181,6 +186,24 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             }
             s.cam = (x - 320.0, gy - 280.0);
             s.scripted = true;
+        }
+        "train" | "train_derail" => {
+            // A train on the viaduct; train_derail: the rails cut ahead of it.
+            let l = s.g.street.line.unwrap();
+            let mid = (l.x0 + l.x1) / 2;
+            s.g.vehicles.traffic = 0;
+            s.g.vehicles.cars.clear();
+            s.g.spawn_train(1.0);
+            if let Some(t) = s.g.train.as_mut() {
+                t.x = mid as f32 - 40.0;
+            }
+            if name == "train_derail" {
+                s.g.world.damage((mid + 60) as f32, (l.rail_y + 2) as f32, 10.0, 9000.0, (0.0, -100.0));
+            }
+            let gy = s.g.street.ground as f32;
+            s.g.player = Player::new(mid as f32 - 250.0, gy - 1.0);
+            s.cam = (mid as f32 - 320.0, l.rail_y as f32 - 150.0);
+            s.scripted = false;
         }
         "church" => {
             // The Church of the Falling Light at your feet: some kneel, one

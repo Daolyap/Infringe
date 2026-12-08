@@ -76,6 +76,12 @@ impl Game {
                     self.cues.push(Cue::Hit { x: px, y: py, heavy: true });
                 }
             }
+            // The train: knocked off the rails.
+            if let (Some(t), Some(l)) = (self.train.as_mut(), self.street.line) {
+                if t.contains(nx, ny - h * 0.5, l.rail_y as f32, half) {
+                    t.struck = true;
+                }
+            }
             // Other cars go over.
             let others: Vec<u32> = self.vehicles.cars.iter().filter(|c| (c.x - nx).abs() < half + c.len * 0.5 && (c.y - c.height * 0.5 - (ny - h * 0.5)).abs() < (h + c.height) * 0.5).map(|c| c.id).collect();
             for id in others {

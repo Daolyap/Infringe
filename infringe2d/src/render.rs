@@ -895,6 +895,15 @@ pub fn frame_dark(g: &crate::sim::game::Game, view: &View, t: f32, dark: f32, ou
     let base = out.to_vec();
     draw_people(&g.people, view, out);
     draw_vehicles(&g.vehicles, view, out, t);
+    // The train, hidden inside the portals.
+    if let (Some(tr), Some(l)) = (&g.train, g.street.line) {
+        let (a, b) = (l.x0 + 60, l.x1 - 60);
+        for i in 0..crate::sim::train::CARRIAGES {
+            let cx = tr.car_x(i) as i32;
+            let vis: Vec<crate::sim::vehicles::VCell> = tr.cells.iter().filter(|c| (a..b).contains(&(cx + c.dx as i32))).copied().collect();
+            draw_cells(out, view, cx, l.rail_y - 1, &vis, t, false);
+        }
+    }
     // Cars in your hands or in the air.
     for c in g.carried_car.iter().chain(g.vehicles.flying.iter().map(|f| &f.car)) {
         draw_cells(out, view, c.x as i32, c.y as i32 - 1, &c.cells, t, false);

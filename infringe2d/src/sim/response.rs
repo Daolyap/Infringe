@@ -625,6 +625,12 @@ impl Game {
 
     pub fn explode_painted(&mut self, x: f32, y: f32, paint: Mat) {
         self.explosions += 1;
+        // A blast beside the train knocks it off the rails.
+        if let (Some(t), Some(l)) = (self.train.as_mut(), self.street.line) {
+            if t.contains(x, y, l.rail_y as f32, 90.0) {
+                t.struck = true;
+            }
+        }
         self.world.damage(x, y, 30.0, 1100.0, (0.0, -260.0));
         self.world.ignite(x as i32, y as i32 - 8, 10);
         // Shear off scorched painted bonnet/door panels that fly outward as rigid shrapnel.

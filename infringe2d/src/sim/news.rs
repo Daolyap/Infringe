@@ -35,6 +35,11 @@ const DESKS: &[(&str, &[u32], &[&str])] = &[
         "BUILDING COLLAPSES ON {where}",
         "{n} BUILDINGS DOWN: COUNCIL CALLS EMERGENCY MEETING",
     ]),
+    ("derail", &[1, 2, 4], &[
+        "TRAIN DERAILS ABOVE {where}: CARRIAGES FALL TO THE STREET",
+        "SECOND DERAILMENT: ALL LINES SUSPENDED",
+        "{n} TRAINS DOWN. ROLO: 'STAY OFF THE RAILWAY'",
+    ]),
     ("gas_main", &[1, 2], &[
         "GAS MAIN EXPLODES: FIREBALL RIPS DOWN {where}",
         "SECOND GAS BLAST: NATIONAL GRID 'CANNOT EXPLAIN IT'",

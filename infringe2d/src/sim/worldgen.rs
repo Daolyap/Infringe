@@ -35,6 +35,89 @@ pub struct Street {
     pub start: (f32, f32),
     /// Gas and water mains under the pavement (see mains.rs).
     pub mains: Vec<Main>,
+    /// The elevated railway (train.rs), if this street has one.
+    pub line: Option<Line>,
+}
+
+/// The viaduct: from x0 to x1 (portal to portal), trains run with their
+/// wheels on `rail_y` (the top of the rails).
+#[derive(Clone, Copy, Debug)]
+pub struct Line {
+    pub x0: i32,
+    pub x1: i32,
+    pub rail_y: i32,
+}
+
+/// The deck's height above the street, and its piers' spacing.
+pub const DECK_H: i32 = 190;
+pub const PIER_EVERY: i32 = 150;
+
+/// Where the railway crosses (long streets only): part of a town district,
+/// well away from where you start.
+fn rail_span(seed: u64, zones: &[Zone], w: i32) -> Option<(i32, i32)> {
+    if w < 2400 {
+        return None;
+    }
+    let mut rng = Rng::new(seed ^ 0x7A11);
+    let len = 760 + rng.below(240) as i32;
+    zones
+        .iter()
+        .filter(|z| !matches!(z.kind, District::Park | District::Seafront) && z.x1 - z.x0 > len + 160 && z.x0 + 80 > 600)
+        .map(|z| {
+            let room = z.x1 - z.x0 - len - 160;
+            let a = (z.x0 + 80 + rng.below(room.max(1) as u32) as i32).max(700);
+            (a, a + len)
+        })
+        .next()
+        .or_else(|| {
+            // Else the end of the first district.
+            let z = zones.first()?;
+            (z.x1 - len - 100 > 800).then(|| (z.x1 - len - 100, z.x1 - 100))
+        })
+}
+
+/// A brick-arched viaduct: piers, a concrete deck with ballast and steel
+/// rails, parapets, and a portal at each end where the line goes into a
+/// cutting (trains come out of one and into the other).
+fn viaduct(w: &mut World, x0: i32, x1: i32, ground: i32) -> Line {
+    let deck = ground - DECK_H;
+    // Portals: brick towers with a dark tunnel mouth at deck level.
+    for &(a, b) in &[(x0 - 60, x0), (x1, x1 + 60)] {
+        bricks(w, a, deck - 120, b, ground);
+        fill(w, a, deck - 128, b, deck - 120, Mat::Concrete);
+        fill_bg(w, a, deck - 70, b, deck, bg::CONCRETE);
+        for y in deck - 66..deck {
+            for x in a..b {
+                w.set(x, y, Mat::Air);
+            }
+        }
+    }
+    // Piers.
+    let mut px = x0 + PIER_EVERY / 2;
+    while px < x1 - 20 {
+        bricks(w, px - 9, deck + 10, px + 9, ground);
+        // A haunch into the deck.
+        for k in 0..12 {
+            fill(w, px - 9 - (12 - k), deck + 10 + k, px - 9, deck + 11 + k, Mat::Brick);
+            fill(w, px + 9, deck + 10 + k, px + 9 + (12 - k), deck + 11 + k, Mat::Brick);
+        }
+        px += PIER_EVERY;
+    }
+    // Deck, ballast, sleepers and rails.
+    fill(w, x0 - 60, deck, x1 + 60, deck + 10, Mat::Concrete);
+    for x in x0 - 60..x1 + 60 {
+        for y in deck - 4..deck {
+            if x % 9 < 3 && y == deck - 4 {
+                w.set_shade(x, y, Mat::Wood, 90);
+            } else {
+                w.set(x, y, Mat::ConcreteRubble);
+            }
+        }
+        for y in deck - 7..deck - 4 {
+            w.set(x, y, Mat::Steel);
+        }
+    }
+    Line { x0: x0 - 60, x1: x1 + 60, rail_y: deck - 7 }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,6 +238,8 @@ pub fn street(seed: u64, w: usize, h: usize) -> (World, Street) {
     let ground = h as i32 - 150;
     ground_layers(&mut world, ground);
     let zones = plan(&mut rng, w as i32);
+    // The railway: a stretch of the town kept clear for the viaduct.
+    let rail = rail_span(seed, &zones, w as i32);
     let mut buildings = Vec::new();
     let mut land_end = w as i32;
     for z in &zones {
@@ -186,6 +271,12 @@ pub fn street(seed: u64, w: usize, h: usize) -> (World, Street) {
                     if x + bw > z.x1 - 20 {
                         break;
                     }
+                    if let Some((r0, r1)) = rail {
+                        if x + bw > r0 - 30 && x < r1 + 30 {
+                            x = r1 + 40;
+                            continue;
+                        }
+                    }
                     let b = build(&mut world, &mut rng, x, bw, storeys, ground, style);
                     buildings.push(b);
                     x += bw + 50 + rng.below(140) as i32;
@@ -194,10 +285,11 @@ pub fn street(seed: u64, w: usize, h: usize) -> (World, Street) {
         }
     }
     lamps(&mut world, &buildings, ground, land_end);
+    let line = rail.map(|(r0, r1)| viaduct(&mut world, r0, r1, ground));
     let mains = lay_mains(&mut world, ground);
     world.wake_rect(0, 0, w as i32, h as i32);
     let start = (80.0, ground as f32 - 1.0);
-    (world, Street { ground, buildings, zones, land_end, start, mains })
+    (world, Street { ground, buildings, zones, land_end, start, mains, line })
 }
 
 /// Two or three districts along the street; a seafront only at the far end,
