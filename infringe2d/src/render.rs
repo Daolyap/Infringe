@@ -897,10 +897,121 @@ pub fn frame_dark(g: &crate::sim::game::Game, view: &View, t: f32, dark: f32, ou
     draw_vehicles(&g.vehicles, view, out, t);
     draw_rival(g, view, out, t);
     draw_player(&g.player, view, out, t);
+    let front: Vec<bool> = out.chunks(4).zip(base.chunks(4)).map(|(a, b)| a != b).collect();
     light(g, view, &look, &base, out);
+    draw_tvs(g, view, out, t, &front);
     draw_tracers(&g.tracers, view, out);
     draw_powers(g, view, out, t);
     draw_marks(g, view, out, t);
+}
+
+/// Where the TVs hang: on the back wall of every pub (above the tables) and
+/// shop (over the counter), ground floor, above head height.
+pub fn tv_spots(street: &crate::sim::worldgen::Street) -> Vec<(i32, i32)> {
+    use crate::sim::worldgen::Style;
+    street
+        .buildings
+        .iter()
+        .filter_map(|b| match b.style {
+            Style::Pub => Some((b.x0 + 24, street.ground - 58)),
+            Style::Shop => Some((b.x1 - 82, street.ground - 58)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// TVs: Peyleofshire Tonight on a loop, the latest headline crawling under a
+/// red LIVE bar (the weather and the adverts when there's no news). A screen
+/// shows only where its wall stands (rubble and holes cut it off).
+fn draw_tvs(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f32, front: &[bool]) {
+    use crate::sim::worldgen::{bg, glyph};
+    const W: i32 = 38;
+    const H: i32 = 20;
+    let story = g.news.latest().map(|s| s.headline.clone());
+    let line = story.clone().unwrap_or_else(|| "PEYLEOFSHIRE TONIGHT: DRY, BRIGHT SPELLS, MILD".to_string());
+    let (ox, oy) = (view.x.floor() as i32, view.y.floor() as i32);
+    for (k, (x, y)) in tv_spots(&g.street).into_iter().enumerate() {
+        if x + W < ox || x > ox + view.w as i32 || y + H < oy || y > oy + view.h as i32 {
+            continue;
+        }
+        let wall = |cx: i32, cy: i32| {
+            if cx < 0 || cy < 0 || cx >= g.world.w as i32 || cy >= g.world.h as i32 {
+                return false;
+            }
+            let i = g.world.idx(cx as usize, cy as usize);
+            g.world.get(cx, cy) == crate::sim::material::Mat::Air && g.world.bg[i] != bg::SKY
+        };
+        if !wall(x + W / 2, y + H / 2) {
+            continue;
+        }
+        let put = |out: &mut [u8], px: i32, py: i32, c: [u8; 3]| {
+            let (sx, sy) = (px - ox, py - oy);
+            let behind = sx >= 0 && sy >= 0 && (sx as usize) < view.w && (sy as usize) < view.h && front[sy as usize * view.w + sx as usize];
+            if wall(px, py) && !behind {
+                blend(out, view, px, py, c, 1.0);
+            }
+        };
+        // Frame and picture: a studio blue that flickers a little.
+        let fl = 0.9 + 0.1 * ((t * 7.0 + k as f32 * 1.7).sin());
+        for py in y..y + H {
+            for px in x..x + W {
+                let edge = px == x || px == x + W - 1 || py == y || py == y + H - 1;
+                let c = if edge {
+                    [18, 18, 22]
+                } else if story.is_some() && py >= y + 2 && py < y + 7 {
+                    [(190.0 * fl) as u8, 20, 20]
+                } else if py >= y + H - 8 {
+                    [230, 226, 214]
+                } else {
+                    let sh = ((px - x) as f32 / W as f32 * 30.0) as u8;
+                    [(30.0 * fl) as u8 + sh / 2, (52.0 * fl) as u8 + sh, (110.0 * fl) as u8]
+                };
+                put(out, px, py, c);
+            }
+        }
+        // The presenter's silhouette at the desk.
+        for py in y + 8..y + H - 8 {
+            for px in x + 6..x + 13 {
+                let head = py < y + 11 && (px - (x + 9)).abs() <= 1;
+                let body = py >= y + 11;
+                if head || body {
+                    put(out, px, py, [(70.0 * fl) as u8, (60.0 * fl) as u8, (66.0 * fl) as u8]);
+                }
+            }
+        }
+        // LIVE.
+        if story.is_some() {
+            let mut cx = x + 2;
+            for c in "LIVE".chars() {
+                for (row, bits) in glyph(c).iter().enumerate() {
+                    for col in 0..3 {
+                        if bits & (4 >> col) != 0 {
+                            put(out, cx + col, y + 2 + row as i32, [255, 240, 230]);
+                        }
+                    }
+                }
+                cx += 4;
+            }
+        }
+        // The crawl along the bottom strip.
+        let n = line.chars().count() as i32;
+        let len = n * 4 + W;
+        let shift = ((t * 14.0) as i32 + k as i32 * 37) % len.max(1);
+        for (j, c) in line.chars().enumerate() {
+            let cx0 = x + W - 1 - shift + j as i32 * 4;
+            if cx0 + 3 <= x + 1 || cx0 >= x + W - 1 {
+                continue;
+            }
+            for (row, bits) in glyph(c).iter().enumerate() {
+                for col in 0..3 {
+                    let px = cx0 + col;
+                    if bits & (4 >> col) != 0 && px > x && px < x + W - 1 {
+                        put(out, px, y + H - 7 + row as i32, [24, 20, 28]);
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Tile size of the light map (cells).

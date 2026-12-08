@@ -16,6 +16,8 @@ pub struct Debrief {
     pub souls: u32,
     pub lines: Vec<String>,
     pub best: bool,
+    /// What Peyleofshire Tonight made of it (the last few stories).
+    pub headlines: Vec<String>,
     age: f32,
 }
 
@@ -43,6 +45,7 @@ impl Debrief {
             souls: run.souls(),
             lines: run.def.debrief(how),
             best,
+            headlines: Vec::new(),
             age: 0.0,
         }
     }
@@ -99,6 +102,24 @@ impl Debrief {
                 y += 28.0 * k;
             }
         }
+        // The news, down the right side under the rank.
+        if !self.headlines.is_empty() && self.age > 1.5 {
+            let hx = x;
+            let mut hy = panel.y + panel.h - 150.0 * k;
+            let tab = "PEYLEOFSHIRE TONIGHT";
+            let tw = width(&f.bold, tab, 15.0 * k) + 14.0 * k;
+            draw_rectangle(hx, hy - 17.0 * k, tw, 22.0 * k, BLOOD);
+            text(&f.bold, tab, hx + 7.0 * k, hy, 15.0 * k, BONE);
+            hy += 30.0 * k;
+            let room = panel.x + panel.w - 40.0 * k - hx;
+            for h in self.headlines.iter() {
+                for l in wrap(f, h, 18.0 * k, room) {
+                    text(&f.semi, &l, hx, hy, 18.0 * k, with_a(BONE, 0.85));
+                    hy += 21.0 * k;
+                }
+                hy += 4.0 * k;
+            }
+        }
         if self.age > 1.0 {
             let s = "CLICK TO RETURN TO THE SHIP";
             let w = width(&f.medium, s, 17.0 * k);
@@ -106,4 +127,18 @@ impl Debrief {
         }
         self.age > 1.0 && (is_mouse_button_pressed(MouseButton::Left) || is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space))
     }
+}
+
+fn wrap(f: &Fonts, s: &str, size: f32, room: f32) -> Vec<String> {
+    let mut out = vec![String::new()];
+    for w in s.split(' ') {
+        let cur = out.last().unwrap();
+        let next = if cur.is_empty() { w.to_string() } else { format!("{cur} {w}") };
+        if width(&f.semi, &next, size) > room && !cur.is_empty() {
+            out.push(w.to_string());
+        } else {
+            *out.last_mut().unwrap() = next;
+        }
+    }
+    out
 }

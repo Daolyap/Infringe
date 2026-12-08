@@ -933,7 +933,7 @@ const PUB_NAMES: &[&str] = &[
 ];
 
 /// A 3x5 pixel font: each glyph is five rows of three bits (high bit left).
-fn glyph(c: char) -> [u8; 5] {
+pub fn glyph(c: char) -> [u8; 5] {
     match c {
         'A' => [2, 5, 7, 5, 5], 'B' => [6, 5, 6, 5, 6], 'C' => [3, 4, 4, 4, 3], 'D' => [6, 5, 5, 5, 6],
         'E' => [7, 4, 6, 4, 7], 'F' => [7, 4, 6, 4, 4], 'G' => [3, 4, 5, 5, 3], 'H' => [5, 5, 7, 5, 5],

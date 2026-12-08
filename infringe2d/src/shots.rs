@@ -38,6 +38,14 @@ pub fn setup(name: &str, seed: u64) -> Shot {
     }
     match name {
         "street" => {}
+        "news" => {
+            // A story has broken: the TVs in the first pub (or shop) carry it.
+            s.g.news.tally("innocent_kill", "High Street", "Ruthless");
+            s.g.news.step(crate::sim::news::DELAY_S + 1.0);
+            use crate::sim::worldgen::Style;
+            let b = s.g.street.buildings.iter().find(|b| b.style == Style::Pub).or_else(|| s.g.street.buildings.iter().find(|b| b.style == Style::Shop)).unwrap().clone();
+            s.cam = (b.x0 as f32 - 60.0, s.g.street.ground as f32 - 260.0);
+        }
         "glass" => {
             // A blow into a first-floor side window, from outside.
             let b = s.g.street.buildings[0].clone();

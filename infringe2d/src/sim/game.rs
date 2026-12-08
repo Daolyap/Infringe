@@ -49,6 +49,8 @@ pub struct Game {
     pub rival: Option<super::rival::Rival>,
     /// A second rival at the top alert (rival.rs keeps the nearest in `rival`).
     pub ally: Option<super::rival::Rival>,
+    /// Peyleofshire Tonight (news.rs).
+    pub news: super::news::News,
     /// Rival kinds absorbed (each comes back a tier higher).
     pub rivals_beaten: Vec<String>,
     pub(crate) rival_timer: f32,
@@ -130,6 +132,8 @@ pub enum Cue {
     Finisher,
     /// A driver leaned on the horn.
     Horn { x: f32, y: f32 },
+    /// Peyleofshire Tonight breaks a story.
+    News,
 }
 
 pub const HAND_REACH: f32 = 26.0;
@@ -169,6 +173,7 @@ impl Game {
             powers: super::powers::Powers::new(seed),
             rival: None,
             ally: None,
+            news: super::news::News::new(seed),
             rivals_beaten: Vec::new(),
             rival_timer: 0.0,
             ally_timer: 0.0,
@@ -257,6 +262,9 @@ impl Game {
         if let Some(r) = self.assignment.as_mut() {
             r.act(a);
         }
+        let place = self.zone.and_then(|i| self.street.zones.get(i)).map(|z| z.kind.name()).unwrap_or("Peyleofshire");
+        let stage = super::handler::stage(self.wanted.corruption);
+        self.news.tally(a, place, stage);
     }
 
     /// The skill tree (and absorbed rivals) applied to you and your powers.
@@ -672,6 +680,11 @@ impl Game {
         self.world.rain = self.sky.rain;
         self.events_step();
         self.life_step();
+        let before = self.news.latest().map(|s| s.headline.clone());
+        self.news.step(DT_);
+        if self.news.latest().map(|s| s.headline.clone()) != before {
+            self.cues.push(Cue::News);
+        }
         self.knock_t = (self.knock_t - DT_).max(0.0);
         self.rival_step();
         self.afflictions();

@@ -236,6 +236,7 @@ impl Hud {
         }
 
         self.rival_parts(g, f, t, sw, sh, k);
+        news_ticker(g, f, t, sw, sh, k);
 
         // Down.
         if p.down {
@@ -374,4 +375,41 @@ impl Hud {
             }
         }
     }
+}
+
+/// Peyleofshire Tonight breaking in: a red tab and the headline crawling
+/// across a strip near the top of the visor.
+fn news_ticker(g: &Game, f: &Fonts, t: f32, sw: f32, _sh: f32, k: f32) {
+    let Some(s) = g.news.on_air() else { return };
+    let fade = (s.age / 0.4).min(1.0) * ((crate::sim::news::SHOW_S - s.age) / 0.6).clamp(0.0, 1.0);
+    let (y, h, x0, w) = (112.0 * k, 30.0 * k, sw * 0.18, sw * 0.64);
+    draw_rectangle(x0, y, w, h, Color::new(0.04, 0.04, 0.06, 0.82 * fade));
+    let tab = "PEYLEOFSHIRE TONIGHT";
+    let tw = width(&f.bold, tab, 15.0 * k) + 18.0 * k;
+    draw_rectangle(x0, y, tw, h, Color::new(0.78, 0.07, 0.07, fade));
+    text(&f.bold, tab, x0 + 9.0 * k, y + h * 0.68, 15.0 * k, Color::new(1.0, 0.95, 0.9, fade));
+    let line = match &s.rolo {
+        Some(r) => format!("{}    \u{2022}    {}", s.headline, r),
+        None => s.headline.clone(),
+    };
+    let size = 17.0 * k;
+    let left = x0 + tw + 10.0 * k;
+    let room = x0 + w - 22.0 * k - left;
+    let lw = width(&f.semi, &line, size);
+    let off = if lw <= room { 0.0 } else { ((s.age - 1.2).max(0.0) * 70.0 * k).min(lw - room) };
+    // Only the characters inside the strip.
+    let chars: Vec<char> = line.chars().collect();
+    let mut start = 0;
+    while start < chars.len() && width(&f.semi, &chars[..=start].iter().collect::<String>(), size) <= off {
+        start += 1;
+    }
+    let skipped = width(&f.semi, &chars[..start].iter().collect::<String>(), size);
+    let mut end = start;
+    while end < chars.len() && width(&f.semi, &chars[start..=end].iter().collect::<String>(), size) <= room {
+        end += 1;
+    }
+    let shown: String = chars[start..end].iter().collect();
+    text(&f.semi, &shown, left + skipped - off, y + h * 0.7, size, Color::new(0.97, 0.93, 0.86, fade));
+    let blink = if ((t * 3.0) as i32) % 2 == 0 { 1.0 } else { 0.35 };
+    draw_circle(x0 + w - 10.0 * k, y + h * 0.5, 4.0 * k, Color::new(1.0, 0.2, 0.15, fade * blink));
 }

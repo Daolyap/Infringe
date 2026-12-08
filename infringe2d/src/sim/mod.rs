@@ -21,3 +21,4 @@ pub mod assignment;
 pub mod sky;
 pub mod events;
 pub mod life;
+pub mod news;

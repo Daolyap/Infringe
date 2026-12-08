@@ -217,6 +217,7 @@ impl Sfx {
                     self.play("bone_break", k * 0.8, 90.0);
                 }
                 Cue::Finisher => self.play("rumble", 0.7, 1500.0),
+                Cue::News => self.play("ui_click", 0.8, 300.0),
                 Cue::Horn { x, y } => self.play("horn", at(x, y) * 0.6, 400.0),
                 Cue::Shot { x, y, rifle } => self.play(if rifle { "rifle_shot" } else { "police_shot" }, at(x, y), 20.0),
                 Cue::CarHit { x, y } => self.play("car_hit", at(x, y), 80.0),

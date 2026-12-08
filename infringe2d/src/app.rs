@@ -153,7 +153,9 @@ pub async fn run() {
                 run.act("collapse");
                 run.time_left = 40.0;
                 run.finish(crate::sim::assignment::Outcome::Over, String::new());
-                Scene::Debrief(Debrief::new(&run, true))
+                let mut d = Debrief::new(&run, true);
+                d.headlines = vec!["14 DEAD IN HIGH STREET HORROR".into(), "BUILDING COLLAPSES ON HIGH STREET".into(), "BODY FOUND ON HIGH STREET: POLICE APPEAL FOR WITNESSES".into()];
+                Scene::Debrief(d)
             }
             _ => {
                 let s = crate::shots::setup(name, 1);
@@ -515,7 +517,10 @@ fn end_run(g: &mut Play, profile: &mut Profile) -> Debrief {
     }
     g.bank(profile);
     profile.save();
-    Debrief::new(&run, best)
+    let mut d = Debrief::new(&run, best);
+    let n = g.g.news.stories.len();
+    d.headlines = g.g.news.stories[n.saturating_sub(3)..].iter().rev().map(|s| s.headline.clone()).collect();
+    d
 }
 
 /// A row of the menu: a membrane button. Returns true when clicked.
