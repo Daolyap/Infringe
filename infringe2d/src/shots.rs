@@ -178,6 +178,8 @@ pub fn setup(name: &str, seed: u64) -> Shot {
                 crate::sim::rival::RKind::Carrion
             } else if n.contains("bulwark") {
                 crate::sim::rival::RKind::Bulwark
+            } else if n.contains("blitz") {
+                crate::sim::rival::RKind::Blitz
             } else {
                 crate::sim::rival::RKind::Paragon
             };
@@ -187,7 +189,7 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             r.body.t = crate::sim::rival::Rival::new(kind, 0, 0.0, 0.0, 1).body.t;
             r.cd = 99.0;
             use crate::sim::rival::Attack;
-            let a = if n.contains("grab") || n.contains("carry") { Some(Attack::Grab) } else if n.contains("leap") { Some(Attack::Leap) } else if n.contains("throw") { Some(Attack::Throw) } else if n.contains("haymaker") { Some(Attack::Haymaker) } else { None };
+            let a = if n.contains("grab") || n.contains("carry") { Some(Attack::Grab) } else if n.contains("leap") { Some(Attack::Leap) } else if n.contains("throw") { Some(Attack::Throw) } else if n.contains("haymaker") { Some(Attack::Haymaker) } else if n.contains("blur") { Some(Attack::Blur) } else { None };
             if let Some(a) = a {
                 s.g.force_attack(a);
             }

@@ -253,6 +253,7 @@ impl Hud {
             RKind::Paragon => mix(BONE, BILE, 0.2),
             RKind::Carrion => BLOOD,
             RKind::Bulwark => mix(BONE, Color::new(0.45, 0.42, 0.38, 1.0), 0.6),
+            RKind::Blitz => Color::new(0.93, 0.8, 0.2, 1.0),
         };
         if let Some(a) = g.ally.as_ref().filter(|a| a.mode != Mode::Dead) {
             // The second one: a thinner bar under the first.

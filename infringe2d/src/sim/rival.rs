@@ -20,6 +20,8 @@ pub enum RKind {
     Carrion,
     /// Skin nothing breaks; a grappler (STORY.md roster, 3).
     Bulwark,
+    /// A speedster: dodge him and time slows for your counter (roster, 4).
+    Blitz,
 }
 
 impl RKind {
@@ -28,6 +30,7 @@ impl RKind {
             RKind::Paragon => "PARAGON",
             RKind::Carrion => "CARRION",
             RKind::Bulwark => "BULWARK",
+            RKind::Blitz => "BLITZ",
         }
     }
     pub fn id(self) -> &'static str {
@@ -35,9 +38,10 @@ impl RKind {
             RKind::Paragon => "paragon",
             RKind::Carrion => "carrion",
             RKind::Bulwark => "bulwark",
+            RKind::Blitz => "blitz",
         }
     }
-    pub const ALL: [RKind; 3] = [RKind::Paragon, RKind::Carrion, RKind::Bulwark];
+    pub const ALL: [RKind; 4] = [RKind::Paragon, RKind::Carrion, RKind::Bulwark, RKind::Blitz];
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -48,6 +52,8 @@ pub enum Attack {
     Leap,
     Throw,
     Grab,
+    /// Blitz: passes through you again and again, too fast to follow.
+    Blur,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -94,6 +100,8 @@ pub struct Rival {
     /// The dead body's spot (absorb) and how long E has been held on it.
     pub corpse: Option<(f32, f32)>,
     pub absorb_t: f32,
+    /// Your side of it last tick (Blitz's passes).
+    pub last_dx: f32,
     last_punch: bool,
     rng: super::rng::Rng,
 }
@@ -106,13 +114,21 @@ pub const ABSORB_S: f32 = 1.4;
 pub const BULWARK_SOAK: f32 = 0.3;
 /// Seconds at the top alert before a second rival joins the first.
 pub const TEAM_S: f32 = 15.0;
+/// Blitz's flurry: how fast he runs, how long it lasts.
+pub const BLUR_SPEED: f32 = 1150.0;
+pub const BLUR_S: f32 = 1.5;
+/// Read him (dodge through a pass): sim seconds of slow time for your counter.
+pub const READ_S: f32 = 0.45;
+/// What gets through to Blitz while he isn't open (he isn't there).
+pub const BLITZ_SOAK: f32 = 0.15;
 
 impl Rival {
     pub fn new(kind: RKind, tier: u32, x: f32, y: f32, seed: u64) -> Rival {
         let mut body = Player::new(x, y);
         let heavy = kind == RKind::Bulwark;
+        let fast = kind == RKind::Blitz;
         body.t = Tuning {
-            walk: if heavy { 118.0 } else { 150.0 } * (1.0 + 0.1 * tier as f32),
+            walk: if heavy { 118.0 } else if fast { 330.0 } else { 150.0 } * (1.0 + 0.1 * tier as f32),
             jump: if heavy { 330.0 } else { 380.0 },
             fly_top: if heavy { 470.0 } else { 560.0 },
             boost_top: if heavy { 860.0 } else { 1000.0 },
@@ -121,7 +137,7 @@ impl Rival {
             haymaker_s: 0.5,
             ..Tuning::default()
         };
-        let max_pool = if heavy { 150.0 } else { 120.0 } * (1.0 + 0.5 * tier as f32);
+        let max_pool = if heavy { 150.0 } else if fast { 95.0 } else { 120.0 } * (1.0 + 0.5 * tier as f32);
         Rival {
             kind,
             tier,
@@ -141,6 +157,7 @@ impl Rival {
             mash: 0,
             corpse: None,
             absorb_t: 0.0,
+            last_dx: 0.0,
             last_punch: false,
             rng: super::rng::Rng::new(seed ^ 0x51A1),
         }
@@ -165,6 +182,8 @@ impl Rival {
             OPEN_K
         } else if self.kind == RKind::Bulwark {
             BULWARK_SOAK
+        } else if self.kind == RKind::Blitz {
+            BLITZ_SOAK
         } else {
             1.0
         }
@@ -217,6 +236,7 @@ pub fn tell_s(a: Attack) -> f32 {
         Attack::Leap => 0.55,
         Attack::Throw => 0.3,
         Attack::Grab => 0.8,
+        Attack::Blur => 0.35,
     }
 }
 
@@ -234,6 +254,7 @@ impl Game {
             RKind::Paragon => "rival_paragon",
             RKind::Carrion => "rival_carrion",
             RKind::Bulwark => "rival_bulwark",
+            RKind::Blitz => "rival_blitz",
         };
         self.handler.react(trigger, self.wanted.corruption, 30.0, 1.0);
         self.cues.push(Cue::RivalArrives);
@@ -254,7 +275,7 @@ impl Game {
     pub(crate) fn pick_kind(&self, not: Option<RKind>) -> RKind {
         let moral = if self.wanted.corruption >= 20.0 { RKind::Paragon } else { RKind::Carrion };
         let beaten = |k: RKind| self.rivals_beaten.iter().filter(|b| b.as_str() == k.id()).count();
-        let mut opts: Vec<RKind> = if self.rivals_beaten.is_empty() { vec![moral] } else { vec![RKind::Bulwark, moral] };
+        let mut opts: Vec<RKind> = if self.rivals_beaten.is_empty() { vec![moral] } else { vec![RKind::Bulwark, RKind::Blitz, moral] };
         opts.retain(|k| Some(*k) != not);
         if opts.is_empty() {
             opts = RKind::ALL.iter().copied().filter(|k| Some(*k) != not).collect();
@@ -325,6 +346,14 @@ impl Game {
         }
         let k = r.soak();
         r.pool -= energy * 0.01 * k;
+        if r.kind == RKind::Blitz && !r.is_open() && !matches!(r.mode, Mode::Carry) {
+            // Not there: a blur, and he's on your other side.
+            let side = if r.body.x > self.player.x { -1.0 } else { 1.0 };
+            r.body.x = (self.player.x + side * 70.0).clamp(40.0, self.street.land_end as f32 - 40.0);
+            r.body.vx = 0.0;
+            self.cues.push(Cue::Evade);
+            return;
+        }
         let (x, y) = r.chest();
         self.cues.push(Cue::Hit { x, y, heavy: energy > 1000.0 });
         if r.pool <= 0.0 {
@@ -402,6 +431,10 @@ impl Game {
             RKind::Paragon => self.player.damage_k = (self.player.damage_k * 0.8).max(0.4),
             RKind::Carrion => self.player.max_health += 25.0,
             RKind::Bulwark => self.player.poise = (self.player.poise * 0.6).max(0.25),
+            RKind::Blitz => {
+                self.player.t.iframe_s *= 1.5;
+                self.player.t.dodge_cd_s *= 0.7;
+            }
         }
         self.player.health = self.player.max_health;
         // The body goes up as souls.
@@ -425,6 +458,7 @@ impl Game {
             RKind::Paragon => "ABSORBED: THEIR SKIN IS YOURS (HARM TAKEN -20%)".into(),
             RKind::Carrion => "ABSORBED: THEIR HUNGER IS YOURS (+25 VITAE)".into(),
             RKind::Bulwark => "ABSORBED: THEIR WEIGHT IS YOURS (KNOCKED BACK 40% LESS)".into(),
+            RKind::Blitz => "ABSORBED: THEIR SPEED IS YOURS (DODGES LAST LONGER)".into(),
         });
         self.handler.react("absorb", self.wanted.corruption, 0.0, 1.0);
     }
@@ -467,6 +501,7 @@ impl Game {
 
     /// The rival's tick (at the world's speed: time bend slows it too).
     pub(crate) fn rival_step(&mut self) {
+        self.read_t = (self.read_t - DT).max(0.0);
         self.rival_director();
         self.rival_focus();
         self.rival_tick(false);
@@ -557,6 +592,9 @@ impl Game {
                     r.body.facing = face;
                     self.strike_start(&mut r, a, face);
                 }
+            }
+            Mode::Strike(Attack::Blur) => {
+                self.blur_step(&mut r, &mut inp);
             }
             Mode::Strike(a) => {
                 if dodging && !r.slipped && dist < 60.0 {
@@ -731,6 +769,16 @@ impl Game {
         if car_near && !self.player.flying {
             opts.push((Attack::Throw, 1.3));
         }
+        if r.kind == RKind::Blitz {
+            // All speed: the flurry most of all; no grabs, no cars.
+            opts.retain(|o| !matches!(o.0, Attack::Grab | Attack::Throw));
+            opts.push((Attack::Blur, 4.5));
+            for o in opts.iter_mut() {
+                if o.0 == Attack::Leap {
+                    o.1 *= 0.3;
+                }
+            }
+        }
         if r.kind == RKind::Bulwark {
             // A grappler: it wants its hands on you, and it isn't quick.
             for o in opts.iter_mut() {
@@ -781,6 +829,11 @@ impl Game {
             Attack::Grab => {
                 r.body.vx = face * 560.0;
                 self.cues.push(Cue::Roar { x: r.body.x, y: r.body.y - H as f32 });
+            }
+            Attack::Blur => {
+                r.body.flying = false;
+                r.body.vx = face * BLUR_SPEED;
+                r.car_t = 0.0;
             }
             _ => {}
         }
@@ -859,6 +912,8 @@ impl Game {
                 }
                 r.t > 1.0
             }
+            // Run by blur_step instead.
+            Attack::Blur => true,
             Attack::Grab => {
                 // Charge on: it can barely turn.
                 r.body.vx = r.body.vx.signum() * 560.0;
@@ -892,6 +947,55 @@ impl Game {
                     return false;
                 }
                 r.t > 1.1
+            }
+        }
+    }
+
+    /// Blitz's flurry: through you, round, through you again. Dodge as he
+    /// passes and you read him: time slows and he's left open.
+    fn blur_step(&mut self, r: &mut Rival, inp: &mut Input) {
+        let you = self.player.chest();
+        let me = r.chest();
+        let dx = you.0 - me.0;
+        let near_y = (you.1 - me.1).abs() < 40.0;
+        // Turn when well past you.
+        if dx.signum() != r.body.vx.signum() && dx.abs() > 80.0 {
+            r.body.vx = dx.signum() * BLUR_SPEED;
+        } else {
+            r.body.vx = r.body.vx.signum() * BLUR_SPEED;
+        }
+        r.body.facing = r.body.vx.signum();
+        inp.move_x = r.body.facing;
+        inp.boost = true;
+        let passed = r.last_dx != 0.0 && dx.signum() != r.last_dx.signum() && near_y;
+        r.last_dx = dx;
+        if passed {
+            if self.player.dodging() {
+                // Read: the world crawls, he's exposed.
+                self.read_t = READ_S;
+                r.set(Mode::Open);
+                r.body.vx = 0.0;
+                r.last_dx = 0.0;
+                self.impact(0.45);
+                self.cues.push(Cue::Evade);
+                self.wanted.notes.push("READ HIM: HIT HIM NOW".into());
+                return;
+            }
+            let landed = self.player.take_damage(6.0);
+            if landed > 0.0 {
+                r.landed += 1;
+                self.player.vx += r.body.vx.signum() * 220.0;
+                self.cues.push(Cue::Hit { x: you.0, y: you.1, heavy: false });
+            }
+        }
+        if r.t > BLUR_S {
+            r.last_dx = 0.0;
+            r.body.vx *= 0.2;
+            if r.landed == 0 {
+                r.set(Mode::Open);
+            } else {
+                r.set(Mode::Stalk);
+                r.cd = r.rng.range(0.8, 1.6);
             }
         }
     }
@@ -1257,8 +1361,9 @@ mod tests {
         assert_eq!(g.pick_kind(None), RKind::Carrion);
         g.rivals_beaten.push("carrion".into());
         assert_eq!(g.pick_kind(None), RKind::Bulwark, "a new face once you've beaten one");
+        assert_eq!(g.pick_kind(Some(RKind::Bulwark)), RKind::Blitz, "and the speedster");
         g.rivals_beaten.push("bulwark".into());
-        assert_eq!(g.pick_kind(None), RKind::Bulwark, "a tie goes to Bulwark");
+        assert_eq!(g.pick_kind(None), RKind::Blitz, "whoever you've beaten least");
         // Its weight: knock-backs land lighter.
         let mut h = duel(RKind::Bulwark);
         h.rivals_beaten.push("bulwark".into());
@@ -1313,5 +1418,50 @@ mod tests {
             let both = g.rival.as_ref().map(busy).unwrap_or(false) && g.ally.as_ref().map(busy).unwrap_or(false);
             assert!(!both, "two attacks at once");
         }
+    }
+
+    #[test]
+    fn blitz_blurs_through_you_and_blows_find_nothing() {
+        let mut g = duel(RKind::Blitz);
+        let hp = g.player.health;
+        g.force_attack(Attack::Blur);
+        for _ in 0..140 {
+            g.step(&Input::default());
+        }
+        assert!(g.player.health < hp - 10.0, "the passes landed ({hp} -> {})", g.player.health);
+        // Hit him while he isn't open: he's somewhere else.
+        let r = g.rival.as_mut().unwrap();
+        r.mode = Mode::Stalk;
+        r.cd = 99.0;
+        let (p0, x0) = (r.pool, r.body.x);
+        g.rival_take(1500.0, 1.0);
+        let r = g.rival.as_ref().unwrap();
+        assert!(p0 - r.pool < 3.0, "barely touched ({p0} -> {})", r.pool);
+        assert!((r.body.x - x0).abs() > 20.0, "and he's moved");
+    }
+
+    #[test]
+    fn dodge_as_blitz_passes_and_time_slows_for_your_counter() {
+        let mut g = duel(RKind::Blitz);
+        g.force_attack(Attack::Blur);
+        let mut read = false;
+        for _ in 0..200 {
+            let r = g.rival.as_ref().unwrap();
+            let striking = matches!(r.mode, Mode::Strike(Attack::Blur));
+            let dx = g.player.chest().0 - r.chest().0;
+            // He's coming at you, a step or two out: dodge.
+            let coming = striking && dx.signum() == r.body.vx.signum() && dx.abs() < 45.0;
+            g.step(&Input { dodge: coming, ..Default::default() });
+            if g.read_t > 0.0 {
+                read = true;
+                break;
+            }
+        }
+        assert!(read, "read him");
+        assert!(g.slow_k() < 0.5, "the world crawls");
+        assert!(g.rival.as_ref().unwrap().is_open(), "he's open");
+        let p0 = g.rival.as_ref().unwrap().pool;
+        g.rival_take(1500.0, 1.0);
+        assert!(p0 - g.rival.as_ref().unwrap().pool > 20.0, "and your blow lands");
     }
 }

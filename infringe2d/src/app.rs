@@ -294,7 +294,7 @@ pub async fn run() {
             }
             if is_key_pressed(KeyCode::M) {
                 use crate::sim::rival::Attack::*;
-                let all = [Combo, Haymaker, Dash, Leap, Throw, Grab];
+                let all = [Combo, Haymaker, Dash, Leap, Throw, Grab, Blur];
                 dev_attack = (dev_attack + 1) % all.len();
                 g.g.force_attack(all[dev_attack]);
                 g.g.wanted.notes.push(format!("{:?}", all[dev_attack]).to_uppercase());

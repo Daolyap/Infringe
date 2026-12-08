@@ -77,6 +77,7 @@ impl Game {
     pub fn slow_k(&self) -> f32 {
         match &self.clash {
             Some(c) if c.prompt.is_some() => SLOW,
+            _ if self.read_t > 0.0 => 0.22,
             _ if self.finisher > 0.0 => super::game::FINISHER_K,
             _ => 1.0,
         }

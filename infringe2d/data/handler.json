@@ -420,6 +420,22 @@
 			"hostile": [
 				"Two of them. Perhaps one will be enough."
 			]
+		},
+		"rival_blitz": {
+			"corrupt": [
+				"Blitz. Fast. Not fast enough to outrun what you are.",
+				"The quick one. Let him come to you; then be where he is not."
+			],
+			"neutral": [
+				"He is faster than you can see. Do not watch him. Move when he comes.",
+				"Blitz. Step aside as he passes, and he is yours."
+			],
+			"cold": [
+				"Their fastest. You will not catch him. Let him make the mistake."
+			],
+			"hostile": [
+				"Blitz comes for you. He has never been touched. Prove something."
+			]
 		}
 	}
 }

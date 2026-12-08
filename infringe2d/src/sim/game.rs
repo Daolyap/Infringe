@@ -31,6 +31,8 @@ pub struct Game {
     pub zoom: f32,
     /// Sim seconds of slow motion left after the last enemy falls.
     pub finisher: f32,
+    /// Sim seconds of slow time after reading Blitz.
+    pub read_t: f32,
     fight_n: u32,
     fight_kills: u32,
     /// Things that happened this tick, for sound and the HUD.
@@ -152,6 +154,7 @@ impl Game {
             flash: 0.0,
             zoom: 0.0,
             finisher: 0.0,
+            read_t: 0.0,
             fight_n: 0,
             fight_kills: 0,
             cues: Vec::new(),
@@ -278,6 +281,8 @@ impl Game {
         self.player.damage_k = 0.8f32.powi(paragon).max(0.4);
         let bulwark = self.rivals_beaten.iter().filter(|k| k.as_str() == "bulwark").count() as i32;
         self.player.poise = 0.6f32.powi(bulwark).max(0.25);
+        let blitz = self.rivals_beaten.iter().filter(|k| k.as_str() == "blitz").count() as i32;
+        t_iframe(&mut self.player.t, blitz);
         self.powers.open = open;
         self.bend_open = bend;
         self.mods = m;
@@ -833,6 +838,12 @@ impl Game {
         self.fight_n = n;
         self.fight_kills = self.kills;
     }
+}
+
+/// Blitz absorbed: dodges last longer and come back sooner.
+fn t_iframe(t: &mut super::player::Tuning, blitz: i32) {
+    t.iframe_s *= 1.5f32.powi(blitz);
+    t.dodge_cd_s *= 0.7f32.powi(blitz);
 }
 
 /// Sim seconds of the finisher's slow motion (at FINISHER_K speed).

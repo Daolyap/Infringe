@@ -528,7 +528,23 @@ fn draw_one_rival(g: &crate::sim::game::Game, r: &crate::sim::rival::Rival, view
         RKind::Paragon => ([224, 220, 208], [200, 164, 56], [220, 186, 160], Some([40, 60, 130])),
         RKind::Carrion => ([74, 18, 24], [26, 24, 28], [150, 140, 136], None),
         RKind::Bulwark => ([96, 92, 86], [70, 54, 38], [132, 126, 118], None),
+        RKind::Blitz => ([236, 200, 40], [30, 52, 150], [214, 172, 140], None),
     };
+    // Blitz at speed: a smear of yellow and blue behind him.
+    if r.kind == RKind::Blitz && p.vx.abs() > 400.0 {
+        let back = -p.vx.signum();
+        for k in 2..70 {
+            let x = p.x + back * k as f32;
+            let a = 0.5 * (1.0 - k as f32 / 70.0);
+            for dy in (-44..-1).step_by(2) {
+                let c = if dy < -24 { [236, 200, 40] } else { [60, 110, 230] };
+                // Ragged edges: some rows run longer than others.
+                if (k as i32 + dy * 7) % 11 < 9 {
+                    blend(out, view, x as i32, (p.y + dy as f32) as i32, c, a);
+                }
+            }
+        }
+    }
     let heavy = r.kind == RKind::Bulwark;
     // Upside down when held over someone's head in a takedown.
     let flip = r.mode == Mode::Held && g.clash.as_ref().map(|c| !matches!(c.phase, crate::sim::clash::Phase::Strike | crate::sim::clash::Phase::Lift | crate::sim::clash::Phase::Drive)).unwrap_or(false);
@@ -582,6 +598,8 @@ fn draw_one_rival(g: &crate::sim::game::Game, r: &crate::sim::rival::Rival, view
         RKind::Paragon => rr(out, at(hx - 4.0, -52.0), at(hx + 4.0, -49.0), [210, 180, 90]),
         RKind::Carrion => rr(out, at(hx - 4.0, -47.0), at(hx + 4.0, -45.0), [40, 10, 12]),
         RKind::Bulwark => rr(out, at(hx - 5.0, -44.0), at(hx + 5.0, -42.0), shade(skin, 0.7)),
+        // A lightning-bolt visor.
+        RKind::Blitz => rr(out, at(hx - 4.0, -50.0), at(hx + 4.0, -47.0), [60, 110, 230]),
     }
     let eye = if tell > 0.0 { [255, (200.0 - tell * 150.0) as u8, 40] } else if r.kind == RKind::Carrion { [255, 60, 50] } else if heavy { [255, 190, 90] } else { [140, 200, 255] };
     let e = at(if f > 0.0 { hx + 1.0 } else { hx - 3.0 }, -48.0);

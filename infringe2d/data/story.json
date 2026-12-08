@@ -139,6 +139,18 @@
    ]
   },
   {
+   "id": "blitz_taken",
+   "when": {
+    "absorbed": [
+     "blitz"
+    ]
+   },
+   "lines": [
+    "He never once stood still long enough to be afraid. Now he never will.",
+    "Feel how slow they are? That is how he saw them. Every day of his life."
+   ]
+  },
+  {
    "id": "three_of_them",
    "when": {
     "absorbed": [

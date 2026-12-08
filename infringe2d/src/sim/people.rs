@@ -457,6 +457,12 @@ impl Person {
                 self.look.shoes = [20, 20, 22];
                 self.look.bald = true;
             }
+            super::rival::RKind::Blitz => {
+                self.look.top = [236, 200, 40];
+                self.look.legs = [30, 52, 150];
+                self.look.shoes = [236, 200, 40];
+                self.look.hair = [60, 110, 230];
+            }
             super::rival::RKind::Bulwark => {
                 self.look.top = [92, 88, 82];
                 self.look.legs = [58, 46, 34];
