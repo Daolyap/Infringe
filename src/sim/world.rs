@@ -28,6 +28,9 @@ pub const CLIMB_REACH: i32 = 16;
 pub const F_BODY: u8 = 2;
 /// Furniture: people walk in front of it (bodies and debris still hit it).
 pub const F_PROP: u8 = 4;
+/// Inside a building (stairs, partitions, columns): solid, but hidden with
+/// the rooms behind a shut front wall.
+pub const F_INNER: u8 = 8;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Particle {

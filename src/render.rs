@@ -875,9 +875,157 @@ fn draw_body(p: &crate::sim::people::Person, view: &View, out: &mut [u8], colour
 /// People: far limbs darker behind, torso, near limbs, head; torn ends red
 /// with a bone stub; clothes darken with blood.
 pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [u8]) {
-    for p in &people.list {
+    draw_people_where(people, view, out, &|_| true);
+}
+
+pub fn draw_people_where(people: &crate::sim::people::People, view: &View, out: &mut [u8], keep: &dyn Fn(&crate::sim::people::Person) -> bool) {
+    for p in people.list.iter().filter(|p| keep(p)) {
         draw_person(p, view, out);
     }
+}
+
+/// How open a building's front wall is (0 shut .. 1 cut away): open for the
+/// building you're in or beside, shut a few metres off.
+pub fn facade_open(g: &crate::sim::game::Game, b: &crate::sim::worldgen::Building) -> f32 {
+    let x = g.player.x;
+    let d = if x < b.x0 as f32 { b.x0 as f32 - x } else if x > b.x1 as f32 { x - b.x1 as f32 } else { 0.0 };
+    ((60.0 - d) / 28.0).clamp(0.0, 1.0)
+}
+
+/// Someone standing upstairs inside a building whose front is shut (they're
+/// drawn before the front wall, so it hides them).
+fn behind_facade(g: &crate::sim::game::Game, p: &crate::sim::people::Person) -> bool {
+    use crate::sim::people::State;
+    if p.state != State::Up {
+        return false;
+    }
+    let (cx, cy) = p.centre();
+    let ground = g.street.ground as f32;
+    if cy > ground - crate::sim::worldgen::STOREY as f32 + 10.0 {
+        return false;
+    }
+    g.street.buildings.iter().any(|b| cx >= b.x0 as f32 && cx < b.x1 as f32 && facade_open(g, b) < 0.5)
+}
+
+/// The street side of each building: wall, windows and a shopfront painted
+/// over its rooms (never over its walls, slabs, fire or what glows), so the
+/// town reads as façades along a road; the one you're at is cut away.
+fn draw_facades(g: &crate::sim::game::Game, view: &View, out: &mut [u8], look: &Look) -> Vec<u8> {
+    use crate::sim::worldgen::{bg, Style, STOREY};
+    let mut cover = vec![0u8; view.w * view.h];
+    let w = &g.world;
+    let ground = g.street.ground;
+    let (ox, oy) = (view.x.floor() as i32, view.y.floor() as i32);
+    for (bi, b) in g.street.buildings.iter().enumerate() {
+        if b.x1 < ox || b.x0 > ox + view.w as i32 || b.top > oy + view.h as i32 || ground < oy {
+            continue;
+        }
+        let shut = 1.0 - facade_open(g, b);
+        if shut <= 0.01 {
+            continue;
+        }
+        let hb = crate::sim::rng::hash2(b.x0, b.top, 0xFACE);
+        let wall: [f32; 3] = match b.style {
+            Style::Terrace => [[142.0, 74.0, 58.0], [128.0, 84.0, 62.0], [156.0, 96.0, 70.0]][(hb % 3) as usize],
+            Style::Tenement => [[118.0, 92.0, 74.0], [104.0, 78.0, 66.0]][(hb % 2) as usize],
+            Style::Office => [150.0, 154.0, 162.0],
+            Style::Pub => [140.0, 70.0, 54.0],
+            Style::Shop => [[206.0, 196.0, 176.0], [190.0, 182.0, 168.0], [150.0, 74.0, 60.0]][(hb % 3) as usize],
+        };
+        let brick = matches!(b.style, Style::Terrace | Style::Tenement | Style::Pub) || wall[0] - wall[2] > 50.0;
+        let width = b.x1 - b.x0;
+        let (pitch, win_w) = if b.style == Style::Office { (30, 22) } else { (38, 16) };
+        let shopfront = matches!(b.style, Style::Shop | Style::Pub);
+        for wy in b.top.max(oy)..ground.min(oy + view.h as i32) {
+            let sy = (wy - oy) as usize;
+            let up = ground - 1 - wy;
+            let storey = up / STOREY;
+            let ly = up % STOREY;
+            for wx in b.x0.max(ox)..b.x1.min(ox + view.w as i32) {
+                if !w.inside(wx, wy) {
+                    continue;
+                }
+                let i = w.idx(wx as usize, wy as usize);
+                if w.bg[i] == bg::SKY {
+                    continue;
+                }
+                let m = Mat::from_u8(w.mat[i]);
+                let pr = m.props();
+                let fl = w.flags[i];
+                // The shop sign's board stays (furniture painted on the front).
+                let board = matches!(m, Mat::PaintBlack | Mat::PaintBlue | Mat::PaintRed | Mat::PaintGreen) && storey == 0 && ly >= STOREY - 16;
+                let structure = (pr.kind == Kind::Solid && fl & (crate::sim::world::F_PROP | crate::sim::world::F_INNER) == 0) || board;
+                if structure || pr.glow || pr.kind == Kind::Gas || w.flags[i] & crate::sim::world::F_BURN != 0 {
+                    continue;
+                }
+                let lx = wx - b.x0;
+                // What's at this spot on the front: glass, a door or wall.
+                let door = if shopfront { lx >= width - 30 && lx < width - 14 } else { lx >= 12 && lx < 26 };
+                let mut glass = false;
+                let mut frame = false;
+                if storey == 0 {
+                    if door && ly < 50 {
+                        glass = ly > 26 && ly < 46 && lx % 16 > 3;
+                        frame = !glass;
+                    } else if shopfront && lx >= 8 && lx < width - 36 && ly >= 6 && ly < 52 {
+                        glass = (lx - 8) % 40 != 0 && ly != 6;
+                        frame = !glass;
+                    }
+                }
+                if !glass && !frame && !(storey == 0 && shopfront) && ly >= 20 && ly < 54 {
+                    let k = lx - 12;
+                    if k >= 0 && lx < width - 12 && k % pitch < win_w && !(storey == 0 && door) {
+                        let (kx, ky) = (k % pitch, ly - 20);
+                        frame = kx == 0 || kx == win_w - 1 || ky == 0 || ky == 33 || (b.style != Style::Office && ky == 16);
+                        glass = !frame;
+                    }
+                }
+                let o = (sy * view.w + (wx - ox) as usize) * 4;
+                let under = [out[o] as f32, out[o + 1] as f32, out[o + 2] as f32];
+                let mut lit_here = false;
+                let c: [f32; 3] = if glass {
+                    // Glass: the room behind, dim and blue, a streak of sky;
+                    // after dark some rooms are lit.
+                    let win = crate::sim::rng::hash2(bi as i32 * 97 + (lx - 12) / pitch, storey, 0x9A55);
+                    let lit = look.night > 0.4 && win % 3 != 0;
+                    let streak = (lx + ly * 2 + (bi as i32) * 7) % 29 < 4;
+                    lit_here = lit;
+                    let tint = if lit { [255.0, 214.0, 150.0] } else { [70.0, 92.0, 116.0] };
+                    let mut c = mix(under, tint, if lit { 0.7 } else { 0.62 });
+                    if streak && !lit {
+                        c = mix(c, [200.0, 220.0, 235.0], 0.35);
+                    }
+                    c
+                } else if frame {
+                    if b.style == Style::Office { [60.0, 64.0, 72.0] } else { [222.0, 218.0, 206.0] }
+                } else {
+                    let mut c = wall;
+                    if brick {
+                        let row = wy.rem_euclid(5);
+                        let off = if (wy / 5) % 2 == 0 { 0 } else { 5 };
+                        if row == 0 || (wx + off).rem_euclid(10) == 0 {
+                            c = [c[0] * 0.78, c[1] * 0.78, c[2] * 0.8];
+                        }
+                    } else if (wx - b.x0).rem_euclid(24) == 0 || wy.rem_euclid(25) == 0 {
+                        c = [c[0] * 0.85, c[1] * 0.85, c[2] * 0.87];
+                    }
+                    // A little grime toward the pavement.
+                    let grime = if storey == 0 && ly < 8 { 0.86 } else { 1.0 };
+                    let n = (crate::sim::rng::hash2(wx, wy, 7) % 9) as f32 - 4.0;
+                    [c[0] * grime + n, c[1] * grime + n, c[2] * grime + n]
+                };
+                let k = shut;
+                if k > 0.5 {
+                    cover[sy * view.w + (wx - ox) as usize] = if glass && lit_here { 2 } else { 1 };
+                }
+                let r = mix(under, c, k);
+                out[o] = r[0].clamp(0.0, 255.0) as u8;
+                out[o + 1] = r[1].clamp(0.0, 255.0) as u8;
+                out[o + 2] = r[2].clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    cover
 }
 
 /// One person (also your human form).
@@ -1428,8 +1576,13 @@ pub fn frame_dark(g: &crate::sim::game::Game, view: &View, t: f32, dark: f32, ou
     let mut look = Look::of(&g.sky, t);
     look.dark = dark.clamp(0.3, 1.0);
     render(&g.world, view, g.street.ground, &look, out);
+    // Depth: whoever is upstairs behind a front wall, then the front walls
+    // (open only near you), then the street in front of them.
+    let behind = |p: &crate::sim::people::Person| behind_facade(g, p);
+    draw_people_where(&g.people, view, out, &behind);
+    let cover = draw_facades(g, view, out, &look);
     let base = out.to_vec();
-    draw_people(&g.people, view, out);
+    draw_people_where(&g.people, view, out, &|p| !behind(p));
     draw_vehicles(&g.vehicles, view, out, t);
     // The train, hidden inside the portals.
     if let (Some(tr), Some(l)) = (&g.train, g.street.line) {
@@ -1467,7 +1620,7 @@ pub fn frame_dark(g: &crate::sim::game::Game, view: &View, t: f32, dark: f32, ou
         }
     }
     let front: Vec<bool> = out.chunks(4).zip(base.chunks(4)).map(|(a, b)| a != b).collect();
-    light(g, view, &look, &base, out);
+    light(g, view, &look, &base, &cover, out);
     for (s, back, rim, a) in &sils {
         s.edge(out, view, *back, *rim, *a);
     }
@@ -1643,7 +1796,9 @@ const LT: usize = 8;
 /// Light the frame: the open street takes the hour's ambient, rooms behind
 /// the cutaway light up warm at night (not all of them), and fire, headlights,
 /// sirens and the searchlight throw light around. Rain falls over the open.
-pub fn light(g: &crate::sim::game::Game, view: &View, look: &Look, base: &[u8], out: &mut [u8]) {
+/// `cover`: per pixel, 1 where a shut front wall is painted, 2 on a lit
+/// window in it (it keeps its glow), 0 elsewhere.
+pub fn light(g: &crate::sim::game::Game, view: &View, look: &Look, base: &[u8], cover: &[u8], out: &mut [u8]) {
     let world = &g.world;
     let ground = g.street.ground;
     if look.night < 0.005 && look.dusk < 0.005 && look.rain < 0.005 {
@@ -1812,8 +1967,9 @@ pub fn light(g: &crate::sim::game::Game, view: &View, look: &Look, base: &[u8], 
             };
             let open = back == bg::SKY || back == bg::WINDOW;
             let same = out[o] == base[o] && out[o + 1] == base[o + 1] && out[o + 2] == base[o + 2];
+            let front = cover[sy * view.w + sx];
             // The sky itself is already painted for the hour.
-            if cell == Mat::Air && open && same {
+            if cell == Mat::Air && open && same && front == 0 {
                 // A lamp's light hangs in the air a little (more in rain).
                 let e = lamp_e(wx, wy) * (0.3 + 0.3 * look.rain);
                 if e > 0.0 {
@@ -1826,13 +1982,16 @@ pub fn light(g: &crate::sim::game::Game, view: &View, look: &Look, base: &[u8], 
                 }
                 continue;
             }
-            // What glows keeps its own light.
-            if same && cell != Mat::Air && cell.props().glow {
+            // What glows keeps its own light (a lit window too).
+            if same && ((cell != Mat::Air && cell.props().glow) || front == 2) {
                 continue;
             }
             // People and things drawn over the world take the light of the room
             // they stand in, not of the window behind them.
-            let mut k = if !same || (!open && wy < ground && inside) {
+            // A front wall (and whoever passes in front of it) is out in the street.
+            let mut k = if front > 0 {
+                amb
+            } else if !same || (!open && wy < ground && inside) {
                 room_k(wx, wy).unwrap_or(amb)
             } else {
                 amb

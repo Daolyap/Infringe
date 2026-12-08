@@ -609,6 +609,7 @@ fn build(w: &mut World, rng: &mut Rng, x0: i32, bw: i32, storeys: i32, ground: i
                 let cx = x0 + k * bw / (n + 1);
                 if s > 0 || k % 2 == 1 {
                     fill(w, cx - 4, fy0, cx + 4, fy1 - if s > 0 { slab } else { 0 }, Mat::Concrete);
+                    inner(w, cx - 4, fy0, cx + 4, fy1 - if s > 0 { slab } else { 0 });
                 }
             }
         } else if s > 0 && bw > 200 && rng.chance(0.6) {
@@ -620,6 +621,7 @@ fn build(w: &mut World, rng: &mut Rng, x0: i32, bw: i32, storeys: i32, ground: i
                 // Door in it.
                 fill(w, px, fy1 - 50 - slab, px + 4, fy1 - slab, Mat::Wood);
             }
+            inner(w, px, fy0 + slab, px + 4, fy1 - slab);
         }
         let floor = fy1 - if s > 0 { slab } else { 0 };
         // Whatever furnishing adds is a prop (people walk in front of it).
@@ -737,6 +739,18 @@ fn basement(w: &mut World, rng: &mut Rng, x0: i32, x1: i32, wt: i32, ground: i32
 /// top), starting at one end of the room and rising toward the other; the
 /// floor slab above (`slab` thick) is cut where heads would hit it. Steps are
 /// 4 cells high, so people walk up them.
+/// Mark what's solid in a box as inside the building (`F_INNER`).
+fn inner(w: &mut World, x0: i32, y0: i32, x1: i32, y1: i32) {
+    for y in y0..y1 {
+        for x in x0..x1 {
+            if w.inside(x, y) && w.get(x, y) != Mat::Air {
+                let i = w.idx(x as usize, y as usize);
+                w.flags[i] |= super::world::F_INNER;
+            }
+        }
+    }
+}
+
 fn stairs(w: &mut World, ax: i32, bx: i32, low: i32, high: i32, slab: i32, dir: i32, m: Mat) {
     let rise = low - high;
     if rise <= 8 {
@@ -770,6 +784,8 @@ fn stairs(w: &mut World, ax: i32, bx: i32, low: i32, high: i32, slab: i32, dir: 
         for y in top..(top + 5).min(low) {
             for xx in x..x + run {
                 w.set(xx, y, m);
+                let i = w.idx(xx as usize, y as usize);
+                w.flags[i] |= super::world::F_INNER;
             }
         }
     }

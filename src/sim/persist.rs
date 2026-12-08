@@ -16,7 +16,7 @@ pub const STREETS: u64 = 5;
 pub const CORPSES_MAX: usize = 160;
 /// Cells changed past which the street counts as ruined (handler, news).
 pub const RUINED: usize = 60_000;
-const MAGIC: &[u8; 4] = b"INF1";
+const MAGIC: &[u8; 4] = b"INF2";
 
 /// Which street a session's descent lands on.
 pub fn street_seed(session: u64) -> u64 {
