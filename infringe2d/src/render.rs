@@ -321,44 +321,214 @@ fn limb(out: &mut [u8], view: &View, a: (f32, f32), b: (f32, f32), r: i32, c: [u
     }
 }
 
-/// You: a long dark coat over a borrowed body, the eyes giving you away.
-pub fn draw_player(p: &crate::sim::player::Player, view: &View, out: &mut [u8], t: f32) {
-    use crate::sim::player::H;
-    let (x, y) = (p.x, p.y);
-    let f = p.facing;
-    let coat = [34, 38, 46];
-    let coat_hi = [58, 64, 76];
-    let skin = [196, 160, 136];
-    let dark = [18, 18, 22];
-    // Legs: a stride while moving on the ground.
-    let stride = if p.on_ground && p.vx.abs() > 20.0 { (t * 12.0).sin() * 6.0 } else if p.flying { -3.0 } else { 2.0 };
-    let hip = (x, y - 22.0);
-    limb(out, view, hip, (x + stride, y - 1.0), 2, dark);
-    limb(out, view, hip, (x - stride, y - 1.0), 2, [26, 26, 32]);
-    // Coat body.
-    rect(out, view, (x - 6.0) as i32, (y - 38.0) as i32, (x + 6.0) as i32, (y - 14.0) as i32, coat);
-    rect(out, view, (x - 6.0) as i32, (y - 38.0) as i32, (x - 4.0) as i32, (y - 14.0) as i32, coat_hi);
-    // Head.
-    let hx = x + f * 1.0;
-    rect(out, view, (hx - 4.0) as i32, (y - H as f32) as i32, (hx + 4.0) as i32, (y - 38.0) as i32, skin);
-    rect(out, view, (hx - 4.0) as i32, (y - H as f32) as i32, (hx + 4.0) as i32, (y - H as f32 + 2.0) as i32, dark);
-    // Eyes: a teal glow.
-    let ex = if f > 0.0 { hx + 1.0 } else { hx - 3.0 };
-    rect(out, view, ex as i32, (y - 42.0) as i32, ex as i32 + 2, (y - 41.0) as i32, [90, 255, 220]);
-    // Arms: the punching one out along the aim.
-    let sh = (x, y - 34.0);
-    let out_k = if p.punch_t < 0.12 { 1.0 } else if p.charge > 0.05 { -0.4 } else { 0.0 };
-    let reach = 14.0;
-    let hand = if out_k != 0.0 {
-        (sh.0 + p.aim.0 * reach * out_k, sh.1 + p.aim.1 * reach * out_k)
-    } else {
-        (sh.0 + f * 2.0, sh.1 + 13.0)
+/// A posed figure for the player and rivals (their bodies aren't verlet
+/// people): joints placed by their own animation, drawn with `shape`.
+struct Fig {
+    pelvis: (f32, f32),
+    chest: (f32, f32),
+    neck: (f32, f32),
+    head: (f32, f32),
+    near_el: (f32, f32),
+    near_hand: (f32, f32),
+    far_el: (f32, f32),
+    far_hand: (f32, f32),
+    near_knee: (f32, f32),
+    near_foot: (f32, f32),
+    far_knee: (f32, f32),
+    far_foot: (f32, f32),
+}
+
+/// Parts for a figure's painter.
+#[derive(Clone, Copy, PartialEq)]
+enum FPart {
+    Chest,
+    Torso,
+    UpperArm,
+    Forearm,
+    Hand,
+    Thigh,
+    Shin,
+    Foot,
+}
+
+/// An elbow or knee: the middle of the limb pushed out by `bend` on the
+/// side `side` (a unit vector) so the limb keeps its length-ish look.
+fn joint(a: (f32, f32), b: (f32, f32), side: (f32, f32), bend: f32) -> (f32, f32) {
+    ((a.0 + b.0) * 0.5 + side.0 * bend, (a.1 + b.1) * 0.5 + side.1 * bend)
+}
+
+/// Draw a figure: far limbs, trunk, head (`head` paints head-local pixels:
+/// (up, toward the face) in 46-cell person units, None = not part of it),
+/// near leg, near arm. `g` scales girth, `k` scales size.
+fn draw_fig(out: &mut [u8], view: &View, fg: &Fig, f: f32, k: f32, g: f32, paint: &dyn Fn(FPart, f32, bool) -> [u8; 3], head: &dyn Fn(f32, f32) -> Option<[u8; 3]>) {
+    let front = (if f >= 0.0 { 1.0 } else { -1.0 }, 0.0);
+    let kg = k * g;
+    let sc = |p: &[(f32, f32, f32)], m: f32| -> Vec<(f32, f32, f32)> { p.iter().map(|&(t, a, b)| (t, a * m, b * m)).collect() };
+    let arm = |out: &mut [u8], sh: (f32, f32), el: (f32, f32), hand: (f32, f32), far: bool| {
+        shape(out, view, sh, el, front, &sc(&[(0.0, 2.1, 2.1), (0.2, 1.9, 1.9), (1.0, 1.3, 1.35)], kg), &|t| paint(FPart::UpperArm, t, far));
+        shape(out, view, el, hand, front, &sc(&[(0.0, 1.35, 1.4), (0.35, 1.35, 1.3), (1.0, 0.95, 0.95)], kg), &|t| paint(FPart::Forearm, t, far));
+        let (dx, dy) = (hand.0 - el.0, hand.1 - el.1);
+        let l = (dx * dx + dy * dy).sqrt().max(0.01);
+        let tip = (hand.0 + dx / l * 1.8 * k, hand.1 + dy / l * 1.8 * k);
+        shape(out, view, hand, tip, front, &sc(&[(0.0, 1.15, 1.25), (1.0, 1.0, 0.8)], kg), &|t| paint(FPart::Hand, t, far));
     };
-    limb(out, view, sh, hand, 2, coat_hi);
-    rect(out, view, hand.0 as i32 - 2, hand.1 as i32 - 2, hand.0 as i32 + 2, hand.1 as i32 + 2, skin);
+    let leg = |out: &mut [u8], knee: (f32, f32), foot: (f32, f32), far: bool| {
+        shape(out, view, fg.pelvis, knee, front, &sc(&[(0.0, 2.8, 2.7), (0.3, 2.6, 2.3), (1.0, 1.6, 1.5)], kg), &|t| paint(FPart::Thigh, t, far));
+        shape(out, view, knee, foot, front, &sc(&[(0.0, 1.5, 1.5), (0.3, 1.3, 2.0), (0.8, 1.05, 1.1), (1.0, 1.0, 1.0)], kg), &|t| paint(FPart::Shin, t, far));
+        let (dx, dy) = (foot.0 - knee.0, foot.1 - knee.1);
+        let l = (dx * dx + dy * dy).sqrt().max(0.01);
+        let up = (-dx / l, -dy / l);
+        let fw = if up.0 * front.1 - up.1 * front.0 >= 0.0 { (up.1, -up.0) } else { (-up.1, up.0) };
+        let heel = (foot.0 - fw.0 * 1.2 * k - up.0 * 0.4, foot.1 - fw.1 * 1.2 * k - up.1 * 0.4);
+        let toe = (foot.0 + fw.0 * 3.8 * k - up.0 * 0.4, foot.1 + fw.1 * 3.8 * k - up.1 * 0.4);
+        shape(out, view, heel, toe, up, &sc(&[(0.0, 1.5, 0.7), (0.7, 1.3, 0.7), (1.0, 0.8, 0.5)], k), &|t| paint(FPart::Foot, t, far));
+    };
+    arm(out, fg.neck, fg.far_el, fg.far_hand, true);
+    leg(out, fg.far_knee, fg.far_foot, true);
+    shape(out, view, fg.neck, fg.chest, front, &sc(&[(0.0, 2.0, 2.6), (0.4, 3.5, 3.3), (1.0, 4.1, 3.2)], kg), &|t| paint(FPart::Chest, t, false));
+    let (dx, dy) = (fg.pelvis.0 - fg.chest.0, fg.pelvis.1 - fg.chest.1);
+    let seat = (fg.pelvis.0 + dx * 0.22, fg.pelvis.1 + dy * 0.22);
+    shape(out, view, fg.chest, seat, front, &sc(&[(0.0, 4.1, 3.2), (0.45, 3.1, 2.8), (0.68, 3.0, 2.9), (0.82, 3.2, 3.6), (1.0, 2.7, 3.0)], kg), &|t| paint(FPart::Torso, t, false));
+    // The head, turned with the neck.
+    let (hd, nk) = (fg.head, fg.neck);
+    let (dx, dy) = (hd.0 - nk.0, hd.1 - nk.1);
+    let l = (dx * dx + dy * dy).sqrt().max(0.01);
+    let up = (dx / l, dy / l);
+    let fw = if up.0 * front.1 - up.1 * front.0 <= 0.0 { (-up.1, up.0) } else { (up.1, -up.0) };
+    let reach = 8.0 * k;
+    for y in (hd.1 - reach) as i32..=(hd.1 + reach) as i32 {
+        for x in (hd.0 - reach) as i32..=(hd.0 + reach) as i32 {
+            let (vx, vy) = (x as f32 + 0.5 - hd.0, y as f32 + 0.5 - hd.1);
+            let hh = (vx * up.0 + vy * up.1) / k;
+            let dd = (vx * fw.0 + vy * fw.1) / k;
+            let neck = hh < -1.2 && hh > -l / k - 1.0 && dd > -1.9 * g && dd < 1.2 * g;
+            if let Some(c) = head(hh, dd) {
+                rect(out, view, x, y, x + 1, y + 1, c);
+            } else if neck {
+                rect(out, view, x, y, x + 1, y + 1, shade(paint(FPart::Chest, 0.0, false), 0.85));
+            }
+        }
+    }
+    leg(out, fg.near_knee, fg.near_foot, false);
+    arm(out, fg.neck, fg.near_el, fg.near_hand, false);
+}
+
+/// The head of a person in 46-cell units: skull, face, nose (shared by the
+/// rivals' human faces). Returns which region the pixel is in.
+fn head_regions(hh: f32, dd: f32) -> (bool, bool, bool) {
+    let skull = ((hh - 1.0) / 3.4).powi(2) + ((dd + 0.2) / 3.2).powi(2) <= 1.0;
+    let face = hh > -2.9 && hh < 1.4 && dd > -0.5 && dd < 3.1 - (-hh - 1.0).max(0.0) * 0.9;
+    let nose = hh > -0.6 && hh < 0.7 && dd >= 3.0 && dd < 3.0 + 0.9 - (hh + 0.6) * 0.5;
+    (skull, face, nose)
+}
+
+/// You: a tall humanoid in living biomechanical armour, plates like woven
+/// chitin, a faceless head with a teal slit where eyes would be.
+pub fn draw_player(p: &crate::sim::player::Player, view: &View, out: &mut [u8], t: f32) {
+    let (x, y) = (p.x, p.y);
+    let f = if p.facing >= 0.0 { 1.0 } else { -1.0 };
+    let k = 1.04;
+    let walking = p.on_ground && p.vx.abs() > 20.0;
+    let ph = t * 12.0;
+    let stride = if walking { ph.sin() * 7.0 } else if p.flying { 0.0 } else { 2.0 };
+    let lean = if p.flying { f * 4.0 } else if walking { f * (p.vx.abs() / 200.0).min(1.0) * 2.5 } else { 0.0 };
+    let bob = if walking { -(ph.cos().abs()) * 1.2 } else { 0.0 };
+    let pelvis = (x, y - 22.0 * k + bob);
+    let chest = (x + lean * 0.6, y - 33.5 * k + bob);
+    let neck = (x + lean, y - 39.5 * k + bob);
+    let head = (x + lean * 1.1 + f * 0.3, y - 43.5 * k + bob);
+    // Legs: a stride on the ground, trailing in flight.
+    let (nf, ff) = if p.flying {
+        ((x - f * 5.0, y - 3.0), (x - f * 8.0, y - 5.0))
+    } else {
+        ((x + f * stride, y - (ph.sin().max(0.0) * 3.0 * walking as i32 as f32)), (x - f * stride, y - ((-ph.sin()).max(0.0) * 3.0 * walking as i32 as f32)))
+    };
+    let knee = |foot: (f32, f32)| ((pelvis.0 + foot.0) * 0.5 + f * 2.6, (pelvis.1 + foot.1) * 0.5);
+    // Arms: the punching one out along the aim, the other swinging.
+    let out_k = if p.punch_t < 0.12 { 1.0 } else if p.charge > 0.05 { -0.4 } else { 0.0 };
+    let reach = 15.0;
+    let near_hand = if out_k != 0.0 {
+        (neck.0 + p.aim.0 * reach * out_k, neck.1 + 1.0 + p.aim.1 * reach * out_k)
+    } else {
+        (neck.0 + f * (2.0 - stride * 0.5), neck.1 + 15.0)
+    };
+    let far_hand = (neck.0 + f * (1.0 + stride * 0.5), neck.1 + 15.0);
+    let side = (-f * 0.6, 0.8);
+    let bend_n = if out_k > 0.0 { 0.6 } else { 1.6 };
+    let fg = Fig {
+        pelvis,
+        chest,
+        neck,
+        head,
+        near_el: joint(neck, near_hand, side, bend_n),
+        near_hand,
+        far_el: joint(neck, far_hand, side, 1.6),
+        far_hand,
+        near_knee: knee(nf),
+        near_foot: nf,
+        far_knee: knee(ff),
+        far_foot: ff,
+    };
+    let base = [44, 46, 60];
+    let plate = [78, 82, 104];
+    let seam = [18, 20, 26];
+    let glow = [90, 255, 220];
+    let pulse = 0.5 + 0.5 * (t * 2.4).sin();
+    let paint = |part: FPart, tt: f32, far: bool| -> [u8; 3] {
+        // Overlapping plates: a light leading edge, a dark seam behind it.
+        let n = match part {
+            FPart::Chest => 3.0,
+            FPart::Torso => 5.0,
+            FPart::UpperArm | FPart::Thigh => 3.0,
+            FPart::Forearm | FPart::Shin => 4.0,
+            _ => 1.0,
+        };
+        let band = (tt * n).fract();
+        let mut c = if band < 0.14 {
+            seam
+        } else if band < 0.32 {
+            plate
+        } else {
+            base
+        };
+        // A faint living glow in the joints' seams.
+        if band < 0.14 && matches!(part, FPart::Torso) && (tt * n) as i32 % 2 == 1 {
+            c = [(seam[0] as f32 + (glow[0] - seam[0]) as f32 * 0.25 * pulse) as u8, (seam[1] as f32 + (glow[1] as f32 - seam[1] as f32) * 0.25 * pulse) as u8, (seam[2] as f32 + (glow[2] as f32 - seam[2] as f32) * 0.25 * pulse) as u8];
+        }
+        if part == FPart::Hand {
+            c = [30, 32, 40];
+        }
+        if far {
+            shade(c, 0.7)
+        } else {
+            c
+        }
+    };
+    let headp = |hh: f32, dd: f32| -> Option<[u8; 3]> {
+        // A smooth elongated skull swept back into a crest; no face.
+        let skull = ((hh - 0.8) / 3.9).powi(2) + ((dd + 0.4) / 3.1).powi(2) <= 1.0;
+        let crest = hh > 0.5 && hh < 3.4 && dd < -1.5 && dd > -4.6 + (hh - 0.5) * 0.25;
+        let jaw = hh > -2.8 && hh < 0.5 && dd > -1.0 && dd < 2.6 - (-hh - 0.8).max(0.0) * 0.8;
+        if !(skull || crest || jaw) {
+            return None;
+        }
+        let mut c = if crest && !skull { plate } else { base };
+        if skull && hh > 3.2 {
+            c = plate;
+        }
+        if (dd + 0.4 + hh * 0.3).abs() < 0.35 && hh > -2.0 {
+            c = seam;
+        }
+        // The eye slit.
+        if hh > 0.2 && hh < 1.1 && dd > 0.8 && dd < 3.0 {
+            c = glow;
+        }
+        Some(c)
+    };
+    draw_fig(out, view, &fg, f, k, 1.12, &paint, &headp);
     // A charged haymaker glows.
     if p.charge >= p.t.haymaker_s {
-        rect(out, view, hand.0 as i32 - 3, hand.1 as i32 - 3, hand.0 as i32 + 3, hand.1 as i32 + 3, [120, 255, 230]);
+        disc(out, view, near_hand.0, near_hand.1, 3.2, [120, 255, 230]);
     }
 }
 
@@ -713,11 +883,6 @@ fn draw_one_rival(g: &crate::sim::game::Game, r: &crate::sim::rival::Rival, view
             (fx + dx, fy + dy + if dy < -20.0 { kneel } else { kneel * 0.5 })
         }
     };
-    let rr = |out: &mut [u8], a: (f32, f32), b: (f32, f32), c: [u8; 3]| {
-        let (x0, x1) = (a.0.min(b.0), a.0.max(b.0));
-        let (y0, y1) = (a.1.min(b.1), a.1.max(b.1));
-        rect(out, view, x0 as i32, y0 as i32, x1 as i32, y1 as i32, c);
-    };
     let open_flash = r.is_open() && ((t * 14.0) as i32) % 2 == 0;
     let tell = r.tell();
     let mut suit_c = suit;
@@ -726,50 +891,131 @@ fn draw_one_rival(g: &crate::sim::game::Game, r: &crate::sim::rival::Rival, view
     }
     // Cape behind.
     if let Some(c) = cape {
-        let sway = (t * 4.0).sin() * 2.0 - p.vx.signum() * 4.0;
-        rr(out, at(-f * 6.0 + sway, -40.0), at(-f * 2.0, -10.0), c);
+        // From the shoulders, out behind him, flaring toward the hem.
+        let sway = (t * 4.0).sin() * 2.0 - p.vx.signum() * 4.0 * (p.vx.abs() > 20.0) as i32 as f32;
+        let top = at(-f * 3.5, -42.0);
+        let hem = at(-f * 9.0 + sway, -9.0);
+        shape(out, view, top, hem, (-f, 0.0), &[(0.0, 2.0, 2.0), (0.6, 3.6, 3.0), (1.0, 4.6, 3.6)], &|tt| if tt > 0.93 { shade(c, 0.7) } else { c });
     }
-    // Legs (bent when kneeling).
-    let stride = if p.on_ground && p.vx.abs() > 20.0 { (t * 11.0).sin() * 7.0 } else { 2.0 };
-    let hip = at(0.0, -24.0);
-    limb(out, view, hip, at(stride, -1.0), 3, trim);
-    limb(out, view, hip, at(-stride, -1.0), 3, shade(trim, 0.7));
-    // Torso, broad shoulders (Bulwark: a slab of a man, skin like poured stone).
-    if heavy {
-        rr(out, at(-10.0, -42.0), at(10.0, -15.0), suit_c);
-        rr(out, at(-13.0, -43.0), at(13.0, -36.0), shade(suit_c, 0.85));
-        // Cracks in the stone that never open.
-        for (a, b) in [((-6.0, -34.0), (-2.0, -26.0)), ((4.0, -40.0), (7.0, -30.0)), ((-2.0, -22.0), (3.0, -18.0))] {
-            limb(out, view, at(a.0, a.1), at(b.0, b.1), 1, shade(suit_c, 0.55));
-        }
-        rr(out, at(-10.0, -18.0), at(10.0, -15.0), trim);
-    }
-    rr(out, at(-7.0, -42.0), at(7.0, -16.0), suit_c);
-    rr(out, at(-9.0, -42.0), at(9.0, -37.0), trim);
-    rr(out, at(-2.0, -36.0), at(2.0, -30.0), trim);
-    // Head.
-    let hx = f * 1.0;
-    rr(out, at(hx - 4.0, -51.0), at(hx + 4.0, -42.0), skin);
-    match r.kind {
-        RKind::Paragon => rr(out, at(hx - 4.0, -52.0), at(hx + 4.0, -49.0), [210, 180, 90]),
-        RKind::Carrion => rr(out, at(hx - 4.0, -47.0), at(hx + 4.0, -45.0), [40, 10, 12]),
-        RKind::Bulwark => rr(out, at(hx - 5.0, -44.0), at(hx + 5.0, -42.0), shade(skin, 0.7)),
-        // A lightning-bolt visor.
-        RKind::Blitz => rr(out, at(hx - 4.0, -50.0), at(hx + 4.0, -47.0), [60, 110, 230]),
-    }
-    let eye = if tell > 0.0 { [255, (200.0 - tell * 150.0) as u8, 40] } else if r.kind == RKind::Carrion { [255, 60, 50] } else if heavy { [255, 190, 90] } else { [140, 200, 255] };
-    let e = at(if f > 0.0 { hx + 1.0 } else { hx - 3.0 }, -48.0);
-    rect(out, view, e.0 as i32, e.1 as i32, e.0 as i32 + 2, e.1 as i32 + 1, eye);
-    // Arms: out when striking, up when throwing or carrying.
-    let sh = at(0.0, -38.0);
+    // The body: joints placed through `at` (kneeling, held upside down).
+    let walking = p.on_ground && p.vx.abs() > 20.0;
+    let stride = if walking { (t * 11.0).sin() * 7.0 } else { 2.0 };
     let hand = match r.mode {
-        Mode::Tell(crate::sim::rival::Attack::Throw) | Mode::Carry => at(f * 10.0, -56.0),
-        Mode::Strike(_) => at(f * 18.0, -34.0),
+        Mode::Tell(crate::sim::rival::Attack::Throw) | Mode::Carry => at(f * 10.0, -58.0),
+        Mode::Strike(_) => at(f * 18.0, -38.0),
         Mode::Tell(_) => at(-f * 8.0, -30.0),
-        _ => at(f * 4.0, -24.0),
+        _ => at(f * (3.0 - stride * 0.4), -26.0),
     };
-    limb(out, view, sh, hand, if heavy { 5 } else { 3 }, suit_c);
-    rect(out, view, hand.0 as i32 - 2, hand.1 as i32 - 2, hand.0 as i32 + 3, hand.1 as i32 + 3, trim);
+    let neck = at(0.0, -43.0);
+    let far_hand = at(f * (1.0 + stride * 0.4), -26.0);
+    let feet = (at(f * stride, -1.0), at(-f * stride, -1.0));
+    let pelvis = at(0.0, -24.5);
+    let knee = |foot: (f32, f32)| {
+        let k = joint(pelvis, foot, (f, 0.0), 2.8);
+        // Kneeling folds the knee down to the ground.
+        if kneel > 0.0 { (k.0 + f * 3.0, foot.1 - 1.0) } else { k }
+    };
+    let side = if flip { (-f * 0.6, -0.8) } else { (-f * 0.6, 0.8) };
+    let fg = Fig {
+        pelvis,
+        chest: at(0.0, -37.0),
+        neck,
+        head: at(f * 0.3, -48.0),
+        near_el: joint(neck, hand, side, if matches!(r.mode, Mode::Strike(_)) { 0.6 } else { 2.0 }),
+        near_hand: hand,
+        far_el: joint(neck, far_hand, side, 2.0),
+        far_hand,
+        near_knee: knee(feet.0),
+        near_foot: feet.0,
+        far_knee: knee(feet.1),
+        far_foot: feet.1,
+    };
+    let girth = match r.kind {
+        RKind::Bulwark => 1.55,
+        RKind::Paragon => 1.18,
+        RKind::Carrion => 0.88,
+        RKind::Blitz => 0.98,
+    };
+    let kind = r.kind;
+    let paint = |part: FPart, tt: f32, far: bool| -> [u8; 3] {
+        let c = match (kind, part) {
+            // Belt and boots in the trim; gloves too.
+            (_, FPart::Foot) | (_, FPart::Hand) => trim,
+            (_, FPart::Torso) if tt > 0.58 && tt < 0.66 => trim,
+            (RKind::Paragon, FPart::Chest) if tt > 0.45 && tt < 0.8 => trim,
+            (RKind::Paragon, FPart::Shin) if tt > 0.55 => trim,
+            (RKind::Blitz, FPart::Thigh | FPart::Shin) => [30, 52, 150],
+            (RKind::Blitz, FPart::Chest) if tt > 0.5 && tt < 0.62 => [30, 52, 150],
+            (RKind::Carrion, FPart::Forearm | FPart::Shin) => trim,
+            (RKind::Carrion, FPart::Torso) if ((tt * 6.0) as i32) % 2 == 0 => shade(suit_c, 0.8),
+            (RKind::Bulwark, _) if ((tt * 7.3 + part as i32 as f32 * 0.37).fract()) < 0.08 => shade(suit_c, 0.6),
+            (RKind::Bulwark, FPart::Torso) if tt > 0.75 => trim,
+            _ => suit_c,
+        };
+        if far {
+            shade(c, 0.72)
+        } else {
+            c
+        }
+    };
+    let eye = if tell > 0.0 { [255, (200.0 - tell * 150.0) as u8, 40] } else if r.kind == RKind::Carrion { [255, 60, 50] } else if heavy { [255, 190, 90] } else { [140, 200, 255] };
+    let headp = |hh: f32, dd: f32| -> Option<[u8; 3]> {
+        let (skull, face, nose) = head_regions(hh, dd);
+        let brow = kind == RKind::Bulwark && hh > -0.2 && hh < 1.6 && dd > 2.0 && dd < 3.6;
+        let hood = kind == RKind::Carrion && hh > -4.0 && hh < 4.8 && dd > -4.2 && dd < 1.0 - (hh - 2.0).max(0.0) * 0.6;
+        let cowl = kind == RKind::Blitz && skull;
+        if !(skull || face || nose || brow || hood) {
+            return None;
+        }
+        let mut c = skin;
+        match kind {
+            RKind::Paragon => {
+                if skull && (hh > 2.0 - dd * 0.25 || (dd < -1.6 && hh > 0.2)) {
+                    c = [210, 180, 90];
+                }
+            }
+            RKind::Carrion => {
+                if hood && !(face && dd > 1.2) {
+                    c = [40, 10, 12];
+                }
+                if face && hh < -0.8 && dd > 0.0 {
+                    c = [26, 24, 28];
+                }
+            }
+            RKind::Bulwark => {
+                if brow || (face && hh < -2.0) {
+                    c = shade(skin, 0.75);
+                }
+            }
+            RKind::Blitz => {
+                if cowl && !(face && hh < 0.2) {
+                    c = [236, 200, 40];
+                }
+                // The visor across the eyes, a bolt on the brow.
+                if hh > -0.2 && hh < 1.4 && dd > 0.4 && dd < 3.6 {
+                    c = [60, 110, 230];
+                }
+                if hh > 2.2 && hh < 3.2 && dd > 0.0 && dd < 1.6 {
+                    c = [30, 52, 150];
+                }
+            }
+        }
+        if hh > 0.0 && hh < 1.0 && dd > 1.6 && dd < 2.8 {
+            c = eye;
+        }
+        Some(c)
+    };
+    draw_fig(out, view, &fg, f, 1.12, girth, &paint, &headp);
+    // Paragon's emblem; Bulwark's cracks that never open.
+    match r.kind {
+        RKind::Paragon => disc(out, view, at(f * 2.4, -38.5).0, at(f * 2.4, -38.5).1, 1.4, trim),
+        RKind::Bulwark => {
+            for (a, b) in [((-3.0, -38.0), (0.0, -31.0)), ((3.0, -41.0), (5.0, -34.0)), ((-1.0, -28.0), (2.0, -24.0))] {
+                limb(out, view, at(a.0 * f, a.1), at(b.0 * f, b.1), 0, shade(suit_c, 0.5));
+            }
+        }
+        _ => {}
+    }
     // The tell: an orange halo that tightens.
     if tell > 0.0 {
         let (cx, cy) = at(0.0, -28.0);
