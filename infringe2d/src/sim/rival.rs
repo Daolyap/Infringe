@@ -334,6 +334,7 @@ impl Game {
             r.body.vx = dir * 200.0;
             self.wanted.notes.push(format!("{} IS BROKEN", r.title()));
             self.hitstop = self.hitstop.max(0.15);
+            self.impact(0.8);
             return;
         }
         // Poise: a heavy blow rocks it back.
@@ -373,6 +374,7 @@ impl Game {
         }
         self.kills += 1;
         self.hitstop = self.hitstop.max(0.25);
+        self.impact(1.0);
         self.cues.push(Cue::Burst { x, y: y - 20.0 });
         self.wanted.notes.push("HOLD E ON THE BODY: ABSORB".into());
         self.handler.react("rival_dead", self.wanted.corruption, 0.0, 1.0);

@@ -187,6 +187,12 @@ impl Sfx {
                         self.play("rumble", at(x, y), 600.0);
                     }
                 }
+                Cue::Slam { x, y, speed } => {
+                    let k = at(x, y) * (0.5 + (speed / 1400.0).min(0.5));
+                    self.play("impact_heavy", k, 70.0);
+                    self.play("bone_break", k * 0.8, 90.0);
+                }
+                Cue::Finisher => self.play("rumble", 0.7, 1500.0),
                 Cue::Shot { x, y, rifle } => self.play(if rifle { "rifle_shot" } else { "police_shot" }, at(x, y), 20.0),
                 Cue::CarHit { x, y } => self.play("car_hit", at(x, y), 80.0),
                 Cue::Explosion { x, y } => {

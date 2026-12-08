@@ -66,6 +66,8 @@ pub struct World {
     pub rain: f32,
     /// Panes broken since the game last looked (where, how many cells): for sound.
     pub glass: Vec<(f32, f32, u32)>,
+    /// Bodies slammed into walls that held (x, y, speed): game.rs drains it.
+    pub slams: Vec<(f32, f32, f32)>,
 }
 
 impl World {
@@ -94,6 +96,7 @@ impl World {
             particles: Vec::new(),
             rain: 0.0,
             glass: Vec::new(),
+            slams: Vec::new(),
         }
     }
 
@@ -923,6 +926,77 @@ impl World {
             let jy = self.rng.range(-spread, spread);
             self.spawn(x, y, vx * k + jx, vy * k + jy, Mat::Blood, s);
         }
+    }
+
+    /// A body slammed into a wall that held: a shallow dent where it hit,
+    /// cracks running out from it, and the blood it left smeared into the
+    /// surface. `dir` is the way the body was going; `k` 0..1 how hard.
+    pub fn crack(&mut self, x: f32, y: f32, dir: (f32, f32), k: f32) {
+        let k = k.clamp(0.0, 1.0);
+        let solid = |w: &World, x: i32, y: i32| w.inside(x, y) && matches!(w.get(x, y).kind(), Kind::Solid) && w.get(x, y) != Mat::Bedrock && w.flags[w.idx(x as usize, y as usize)] & F_PROP == 0;
+        // Find the face it hit, a few cells along its way.
+        let (mut fx, mut fy) = (x, y);
+        for _ in 0..24 {
+            if solid(self, fx as i32, fy as i32) {
+                break;
+            }
+            fx += dir.0;
+            fy += dir.1;
+        }
+        if !solid(self, fx as i32, fy as i32) {
+            return;
+        }
+        // The dent: a bowl of cells knocked out (up to 3 deep).
+        let dr = 1.0 + k * 2.5;
+        let (cx, cy) = (fx - dir.0 * 1.0, fy - dir.1 * 1.0);
+        let ri = dr.ceil() as i32 + 1;
+        for oy in -ri..=ri {
+            for ox in -ri..=ri {
+                let (gx, gy) = (cx as i32 + ox, cy as i32 + oy);
+                let d = ((ox * ox + oy * oy) as f32).sqrt();
+                if d <= dr * 0.8 && solid(self, gx, gy) && self.get(gx, gy).props().toughness < 200.0 {
+                    let s = self.rand_shade();
+                    let (m, sh) = (self.get(gx, gy), self.shade[self.idx(gx as usize, gy as usize)]);
+                    self.set(gx, gy, Mat::Air);
+                    if self.rng.chance(0.5) {
+                        let _ = sh;
+                        let j = self.rng.range(-40.0, 40.0);
+                        self.spawn(gx as f32, gy as f32, -dir.0 * 60.0 + j, -dir.1 * 60.0 - 40.0, m.props().debris, s);
+                    }
+                } else if d <= dr * 1.6 && solid(self, gx, gy) {
+                    // Crushed rim: darker.
+                    let i = self.idx(gx as usize, gy as usize);
+                    self.shade[i] = self.shade[i].min(84);
+                    self.stain[i] = self.stain[i].saturating_add(90);
+                }
+            }
+        }
+        // Cracks: a few jagged lines through the wall.
+        let lines = 2 + (k * 4.0) as usize;
+        for _ in 0..lines {
+            let mut a = self.rng.range(0.0, 6.283);
+            let (mut px, mut py) = (fx, fy);
+            let len = 6.0 + k * 26.0 * self.rng.range(0.5, 1.0);
+            let mut t = 0.0;
+            while t < len {
+                a += self.rng.range(-0.6, 0.6);
+                px += a.cos();
+                py += a.sin();
+                t += 1.0;
+                let (gx, gy) = (px as i32, py as i32);
+                if !solid(self, gx, gy) {
+                    break;
+                }
+                let i = self.idx(gx as usize, gy as usize);
+                self.shade[i] = 34 + self.rng.below(20) as u8;
+                // A fork now and then.
+                if self.rng.chance(0.06) {
+                    a += if self.rng.chance(0.5) { 0.9 } else { -0.9 };
+                }
+            }
+        }
+        let (gx, gy) = (fx as usize, fy as usize);
+        self.wake_only(gx, gy);
     }
 
     /// Furniture and street dressing (people and you pass in front of it).

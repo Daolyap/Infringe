@@ -666,6 +666,9 @@ impl Game {
         self.people.alarm(x, y, 800.0);
         self.hitstop = self.hitstop.max(0.09);
         self.cues.push(Cue::Explosion { x, y });
+        if (x - self.player.x).abs() < 400.0 {
+            self.impact(0.6);
+        }
     }
 }
 

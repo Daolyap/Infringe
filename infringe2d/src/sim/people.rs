@@ -873,6 +873,12 @@ impl People {
         let r = (6.0 + sp / 90.0).min(16.0);
         let (ux, uy) = (vx / sp, vy / sp);
         let broke = w.damage(q.x + ux * 4.0, q.y + uy * 4.0, r, e, (vx * 0.5, vy * 0.5));
+        if broke <= 30 {
+            // The wall held: it dents and cracks, and keeps some of the body.
+            w.crack(q.x, q.y, (ux, uy), (sp - 300.0) / 900.0);
+            w.blood_spray(q.x, q.y, -vx * 0.08, -vy * 0.08, (8.0 + sp / 40.0) as usize, 25.0);
+            w.slams.push((q.x, q.y, sp));
+        }
         // Lose speed for what it smashed (more if nothing gave).
         let keep = if broke > 30 { 0.7 } else { 0.25 };
         for pt in p.pts.iter_mut() {
@@ -1061,6 +1067,11 @@ impl People {
                 let pt = p.ends[bi].1;
                 p.bleeders.push(Bleeder { pt, rate: (e / 8.0).min(40.0), dir: norm(push) });
                 p.soaked = (p.soaked + 0.15).min(1.0);
+                // Spray out the far side, along the blow: a cone, fast and fine.
+                let (ux, uy) = norm(push);
+                let q = p.pts[pt];
+                let sp = 140.0 + (e / 4.0).min(380.0);
+                w.blood_spray(q.x + ux * 2.0, q.y + uy * 2.0, ux * sp, uy * sp - 30.0, (10.0 + e / 25.0).min(70.0) as usize, 30.0 + e / 30.0);
             }
             // Internal damage: a heavy blow to the body kills on its own.
             if p.alive && (e > 900.0 && part.vital() || p.gone[0] || p.cut[0] || p.cut[1] || p.gone[2]) {
@@ -1288,6 +1299,55 @@ mod tests {
             ps.step(w, (0.0, 0.0));
             w.step();
         }
+    }
+
+    #[test]
+    fn a_body_slammed_into_a_wall_that_holds_dents_and_cracks_it() {
+        let mut w = World::new(300, 200, 2);
+        for x in 0..300 {
+            w.set(x, 150, Mat::Concrete);
+        }
+        for y in 60..150 {
+            for x in 200..230 {
+                w.set_shade(x, y, Mat::Concrete, 128);
+            }
+        }
+        let cells = w.count(Mat::Concrete);
+        let mut ppl = People::new(3);
+        let id = ppl.spawn(170.0, 149.0);
+        let p = ppl.list.iter_mut().find(|p| p.id == id).unwrap();
+        p.go_limp();
+        p.thrown_t = 1.0;
+        for q in p.pts.iter_mut() {
+            q.y -= 15.0;
+            q.px = q.x - 700.0 * DT;
+            q.py = q.y;
+        }
+        for _ in 0..20 {
+            ppl.step(&mut w, (0.0, 0.0));
+        }
+        let dark = (60..150).flat_map(|y| (200..230).map(move |x| (x, y))).filter(|&(x, y)| w.shade[w.idx(x, y)] < 60).count();
+        assert!(dark >= 8, "cracks ran through it ({dark} cells)");
+        assert!(w.count(Mat::Concrete) < cells, "a dent");
+        assert!(!w.slams.is_empty(), "reported for sound and shake");
+    }
+
+    #[test]
+    fn a_wound_sprays_out_along_the_blow() {
+        let mut w = World::new(300, 200, 2);
+        for x in 0..300 {
+            w.set(x, 150, Mat::Concrete);
+        }
+        let mut ppl = People::new(3);
+        let id = ppl.spawn(150.0, 149.0);
+        let c = ppl.get(id).unwrap().pts[CHEST];
+        let (cx, cy) = (c.x, c.y);
+        w.particles.clear();
+        ppl.hit(&mut w, cx, cy, 6.0, 300.0, (600.0, 0.0));
+        let blood: Vec<_> = w.particles.iter().filter(|q| q.mat == Mat::Blood).collect();
+        assert!(blood.len() >= 10, "a spray ({})", blood.len());
+        let ahead = blood.iter().filter(|q| q.vx > 0.0).count();
+        assert!(ahead * 10 >= blood.len() * 8, "mostly along the blow ({ahead}/{})", blood.len());
     }
 
     #[test]

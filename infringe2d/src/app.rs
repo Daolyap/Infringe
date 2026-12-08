@@ -347,8 +347,10 @@ pub async fn run() {
                 });
             }
             for c in &g.g.cues {
-                if let crate::sim::game::Cue::Explosion { .. } = c {
-                    g.shake = g.shake.max(8.0);
+                match c {
+                    crate::sim::game::Cue::Explosion { .. } => g.shake = g.shake.max(8.0),
+                    crate::sim::game::Cue::Slam { speed, .. } => g.shake = g.shake.max((speed / 260.0).min(5.5)),
+                    _ => {}
                 }
             }
             acc -= DT;
@@ -392,7 +394,22 @@ pub async fn run() {
         render::frame_dark(&g.g, &view, time, profile.settings.night, &mut buf);
         tex.update_from_bytes(VW as u32, VH as u32, &buf);
         clear_background(BLACK);
-        draw_texture_ex(&tex, offx, offy, WHITE, DrawTextureParams { dest_size: Some(vec2(VW as f32 * scale, VH as f32 * scale)), ..Default::default() });
+        // A huge hit: punch in toward you for a moment, and a white flash.
+        let zk = g.g.zoom * g.g.zoom * 0.09 * profile.settings.shake.max(0.3);
+        let src = if zk > 0.002 {
+            let (sw, shh) = (VW as f32 * (1.0 - zk), VH as f32 * (1.0 - zk));
+            let fx = ((g.g.player.x - view.x) / VW as f32).clamp(0.2, 0.8);
+            let fy = ((g.g.player.y - 30.0 - view.y) / VH as f32).clamp(0.2, 0.8);
+            Some(Rect::new((VW as f32 - sw) * fx, (VH as f32 - shh) * fy, sw, shh))
+        } else {
+            None
+        };
+        draw_texture_ex(&tex, offx, offy, WHITE, DrawTextureParams { dest_size: Some(vec2(VW as f32 * scale, VH as f32 * scale)), source: src, ..Default::default() });
+        if g.g.flash > 0.01 {
+            draw_rectangle(offx, offy, VW as f32 * scale, VH as f32 * scale, Color::new(1.0, 0.97, 0.9, g.g.flash * g.g.flash * 0.45));
+        }
+        g.g.flash *= (-frame * 14.0).exp();
+        g.g.zoom *= (-frame * 7.0).exp();
         let debug = format!(
             "{:.0} fps  sim {:.2} ms  particles {}  pieces {}  people {}  dead {}  {} rain {:.1}",
             get_fps(),

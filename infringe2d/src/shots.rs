@@ -82,6 +82,26 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             s.g.player = Player::new(x0 - 20.0, y);
             s.scripted = true;
         }
+        "wall_slam" => {
+            // Someone thrown hard into the side of a building that holds.
+            let b = s.g.street.buildings[0].clone();
+            let y = s.g.street.ground as f32 - 1.0;
+            s.g.people.list.retain(|p| (p.x - b.x0 as f32).abs() > 300.0);
+            for (k, dy) in [(0, 30.0), (1, 70.0)] {
+                let id = s.g.people.spawn(b.x0 as f32 - 80.0 - k as f32 * 30.0, y);
+                if let Some(p) = s.g.people.list.iter_mut().find(|p| p.id == id) {
+                    p.go_limp();
+                    p.thrown_t = 1.5;
+                    for q in p.pts.iter_mut() {
+                        q.y -= dy;
+                        q.px = q.x - 760.0 * crate::sim::world::DT;
+                        q.py = q.y + 60.0 * crate::sim::world::DT;
+                    }
+                }
+            }
+            s.g.player = Player::new(b.x0 as f32 - 200.0, y);
+            s.scripted = true;
+        }
         "collapse" => {
             // Take out the ground floor across the whole building.
             let b = s.g.street.buildings[1].clone();

@@ -25,6 +25,14 @@ pub struct Game {
     pub harvest_t: f32,
     /// Freeze-frames to show (seconds of real time; the front-end eats them).
     pub hitstop: f32,
+    /// A white flash (0..1) and a punch-in zoom (0..1) on huge hits; the
+    /// window decays them.
+    pub flash: f32,
+    pub zoom: f32,
+    /// Sim seconds of slow motion left after the last enemy falls.
+    pub finisher: f32,
+    fight_n: u32,
+    fight_kills: u32,
     /// Things that happened this tick, for sound and the HUD.
     pub cues: Vec<Cue>,
     pub wanted: super::wanted::Wanted,
@@ -114,6 +122,10 @@ pub enum Cue {
     Saved { x: f32, y: f32 },
     /// A pane went (how many cells of glass).
     Glass { x: f32, y: f32, n: u32 },
+    /// A body slammed into a wall that held.
+    Slam { x: f32, y: f32, speed: f32 },
+    /// The last enemy fell (slow motion).
+    Finisher,
 }
 
 pub const HAND_REACH: f32 = 26.0;
@@ -135,6 +147,11 @@ impl Game {
             souls: 0,
             harvest_t: 0.0,
             hitstop: 0.0,
+            flash: 0.0,
+            zoom: 0.0,
+            finisher: 0.0,
+            fight_n: 0,
+            fight_kills: 0,
             cues: Vec::new(),
             wanted: Default::default(),
             vehicles: super::vehicles::Vehicles::new(seed),
@@ -537,7 +554,10 @@ impl Game {
                     let heavy = energy > 1000.0;
                     let r = if heavy { 20.0 } else { 11.0 };
                     let push = if heavy { 900.0 } else { 420.0 };
-                    self.people.hit(&mut self.world, x, y, r, energy, (aim.0 * push, aim.1 * push - 60.0));
+                    let touched = self.people.hit(&mut self.world, x, y, r, energy, (aim.0 * push, aim.1 * push - 60.0));
+                    if touched > 0 && energy >= 1800.0 {
+                        self.impact(((energy - 1200.0) / 4000.0).clamp(0.3, 1.0));
+                    }
                     // A haymaker carries on through whoever is behind.
                     if heavy {
                         for (d, k) in [(22.0, 0.55), (44.0, 0.3)] {
@@ -565,6 +585,9 @@ impl Game {
                 }
                 Event::Slam { x, y, speed, .. } => {
                     let k = (speed / 900.0).clamp(0.4, 2.5);
+                    if speed > 1000.0 {
+                        self.impact((k - 1.0).clamp(0.3, 0.8));
+                    }
                     if let Some(r) = &self.rival {
                         if (r.body.x - x).abs() < 70.0 * k && (r.body.y - y).abs() < 60.0 {
                             self.rival_take(1400.0 * k, (r.body.x - x).signum());
@@ -781,8 +804,37 @@ impl Game {
         for (x, y, n) in std::mem::take(&mut self.world.glass) {
             self.cues.push(Cue::Glass { x, y, n });
         }
+        for (x, y, speed) in std::mem::take(&mut self.world.slams) {
+            self.cues.push(Cue::Slam { x, y, speed });
+        }
+        self.finisher_step();
+    }
+
+    /// A huge hit: flash and punch in (k 0..1).
+    pub(crate) fn impact(&mut self, k: f32) {
+        self.flash = self.flash.max(k);
+        self.zoom = self.zoom.max(k);
+    }
+
+    /// The last one standing falls: the world slows for a breath.
+    fn finisher_step(&mut self) {
+        self.finisher = (self.finisher - super::world::DT).max(0.0);
+        let (px, py) = (self.player.x, self.player.y);
+        let mut n = self.people.list.iter().filter(|p| p.alive && matches!(p.role, super::people::Role::Police | super::people::Role::Swat | super::people::Role::Army) && (p.x - px).abs() < 700.0 && (p.y - py).abs() < 400.0).count() as u32;
+        n += self.rival.iter().chain(self.ally.iter()).filter(|r| r.alive()).count() as u32;
+        if self.fight_n > 0 && n == 0 && self.kills > self.fight_kills {
+            self.finisher = FINISHER_S;
+            self.impact(0.5);
+            self.cues.push(Cue::Finisher);
+        }
+        self.fight_n = n;
+        self.fight_kills = self.kills;
     }
 }
+
+/// Sim seconds of the finisher's slow motion (at FINISHER_K speed).
+pub const FINISHER_S: f32 = 0.35;
+pub const FINISHER_K: f32 = 0.25;
 
 #[cfg(test)]
 mod tests {
@@ -929,5 +981,32 @@ mod tests {
         }
         assert!(g.player.x - x0 > 150.0, "far ({})", g.player.x - x0);
         assert!(g.street.ground as f32 - top > 100.0, "and high ({})", g.street.ground as f32 - top);
+    }
+
+    #[test]
+    fn the_last_officer_falls_in_slow_motion() {
+        let mut g = Game::new(5, 2400, 800);
+        g.people.list.clear();
+        g.vehicles.cars.clear();
+        g.vehicles.traffic = 0;
+        g.events.enabled = false;
+        let (x, y) = g.street.start;
+        g.player = Player::new(x, y);
+        let id = g.people.spawn(x + 60.0, y);
+        g.people.list.iter_mut().find(|p| p.id == id).unwrap().dress(super::super::people::Role::Police);
+        g.step(&Input::default());
+        assert_eq!(g.finisher, 0.0);
+        assert_eq!(g.slow_k(), 1.0);
+        let c = g.people.get(id).unwrap().pts[super::super::people::CHEST];
+        g.people.hit(&mut g.world, c.x, c.y, 20.0, 9000.0, (600.0, -100.0));
+        g.kills += 1;
+        g.step(&Input::default());
+        assert!(g.finisher > 0.0, "the world slows");
+        assert!(g.slow_k() < 0.5);
+        assert!(g.flash > 0.0);
+        for _ in 0..60 {
+            g.step(&Input::default());
+        }
+        assert_eq!(g.slow_k(), 1.0, "and comes back");
     }
 }
