@@ -554,6 +554,31 @@ fn afflicted(c: [u8; 3], p: &crate::sim::people::Person, bone: usize) -> [u8; 3]
     [f[0] as u8, f[1] as u8, f[2] as u8]
 }
 
+/// The directive's marked people: a bobbing chevron over each living one,
+/// and an arrow at the edge of the view when they're off it.
+pub fn draw_marks(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f32) {
+    let Some(a) = &g.assignment else { return };
+    if a.outcome.is_some() {
+        return;
+    }
+    for id in &a.marked {
+        let Some(p) = g.people.get(*id) else { continue };
+        if !p.alive {
+            continue;
+        }
+        let h = p.pts[crate::sim::people::HEAD];
+        let bob = (t * 4.0).sin() * 2.0;
+        let (x, y) = (h.x, h.y - 12.0 + bob);
+        let col = if a.def.kind() == "specimen" { [120, 255, 210] } else { [255, 80, 60] };
+        let inside = x > view.x + 6.0 && x < view.x + view.w as f32 - 6.0 && y > view.y + 6.0 && y < view.y + view.h as f32 - 6.0;
+        let (x, y) = if inside { (x, y) } else { (x.clamp(view.x + 8.0, view.x + view.w as f32 - 8.0), y.clamp(view.y + 8.0, view.y + view.h as f32 - 8.0)) };
+        for k in 0..5 {
+            let w = 5 - k;
+            rect(out, view, x as i32 - w, y as i32 + k - 4, x as i32 + w + 1, y as i32 + k - 3, col);
+        }
+    }
+}
+
 /// What the powers put on screen: heat vision's ray, lightning, the
 /// ship's beam, telekinesis' grip, and a haze round the sprays.
 pub fn draw_powers(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f32) {

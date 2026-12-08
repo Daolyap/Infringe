@@ -154,8 +154,28 @@ impl Hud {
         draw_line(r3.x, r3.y, r3.x + r3.w, r3.y, 2.0 * k, with_a(FLESH, 0.7));
         draw_circle(mx, r3.y, (4.0 + 2.0 * beat(t, 50.0)) * k, if c > 0.0 { mix(BONE, BLOOD, c / 100.0) } else { mix(BONE, BILE, -c / 100.0) });
         text(&f.semi, &stage.to_uppercase(), r3.x, r3.y + 26.0 * k, 18.0 * k, with_a(BONE, 0.75));
+        // The directive: what it wants, how far along, the clock.
+        if let Some(a) = &g.assignment {
+            let y = r3.y + 62.0 * k;
+            let secs = a.time_left.max(0.0) as u32;
+            let clock = format!("{}:{:02}", secs / 60, secs % 60);
+            let title = a.def.title().to_uppercase();
+            glyphs(&title, vec2(r3.x, y - 30.0 * k), 10.0 * k, with_a(BILE, 0.6), t);
+            text(&f.bold, &title, r3.x, y, 24.0 * k, BONE);
+            let tw = width(&f.bold, &title, 24.0 * k);
+            let low = secs < 20 && a.outcome.is_none();
+            text(&f.bold, &clock, r3.x + tw + 16.0 * k, y, 24.0 * k, if low && ((t * 4.0) as i32) % 2 == 0 { BLOOD } else { BILE });
+            let line = match a.progress() {
+                Some((n, need)) => format!("{}  {} / {}   ·   {}", a.def.count_label().to_uppercase(), n.min(need), need, a.score),
+                None => format!("SCORE  {}", a.score),
+            };
+            text(&f.semi, &line, r3.x, y + 24.0 * k, 18.0 * k, with_a(BONE, 0.8));
+            if let Some((n, need)) = a.progress() {
+                sinew(Rect::new(r3.x, y + 34.0 * k, 220.0 * k, 6.0 * k), n as f32 / need.max(1) as f32, BILE, t, 7.0, 3);
+            }
+        }
         if self.show_debug {
-            text(&f.medium, debug, r3.x, r3.y + 48.0 * k, 16.0 * k, with_a(BILE, 0.8));
+            text(&f.medium, debug, r3.x, r3.y + 140.0 * k, 16.0 * k, with_a(BILE, 0.8));
         }
 
         // Prompts: what's in your grip.

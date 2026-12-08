@@ -10,11 +10,13 @@ pub struct Settings {
     pub volume: f32,
     pub shake: f32,
     pub fullscreen: bool,
+    /// Every power open; the skill tree only upgrades (the owner's freedom).
+    pub sandbox: bool,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { volume: 0.8, shake: 1.0, fullscreen: false }
+        Settings { volume: 0.8, shake: 1.0, fullscreen: false, sandbox: true }
     }
 }
 

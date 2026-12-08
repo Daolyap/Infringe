@@ -5,13 +5,15 @@
 //! `--capture <scenario> <ticks> <out.png>` runs a shot scenario in the real
 //! window (HUD and all) and saves the screen (for checks under xvfb).
 
-use crate::render::{draw_people, draw_player, draw_powers, draw_rival, draw_tracers, draw_vehicles, render, View};
+use crate::render::{draw_people, draw_player, draw_marks, draw_powers, draw_rival, draw_tracers, draw_vehicles, render, View};
 use crate::sim::game::Game;
 use crate::sim::player::{Event, Input};
 use crate::sim::profile::Profile;
 use crate::sim::world::DT;
 use crate::ui::hud::Hud;
+use crate::ui::debrief::Debrief;
 use crate::ui::organ::{self, Fonts, BONE, FLESH};
+use crate::ui::ship::{Ship, ShipAction};
 use macroquad::prelude::*;
 
 pub const VW: usize = 640;
@@ -43,6 +45,9 @@ impl Play {
 
     fn from_profile(&mut self, p: &Profile) {
         self.g.souls = p.souls;
+        self.g.rivals_beaten = p.rivals_beaten.iter().flat_map(|(k, n)| std::iter::repeat(k.clone()).take(*n as usize)).collect();
+        self.g.apply_skills(&p.skills, p.settings.sandbox);
+        self.g.player.health = self.g.player.max_health;
         self.g.wanted.corruption = p.corruption;
         self.g.handler.beats = p.beats.clone();
         self.g.handler.said_first_kill = p.innocents > 0;
@@ -53,8 +58,26 @@ impl Play {
         p.corruption = self.g.wanted.corruption;
         p.kills = p.kills.max(self.g.kills);
         p.innocents = p.innocents.max(self.g.wanted.innocents);
-        p.beats = self.g.handler.beats.clone();
+        p.rivals_beaten.clear();
+        for k in &self.g.rivals_beaten {
+            *p.rivals_beaten.entry(k.clone()).or_insert(0) += 1;
+        }
     }
+
+    /// Leaving the street: the tallies go into the profile once.
+    fn bank(&mut self, p: &mut Profile) {
+        p.harvested += self.g.harvested;
+        p.specimens += self.g.specimens;
+        self.g.harvested = 0;
+        self.g.specimens = 0;
+        self.to_profile(p);
+    }
+}
+
+enum Scene {
+    Ship,
+    Street,
+    Debrief(Debrief),
 }
 
 #[derive(PartialEq)]
@@ -96,19 +119,47 @@ pub async fn run() {
     profile.sessions += 1;
     let mut g = Play::new(profile.sessions as u64);
     g.from_profile(&profile);
+    // The game starts aboard; the first time, the handler wakes you.
+    let mut ship = Ship::new(profile.sessions as u64);
+    let mut scene = Scene::Ship;
     if !profile.intro_seen && capture.is_none() {
-        let intro = g.g.handler.intro();
-        g.g.handler.tell(intro);
+        let intro = ship.handler.intro();
+        ship.handler.tell(intro);
         profile.intro_seen = true;
+    } else {
+        ship.board(&mut profile);
     }
+    // How long a finished directive has been over (the debrief waits a moment), and the beam down.
+    let mut over_t = 0.0f32;
+    let mut beam_t = 0.0f32;
     let mut scripted: Option<(String, u32)> = None;
     if let Some((name, ticks, _)) = &capture {
-        let s = crate::shots::setup(name, 1);
-        g.g = s.g;
         scripted = Some((name.clone(), *ticks));
-        if s.scripted {
-            g.cam = s.cam;
-        }
+        scene = match name.as_str() {
+            "ship" => Scene::Ship,
+            "ship_tree" => {
+                ship.show_tree();
+                Scene::Ship
+            }
+            "debrief" => {
+                let mut run = crate::sim::assignment::Run::new(crate::sim::assignment::get("harvest").unwrap(), 0);
+                for _ in 0..14 {
+                    run.act("innocent_kill");
+                }
+                run.act("collapse");
+                run.time_left = 40.0;
+                run.finish(crate::sim::assignment::Outcome::Over, String::new());
+                Scene::Debrief(Debrief::new(&run, true))
+            }
+            _ => {
+                let s = crate::shots::setup(name, 1);
+                g.g = s.g;
+                if s.scripted {
+                    g.cam = s.cam;
+                }
+                Scene::Street
+            }
+        };
     }
     let mut hud = Hud::new();
     let mut buf = vec![0u8; VW * VH * 4];
@@ -130,6 +181,50 @@ pub async fn run() {
     loop {
         let frame = if scripted.is_some() { DT } else { get_frame_time().min(0.1) };
         time += frame;
+        // Aboard, or reading a debrief: no street this frame.
+        let mut next: Option<Scene> = None;
+        match &mut scene {
+            Scene::Ship => {
+                clear_background(BLACK);
+                if let ShipAction::Descend(id) = ship.draw(&mut profile, &fonts, time, frame) {
+                    profile.sessions += 1;
+                    profile.save();
+                    g = Play::new(profile.sessions as u64);
+                    g.from_profile(&profile);
+                    if let Some(d) = id.and_then(|id| crate::sim::assignment::get(&id)) {
+                        g.g.start_assignment(d);
+                    }
+                    over_t = 0.0;
+                    beam_t = 1.4;
+                    acc = 0.0;
+                    next = Some(Scene::Street);
+                }
+            }
+            Scene::Debrief(d) => {
+                if d.draw(&fonts, time, frame) {
+                    ship.board(&mut profile);
+                    profile.save();
+                    next = Some(Scene::Ship);
+                }
+            }
+            Scene::Street => {}
+        }
+        let just_landed = matches!(next, Some(Scene::Street));
+        if let Some(n) = next {
+            scene = n;
+        }
+        if !matches!(scene, Scene::Street) || just_landed {
+            if let (Some((_, ticks)), Some((_, _, out))) = (&scripted, &capture) {
+                frames += 1;
+                if frames >= *ticks {
+                    get_screen_data().export_png(out);
+                    println!("capture: {out}");
+                    std::process::exit(0);
+                }
+            }
+            next_frame().await;
+            continue;
+        }
         let scale = (screen_width() / VW as f32).min(screen_height() / VH as f32);
         let (offx, offy) = ((screen_width() - VW as f32 * scale) * 0.5, (screen_height() - VH as f32 * scale) * 0.5);
         let (mx, my) = mouse_position();
@@ -170,7 +265,7 @@ pub async fn run() {
                 slow = !slow;
             }
             if is_key_pressed(KeyCode::R) {
-                g.to_profile(&mut profile);
+                g.bank(&mut profile);
                 profile.sessions += 1;
                 g = Play::new(profile.sessions as u64);
                 g.from_profile(&profile);
@@ -235,6 +330,18 @@ pub async fn run() {
             acc = 0.0;
         }
         sim_ms = sim_ms * 0.9 + t0.elapsed().as_secs_f32() * 1000.0 / n.max(1) as f32 * 0.1;
+        // A directive ends: going down fails it; done or failed, the debrief follows.
+        if let Some(a) = g.g.assignment.as_mut() {
+            if g.g.player.down && a.outcome.is_none() {
+                a.finish(crate::sim::assignment::Outcome::Failed, "YOU WENT DOWN".into());
+            }
+            if a.outcome.is_some() {
+                over_t += frame;
+                if over_t > 2.5 {
+                    scene = Scene::Debrief(end_run(&mut g, &mut profile));
+                }
+            }
+        }
         // Camera: ahead of you a little, smoothed.
         let p = &g.g.player;
         let tx = p.x - VW as f32 * 0.5 + p.vx * 0.15;
@@ -258,6 +365,7 @@ pub async fn run() {
         draw_player(&g.g.player, &view, &mut buf, time);
         draw_tracers(&g.g.tracers, &view, &mut buf);
         draw_powers(&g.g, &view, &mut buf, time);
+        draw_marks(&g.g, &view, &mut buf, time);
         tex.update_from_bytes(VW as u32, VH as u32, &buf);
         clear_background(BLACK);
         draw_texture_ex(&tex, offx, offy, WHITE, DrawTextureParams { dest_size: Some(vec2(VW as f32 * scale, VH as f32 * scale)), ..Default::default() });
@@ -271,20 +379,36 @@ pub async fn run() {
             g.g.kills
         );
         hud.draw(&mut g.g, &fonts, time, frame, vec2(mx, my), &debug);
+        // Beamed down: a column of the ship's light fading off you.
+        if beam_t > 0.0 {
+            beam_t -= frame;
+            let a = (beam_t / 1.4).clamp(0.0, 1.0);
+            let px = offx + (g.g.player.x - g.cam.0) * scale;
+            let bw = 34.0 * scale;
+            draw_rectangle(px - bw * 0.5, 0.0, bw, offy + (g.g.player.y - g.cam.1) * scale, Color::new(0.45, 1.0, 0.85, 0.35 * a));
+            draw_rectangle(0.0, 0.0, screen_width(), screen_height(), Color::new(0.6, 1.0, 0.9, 0.5 * a * a));
+        }
         if paused {
             if let Some(a) = pause_menu(&fonts, &mut menu, &mut profile, time) {
                 match a {
                     MenuAction::Quit => {
-                        g.to_profile(&mut profile);
+                        g.bank(&mut profile);
                         profile.save();
                         std::process::exit(0);
                     }
-                    MenuAction::NewStreet => {
-                        g.to_profile(&mut profile);
-                        profile.sessions += 1;
-                        g = Play::new(profile.sessions as u64);
-                        g.from_profile(&profile);
+                    MenuAction::Recall => {
                         menu = Menu::None;
+                        if let Some(a) = g.g.assignment.as_mut() {
+                            if a.outcome.is_none() {
+                                a.finish(crate::sim::assignment::Outcome::Failed, "RECALLED".into());
+                            }
+                            scene = Scene::Debrief(end_run(&mut g, &mut profile));
+                        } else {
+                            g.bank(&mut profile);
+                            ship.board(&mut profile);
+                            profile.save();
+                            scene = Scene::Ship;
+                        }
                     }
                 }
             }
@@ -293,7 +417,7 @@ pub async fn run() {
         save_t += frame;
         if save_t > 20.0 && scripted.is_none() {
             save_t = 0.0;
-            g.to_profile(&mut profile);
+            g.bank(&mut profile);
             profile.save();
         }
         if let (Some((_, ticks)), Some((_, _, out))) = (&scripted, &capture) {
@@ -327,7 +451,28 @@ fn number_key() -> u8 {
 
 enum MenuAction {
     Quit,
-    NewStreet,
+    Recall,
+}
+
+/// A directive is over: pay out, remember the best, and build the debrief.
+fn end_run(g: &mut Play, profile: &mut Profile) -> Debrief {
+    let Some(run) = g.g.assignment.take() else {
+        unreachable!("end_run without a directive")
+    };
+    g.g.souls += run.souls();
+    let id = run.def.id.clone();
+    let score = run.score.max(0) as u32;
+    let won = run.outcome != Some(crate::sim::assignment::Outcome::Failed);
+    let best = won && profile.best.get(&id).map(|b| score > *b).unwrap_or(true);
+    if best {
+        profile.best.insert(id, score);
+    }
+    if won {
+        g.g.handler.react("scenario_win", g.g.wanted.corruption, 0.0, 1.0);
+    }
+    g.bank(profile);
+    profile.save();
+    Debrief::new(&run, best)
 }
 
 /// A row of the menu: a membrane button. Returns true when clicked.
@@ -366,8 +511,8 @@ fn pause_menu(f: &Fonts, menu: &mut Menu, profile: &mut Profile, t: f32) -> Opti
                 *menu = Menu::Settings;
             }
             y += 48.0 * k;
-            if button(f, "A new street", x, y, w, k, t) {
-                return Some(MenuAction::NewStreet);
+            if button(f, "Recall to the ship", x, y, w, k, t) {
+                return Some(MenuAction::Recall);
             }
             y += 48.0 * k;
             if button(f, "Save and quit", x, y, w, k, t) {

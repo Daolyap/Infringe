@@ -52,6 +52,10 @@ impl Ship {
         Ship { tab: Tab::Directives, sel: 0, defs: assignment::all(), handler: Handler::new(seed), age: 0.0, hover_node: None, toast: None }
     }
 
+    pub fn show_tree(&mut self) {
+        self.tab = Tab::Tree;
+    }
+
     /// Coming aboard: a story beat if one is due, else a greeting.
     pub fn board(&mut self, p: &mut Profile) {
         self.age = 0.0;
@@ -264,7 +268,8 @@ impl Ship {
                     text(&f.bold, "POWER", r.x + r.w - 44.0 * k, r.y + 54.0 * k, 13.0 * k, with_a(BILE, 0.8));
                 }
                 if hot && click {
-                    match skills::buy(&mut p.skills, n.id, p.souls_left()) {
+                    let left = p.souls_left();
+                    match skills::buy(&mut p.skills, n.id, left) {
                         Some(c) => {
                             p.spent += c;
                             self.toast = Some((format!("{} {}", n.title.to_uppercase(), skills::level(&p.skills, n.id)), 0.0));

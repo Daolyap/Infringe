@@ -2,7 +2,7 @@
 //! game is checked by eye in the cloud. `infringe --shot <name> [--ticks N]
 //! [--out file.png] [--scale k] [--seed s]`.
 
-use crate::render::{draw_people, draw_player, draw_powers, draw_rival, draw_tracers, draw_vehicles, render, View};
+use crate::render::{draw_people, draw_player, draw_marks, draw_powers, draw_rival, draw_tracers, draw_vehicles, render, View};
 use crate::sim::game::Game;
 use crate::sim::player::{Input, Player};
 #[allow(unused_imports)]
@@ -133,6 +133,14 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             }
             s.scripted = true;
         }
+        n if n.starts_with("a_") => {
+            // A directive under way.
+            let mut d = crate::sim::assignment::get(&n[2..]).expect("directive");
+            if n == "a_takedown" {
+                d.v["time_s"] = serde_json::json!(180);
+            }
+            s.g.start_assignment(d);
+        }
         "police" | "heli" | "army" => {
             // Wanted: they know where you are.
             let y = s.g.street.ground as f32 - 0.01;
@@ -189,6 +197,7 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32, seed: u64) {
     draw_player(&s.g.player, &view, &mut buf, ticks as f32 / 60.0);
     draw_tracers(&s.g.tracers, &view, &mut buf);
     draw_powers(&s.g, &view, &mut buf, ticks as f32 / 60.0);
+    draw_marks(&s.g, &view, &mut buf, ticks as f32 / 60.0);
     let img = image::RgbaImage::from_raw(vw as u32, vh as u32, buf).unwrap();
     let img = if scale > 1 {
         image::imageops::resize(&img, vw as u32 * scale, vh as u32 * scale, image::imageops::FilterType::Nearest)
