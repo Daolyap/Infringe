@@ -10,6 +10,7 @@ One cell = 4 cm (`CELLS_PER_M` 25). A person is ~46 cells tall. Gravity 245 cell
 ## Commands (verified here)
 - Tests: `cargo test --release` (sim only, headless, seeded).
 - Shots: `tools/shot <name> <ticks> [out.png] [scale]` → PNG straight from the pixel buffer (no GPU, no window, no HUD). Scenarios in `src/shots.rs`: street, wide (whole map 1:1), blast, punch, fly, slam, gore, collapse, fire, police/heli/army, p_* (powers), rival_* (rival_bulwark, rival_team), clash*, wall_slam, life (`CORRUPTION=` for any shot), a_<directive> (a directive under way), event_<mugging|brawl|shootout>. Shots hold the clock and turn events off; `HOUR=23 RAIN=0.8` for night and weather.
+- Shots added in build 4: news, church, relic (MEMORY=1), gas_main, water_main, lift_bus (SWING=1, THROW=1), train, train_derail, return (a wrecked street laid back down). Window captures add ship_lab, ship_lab_extract, ship_lab_map and combo (the rampage meter).
 - Window captures (HUD, ship, debrief): `xvfb-run -a -s "-screen 0 1280x720x24" target/release/infringe --capture <scene|shot name> <frames> out.png` (scenes: ship, ship_tree, debrief; anything else is a shot scenario).
 - Run the window: `cargo run --release` (here: `xvfb-run -a`; no sound device: the ALSA thread dies, sounds still load and play into nothing). `INFRINGE_MUTE=1` skips sound; captures never load it.
 - Build: `tools/build` → `build/windows/Infringe.exe` (mingw cross-compile, stripped), `build/Infringe-windows.zip`, `build/linux/infringe`.
@@ -42,6 +43,16 @@ One cell = 4 cm (`CELLS_PER_M` 25). A person is ~46 cells tall. Gravity 245 cell
 - Civilian life: `Person.act` (Walk, Phone, Chat, Queue, Film, Cheer, Cower) with `act_t` and `look_x`; `People.film_k` (set by life.rs from the stage) decides who films an alarm instead of running. Event fighters and police are left alone. Single-target blows (events, thralls) set `people.only`.
 - The sound picks page (artifact https://claude.ai/artifact/5wNEEaYaEExDN4LWxzaWzr) keeps the owner's marks in db collection `picks`, one doc per event `{keep, drop, note}`: read it with ArtifactData before changing `assets/sfx`.
 - Steel toughness is 170 (it was 400: office window frames stopped every ram).
+- Build 4 systems (`docs/handovers/build-4.md`):
+  - News: `news.rs` (headline desks by act and threshold, `Game::act` tallies); `hud::news_ticker`, `render::draw_tvs` after `light()` (masked behind people), debrief headlines.
+  - Church: believers (`Person.believer`, `Act::Kneel`, life.rs conversion at Ruthless/Destroyer): no alarm, no witness, no death scream.
+  - Relics: `relics.rs` (one per street, `data/memories.json`, `Profile.memories`).
+  - Lab: `experiment.rs` + `Profile.subjects` (the beam's living), ship Tab::Lab.
+  - Mains: `mains.rs` (`Street.mains`, gas at ground+13, water at ground+21, only under open dirt). Fire climbs slabs (`CLIMB_*` in world.rs).
+  - Heavy: `heavy.rs` (`Held::Car`, `Game.carried_car`, `vehicles.flying`). Cars and buses fly in the street layer, never as rigid pieces (they glitched inside buildings).
+  - Train: `train.rs` + `worldgen::viaduct` (`Street.line`). `derail` clears the deck and piers under the train outright: rubble left in place held the carriages up.
+  - Rampage: `combo.rs` (`Game.combo`, fed by the change in `kills` each step, so every kill path counts).
+- Persistence (`persist.rs`): descents go round `STREETS` (5) seeds (`street_seed(session)`). `Play::leave()` (Recall, R, Quit, end of a directive; never the 20 s autosave) writes `infringe_street_<seed>.bin`: a run-length diff of mat/shade/stain/bg/flags against `worldgen::street(seed)` (gases become air, burning cleared), plus JSON meta: corpses (`Person::corpse` / `People::lay`), standing buildings, burst mains (restored as long over, so they never re-fire), and `line_cut` (the railway is removed). `Game::restore` must run on a freshly generated street of the same size; `World::wake_all` then rebuilds the terrain. Saving costs ~33 ms on leaving. Tools pass `persist = false` and never touch the files. Anything that changes `worldgen` output invalidates old saves silently: the diff lands on a different street, so bump `MAGIC` when generation changes.
 
 ## Content rules (from the owner, unchanged)
 - No child characters. No sexual content. No real brands or real people. No animal cruelty.
