@@ -298,6 +298,18 @@ fn rect(out: &mut [u8], view: &View, x0: i32, y0: i32, x1: i32, y1: i32, c: [u8;
     }
 }
 
+/// A filled round blob (pixel centres within r of the point).
+fn disc(out: &mut [u8], view: &View, cx: f32, cy: f32, r: f32, c: [u8; 3]) {
+    for y in (cy - r).floor() as i32..=(cy + r).ceil() as i32 {
+        for x in (cx - r).floor() as i32..=(cx + r).ceil() as i32 {
+            let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+            if dx * dx + dy * dy <= r * r {
+                rect(out, view, x, y, x + 1, y + 1, c);
+            }
+        }
+    }
+}
+
 /// A thick line of square dots from a to b.
 fn limb(out: &mut [u8], view: &View, a: (f32, f32), b: (f32, f32), r: i32, c: [u8; 3]) {
     let n = ((b.0 - a.0).abs().max((b.1 - a.1).abs()).ceil() as i32).max(1);
@@ -363,6 +375,204 @@ fn bloody(c: [u8; 3], soak: f32) -> [u8; 3] {
     ]
 }
 
+/// A shaped piece of a body along a bone from `a` to `b`: a capsule whose
+/// half-thickness toward the front (`front`, a unit vector) and the back
+/// follow `prof` (keys of (t, front, back) along the bone, t 0..1). The back
+/// rim is shaded so the shape reads round. `fill` picks the colour by t.
+fn shape(out: &mut [u8], view: &View, a: (f32, f32), b: (f32, f32), front: (f32, f32), prof: &[(f32, f32, f32)], fill: &dyn Fn(f32) -> [u8; 3]) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let len = (dx * dx + dy * dy).sqrt().max(0.01);
+    let u = (dx / len, dy / len);
+    // Front is perpendicular to the bone on the body's front side.
+    let side = u.0 * front.1 - u.1 * front.0;
+    let n = if side >= 0.0 { (-u.1, u.0) } else { (u.1, -u.0) };
+    let at = |t: f32| -> (f32, f32) {
+        let t = t.clamp(0.0, 1.0);
+        let mut k = 0;
+        while k + 2 < prof.len() && prof[k + 1].0 < t {
+            k += 1;
+        }
+        let (p0, p1) = (prof[k], prof[(k + 1).min(prof.len() - 1)]);
+        let w = if p1.0 > p0.0 { ((t - p0.0) / (p1.0 - p0.0)).clamp(0.0, 1.0) } else { 0.0 };
+        (p0.1 + (p1.1 - p0.1) * w, p0.2 + (p1.2 - p0.2) * w)
+    };
+    let pad = prof.iter().map(|p| p.1.max(p.2)).fold(0.0f32, f32::max) + 1.0;
+    let (x0, x1) = ((a.0.min(b.0) - pad).floor() as i32, (a.0.max(b.0) + pad).ceil() as i32);
+    let (y0, y1) = ((a.1.min(b.1) - pad).floor() as i32, (a.1.max(b.1) + pad).ceil() as i32);
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let (vx, vy) = (x as f32 + 0.5 - a.0, y as f32 + 0.5 - a.1);
+            let along = vx * u.0 + vy * u.1;
+            let across = vx * n.0 + vy * n.1;
+            let t = along / len;
+            let (rf, rb) = at(t);
+            let r = if across >= 0.0 { rf } else { rb };
+            let over = if along < 0.0 { -along } else if along > len { along - len } else { 0.0 };
+            let dist = (over * over + across * across).sqrt();
+            if dist > r {
+                continue;
+            }
+            let mut c = fill(t);
+            if across < 0.0 && dist > r - 1.0 {
+                c = shade(c, 0.78);
+            } else if across > 0.0 && dist > r - 1.0 && over == 0.0 {
+                c = shade(c, 1.08);
+            }
+            rect(out, view, x, y, x + 1, y + 1, c);
+        }
+    }
+}
+
+/// The body of a person, back to front: far limbs, trunk, head, near limbs.
+fn draw_body(p: &crate::sim::people::Person, view: &View, out: &mut [u8], colour: &dyn Fn(crate::sim::people::Part) -> [u8; 3], far: &dyn Fn(usize) -> bool) {
+    use crate::sim::people::*;
+    let look = &p.look;
+    let f = if p.facing >= 0.0 { 1.0 } else { -1.0 };
+    let front = (f, 0.0);
+    // Cosmetic variety from the id: hairstyle and sleeves.
+    let h = (p.id.wrapping_mul(2654435761) >> 16) as u32;
+    let hair_style = h % 4; // 0 short, 1 long, 2 cropped, 3 swept
+    let uniform = matches!(p.role, Role::Police | Role::Swat | Role::Army);
+    let long_sleeves = uniform || (h >> 3) % 3 == 0;
+    let pt = |i: usize| (p.pts[i].x, p.pts[i].y);
+    let col = |i: usize, c: [u8; 3]| -> [u8; 3] {
+        let c = afflicted(c, p, i);
+        if far(i) {
+            shade(c, 0.72)
+        } else {
+            c
+        }
+    };
+    let shirt = colour(Part::Torso);
+    let trousers = colour(Part::Thigh);
+    let skin = look.skin;
+    let limb_at = |out: &mut [u8], i: usize| {
+        if p.gone[i] {
+            return;
+        }
+        let (a, b) = p.ends[i];
+        let (pa, pb) = ((p.pts[a].x, p.pts[a].y), (p.pts[b].x, p.pts[b].y));
+        match BONES[i].2 {
+            Part::UpperArm => {
+                let c = col(i, shirt);
+                shape(out, view, pa, pb, front, &[(0.0, 1.9, 1.9), (0.2, 1.7, 1.7), (1.0, 1.15, 1.2)], &|_| c);
+            }
+            Part::Forearm => {
+                let (sl, sk) = (col(i, shirt), col(i, skin));
+                let cuff = if long_sleeves { 0.85 } else { -1.0 };
+                shape(out, view, pa, pb, front, &[(0.0, 1.2, 1.25), (0.35, 1.2, 1.15), (1.0, 0.8, 0.8)], &|t| if t < cuff { sl } else { sk });
+                // The hand, a little wider than the wrist, past it.
+                let (dx, dy) = (pb.0 - pa.0, pb.1 - pa.1);
+                let l = (dx * dx + dy * dy).sqrt().max(0.01);
+                let tip = (pb.0 + dx / l * 1.6, pb.1 + dy / l * 1.6);
+                shape(out, view, pb, tip, front, &[(0.0, 1.0, 1.1), (1.0, 0.9, 0.7)], &|_| sk);
+            }
+            Part::Thigh => {
+                let c = col(i, trousers);
+                shape(out, view, pa, pb, front, &[(0.0, 2.7, 2.6), (0.3, 2.5, 2.2), (1.0, 1.5, 1.45)], &|_| c);
+            }
+            Part::Shin => {
+                let c = col(i, trousers);
+                shape(out, view, pa, pb, front, &[(0.0, 1.35, 1.4), (0.3, 1.2, 1.9), (0.8, 0.95, 1.05), (1.0, 0.9, 0.9)], &|_| c);
+                // The shoe: heel at the ankle, toe forward along the ground line.
+                let (dx, dy) = (pb.0 - pa.0, pb.1 - pa.1);
+                let l = (dx * dx + dy * dy).sqrt().max(0.01);
+                let up = (-dx / l, -dy / l);
+                let fw = if up.0 * front.1 - up.1 * front.0 >= 0.0 { (up.1, -up.0) } else { (-up.1, up.0) };
+                let heel = (pb.0 - fw.0 * 1.0 - up.0 * 0.4, pb.1 - fw.1 * 1.0 - up.1 * 0.4);
+                let toe = (pb.0 + fw.0 * 3.4 - up.0 * 0.4, pb.1 + fw.1 * 3.4 - up.1 * 0.4);
+                let sc = col(i, look.shoes);
+                shape(out, view, heel, toe, up, &[(0.0, 1.3, 0.6), (0.7, 1.1, 0.6), (1.0, 0.7, 0.5)], &|_| sc);
+            }
+            _ => {}
+        }
+    };
+    // Far limbs first.
+    for i in [3, 4, 5, 6, 7, 8, 9, 10] {
+        if far(i) {
+            limb_at(out, i);
+        }
+    }
+    // The trunk: upper chest (the neck bone) and torso, shirt over trousers.
+    if !p.gone[1] {
+        let (a, b) = p.ends[1];
+        let c = col(1, shirt);
+        shape(out, view, pt(a), pt(b), front, &[(0.0, 1.8, 2.5), (0.4, 3.3, 3.1), (1.0, 3.9, 3.0)], &|_| c);
+    }
+    if !p.gone[2] {
+        let (a, b) = p.ends[2];
+        let (sc, tc, belt) = (col(2, shirt), col(2, trousers), col(2, shade(trousers, 0.55)));
+        let (pa, pb) = (pt(a), pt(b));
+        // Down past the hip joint to the seat.
+        let (dx, dy) = (pb.0 - pa.0, pb.1 - pa.1);
+        let ext = (pb.0 + dx * 0.22, pb.1 + dy * 0.22);
+        shape(out, view, pa, ext, front, &[(0.0, 3.9, 3.0), (0.45, 3.0, 2.6), (0.68, 2.9, 2.7), (0.82, 3.1, 3.6), (1.0, 2.6, 3.0)], &|t| if t < 0.6 { sc } else if t < 0.65 { belt } else { tc });
+    }
+    // The head: skull, jaw, nose, ear, hair and an eye, turned with the neck.
+    if !p.gone[0] {
+        let (a, b) = p.ends[0];
+        let (hd, nk) = (pt(a), pt(b));
+        let (dx, dy) = (hd.0 - nk.0, hd.1 - nk.1);
+        let l = (dx * dx + dy * dy).sqrt().max(0.01);
+        let up = (dx / l, dy / l);
+        let fw = if up.0 * front.1 - up.1 * front.0 <= 0.0 { (-up.1, up.0) } else { (up.1, -up.0) };
+        let sk = col(0, skin);
+        let hair = afflicted(look.hair, p, 0);
+        let eye = if p.thrall > 0.0 { [90, 255, 220] } else if p.alive { [24, 20, 22] } else { [140, 120, 120] };
+        let scream = !p.alive || p.fleeing > 0.0;
+        for y in (hd.1 - 7.0) as i32..=(hd.1 + 7.0) as i32 {
+            for x in (hd.0 - 7.0) as i32..=(hd.0 + 7.0) as i32 {
+                let (vx, vy) = (x as f32 + 0.5 - hd.0, y as f32 + 0.5 - hd.1);
+                let hh = vx * up.0 + vy * up.1; // up the head
+                let dd = vx * fw.0 + vy * fw.1; // toward the face
+                let skull = ((hh - 1.0) / 3.4).powi(2) + ((dd + 0.2) / 3.2).powi(2) <= 1.0;
+                let face = hh > -2.9 && hh < 1.4 && dd > -0.5 && dd < 3.1 - (-hh - 1.0).max(0.0) * 0.9;
+                let nose = hh > -0.6 && hh < 0.7 && dd >= 3.0 && dd < 3.0 + 0.9 - (hh + 0.6) * 0.5;
+                let neck = hh < -1.2 && hh > -l - 1.0 && dd > -1.7 && dd < 1.0;
+                let long_hair = !look.bald && hair_style == 1 && hh > -4.6 && hh < 1.5 && dd > -3.9 && dd < -0.6;
+                if !(skull || face || nose || neck || long_hair) {
+                    continue;
+                }
+                let mut c = sk;
+                if neck && !skull && !face {
+                    c = shade(sk, 0.85);
+                }
+                if !look.bald && (skull || long_hair) {
+                    let top = match hair_style {
+                        2 => hh > 2.9,
+                        3 => hh > 2.0 - dd * 0.25 || (dd < -1.6 && hh > 0.2),
+                        _ => hh > 2.1 || (dd < -1.4 && hh > -0.6),
+                    };
+                    if top || long_hair {
+                        c = hair;
+                    }
+                }
+                // The ear, behind the cheek.
+                if (look.bald || hair_style == 2 || hair_style == 0) && hh > -0.9 && hh < 0.9 && dd > -0.9 && dd < 0.2 {
+                    c = shade(sk, 0.82);
+                }
+                // Jaw shadow under the chin.
+                if face && !skull && hh < -2.2 {
+                    c = shade(c, 0.9);
+                }
+                if hh > 0.0 && hh < 1.0 && dd > 1.6 && dd < 2.6 {
+                    c = eye;
+                }
+                if scream && hh > -2.2 && hh < -1.2 && dd > 1.8 && dd < 3.0 {
+                    c = [70, 18, 22];
+                }
+                rect(out, view, x, y, x + 1, y + 1, c);
+            }
+        }
+    }
+    // Near limbs last: leg, then arm over it.
+    for i in [7, 8, 9, 10, 3, 4, 5, 6] {
+        if !far(i) {
+            limb_at(out, i);
+        }
+    }
+}
+
 /// People: far limbs darker behind, torso, near limbs, head; torn ends red
 /// with a bone stub; clothes darken with blood.
 pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [u8]) {
@@ -388,63 +598,7 @@ pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [
             let right = matches!(i, 5 | 6 | 9 | 10);
             (left && !near_left) || (right && near_left)
         };
-        let order: [usize; 11] = [3, 4, 5, 6, 7, 8, 9, 10, 2, 1, 0];
-        for pass in 0..3 {
-            for &i in order.iter() {
-                if p.gone[i] {
-                    continue;
-                }
-                let is_far = far(i);
-                let limb_bone = (3..11).contains(&i);
-                let draw_now = match pass {
-                    0 => limb_bone && is_far,
-                    1 => !limb_bone,
-                    _ => limb_bone && !is_far,
-                };
-                if !draw_now {
-                    continue;
-                }
-                let part = BONES[i].2;
-                let (a, b) = p.ends[i];
-                let (pa, pb) = (p.pts[a], p.pts[b]);
-                let mut c = afflicted(colour(part), p, i);
-                if is_far {
-                    c = shade(c, 0.72);
-                }
-                let r = part.radius();
-                if part == Part::Head {
-                    // A head: rounded block, hair on top, an eye.
-                    let (hx, hy) = (pa.x as i32, pa.y as i32);
-                    rect(out, view, hx - 3, hy - 4, hx + 4, hy + 4, c);
-                    rect(out, view, hx - 4, hy - 3, hx + 5, hy + 3, c);
-                    if !look.bald {
-                        rect(out, view, hx - 4, hy - 5, hx + 5, hy - 2, look.hair);
-                    }
-                    let ex = if p.facing > 0.0 { hx + 2 } else { hx - 2 };
-                    let eye = if p.thrall > 0.0 { [90, 255, 220] } else if p.alive { [30, 24, 24] } else { [140, 120, 120] };
-                    rect(out, view, ex, hy - 1, ex + 1, hy, eye);
-                    if !p.alive {
-                        rect(out, view, hx - 1, hy + 2, hx + 2, hy + 3, [90, 20, 20]);
-                    }
-                    continue;
-                }
-                if part == Part::Torso {
-                    // Torso as a thick column, the shoulders a touch wider.
-                    limb(out, view, (pa.x, pa.y), (pb.x, pb.y), 3, c);
-                    limb(out, view, (pa.x, pa.y - 4.0), (pa.x, pa.y + 2.0), 4, c);
-                } else {
-                    limb(out, view, (pa.x, pa.y), (pb.x, pb.y), r.min(2) - if matches!(part, Part::Forearm | Part::Neck) { 1 } else { 0 }, c);
-                }
-                // Hands and shoes.
-                if part == Part::Forearm {
-                    rect(out, view, pb.x as i32 - 1, pb.y as i32 - 1, pb.x as i32 + 2, pb.y as i32 + 2, look.skin);
-                }
-                if part == Part::Shin {
-                    let fx = if p.facing > 0.0 { 0 } else { -3 };
-                    rect(out, view, pb.x as i32 - 1 + fx, pb.y as i32 - 2, pb.x as i32 + 3 + fx, pb.y as i32 + 1, shade(look.shoes, if is_far { 0.72 } else { 1.0 }));
-                }
-            }
-        }
+        draw_body(p, view, out, &colour, &far);
         // A gun in the hands of those who carry one; a phone at the ear of a caller.
         if p.alive && p.state == State::Up {
             if let (Some(g), Some((tx, ty))) = (&p.armed, p.aim_at) {
@@ -490,8 +644,9 @@ pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [
             };
             for pt in stumps {
                 let q = p.pts[pt];
-                rect(out, view, q.x as i32 - 2, q.y as i32 - 2, q.x as i32 + 2, q.y as i32 + 2, [150, 24, 30]);
-                rect(out, view, q.x as i32 - 1, q.y as i32 - 1, q.x as i32 + 1, q.y as i32 + 1, [226, 214, 196]);
+                disc(out, view, q.x, q.y, 2.3, [120, 16, 22]);
+                disc(out, view, q.x, q.y, 1.6, [168, 34, 40]);
+                disc(out, view, q.x, q.y, 0.75, [226, 214, 196]);
             }
         }
         for (i, g) in p.gone.iter().enumerate() {
@@ -501,8 +656,9 @@ pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [
             let (a, b) = p.ends[i];
             for pt in [a, b] {
                 let q = p.pts[pt];
-                rect(out, view, q.x as i32 - 2, q.y as i32 - 2, q.x as i32 + 3, q.y as i32 + 3, [120, 14, 20]);
-                rect(out, view, q.x as i32, q.y as i32 - 1, q.x as i32 + 1, q.y as i32 + 1, [220, 206, 186]);
+                disc(out, view, q.x, q.y, 2.6, [110, 12, 18]);
+                disc(out, view, q.x + 0.4, q.y - 0.3, 1.5, [150, 26, 32]);
+                disc(out, view, q.x, q.y, 0.75, [220, 206, 186]);
             }
         }
     }

@@ -345,7 +345,8 @@ impl Person {
         let s = self.phase.sin();
         let c = self.phase.cos();
         let stride = (7.0 * walk + 5.0 * run) * if limping { 0.65 } else { 1.0 };
-        let lean = f * (1.0 + 4.0 * run + if limping { 3.5 } else { 0.0 });
+        // Upright at rest (the head over the shoulders); leaning into a run or a limp.
+        let lean = f * (0.2 + 4.0 * run + if limping { 3.5 } else { 0.0 });
         let bob = -(c.abs()) * 1.5 * walk + if limping && s > 0.0 { 2.8 * s } else { 0.0 };
         let set = |p: &mut Pt, nx: f32, ny: f32| {
             // Keep the old position as "previous" so velocity carries into a ragdoll.
@@ -357,7 +358,7 @@ impl Person {
         let pel = (x, y - 22.0 + bob);
         let chest = (x + lean * 0.6, y - 33.0 + bob);
         let neck = (x + lean, y - 39.0 + bob);
-        let head = (x + lean + f * 1.0, y - 43.0 + bob);
+        let head = (x + lean * 1.1 + f * 0.3, y - 44.0 + bob);
         set(&mut self.pts[PELVIS], pel.0, pel.1);
         set(&mut self.pts[CHEST], chest.0, chest.1);
         set(&mut self.pts[NECK], neck.0, neck.1);

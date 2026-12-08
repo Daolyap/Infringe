@@ -157,6 +157,40 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             s.g.player = Player::new(x, y);
             s.scripted = true;
         }
+        "lineup" => {
+            // People side by side for the anatomy: walking each way, running,
+            // a call, filming, the dead, one missing a forearm.
+            let y = s.g.street.ground as f32 - 0.001;
+            let x = s.g.street.start.0 + 60.0;
+            s.g.people.list.retain(|p| (p.x - x).abs() > 600.0);
+            s.g.vehicles.traffic = 0;
+            s.g.vehicles.cars.clear();
+            use crate::sim::people::{Act, State};
+            for k in 0..10 {
+                let id = s.g.people.spawn(x + 20.0 + k as f32 * 22.0, y);
+                let p = s.g.people.list.iter_mut().find(|p| p.id == id).unwrap();
+                p.act_t = 99.0;
+                p.look_x = p.x + 30.0;
+                p.facing = if k % 2 == 0 { 1.0 } else { -1.0 };
+                p.walk_speed = 0.0;
+                match k {
+                    2 => p.act = Act::Phone,
+                    3 => p.act = Act::Film,
+                    5 => p.fleeing = 99.0,
+                    7 => {
+                        p.alive = false;
+                        p.state = State::Limp;
+                    }
+                    8 => {
+                        p.cut[4] = true;
+                    }
+                    _ => p.act = Act::Queue,
+                }
+            }
+            s.g.player = Player::new(x + 900.0, y);
+            s.cam = (x - 40.0, y - 240.0);
+            s.scripted = false;
+        }
         "relic" => {
             // A lost peer's remains, you beside them; MEMORY=1: the memory plays.
             s.g.memories.clear();
