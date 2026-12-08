@@ -75,6 +75,8 @@ pub struct Game {
     /// Tallies this street (for the profile): souls harvested, specimens taken.
     pub harvested: u32,
     pub specimens: u32,
+    /// The living taken this visit (to the lab).
+    pub subjects: Vec<super::profile::Subject>,
     /// The hour and the weather; street events.
     pub sky: super::sky::Sky,
     pub events: super::events::Director,
@@ -195,6 +197,7 @@ impl Game {
             gang_hostile: false,
             harvested: 0,
             specimens: 0,
+            subjects: Vec::new(),
             last_terrified: 0,
             last_police_vehicles: 0,
             zone: None,

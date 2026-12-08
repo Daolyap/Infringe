@@ -8,7 +8,8 @@
 use super::organ::*;
 use crate::sim::assignment::{self, Def};
 use crate::sim::handler::{self, Handler};
-use crate::sim::profile::Profile;
+use crate::sim::experiment::{self, Experiment, Kind as ExpKind};
+use crate::sim::profile::{Profile, Subject};
 use crate::sim::skills;
 use macroquad::prelude::*;
 
@@ -16,6 +17,15 @@ use macroquad::prelude::*;
 enum Tab {
     Directives,
     Tree,
+    Lab,
+}
+
+/// An experiment under way on the slab, and how long since it ended.
+struct Session {
+    exp: Experiment,
+    subject: Subject,
+    paid: bool,
+    over_t: f32,
 }
 
 pub enum ShipAction {
@@ -33,6 +43,8 @@ pub struct Ship {
     age: f32,
     hover_node: Option<&'static str>,
     toast: Option<(String, f32)>,
+    session: Option<Session>,
+    runs: u64,
 }
 
 /// A rank from a best score against a directive's ranks.
@@ -49,11 +61,19 @@ pub fn rank_for(def: &Def, score: i64) -> String {
 
 impl Ship {
     pub fn new(seed: u64) -> Ship {
-        Ship { tab: Tab::Directives, sel: 0, defs: assignment::all(), handler: Handler::new(seed), age: 0.0, hover_node: None, toast: None }
+        Ship { tab: Tab::Directives, sel: 0, defs: assignment::all(), handler: Handler::new(seed), age: 0.0, hover_node: None, toast: None, session: None, runs: 0 }
     }
 
     pub fn show_tree(&mut self) {
         self.tab = Tab::Tree;
+    }
+
+    /// Open the lab (captures), optionally with an experiment under way.
+    pub fn show_lab(&mut self, kind: Option<ExpKind>, p: &Profile) {
+        self.tab = Tab::Lab;
+        if let (Some(kind), Some(sub)) = (kind, p.subjects.first()) {
+            self.session = Some(Session { exp: Experiment::new(kind, 1), subject: sub.clone(), paid: false, over_t: 0.0 });
+        }
     }
 
     /// Coming aboard: a story beat if one is due, else a greeting.
@@ -94,7 +114,8 @@ impl Ship {
         let (mx, my) = mouse_position();
         let click = is_mouse_button_pressed(MouseButton::Left);
         let mut tx = panel.x + 30.0 * k;
-        for (tab, name) in [(Tab::Directives, "DIRECTIVES"), (Tab::Tree, "SKILL TREE")] {
+        let lab_name = if p.subjects.is_empty() { "LAB".to_string() } else { format!("LAB ({})", p.subjects.len()) };
+        for (tab, name) in [(Tab::Directives, "DIRECTIVES"), (Tab::Tree, "SKILL TREE"), (Tab::Lab, lab_name.as_str())] {
             let w = width(&f.bold, name, 26.0 * k);
             let r = Rect::new(tx - 6.0, panel.y + 14.0 * k, w + 12.0, 34.0 * k);
             let on = self.tab == tab;
@@ -127,6 +148,7 @@ impl Ship {
                 }
             }
             Tab::Tree => self.tree(p, f, t, body, k, mx, my, click),
+            Tab::Lab => self.lab(p, f, t, dt, body, k, mx, my, click),
         }
         // The handler's words, bottom left.
         if let Some((line, age)) = self.handler.line.clone() {
@@ -150,6 +172,130 @@ impl Ship {
             }
         }
         act
+    }
+
+    /// The lab: subjects the beam took alive, and the experiments on them.
+    #[allow(clippy::too_many_arguments)]
+    fn lab(&mut self, p: &mut Profile, f: &Fonts, t: f32, dt: f32, body: Rect, k: f32, mx: f32, my: f32, click: bool) {
+        let slab = Rect::new(body.x + 20.0 * k, body.y + body.h * 0.42, body.w * 0.62, body.h * 0.12);
+        let Some(sess) = self.session.as_mut() else {
+            glyphs("LAB", vec2(body.x, body.y + 6.0 * k), 12.0 * k, with_a(BILE, 0.7), t);
+            text(&f.bold, "THE LAB", body.x, body.y + 52.0 * k, 34.0 * k, BONE);
+            let mut y = body.y + 86.0 * k;
+            let Some(sub) = p.subjects.first().cloned() else {
+                wrap(&f.semi, "Empty. Take the living with the beam (3) and they wait here, on the slab.", body.x, &mut y, body.w * 0.9, 21.0 * k, with_a(BONE, 0.75));
+                return;
+            };
+            let n = p.subjects.len();
+            text(&f.semi, &format!("{n} {} WAITING", if n == 1 { "SUBJECT" } else { "SUBJECTS" }), body.x, y, 21.0 * k, BILE);
+            draw_subject(&sub, slab, t, k, None, None, 0.0);
+            // Choose an experiment.
+            let mut bx = body.x + 20.0 * k;
+            let by = body.y + body.h * 0.74;
+            for (kind, name, what) in [
+                (ExpKind::Extract, "EXTRACTION", "Hold LMB: keep the needle in the band and draw the soul out."),
+                (ExpKind::Map, "MAPPING", "Watch the nerves light, then touch them in the same order."),
+            ] {
+                let w = width(&f.bold, name, 24.0 * k) + 40.0 * k;
+                let r = Rect::new(bx, by, w, 46.0 * k);
+                let hot = r.contains(vec2(mx, my));
+                membrane(r, t, 5.0 + bx * 0.01, if hot { BLOOD } else { FLESH }, 0.95);
+                text(&f.bold, name, r.x + 20.0 * k, r.y + 31.0 * k, 24.0 * k, BONE);
+                if hot {
+                    let mut yy = by + 74.0 * k;
+                    wrap(&f.semi, what, body.x + 20.0 * k, &mut yy, body.w * 0.9, 19.0 * k, with_a(BONE, 0.8));
+                }
+                if hot && click {
+                    self.runs += 1;
+                    self.session = Some(Session { exp: Experiment::new(kind, p.souls as u64 * 31 + self.runs), subject: sub.clone(), paid: false, over_t: 0.0 });
+                    self.handler.react("lab", p.corruption, 30.0, 0.7);
+                }
+                bx += w + 24.0 * k;
+            }
+            return;
+        };
+        let e = &mut sess.exp;
+        let hold = is_mouse_button_down(MouseButton::Left);
+        e.step(dt, hold);
+        // The nerves (mapping): where they sit on the body.
+        let nodes = node_spots(slab);
+        if e.kind == ExpKind::Map && e.your_turn() && click {
+            if let Some(i) = nodes.iter().position(|c| c.distance(vec2(mx, my)) < 16.0 * k) {
+                e.touch(i);
+            }
+        }
+        let title = match e.kind {
+            ExpKind::Extract => "EXTRACTION",
+            ExpKind::Map => "MAPPING",
+        };
+        text(&f.bold, title, body.x, body.y + 40.0 * k, 30.0 * k, BONE);
+        let lit = e.lit();
+        let strain = if e.kind == ExpKind::Extract { e.strain } else { 0.0 };
+        let dead = e.outcome.as_ref().map(|o| o.died).unwrap_or(false);
+        draw_subject(&sess.subject, slab, t, k, if e.kind == ExpKind::Map { Some(&nodes) } else { None }, lit, if dead { 1.0 } else { strain });
+        match e.kind {
+            ExpKind::Extract => {
+                // The gauge: a band that wanders, the needle you hold up.
+                let g = Rect::new(body.x + body.w * 0.8, body.y + 70.0 * k, 34.0 * k, body.h * 0.6);
+                draw_rectangle(g.x, g.y, g.w, g.h, Color::new(0.05, 0.03, 0.04, 0.9));
+                let band_y = g.y + g.h * (1.0 - e.band);
+                let bh = g.h * experiment::BAND;
+                draw_rectangle(g.x, band_y - bh * 0.5, g.w, bh, with_a(BILE, if e.inside() { 0.55 } else { 0.3 }));
+                let ny = g.y + g.h * (1.0 - e.needle);
+                draw_rectangle(g.x - 8.0 * k, ny - 2.0 * k, g.w + 16.0 * k, 4.0 * k, BONE);
+                draw_rectangle_lines(g.x, g.y, g.w, g.h, 2.0, with_a(BONE, 0.5));
+                let bars = Rect::new(body.x + 20.0 * k, body.y + body.h * 0.7, body.w * 0.6, 14.0 * k);
+                text(&f.medium, "SOUL DRAWN", bars.x, bars.y - 6.0 * k, 16.0 * k, BILE);
+                sinew(bars, e.drawn, BILE, t, 2.0, 5);
+                let b2 = Rect::new(bars.x, bars.y + 44.0 * k, bars.w, bars.h);
+                text(&f.medium, "STRAIN", b2.x, b2.y - 6.0 * k, 16.0 * k, BLOOD);
+                sinew(b2, e.strain, BLOOD, t, 4.0, 5);
+                if e.inside() && e.outcome.is_none() {
+                    // The soul, coming out as a thread toward the gauge.
+                    let from = vec2(slab.x + slab.w * 0.36, slab.y + slab.h * 0.1);
+                    for i in 0..10 {
+                        let f2 = ((t * 1.4 + i as f32 * 0.1) % 1.0) * e.drawn.max(0.2);
+                        let at = from.lerp(vec2(g.x, ny), f2) + vec2(0.0, (t * 5.0 + i as f32).sin() * 6.0 * k);
+                        draw_circle(at.x, at.y, 2.5 * k, with_a(BILE, 0.8 * (1.0 - f2)));
+                    }
+                }
+                if e.outcome.is_none() {
+                    text(&f.semi, "HOLD LMB: DRAW", g.x - 70.0 * k, g.y + g.h + 34.0 * k, 18.0 * k, with_a(BONE, 0.75));
+                }
+            }
+            ExpKind::Map => {
+                let msg = if e.outcome.is_some() {
+                    String::new()
+                } else if e.your_turn() {
+                    format!("YOUR TURN: TOUCH THEM IN ORDER  {}/{}", e.got.unwrap_or(0), experiment::SEQ)
+                } else {
+                    "WATCH".to_string()
+                };
+                text(&f.semi, &msg, body.x + 20.0 * k, body.y + body.h * 0.72, 21.0 * k, BILE);
+            }
+        }
+        // The end: what it paid.
+        if let Some(o) = e.outcome.clone() {
+            sess.over_t += dt;
+            if !sess.paid {
+                sess.paid = true;
+                p.souls += o.souls;
+                if !p.subjects.is_empty() {
+                    p.subjects.remove(0);
+                }
+                self.handler.react(if o.died { "lab_died" } else { "lab_done" }, p.corruption, 0.0, 1.0);
+            }
+            let head = if o.died { "THE SUBJECT DIED ON THE SLAB" } else { "DONE" };
+            let y = body.y + body.h * 0.82;
+            decode(&f.bold, head, body.x + 20.0 * k, y, 26.0 * k, if o.died { BLOOD } else { BILE }, sess.over_t);
+            text(&f.bold, &format!("+{} SOULS", o.souls), body.x + 20.0 * k, y + 34.0 * k, 24.0 * k, BONE);
+            if sess.over_t > 0.8 {
+                text(&f.medium, "CLICK TO CONTINUE", body.x + body.w * 0.6, y + 34.0 * k, 16.0 * k, with_a(BONE, 0.5 + 0.3 * (t * 3.0).sin()));
+                if click {
+                    self.session = None;
+                }
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -409,6 +555,52 @@ fn backdrop(sw: f32, sh: f32, k: f32, t: f32, p: &Profile) {
         for b in 0..3 {
             let by = r.y + r.h - ((t * 20.0 + b as f32 * 30.0 + i as f32 * 11.0) % r.h);
             draw_circle(r.x + r.w * (0.3 + 0.2 * b as f32), by, 1.5, Color::new(0.6, 1.0, 0.9, 0.5));
+        }
+    }
+}
+
+/// Where the nerves are on a subject lying on `slab` (head to the left).
+fn node_spots(slab: Rect) -> Vec<Vec2> {
+    let at = |fx: f32, fy: f32| vec2(slab.x + slab.w * fx, slab.y + slab.h * fy);
+    vec![at(0.1, 0.0), at(0.2, 0.05), at(0.32, -0.05), at(0.42, 0.05), at(0.55, -0.02), at(0.72, 0.05), at(0.88, 0.0)]
+}
+
+/// A subject on the slab, lying face up, head to the left: in their own
+/// clothes, greying with strain; the nerves as rings when mapping.
+fn draw_subject(s: &Subject, slab: Rect, t: f32, k: f32, nodes: Option<&Vec<Vec2>>, lit: Option<usize>, strain: f32) {
+    let c = |rgb: [u8; 3]| {
+        let g = (rgb[0] as f32 + rgb[1] as f32 + rgb[2] as f32) / 765.0;
+        let m = |v: u8| (v as f32 / 255.0) * (1.0 - strain * 0.6) + g * strain * 0.6;
+        Color::new(m(rgb[0]), m(rgb[1]), m(rgb[2]), 1.0)
+    };
+    // The slab and its light.
+    draw_rectangle(slab.x - 10.0 * k, slab.y + slab.h * 0.45, slab.w + 20.0 * k, slab.h * 0.5, Color::new(0.2, 0.22, 0.24, 1.0));
+    draw_rectangle(slab.x + slab.w * 0.3, slab.y + slab.h * 0.95, slab.w * 0.4, slab.h * 1.6, Color::new(0.12, 0.12, 0.14, 1.0));
+    // The scanning light from above.
+    let sx = slab.x + slab.w * (0.5 + 0.45 * (t * 0.7).sin());
+    draw_triangle(vec2(sx, slab.y - 160.0 * k), vec2(sx - 30.0 * k, slab.y + slab.h * 0.45), vec2(sx + 30.0 * k, slab.y + slab.h * 0.45), Color::new(0.4, 1.0, 0.85, 0.08));
+    // Twitching with strain.
+    let tw = if strain > 0.3 { (t * 40.0).sin() * strain * 2.0 * k } else { 0.0 };
+    let y = slab.y + slab.h * 0.2 + tw;
+    let hh = slab.h * 0.5;
+    // Legs, torso, arm, head.
+    draw_rectangle(slab.x + slab.w * 0.48, y + hh * 0.1, slab.w * 0.48, hh * 0.7, c(s.legs));
+    draw_rectangle(slab.x + slab.w * 0.16, y - hh * 0.05, slab.w * 0.34, hh * 0.95, c(s.top));
+    draw_rectangle(slab.x + slab.w * 0.2, y + hh * 0.55, slab.w * 0.3, hh * 0.28, c(s.skin));
+    draw_circle(slab.x + slab.w * 0.09, y + hh * 0.35, hh * 0.55, c(s.skin));
+    if !s.bald {
+        draw_circle(slab.x + slab.w * 0.06, y + hh * 0.3, hh * 0.5, c(s.hair));
+    }
+    // Restraints.
+    for fx in [0.3, 0.62, 0.86] {
+        draw_rectangle(slab.x + slab.w * fx, y - hh * 0.15, 6.0 * k, hh * 1.2, Color::new(0.15, 0.1, 0.12, 1.0));
+    }
+    if let Some(ns) = nodes {
+        for (i, n) in ns.iter().enumerate() {
+            let on = lit == Some(i);
+            let r = if on { 14.0 } else { 9.0 } * k;
+            draw_circle(n.x, n.y, r, with_a(BILE, if on { 0.85 } else { 0.12 }));
+            draw_circle_lines(n.x, n.y, r, 2.0, with_a(BILE, if on { 1.0 } else { 0.6 }));
         }
     }
 }

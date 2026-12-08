@@ -73,6 +73,7 @@ impl Play {
         p.hour = Some(self.g.sky.hour);
         p.harvested += self.g.harvested;
         p.specimens += self.g.specimens;
+        p.subjects.append(&mut self.g.subjects);
         self.g.harvested = 0;
         self.g.specimens = 0;
         self.to_profile(p);
@@ -146,6 +147,18 @@ pub async fn run() {
             "ship" => Scene::Ship,
             "ship_tree" => {
                 ship.show_tree();
+                Scene::Ship
+            }
+            n if n.starts_with("ship_lab") => {
+                // The lab with three subjects; ship_lab_extract / ship_lab_map: one under way.
+                for (skin, top, legs) in [([200, 150, 120], [180, 40, 50], [40, 50, 80]), ([120, 80, 60], [60, 120, 90], [30, 30, 34]), ([230, 190, 160], [220, 200, 80], [70, 60, 50])] {
+                    profile.subjects.push(crate::sim::profile::Subject { skin, hair: [50, 34, 24], top, legs, bald: false });
+                }
+                ship.show_lab(match n {
+                    "ship_lab_extract" => Some(crate::sim::experiment::Kind::Extract),
+                    "ship_lab_map" => Some(crate::sim::experiment::Kind::Map),
+                    _ => None,
+                }, &profile);
                 Scene::Ship
             }
             "debrief" => {

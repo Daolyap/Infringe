@@ -49,6 +49,19 @@ pub struct Profile {
     pub hour: Option<f32>,
     /// Lost peers' memories recovered (data/memories.json ids).
     pub memories: Vec<String>,
+    /// The living the beam took, waiting in the lab.
+    pub subjects: Vec<Subject>,
+}
+
+/// Someone in the lab: how they looked (the lab draws them on the slab).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Subject {
+    pub skin: [u8; 3],
+    pub hair: [u8; 3],
+    pub top: [u8; 3],
+    pub legs: [u8; 3],
+    pub bald: bool,
 }
 
 pub fn path() -> std::path::PathBuf {

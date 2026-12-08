@@ -519,6 +519,8 @@ impl Game {
                             *g = true;
                         }
                         if was_alive {
+                            let l = &p.look;
+                            self.subjects.push(super::profile::Subject { skin: l.skin, hair: l.hair, top: l.top, legs: l.legs, bald: l.bald });
                             self.souls += 1 + self.mods.harvest_extra;
                             self.harvested += 1;
                             self.wanted.harvested();
@@ -1412,6 +1414,7 @@ mod tests {
         hold(&mut g, 3, id, 500);
         assert!(g.people.get(id).map(|p| !p.alive).unwrap_or(true), "taken");
         assert_eq!(g.souls, 1);
+        assert_eq!(g.subjects.len(), 1, "a subject for the lab");
     }
 
     #[test]
