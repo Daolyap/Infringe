@@ -347,7 +347,22 @@ impl World {
         if self.try_move(x, y, x + d, y + 1) {
             return;
         }
-        self.try_move(x, y, x - d, y + 1);
+        if self.try_move(x, y, x - d, y + 1) {
+            return;
+        }
+        // Wet gore slumps: flesh oozes sideways off the top of a heap, so a
+        // burst leaves a low, spread mess rather than a cone.
+        if matches!(mat, Mat::Flesh | Mat::Bone) {
+            let on_heap = !matches!(self.get(x, y + 1).kind(), Kind::Solid);
+            let free = |w: &World, dx: i32| matches!(w.get(x + dx, y).kind(), Kind::Empty | Kind::Gas) && !matches!(w.get(x + dx, y + 1).kind(), Kind::Empty | Kind::Gas);
+            if on_heap && (free(self, d) || free(self, -d)) {
+                let dd = if free(self, d) { d } else { -d };
+                if !self.rng.chance(0.5) || !self.try_move(x, y, x + dd, y) {
+                    // Not this tick: stay awake so the heap keeps settling.
+                    self.keep_awake(x, y);
+                }
+            }
+        }
     }
 
     fn liquid(&mut self, x: i32, y: i32, mat: Mat) {
@@ -400,28 +415,41 @@ impl World {
         }
         // Spread sideways: displace air and gases cleanly so blood settles into flat pools rather than mounds.
         let reach = match mat {
-            Mat::Blood => 3,
-            Mat::Bile => 2,
-            _ => 5,
+            Mat::Blood => 24,
+            Mat::Bile => 8,
+            _ => 32,
         };
-        let mut cx = x;
-        for _ in 0..reach {
-            if !self.inside(cx + d, y) {
-                break;
+        // Look both ways along the surface for the lowest place it can reach
+        // and drop straight there: heaps run out flat in a few seconds
+        // instead of creeping a cell at a time.
+        let open = |w: &World, x: i32, y: i32| w.inside(x, y) && matches!(w.get(x, y).kind(), Kind::Empty | Kind::Gas);
+        let scan = |w: &World, dir: i32| -> Option<(i32, i32, i32)> {
+            let mut best: Option<(i32, i32, i32)> = None;
+            let mut cx = x;
+            for k in 1..=reach {
+                if !open(w, cx + dir, y) {
+                    break;
+                }
+                cx += dir;
+                let mut ly = y;
+                while ly - y < 24 && open(w, cx, ly + 1) {
+                    ly += 1;
+                }
+                let gain = ly - y;
+                if gain > 0 && best.map(|b| gain > b.2).unwrap_or(true) {
+                    best = Some((cx, ly, gain));
+                }
+                let _ = k;
             }
-            let next_m = self.get(cx + d, y);
-            if !(next_m == Mat::Air || next_m.kind() == Kind::Gas) {
-                break;
-            }
-            cx += d;
-            let under = self.get(cx, y + 1);
-            if under == Mat::Air || under.kind() == Kind::Gas {
-                break;
-            }
-        }
-        if cx != x {
+            best
+        };
+        let pick = match (scan(self, d), scan(self, -d)) {
+            (Some(p), Some(q)) => Some(if q.2 > p.2 { q } else { p }),
+            (p, q) => p.or(q),
+        };
+        if let Some((tx, ty, _)) = pick {
             let i = self.idx(x as usize, y as usize);
-            let j = self.idx(cx as usize, y as usize);
+            let j = self.idx(tx as usize, ty as usize);
             if self.flags[j] & F_BODY == 0 {
                 self.swap(i, j);
             }
@@ -435,7 +463,9 @@ impl World {
         if below.kind() == Kind::Liquid || below == Mat::Air {
             return false;
         }
-        if !self.rng.chance(0.004) {
+        // Into gore and grit it soaks fast; into stone and tarmac slowly.
+        let k = if below.kind() == Kind::Powder { 0.05 } else { 0.004 };
+        if !self.rng.chance(k) {
             // Still wake so the slow soak keeps going.
             self.keep_awake(x, y);
             return false;
@@ -1043,6 +1073,61 @@ mod tests {
         }
         assert!(cols >= 3, "piled out ({cols} columns)");
         assert_eq!(w.get(64, 10), Mat::Air);
+    }
+
+    #[test]
+    fn a_heap_of_gore_slumps_into_a_low_wet_pool() {
+        let mut w = World::new(256, 128, 1);
+        for x in 0..256 {
+            for y in 120..128 {
+                w.set(x, y, Mat::Concrete);
+            }
+        }
+        // A burst's worth dumped in one spot: blood, flesh, bone.
+        for k in 0..600 {
+            let m = match k % 10 {
+                0 => Mat::Bone,
+                1..=5 => Mat::Blood,
+                _ => Mat::Flesh,
+            };
+            let (x, y) = (120 + (k % 16) as i32, 119 - (k / 16) as i32);
+            w.set(x, y, m);
+        }
+        for _ in 0..1500 {
+            w.step();
+        }
+        let tallest = (0..256).map(|x| (0..120).filter(|&y| w.get(x, y) != Mat::Air).count()).max().unwrap();
+        assert!(tallest <= 6, "a low heap, not a mound ({tallest} cells tall)");
+        let wide = (0..256).filter(|&x| w.get(x, 119) != Mat::Air).count();
+        assert!(wide >= 60, "spread out ({wide} cells wide)");
+        // Blood in the gore soaks it dark rather than sitting on top.
+        let stained = (0..256).flat_map(|x| (100..120).map(move |y| (x, y))).filter(|&(x, y)| w.get(x, y) == Mat::Flesh && w.stain[w.idx(x as usize, y as usize)] > 60).count();
+        assert!(stained > 20, "wet flesh ({stained})");
+    }
+
+    #[test]
+    fn a_slope_of_blood_levels_quickly() {
+        let mut w = World::new(256, 128, 1);
+        for x in 0..256 {
+            for y in 120..128 {
+                w.set(x, y, Mat::Concrete);
+            }
+        }
+        for y in 60..120 {
+            w.set(200, y, Mat::Concrete);
+        }
+        // A wedge leaning on a wall: 30 high at the wall, falling away left.
+        for x in 170..200 {
+            for y in (120 - (x - 169))..120 {
+                w.set(x, y, Mat::Blood);
+            }
+        }
+        let n0 = w.count(Mat::Blood);
+        for _ in 0..300 {
+            w.step();
+        }
+        let tallest = (0..200).map(|x| (0..120).filter(|&y| w.get(x, y) == Mat::Blood).count()).max().unwrap();
+        assert!(tallest <= 4, "levelled in 5 s ({tallest} tall, {} of {n0} left)", w.count(Mat::Blood));
     }
 
     #[test]

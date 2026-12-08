@@ -304,6 +304,22 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32, seed: u64) {
             println!("  {:?} x {:.0} y {:.0} goal {:?} aim {:?} state {:?} alive {} flee {:.1} morale {:.2} clear {} you {:?}", p.role, p.x, p.y, p.goal_x, p.aim_at, p.state, p.alive, p.fleeing, p.morale, crate::sim::response::line_clear(&s.g.world, (h.x, h.y), you), you);
         }
     }
+    if std::env::var("PROBE").is_ok() {
+        let w = &s.g.world;
+        let g = s.g.street.ground as i32;
+        let mut best = (0, 0);
+        for x in 0..w.w as i32 {
+            let h = (1..80).take_while(|k| w.get(x, g - k) == crate::sim::material::Mat::Blood).count();
+            if h > best.1 { best = (x, h); }
+        }
+        let (x, _) = best;
+        println!("probe col {x} blood {} total blood {} flesh {} bleeders {}", best.1, w.count(crate::sim::material::Mat::Blood), w.count(crate::sim::material::Mat::Flesh), s.g.people.list.iter().map(|p| p.bleeders.len()).sum::<usize>());
+        for k in (0..40).rev() {
+            let y = g - k;
+            let i = w.idx(x as usize, y as usize);
+            println!("  y-{k}: {:?} flags {:b} | left {:?} right {:?}", w.get(x, y), w.flags[i], w.get(x - 1, y), w.get(x + 1, y));
+        }
+    }
     println!("people {} alive {} kills {}, pieces {} ({} cells)", s.g.people.list.len(), s.g.people.alive_count(), s.g.kills, s.g.bodies.pieces.len(), s.g.bodies.cells_in_flight());
 }
 

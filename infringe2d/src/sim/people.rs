@@ -559,6 +559,9 @@ pub enum Happened {
     Knocked { id: u32 },
 }
 
+/// Litres per cell of blood: a body (5 L) holds 500 cells' worth.
+pub const DROP_L: f32 = 0.02;
+
 pub struct People {
     pub list: Vec<Person>,
     pub rng: Rng,
@@ -1043,6 +1046,11 @@ impl People {
         if p.bleeders.is_empty() {
             return;
         }
+        if p.blood <= 0.0 {
+            // Empty: nothing left to lose.
+            p.bleeders.clear();
+            return;
+        }
         let mut lost = 0.0;
         for b in p.bleeders.iter_mut() {
             let drops = b.rate * DT;
@@ -1063,7 +1071,7 @@ impl People {
             b.rate *= if p.alive { 0.995 } else { 0.985 };
         }
         p.bleeders.retain(|b| b.rate > 1.0);
-        p.blood -= lost * 0.004;
+        p.blood -= lost * DROP_L;
         if p.alive && p.blood < 2.0 {
             p.kill();
         }
@@ -1296,8 +1304,10 @@ impl People {
             }
             _ => {}
         }
-        // A mist hangs.
-        w.blood_spray(mx, my, push.0 * 0.5, push.1 * 0.5 - 50.0, 260, 260.0);
+        // A mist hangs (what a burst throws comes out of the body's own supply).
+        let mist = ((p.blood / DROP_L) as usize).min(110);
+        w.blood_spray(mx, my, push.0 * 0.5, push.1 * 0.5 - 50.0, mist, 260.0);
+        p.blood -= (mist + n * 6 / 10) as f32 * DROP_L;
         // Torn ends bleed.
         for end in [a, b] {
             p.bleeders.push(Bleeder { pt: end, rate: 70.0, dir: (rng.range(-0.5, 0.5), -1.0) });
