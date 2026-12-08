@@ -48,6 +48,8 @@ pub struct Vehicle {
     pub arrived: bool,
     pub hp: f32,
     pub parked_t: f32,
+    /// Until the horn can sound again.
+    pub horn_t: f32,
     pub flat_tires: u8,
     pub paint: Mat,
 }
@@ -333,11 +335,16 @@ pub struct Vehicles {
     next_id: u32,
     /// Cars of ordinary traffic to keep about.
     pub traffic: usize,
+    /// Where people stand in the road this tick (game fills it): drivers
+    /// brake for them as they do for you.
+    pub in_road: Vec<f32>,
+    /// Horns this tick (x, y).
+    pub honks: Vec<(f32, f32)>,
 }
 
 impl Vehicles {
     pub fn new(seed: u64) -> Vehicles {
-        Vehicles { cars: Vec::new(), wrecks: Vec::new(), heli: None, rng: Rng::new(seed ^ 0xCA25), next_id: 1, traffic: 3 }
+        Vehicles { cars: Vec::new(), wrecks: Vec::new(), heli: None, rng: Rng::new(seed ^ 0xCA25), next_id: 1, traffic: 3, in_road: Vec::new(), honks: Vec::new() }
     }
 
     pub fn spawn(&mut self, kind: VKind, x: f32, y: f32, dir: f32) -> u32 {
@@ -378,6 +385,7 @@ impl Vehicles {
             arrived: false,
             hp: 1600.0,
             parked_t: 0.0,
+            horn_t: 0.0,
             flat_tires: 0,
             paint,
         });
@@ -420,7 +428,21 @@ impl Vehicles {
                     gap = gap.min(d);
                 }
             }
+            // Someone in the road ahead: brake, and lean on the horn.
+            let mut person = f32::MAX;
+            for &qx in &self.in_road {
+                let d = (qx - x) * dir - half;
+                if d > -6.0 {
+                    person = person.min(d);
+                }
+            }
+            gap = gap.min(person);
             let c = &mut self.cars[i];
+            c.horn_t = (c.horn_t - DT).max(0.0);
+            if person < 170.0 && c.horn_t <= 0.0 && c.goal.is_none() {
+                c.horn_t = 1.6;
+                self.honks.push((c.x + c.dir * half, c.y - c.height * 0.5));
+            }
             let mut want = c.cruise;
             if gap < 60.0 {
                 want = 0.0;
@@ -498,6 +520,23 @@ mod tests {
             assert!(cells.iter().any(|c| c.mat == Mat::Glass), "{k:?} glass");
             assert!(cells.iter().all(|c| (c.dx as f32).abs() <= len && -(c.dy as f32) <= h + 2.0 && c.dy <= 1));
         }
+    }
+
+    #[test]
+    fn drivers_brake_and_honk_for_someone_in_the_road() {
+        let mut v = Vehicles::new(1);
+        v.traffic = 0;
+        let id = v.spawn(VKind::Saloon, 100.0, 600.0, 1.0);
+        let mut honked = false;
+        for _ in 0..240 {
+            v.in_road = vec![500.0];
+            v.step((1000.0, 100.0), 600.0, 3000.0);
+            honked |= !v.honks.is_empty();
+            v.honks.clear();
+        }
+        let c = v.cars.iter().find(|c| c.id == id).unwrap();
+        assert!(c.x + c.len * 0.5 < 500.0, "stopped short (x {})", c.x);
+        assert!(honked, "and leaned on the horn");
     }
 
     #[test]

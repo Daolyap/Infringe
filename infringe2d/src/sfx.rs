@@ -77,6 +77,27 @@ fn rain_wav() -> Vec<u8> {
             }
         }
     }
+    wav(&s, rate)
+}
+
+/// A car horn made in code: two detuned reedy tones, a quick swell and fall.
+fn horn_wav() -> Vec<u8> {
+    let rate = 22050u32;
+    let n = (rate as f32 * 0.42) as usize;
+    let s: Vec<f32> = (0..n)
+        .map(|i| {
+            let t = i as f32 / rate as f32;
+            let env = (t / 0.02).min(1.0) * ((0.42 - t) / 0.08).clamp(0.0, 1.0);
+            let tone = |f: f32| ((t * f * std::f32::consts::TAU).sin() * 3.0).tanh();
+            (tone(415.0) + tone(523.0) * 0.8) * 0.33 * env
+        })
+        .collect();
+    wav(&s, rate)
+}
+
+/// 16-bit mono WAV bytes.
+fn wav(s: &[f32], rate: u32) -> Vec<u8> {
+    let n = s.len();
     let mut out = Vec::with_capacity(44 + n * 2);
     let data = (n * 2) as u32;
     out.extend_from_slice(b"RIFF");
@@ -91,7 +112,7 @@ fn rain_wav() -> Vec<u8> {
     out.extend_from_slice(&16u16.to_le_bytes());
     out.extend_from_slice(b"data");
     out.extend_from_slice(&data.to_le_bytes());
-    for v in s {
+    for &v in s {
         out.extend_from_slice(&((v.clamp(-1.0, 1.0) * 20000.0) as i16).to_le_bytes());
     }
     out
@@ -115,6 +136,9 @@ impl Sfx {
         let wind = one(&bank, "amb_wind")?;
         let siren = one(&bank, "siren")?;
         let rain = load_sound_from_bytes(&rain_wav()).await.ok()?;
+        if let Ok(h) = load_sound_from_bytes(&horn_wav()).await {
+            bank.insert("horn", vec![h]);
+        }
         Some(Sfx {
             bank,
             last: HashMap::new(),
@@ -193,6 +217,7 @@ impl Sfx {
                     self.play("bone_break", k * 0.8, 90.0);
                 }
                 Cue::Finisher => self.play("rumble", 0.7, 1500.0),
+                Cue::Horn { x, y } => self.play("horn", at(x, y) * 0.6, 400.0),
                 Cue::Shot { x, y, rifle } => self.play(if rifle { "rifle_shot" } else { "police_shot" }, at(x, y), 20.0),
                 Cue::CarHit { x, y } => self.play("car_hit", at(x, y), 80.0),
                 Cue::Explosion { x, y } => {

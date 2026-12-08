@@ -126,6 +126,8 @@ pub enum Cue {
     Slam { x: f32, y: f32, speed: f32 },
     /// The last enemy fell (slow motion).
     Finisher,
+    /// A driver leaned on the horn.
+    Horn { x: f32, y: f32 },
 }
 
 pub const HAND_REACH: f32 = 26.0;
@@ -1009,5 +1011,42 @@ mod tests {
             g.step(&Input::default());
         }
         assert_eq!(g.slow_k(), 1.0, "and comes back");
+    }
+
+    #[test]
+    fn traffic_passes_walkers_and_stops_for_those_in_the_road() {
+        let mut g = Game::new(5, 2400, 800);
+        g.people.list.clear();
+        g.vehicles.cars.clear();
+        g.vehicles.traffic = 0;
+        g.events.enabled = false;
+        g.clear_lot(0, 2400);
+        let (x, y) = g.street.start;
+        g.player = Player::new(x, y - 300.0);
+        g.player.flying = true;
+        let ground = g.street.ground as f32;
+        let walker = g.people.spawn(x + 400.0, ground - 0.01);
+        let runner = g.people.spawn(x + 900.0, ground - 0.01);
+        g.vehicles.spawn(super::super::vehicles::VKind::Saloon, x + 100.0, ground, 1.0);
+        let mut horn = false;
+        for _ in 0..900 {
+            if let Some(p) = g.people.list.iter_mut().find(|p| p.id == walker) {
+                p.walk_speed = 0.0;
+            }
+            if let Some(p) = g.people.list.iter_mut().find(|p| p.id == runner) {
+                p.walk_speed = 0.0;
+                p.fleeing = 5.0;
+                p.flee_from = p.x - 10.0;
+                p.x = x + 900.0;
+            }
+            g.player.vy = 0.0;
+            g.player.y = y - 300.0;
+            g.step(&Input::default());
+            horn |= g.cues.iter().any(|c| matches!(c, Cue::Horn { .. }));
+        }
+        assert!(g.people.get(walker).map(|p| p.alive && p.state == super::super::people::State::Up).unwrap_or(false), "the walker on the pavement is passed");
+        assert!(g.people.get(runner).map(|p| p.alive).unwrap_or(false), "the one in the road is braked for");
+        assert!(horn, "with the horn");
+        assert_eq!(g.kills, 0);
     }
 }

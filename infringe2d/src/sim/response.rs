@@ -370,7 +370,13 @@ impl Game {
 
     fn traffic(&mut self) {
         let ground = self.street.ground as f32;
+        // Calm walkers keep to the pavement (cars pass them); the panicking,
+        // the fighting and the cowering are out in the road.
+        self.vehicles.in_road = self.people.list.iter().filter(|p| p.state == State::Up && !p.held && (p.y - ground).abs() < 50.0 && in_the_road(p)).map(|p| p.x).collect();
         let arrived = self.vehicles.step((self.player.x, self.player.y), ground, self.street.land_end as f32);
+        for (x, y) in std::mem::take(&mut self.vehicles.honks) {
+            self.cues.push(Cue::Horn { x, y });
+        }
         // The response gets out.
         for (vid, x) in arrived {
             let Some(c) = self.vehicles.cars.iter().find(|c| c.id == vid) else { continue };
@@ -411,6 +417,9 @@ impl Game {
                 }
                 let (px, py) = p.centre();
                 if (py - ground).abs() >= 50.0 {
+                    continue;
+                }
+                if !in_the_road(p) {
                     continue;
                 }
                 let ahead = (px - front) * c.dir;
@@ -806,4 +815,9 @@ mod tests {
         assert!(glass_after < glass_before, "windscreen shattered ({glass_before} -> {glass_after})");
         assert!(c.flat_tires >= 1 && c.cruise < cruise_before * 0.6, "tyre blown and slowed");
     }
+}
+
+/// Out in the road rather than on the pavement: running, fighting, cowering.
+fn in_the_road(p: &super::people::Person) -> bool {
+    p.fleeing > 0.0 || p.role.fights() || p.foe.is_some() || p.act == super::people::Act::Cower
 }
