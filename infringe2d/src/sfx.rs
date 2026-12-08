@@ -95,6 +95,34 @@ fn horn_wav() -> Vec<u8> {
     wav(&s, rate)
 }
 
+/// A British two-tone ("nee-naw") siren loop, synthesised: a reedy horn
+/// tone (odd harmonics, soft-clipped) gliding between two notes, through a
+/// little speaker-cone low-pass. Whole cycles, so it loops without a click.
+fn siren_wav() -> Vec<u8> {
+    let rate = 22050u32;
+    let (hi, lo, half) = (590.0f32, 440.0f32, 0.55f32);
+    let len = half * 2.0 * 4.0;
+    let n = (rate as f32 * len) as usize;
+    let mut phase = 0.0f32;
+    let mut lp = 0.0f32;
+    let s: Vec<f32> = (0..n)
+        .map(|i| {
+            let t = i as f32 / rate as f32;
+            let k = (t % (half * 2.0)) / half;
+            // A short glide at each change of note.
+            let g = |x: f32| (x / 0.05).clamp(0.0, 1.0);
+            let f = if k < 1.0 { lo + (hi - lo) * g(k * half) } else { hi + (lo - hi) * g((k - 1.0) * half) };
+            phase = (phase + f / rate as f32).fract();
+            let a = phase * std::f32::consts::TAU;
+            let raw = a.sin() + (3.0 * a).sin() / 3.0 + (5.0 * a).sin() / 5.0 + (7.0 * a).sin() / 9.0;
+            let y = (raw * 1.6).tanh();
+            lp += (y - lp) * 0.35;
+            lp * 0.4
+        })
+        .collect();
+    wav(&s, rate)
+}
+
 /// 16-bit mono WAV bytes.
 fn wav(s: &[f32], rate: u32) -> Vec<u8> {
     let n = s.len();
@@ -134,7 +162,7 @@ impl Sfx {
         let one = |bank: &HashMap<&str, Vec<Sound>>, ev: &str| bank.get(ev).and_then(|v| v.first().cloned());
         let traffic = one(&bank, "amb_traffic")?;
         let wind = one(&bank, "amb_wind")?;
-        let siren = one(&bank, "siren")?;
+        let siren = load_sound_from_bytes(&siren_wav()).await.ok()?;
         let rain = load_sound_from_bytes(&rain_wav()).await.ok()?;
         if let Ok(h) = load_sound_from_bytes(&horn_wav()).await {
             bank.insert("horn", vec![h]);
