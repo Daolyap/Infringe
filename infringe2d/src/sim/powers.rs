@@ -210,7 +210,9 @@ impl Game {
         }
         // Time bend: T toggles while there's charge.
         let pw = &mut self.powers;
-        if inp.bend && !pw.last_bend {
+        if inp.bend && !pw.last_bend && !self.bend_open {
+            self.wanted.notes.push("TIME BEND IS SEALED".into());
+        } else if inp.bend && !pw.last_bend {
             if pw.bend {
                 pw.bend = false;
             } else if pw.bend_charge > 0.25 {
@@ -237,7 +239,7 @@ impl Game {
         // Charge: fills while firing, cools otherwise; full locks.
         let firing = primary && !pw.locked && power != Power::Strength;
         if firing {
-            pw.heat = (pw.heat + rate * DT).min(1.0);
+            pw.heat = (pw.heat + rate * self.mods.drain * DT).min(1.0);
         } else {
             pw.heat = (pw.heat - COOL * DT).max(0.0);
         }
@@ -276,7 +278,7 @@ impl Game {
     pub(crate) fn bend_step(&mut self) {
         let pw = &mut self.powers;
         if pw.bend {
-            pw.bend_charge -= 0.12 * DT * BEND_K as f32;
+            pw.bend_charge -= 0.12 * DT * BEND_K as f32 * self.mods.bend;
             if pw.bend_charge <= 0.0 {
                 pw.bend_charge = 0.0;
                 pw.bend = false;
@@ -319,7 +321,7 @@ impl Game {
             for p in self.people.list.iter_mut() {
                 let (x, y) = p.centre();
                 let d = ((x - cur.0).powi(2) + (y - cur.1).powi(2)).sqrt();
-                if d < 46.0 && !p.held {
+                if d < 46.0 * self.mods.tk && !p.held {
                     p.go_limp();
                     p.held = true;
                     p.blamed = true;
@@ -419,7 +421,8 @@ impl Game {
         // Let go: fling along the cursor's swing.
         let v = self.powers.cursor_v;
         let sp = (v.0 * v.0 + v.1 * v.1).sqrt();
-        let k = if sp > 1400.0 { 1400.0 / sp } else { 1.0 } * 1.3;
+        let cap = 1400.0 * self.mods.tk;
+        let k = if sp > cap { cap / sp } else { 1.0 } * 1.3;
         let v = (v.0 * k, v.1 * k);
         let flung = sp > 200.0;
         for (l, _) in std::mem::take(&mut self.powers.tk) {
@@ -516,8 +519,17 @@ impl Game {
                             *g = true;
                         }
                         if was_alive {
-                            self.souls += 1;
+                            self.souls += 1 + self.mods.harvest_extra;
+                            self.harvested += 1;
                             self.wanted.harvested();
+                        }
+                        self.specimens += 1;
+                        let marked = self.assignment.as_ref().map(|a| a.marked.contains(&id)).unwrap_or(false);
+                        if let Some(a) = self.assignment.as_mut() {
+                            a.act("abduct");
+                            if marked && was_alive {
+                                a.act("specimen");
+                            }
                         }
                         self.cues.push(Cue::Harvest { x: nx, y: ny });
                         for k in 0..20 {
@@ -945,7 +957,7 @@ impl Game {
         }
         let Some((i, _)) = best else { return false };
         let p = &mut self.people.list[i];
-        p.thrall = 25.0;
+        p.thrall = 25.0 * self.mods.thrall;
         p.fleeing = 0.0;
         p.calling = false;
         if p.walk_speed < 40.0 {
@@ -1042,7 +1054,7 @@ impl Game {
         for p in self.people.list.iter_mut() {
             let (cx, cy) = p.centre();
             if in_cone(o, dir, len, half, cx, cy) {
-                p.rad += 0.7 * DT;
+                p.rad += 0.7 * DT * self.mods.dose;
                 p.blamed = true;
             }
         }
@@ -1069,7 +1081,7 @@ impl Game {
             let (cx, cy) = p.centre();
             if in_cone(o, dir, len, half, cx, cy) {
                 p.blamed = true;
-                p.poison += 0.5 * DT;
+                p.poison += 0.5 * DT * self.mods.dose;
             }
         }
     }

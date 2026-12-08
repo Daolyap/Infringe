@@ -339,7 +339,7 @@ impl Game {
                 let dir = c.dir;
                 if c.you_on_top {
                     if let Some(r) = self.rival.as_mut() {
-                        r.pool -= 46.0;
+                        r.pool -= 46.0 * self.mods.slam;
                         r.mode = Mode::Stagger;
                         r.t = 0.0;
                         r.body.x = x + dir * 4.0;

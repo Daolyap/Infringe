@@ -1,0 +1,39 @@
+{
+	"_doc": "Put down the rival: a rival super (Rival) is sent at you; kill it. Its body can be absorbed after (RivalDirector).",
+	"title": "Put It Down",
+	"order": 8,
+	"locked_until": "first_harvest",
+	"brief": "A rival with powers of its own. Kill it. Take what it has.",
+	"briefing": [
+		"Something else down there has power. Not ours.",
+		"It will come for you once you are in the street. Let it.",
+		"Kill it, then stand over what is left and take its power. That is how you grow."
+	],
+	"debrief": {
+		"won": [
+			"It is dead. Did you take its power? You should.",
+			"One less of them. One more of you."
+		],
+		"failed": [
+			"It put you down. Rise, and do better."
+		]
+	},
+	"kind": "rival",
+	"time_s": 300,
+	"targets_min": 1,
+	"targets_max": 1,
+	"points": {
+		"rival_defeated": 4000,
+		"innocent_kill": -30,
+		"time_left_s": 10
+	},
+	"ranks": {
+		"S": 6500,
+		"A": 5800,
+		"B": 5000,
+		"C": 4300,
+		"D": 0
+	},
+	"heat_start": 0.0,
+	"essence": 250
+}

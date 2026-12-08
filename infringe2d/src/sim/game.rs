@@ -45,6 +45,19 @@ pub struct Game {
     pub clash: Option<super::clash::Clash>,
     pub(crate) clash_done: bool,
     pub(crate) last_use: bool,
+    /// The skill tree's effect on the numbers; time bend open.
+    pub mods: super::skills::Mods,
+    pub bend_open: bool,
+    /// The directive you came down for, if any.
+    pub assignment: Option<super::assignment::Run>,
+    /// The gang shoots at you (the Takedown directive).
+    pub gang_hostile: bool,
+    /// Tallies this street (for the profile): souls harvested, specimens taken.
+    pub harvested: u32,
+    pub specimens: u32,
+    last_terrified: u32,
+    last_police_vehicles: u32,
+    property_t: f32,
     last_stars: u32,
     last_grab: bool,
     last_punch: bool,
@@ -127,6 +140,15 @@ impl Game {
             clash: None,
             clash_done: false,
             last_use: false,
+            mods: Default::default(),
+            bend_open: true,
+            assignment: None,
+            gang_hostile: false,
+            harvested: 0,
+            specimens: 0,
+            last_terrified: 0,
+            last_police_vehicles: 0,
+            property_t: 0.0,
             last_stars: 0,
             last_grab: false,
             last_punch: false,
@@ -168,6 +190,88 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// Tell the directive something happened.
+    pub fn act(&mut self, a: &str) {
+        if let Some(r) = self.assignment.as_mut() {
+            r.act(a);
+        }
+    }
+
+    /// The skill tree (and absorbed rivals) applied to you and your powers.
+    pub fn apply_skills(&mut self, levels: &std::collections::BTreeMap<String, u32>, sandbox: bool) {
+        let m = super::skills::mods(levels);
+        let (open, bend) = super::skills::open_powers(levels, sandbox);
+        let base = super::player::Tuning::default();
+        let t = &mut self.player.t;
+        t.punch_j = base.punch_j * m.punch;
+        t.haymaker_j = base.haymaker_j * m.punch;
+        t.fly_top = base.fly_top * m.fly;
+        t.boost_top = base.boost_top * m.fly;
+        t.regen = base.regen * m.regen;
+        t.regen_delay = base.regen_delay / m.regen;
+        t.iframe_s = base.iframe_s * m.dodge;
+        t.dodge_cd_s = base.dodge_cd_s / m.dodge;
+        let carrion = self.rivals_beaten.iter().filter(|k| k.as_str() == "carrion").count() as f32;
+        let paragon = self.rivals_beaten.iter().filter(|k| k.as_str() == "paragon").count() as i32;
+        self.player.max_health = 100.0 * m.health + 25.0 * carrion;
+        self.player.health = self.player.health.min(self.player.max_health).max(if self.player.health <= 0.0 { 0.0 } else { 1.0 });
+        self.player.damage_k = 0.8f32.powi(paragon).max(0.4);
+        self.powers.open = open;
+        self.bend_open = bend;
+        self.mods = m;
+    }
+
+    /// Come down for a directive: the clock, the alert, its targets.
+    pub fn start_assignment(&mut self, def: super::assignment::Def) {
+        let seed = self.world.tick ^ self.people.next_id as u64;
+        let mut run = super::assignment::Run::new(def, seed);
+        let heat = run.def.heat_start();
+        if heat > 0 {
+            self.wanted.stars = heat.min(5);
+            self.wanted.last_known = Some(self.player.chest());
+        }
+        let ground = self.street.ground as f32 - 0.01;
+        let mut rng = Rng::new(seed ^ 0xA55);
+        match run.def.kind() {
+            "targets" => {
+                // An armed gang holds the street ahead.
+                let x0 = self.player.x + 300.0;
+                for k in 0..run.target {
+                    let x = (x0 + k as f32 * 46.0 + rng.range(0.0, 20.0)).min(self.world.w as f32 - 40.0);
+                    let id = self.people.spawn(x, ground);
+                    if let Some(p) = self.people.list.iter_mut().find(|p| p.id == id) {
+                        p.dress(super::people::Role::Gang);
+                        p.walk_speed = 0.0;
+                    }
+                    run.marked.push(id);
+                }
+            }
+            "specimen" => {
+                // A civilian far off, marked.
+                let you = self.player.x;
+                let mut best: Option<(u32, f32)> = None;
+                for p in &self.people.list {
+                    let d = (p.x - you).abs();
+                    if p.alive && p.role == super::people::Role::Civilian && (p.y - ground).abs() < 4.0 && d > 300.0 && best.map(|b| d < b.1).unwrap_or(true) {
+                        best = Some((p.id, d));
+                    }
+                }
+                let id = match best {
+                    Some((id, _)) => id,
+                    None => self.people.spawn((you + 400.0).min(self.world.w as f32 - 40.0), ground),
+                };
+                run.marked.push(id);
+            }
+            "rival" => {
+                self.assignment = Some(run);
+                self.spawn_rival(None);
+                return;
+            }
+            _ => {}
+        }
+        self.assignment = Some(run);
     }
 
     pub fn down_age(&self) -> f32 {
@@ -244,7 +348,8 @@ impl Game {
                 if let Some(p) = self.people.list.iter_mut().find(|p| p.id == id) {
                     p.held = false;
                     p.thrown_t = 2.5;
-                    let (vx, vy) = (aim.0 * 950.0 + pvx * 0.6, aim.1 * 950.0 + pvy * 0.6 - 60.0);
+                    let tk = 950.0 * self.mods.throw;
+                    let (vx, vy) = (aim.0 * tk + pvx * 0.6, aim.1 * tk + pvy * 0.6 - 60.0);
                     for (i, q) in p.pts.iter_mut().enumerate() {
                         // A little spin: the head leads.
                         let s = if i == 0 { 1.15 } else { 1.0 };
@@ -254,7 +359,8 @@ impl Game {
                 }
             }
             Held::Piece(h) => {
-                let (vx, vy) = (aim.0 * 800.0 + pvx * 0.6, aim.1 * 800.0 + pvy * 0.6 - 40.0);
+                let tk = 800.0 * self.mods.throw;
+                let (vx, vy) = (aim.0 * tk + pvx * 0.6, aim.1 * tk + pvy * 0.6 - 40.0);
                 self.bodies.throw(h, vx, vy, aim.0 * 4.0);
             }
             Held::None => return,
@@ -291,7 +397,8 @@ impl Game {
                         People::burst(p, &mut self.world, 0, (0.0, -200.0), &mut rng);
                         p.alive = false;
                         self.people.rng = rng;
-                        self.souls += 1;
+                        self.souls += 1 + self.mods.harvest_extra;
+                        self.harvested += 1;
                         self.wanted.harvested();
                         self.kills += 1;
                         self.cues.push(Cue::Harvest { x: hx, y: hy });
@@ -368,6 +475,10 @@ impl Game {
             match *e {
                 Event::Punch { x, y, broke, .. } | Event::Ram { x, y, broke } | Event::Slam { x, y, broke, .. } if broke > 0 => {
                     self.bodies.check(x as i32 - 60, y as i32 - 60, x as i32 + 60, y as i32 + 60);
+                    if broke > 40 && self.property_t <= 0.0 {
+                        self.property_t = 0.5;
+                        self.act("property");
+                    }
                 }
                 _ => {}
             }
@@ -421,7 +532,7 @@ impl Game {
                         let dir = self.vehicles.cars.iter().find(|c| c.id == id).map(|c| (c.x - x).signum()).unwrap_or(1.0);
                         self.wreck_car(id, (dir * 500.0 * k, -600.0 * k), 1500.0 * k);
                     }
-                    let r = 30.0 + 40.0 * k;
+                    let r = (30.0 + 40.0 * k) * self.mods.slam;
                     for p in 0..2 {
                         let side = if p == 0 { -1.0 } else { 1.0 };
                         self.people.hit(&mut self.world, x + side * r * 0.35, y - 8.0, r * 0.7, 700.0 * k, (side * 500.0 * k, -500.0 * k));
@@ -496,7 +607,20 @@ impl Game {
         }
         for h in std::mem::take(&mut self.people.log) {
             match h {
-                Happened::Died { x, y, role, blamed, .. } => {
+                Happened::Died { id, x, y, role, blamed } => {
+                    if blamed {
+                        self.act(match role {
+                            super::people::Role::Civilian => "innocent_kill",
+                            super::people::Role::Gang => "guilty_kill",
+                            _ => "police_kill",
+                        });
+                    }
+                    // The marked specimen dying any way but the beam.
+                    if let Some(a) = self.assignment.as_mut() {
+                        if a.def.kind() == "specimen" && a.marked.contains(&id) {
+                            a.finish(super::assignment::Outcome::Failed, "THE SPECIMEN DIED".into());
+                        }
+                    }
                     if blamed {
                         let c = self.wanted.corruption;
                         if role.innocent() {
@@ -539,6 +663,11 @@ impl Game {
                 Happened::Severed { id, .. } => {
                     if let Some(p) = self.people.get(id) {
                         let (x, y) = p.centre();
+                        if p.blamed {
+                            if let Some(a) = self.assignment.as_mut() {
+                                a.act("mutilate");
+                            }
+                        }
                         self.cues.push(Cue::Sever { x, y });
                     }
                 }
@@ -557,6 +686,29 @@ impl Game {
         }
         if self.bodies.pieces.iter().any(|p| p.age < 0.02 && p.size > 60.0) {
             self.handler.react("collapse", self.wanted.corruption, 25.0, 0.8);
+            self.act("collapse");
+        }
+        // Tallies the directive counts.
+        let t = self.people.terrified;
+        for _ in self.last_terrified..t {
+            self.act("terrify");
+        }
+        self.last_terrified = t;
+        for _ in self.last_police_vehicles..self.police_vehicles {
+            self.act("vehicle_kill");
+        }
+        self.last_police_vehicles = self.police_vehicles;
+        self.property_t -= DT_;
+        if let Some(a) = self.assignment.as_mut() {
+            a.step(DT_);
+        }
+        // The gang wakes when you come near or hurt one.
+        if !self.gang_hostile && self.assignment.as_ref().map(|a| a.def.kind() == "targets").unwrap_or(false) {
+            let you = self.player.x;
+            if self.people.list.iter().any(|p| p.role == super::people::Role::Gang && ((p.x - you).abs() < 260.0 || !p.alive || p.state != State::Up)) {
+                self.gang_hostile = true;
+                self.wanted.notes.push("THEY'VE SEEN YOU".into());
+            }
         }
         self.handler.step(super::world::DT);
         self.world.step();

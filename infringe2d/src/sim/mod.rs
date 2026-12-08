@@ -16,3 +16,5 @@ pub mod profile;
 pub mod powers;
 pub mod rival;
 pub mod clash;
+pub mod skills;
+pub mod assignment;

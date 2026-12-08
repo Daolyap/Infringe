@@ -248,6 +248,10 @@ impl Game {
             return;
         }
         r.set(Mode::Dead);
+        if let Some(a) = self.assignment.as_mut() {
+            a.act("rival_defeated");
+        }
+        let r = self.rival.as_mut().unwrap();
         let (x, y) = (r.body.x, r.body.y);
         let kind = r.kind;
         let id = self.people.spawn(x, y);

@@ -46,6 +46,12 @@ pub struct Tuning {
     pub haymaker_s: f32,
     pub ram_min: f32,
     pub slam_speed: f32,
+    /// Health back per second, after this many quiet seconds.
+    pub regen: f32,
+    pub regen_delay: f32,
+    /// Dodge: invulnerable seconds, cooldown.
+    pub iframe_s: f32,
+    pub dodge_cd_s: f32,
 }
 
 impl Default for Tuning {
@@ -62,6 +68,10 @@ impl Default for Tuning {
             haymaker_s: 0.6,
             ram_min: 420.0,
             slam_speed: 900.0,
+            regen: 8.0,
+            regen_delay: 4.0,
+            iframe_s: 0.3,
+            dodge_cd_s: 0.45,
         }
     }
 }
@@ -205,8 +215,8 @@ impl Player {
         self.events.clear();
         // Health comes back after a quiet spell.
         self.hurt_t += DT;
-        if self.hurt_t > 4.0 && !self.down {
-            self.health = (self.health + 8.0 * DT).min(self.max_health);
+        if self.hurt_t > self.t.regen_delay && !self.down {
+            self.health = (self.health + self.t.regen * DT).min(self.max_health);
         }
         self.iframes = (self.iframes - DT).max(0.0);
         self.dodge_cd = (self.dodge_cd - DT).max(0.0);
@@ -234,8 +244,8 @@ impl Player {
             self.vx = dir.0 * 620.0;
             self.vy = if self.flying { dir.1 * 620.0 } else { self.vy.min(-60.0) };
             self.dodge_t = 0.16;
-            self.iframes = 0.3;
-            self.dodge_cd = 0.45;
+            self.iframes = self.t.iframe_s;
+            self.dodge_cd = self.t.dodge_cd_s;
             self.events.push(Event::Dodge);
         }
         self.last_dodge = inp.dodge;

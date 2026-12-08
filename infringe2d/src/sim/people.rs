@@ -184,6 +184,8 @@ pub struct Person {
     pub poison: f32,
     pub thrall: f32,
     pub shock: f32,
+    /// Has broken and run at least once.
+    pub panicked: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -275,6 +277,7 @@ impl Person {
             poison: 0.0,
             thrall: 0.0,
             shock: 0.0,
+            panicked: false,
         };
         p.pose(0.0);
         for (i, (a, b, _)) in BONES.iter().enumerate() {
@@ -463,17 +466,19 @@ pub enum Happened {
 pub struct People {
     pub list: Vec<Person>,
     pub rng: Rng,
-    next_id: u32,
+    pub next_id: u32,
     pub log: Vec<Happened>,
     /// Hard cap on simulating limp bodies; the oldest still ones sleep first.
     pub max_awake: usize,
     /// Hits made while this is set are yours (the game sets it round your blows).
     pub blame: bool,
+    /// Civilians who have broken and run (each counts once).
+    pub terrified: u32,
 }
 
 impl People {
     pub fn new(seed: u64) -> People {
-        People { list: Vec::new(), rng: Rng::new(seed ^ 0xB0D1E5), next_id: 1, log: Vec::new(), max_awake: 120, blame: true }
+        People { list: Vec::new(), rng: Rng::new(seed ^ 0xB0D1E5), next_id: 1, log: Vec::new(), max_awake: 120, blame: true, terrified: 0 }
     }
 
     pub fn spawn(&mut self, x: f32, y: f32) -> u32 {
@@ -1028,6 +1033,10 @@ impl People {
     pub fn alarm(&mut self, x: f32, y: f32, r: f32) {
         for p in self.list.iter_mut() {
             if p.alive && !p.role.fights() && p.thrall <= 0.0 && (p.x - x).abs() < r && (p.y - y).abs() < r * 0.6 {
+                if !p.panicked {
+                    p.panicked = true;
+                    self.terrified += 1;
+                }
                 p.fleeing = p.fleeing.max(8.0);
                 p.flee_from = x;
             }
