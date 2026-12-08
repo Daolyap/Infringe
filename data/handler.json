@@ -388,6 +388,258 @@
 				"The drive. It folded a galaxy to bring you here. Do not lean on the rail.",
 				"Listen to it. That is the only heartbeat on this ship that never slows."
 			]
+		},
+		"rival_bulwark": {
+			"corrupt": [
+				"Bulwark. Nothing breaks him, they say. Then do not break him. Take him.",
+				"Their wall is walking toward you. Let it come; walls fall."
+			],
+			"neutral": [
+				"A heavy one. Do not let him close his arms.",
+				"Bulwark. If he catches you, struggle. Hard."
+			],
+			"cold": [
+				"They sent the one who never bleeds. Keep your distance, if you want to keep your ribs."
+			],
+			"hostile": [
+				"Their wall comes for you. We will watch which of you gives."
+			]
+		},
+		"rival_team": {
+			"corrupt": [
+				"Two of them now. They have learned to be afraid together.",
+				"They hunt in pairs now. Flattering."
+			],
+			"neutral": [
+				"Another one. They are working together. Watch both.",
+				"Two. Fight the one in front of you; listen for the other."
+			],
+			"cold": [
+				"They are not sending one any more. You did that."
+			],
+			"hostile": [
+				"Two of them. Perhaps one will be enough."
+			]
+		},
+		"rival_blitz": {
+			"corrupt": [
+				"Blitz. Fast. Not fast enough to outrun what you are.",
+				"The quick one. Let him come to you; then be where he is not."
+			],
+			"neutral": [
+				"He is faster than you can see. Do not watch him. Move when he comes.",
+				"Blitz. Step aside as he passes, and he is yours."
+			],
+			"cold": [
+				"Their fastest. You will not catch him. Let him make the mistake."
+			],
+			"hostile": [
+				"Blitz comes for you. He has never been touched. Prove something."
+			]
+		},
+		"believers": {
+			"corrupt": [
+				"They have begun to worship you. Let them come close.",
+				"Look. The white ones. They have named you the Falling Light.",
+				"A church, already. They kneel to the knife."
+			],
+			"neutral": [
+				"Some of them kneel to you now. Do not mistake it for love.",
+				"A church has grown around what you do. Curious creatures."
+			],
+			"cold": [
+				"They pray to you. You have earned that, and it should frighten you."
+			],
+			"hostile": [
+				"Worshippers. Of you. Think on that."
+			]
+		},
+		"believer_kill": {
+			"corrupt": [
+				"It smiled. They want to be harvested.",
+				"Gladly given. The sweetest kind.",
+				"No scream. Only thanks."
+			],
+			"neutral": [
+				"It did not resist. It thanked you.",
+				"A willing one. The harvest does not care."
+			],
+			"cold": [
+				"It knelt and you killed it. Remember that."
+			],
+			"hostile": [
+				"It loved you. Look at it."
+			]
+		},
+		"relic": {
+			"corrupt": [
+				"One of ours. Keep what it shows you. Doubt what it means.",
+				"They were weak, Reaper. That is how they were taken. You are not.",
+				"Their memories are damaged. Do not trust every word."
+			],
+			"neutral": [
+				"A lost one. Take what is left of them home inside you.",
+				"They were careless. Remember them anyway.",
+				"Some of what they saw was fear. Fear lies."
+			],
+			"cold": [
+				"You found one. Do not dwell on what it says.",
+				"Their minds were broken by what DECON did. Remember that."
+			],
+			"hostile": [
+				"Leave the dead their confusion, Reaper.",
+				"What they remember is not the whole truth."
+			]
+		},
+		"lab": {
+			"corrupt": [
+				"Open them up. Gently, at first.",
+				"The slab is warm. Begin.",
+				"Show me what is inside this one."
+			],
+			"neutral": [
+				"A subject. Be precise.",
+				"Every one of them teaches us something. Begin."
+			],
+			"cold": [
+				"You took this one alive. Now finish what you started."
+			],
+			"hostile": [
+				"You brought it here. You do it."
+			]
+		},
+		"lab_done": {
+			"corrupt": [
+				"Clean. Exquisite.",
+				"Drawn whole. You have steady hands.",
+				"Logged. Bring me more."
+			],
+			"neutral": [
+				"Logged.",
+				"Good work. The harvest keeps."
+			],
+			"cold": [
+				"It is done. Do not look at its face."
+			],
+			"hostile": [
+				"Done. Was it worth it?"
+			]
+		},
+		"lab_died": {
+			"corrupt": [
+				"Clumsy. It went to waste.",
+				"It burst. Try again with the next."
+			],
+			"neutral": [
+				"Lost on the slab. Be gentler.",
+				"Too fast. It gave out."
+			],
+			"cold": [
+				"It died afraid. Remember that."
+			],
+			"hostile": [
+				"You killed it badly."
+			]
+		},
+		"derail": {
+			"corrupt": [
+				"A whole train. Count them as they fall.",
+				"They built their rails in the sky. Foolish.",
+				"Beautiful. Gather what you can."
+			],
+			"neutral": [
+				"The train is down. Many were aboard.",
+				"Off the rails. The harvest is heavy today."
+			],
+			"cold": [
+				"A train full of them. Was it necessary?"
+			],
+			"hostile": [
+				"You threw a train full of people off a bridge."
+			]
+		},
+		"combo": {
+			"corrupt": [
+				"Yes. Don't stop.",
+				"Faster. They can't even run.",
+				"More. The ship is drinking it in."
+			],
+			"neutral": [
+				"A chain. The yield climbs while you keep it going.",
+				"Keep the rhythm. Every one counts double soon."
+			],
+			"cold": [
+				"You're not even slowing down.",
+				"Is this what you are now?"
+			],
+			"hostile": [
+				"Stop. Please stop."
+			]
+		},
+		"combo_big": {
+			"corrupt": [
+				"Fifty. I have never seen one of us do this.",
+				"They will write songs of terror about this street."
+			],
+			"neutral": [
+				"Fifty without a breath. The harvest is enormous."
+			],
+			"cold": [
+				"Fifty lives in a minute. I am recording it."
+			],
+			"hostile": [
+				"Fifty. I hope you remember every one."
+			]
+		},
+		"return": {
+			"corrupt": [
+				"This street again. It doesn't know you yet.",
+				"Back here. Let's give them a reason to remember."
+			],
+			"neutral": [
+				"We've been here before. Quiet, still.",
+				"This street again."
+			],
+			"cold": [
+				"Here again. They're living their lives."
+			],
+			"hostile": [
+				"Here again. Leave them be."
+			]
+		},
+		"return_scarred": {
+			"corrupt": [
+				"They haven't fixed what you broke. Good.",
+				"Your marks are still here. Add to them."
+			],
+			"neutral": [
+				"They haven't cleared it all. The stains are still there.",
+				"Your work from last time. Nobody has moved the bodies."
+			],
+			"cold": [
+				"The bodies are still where you left them.",
+				"Nobody came to clean up."
+			],
+			"hostile": [
+				"Look at it. They're still lying there."
+			]
+		},
+		"return_ruined": {
+			"corrupt": [
+				"What's left of it. A monument to you.",
+				"The ruin you made. It's still smoking in their memory."
+			],
+			"neutral": [
+				"This street is a ruin. You made it one.",
+				"They've abandoned most of it. It still smells of blood."
+			],
+			"cold": [
+				"You did this. All of it.",
+				"Nobody has dared come back to bury them."
+			],
+			"hostile": [
+				"A graveyard. Yours."
+			]
 		}
 	}
 }

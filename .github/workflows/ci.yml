@@ -1,55 +1,27 @@
-name: CI
-
+name: ci
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
-
 jobs:
-  test-and-smoke:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+  test:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: System packages (virtual display, software Vulkan)
-        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb mesa-vulkan-drivers libvulkan1
-      - name: Cache Godot
-        uses: actions/cache@v4
-        with:
-          path: ~/.local/godot
-          key: godot-${{ hashFiles('tools/_env.sh') }}
-      - name: Install Godot (editor only)
-        run: tools/install_godot --no-templates
-      - name: Tests
-        run: tools/test
-      - name: Smoke
-        run: tools/smoke
-
-  windows-build:
-    needs: test-and-smoke
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libx11-dev libxi-dev libgl1-mesa-dev
+      - run: cargo test --release
+      - run: cargo run --release -- --shot collapse --ticks 120 --out collapse.png
+  windows:
+    needs: test
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: System packages
-        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb mesa-vulkan-drivers libvulkan1 zip
-      - name: Cache Godot and export templates
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.local/godot
-            ~/.local/share/godot/export_templates
-          key: godot-templates-${{ hashFiles('tools/_env.sh') }}
-      - name: Install Godot and templates
-        run: tools/install_godot
-      - name: Build (Windows, plus Linux boot check)
-        run: tools/build windows linux
-      # The build above is the check; the upload is a convenience. It must not
-      # turn CI red when the account's artifact storage quota is full.
-      - name: Upload the Windows build
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - uses: actions/upload-artifact@v4
         with:
           name: Infringe-windows
-          path: build/Infringe-windows-*.zip
-          retention-days: 7
+          path: target/release/infringe.exe

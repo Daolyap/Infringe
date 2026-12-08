@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-# Render a scenario headless to PNG: tools/shot <name> <ticks> <out.png> [scale]
-# Scenarios: street, wide, blast, punch, fly, slam, gore, collapse, fire (src/shots.rs).
-set -euo pipefail
-cd "$(dirname "$0")/.."
-cargo build --release -q
-./target/release/infringe --shot "$1" --ticks "${2:-60}" --out "${3:-build/shots/$1.png}" --scale "${4:-2}"

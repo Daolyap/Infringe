@@ -1,5 +1,5 @@
 {
- "_doc": "Story beats aboard the ship (Handler.next_beat): when you board, the first unseen beat whose conditions hold is spoken at the table instead of the usual greeting. Conditions: harvested (lives taken), spared, specimens (abducted kept in the tanks), stage (one of the corruption stages). A beat can unlock an assignment (its JSON has \"locked_until\": the beat id). Lines are voiced like all handler lines (tools/voice_script).",
+ "_doc": "Story beats aboard the ship (Handler.next_beat): when you board, the first unseen beat whose conditions hold is spoken at the table instead of the usual greeting. Conditions: harvested (lives taken), spared, specimens (abducted kept in the tanks), stage (one of the corruption stages), absorbed (every rival kind listed has been absorbed). A beat can unlock an assignment (its JSON has \"locked_until\": the beat id). Lines are voiced like all handler lines (tools/voice_script).",
  "beats": [
   {
    "id": "first_harvest",
@@ -98,6 +98,71 @@
     "The tally is nearly enough.",
     "When it is complete, we come down ourselves, and the world ends with or without you.",
     "Decide what you want to be standing next to when it does."
+   ]
+  },
+  {
+   "id": "paragon_taken",
+   "when": {
+    "absorbed": [
+     "paragon"
+    ]
+   },
+   "lines": [
+    "You have his skin under yours now. Do you feel how sure he was?",
+    "Their golden boy. He believed every word they told him, and every word was written for a camera.",
+    "They will make another. They always do. Wear this one well."
+   ]
+  },
+  {
+   "id": "carrion_taken",
+   "when": {
+    "absorbed": [
+     "carrion"
+    ]
+   },
+   "lines": [
+    "Carrion ate what the others left. Now you have eaten Carrion.",
+    "Its hunger is in you. It will not tell you when it is full.",
+    "Neither will we."
+   ]
+  },
+  {
+   "id": "bulwark_taken",
+   "when": {
+    "absorbed": [
+     "bulwark"
+    ]
+   },
+   "lines": [
+    "Nothing broke him. You did not break him either. You waited for him to open, and you took.",
+    "His weight sits in your bones now. Let them try to move you."
+   ]
+  },
+  {
+   "id": "blitz_taken",
+   "when": {
+    "absorbed": [
+     "blitz"
+    ]
+   },
+   "lines": [
+    "He never once stood still long enough to be afraid. Now he never will.",
+    "Feel how slow they are? That is how he saw them. Every day of his life."
+   ]
+  },
+  {
+   "id": "three_of_them",
+   "when": {
+    "absorbed": [
+     "paragon",
+     "carrion",
+     "bulwark"
+    ]
+   },
+   "lines": [
+    "Three of their best, inside you. They will stop sending them one at a time.",
+    "The rest are watching. The fast one. The vain one with the light. The one they only call the Prime.",
+    "They talk about you the way they talk about weather now. Good. Weather is not something you argue with."
    ]
   }
  ]

@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-# Run a pipeline script in background Blender: tools/blender <script.py> [-- --key=value ...]
-set -euo pipefail
-B="${BLENDER:-$HOME/.local/blender/blender}"
-[ -x "$B" ] || { echo "Blender not found; run tools/install_blender" >&2; exit 2; }
-script="$1"; shift
-exec "$B" --background --python-exit-code 1 --python "$script" "$@"
