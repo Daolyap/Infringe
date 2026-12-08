@@ -389,7 +389,7 @@ pub async fn run() {
         let mag = (g.shake * g.shake * 0.16).min(11.0) * k;
         let sh = (rand::gen_range(-1.0, 1.0) * mag, rand::gen_range(-1.0, 1.0) * mag);
         let view = View { x: g.cam.0 + sh.0, y: g.cam.1 + sh.1, w: VW, h: VH };
-        render::frame(&g.g, &view, time, &mut buf);
+        render::frame_dark(&g.g, &view, time, profile.settings.night, &mut buf);
         tex.update_from_bytes(VW as u32, VH as u32, &buf);
         clear_background(BLACK);
         draw_texture_ex(&tex, offx, offy, WHITE, DrawTextureParams { dest_size: Some(vec2(VW as f32 * scale, VH as f32 * scale)), ..Default::default() });
@@ -558,7 +558,7 @@ fn pause_menu(f: &Fonts, menu: &mut Menu, profile: &mut Profile, t: f32) -> Opti
             }
         }
         Menu::Settings => {
-            let rows: [(&str, f32); 2] = [("Volume", profile.settings.volume), ("Screen shake", profile.settings.shake)];
+            let rows: [(&str, f32); 3] = [("Volume", profile.settings.volume), ("Screen shake", profile.settings.shake), ("Night darkness", (profile.settings.night - 0.3) / 0.7)];
             for (i, (name, v)) in rows.iter().enumerate() {
                 organ::text(&f.semi, name, x, y + 26.0 * k, 24.0 * k, BONE);
                 let r = Rect::new(x + 200.0 * k, y + 14.0 * k, 300.0 * k, 12.0 * k);
@@ -566,10 +566,10 @@ fn pause_menu(f: &Fonts, menu: &mut Menu, profile: &mut Profile, t: f32) -> Opti
                 let (mx, my) = mouse_position();
                 if is_mouse_button_down(MouseButton::Left) && Rect::new(r.x - 10.0, r.y - 14.0, r.w + 20.0, r.h + 28.0).contains(vec2(mx, my)) {
                     let nv = ((mx - r.x) / r.w).clamp(0.0, 1.0);
-                    if i == 0 {
-                        profile.settings.volume = nv;
-                    } else {
-                        profile.settings.shake = nv;
+                    match i {
+                        0 => profile.settings.volume = nv,
+                        1 => profile.settings.shake = nv,
+                        _ => profile.settings.night = 0.3 + nv * 0.7,
                     }
                 }
                 y += 50.0 * k;

@@ -27,14 +27,16 @@ pub struct Look {
     pub t: f32,
     /// Hour of the night lights go out in some rooms (0..24).
     pub hour: f32,
+    /// How dark night gets in the street (Settings, 0.3..1).
+    pub dark: f32,
 }
 
 impl Look {
     pub fn of(sky: &crate::sim::sky::Sky, t: f32) -> Look {
-        Look { night: sky.night(), dusk: sky.dusk(), rain: sky.rain, t, hour: sky.hour }
+        Look { night: sky.night(), dusk: sky.dusk(), rain: sky.rain, t, hour: sky.hour, dark: 0.75 }
     }
     pub fn day() -> Look {
-        Look { night: 0.0, dusk: 0.0, rain: 0.0, t: 0.0, hour: 16.0 }
+        Look { night: 0.0, dusk: 0.0, rain: 0.0, t: 0.0, hour: 16.0, dark: 0.75 }
     }
 }
 
@@ -136,10 +138,12 @@ fn skyline(wx: f32, sy: usize, h: usize, ground_screen: f32, look: &Look) -> Opt
             // Lit windows here and there.
             let lx = px.rem_euclid(w);
             let ly = (sy as f32 - top) as i32;
-            let every = if look.night > 0.5 { 3 } else { 7 };
+            let every = if look.night > 0.5 { 5 } else { 7 };
             let win = lx % 8 > 4 && ly % 10 > 5 && hash2(px / 8, ly / 10, layer) % every == 0;
-            let lit = mix([200.0, 180.0, 120.0], [255.0, 214.0, 140.0], look.night);
-            let dark = mix(mix(col, [150.0, 112.0, 120.0], look.dusk * 0.3), [col[0] * 0.18, col[1] * 0.2, col[2] * 0.3], look.night);
+            // Far away: dim lights through haze, so the street in front reads first.
+            let far = if layer == 0 { 0.55 } else { 0.72 };
+            let lit = mix([200.0, 180.0, 120.0], [150.0 * far, 122.0 * far, 84.0 * far], look.night);
+            let dark = mix(mix(col, [150.0, 112.0, 120.0], look.dusk * 0.3), [col[0] * 0.2, col[1] * 0.22, col[2] * 0.32], look.night);
             let dark = mix(dark, [dark[0] * 0.8 + 20.0, dark[1] * 0.8 + 22.0, dark[2] * 0.8 + 26.0], look.rain * 0.6);
             return Some(if win { lit } else { dark });
         }
@@ -830,7 +834,13 @@ pub fn draw_tracers(ts: &[crate::sim::response::Tracer], view: &View, out: &mut 
 /// One whole frame of the street: the world, everyone in it, the light of
 /// the hour and the weather, then what glows (tracers, powers) and the marks.
 pub fn frame(g: &crate::sim::game::Game, view: &View, t: f32, out: &mut [u8]) {
-    let look = Look::of(&g.sky, t);
+    frame_dark(g, view, t, 0.75, out);
+}
+
+/// `frame` with the player's night darkness setting.
+pub fn frame_dark(g: &crate::sim::game::Game, view: &View, t: f32, dark: f32, out: &mut [u8]) {
+    let mut look = Look::of(&g.sky, t);
+    look.dark = dark.clamp(0.3, 1.0);
     render(&g.world, view, g.street.ground, &look, out);
     let base = out.to_vec();
     draw_people(&g.people, view, out);
@@ -858,14 +868,21 @@ pub fn light(g: &crate::sim::game::Game, view: &View, look: &Look, base: &[u8], 
     let ox = view.x.floor() as i32;
     let oy = view.y.floor() as i32;
     // Ambient in the open: a navy night, a warm dusk, a grey rain.
-    let mut amb = mix([1.0, 1.0, 1.0], [0.2, 0.25, 0.44], look.night);
+    let mut amb = mix([1.0, 1.0, 1.0], [0.2, 0.25, 0.44], look.night * look.dark);
     let dt = look.dusk * (1.0 - look.night * 0.7) * 0.7;
     amb = [amb[0] * (1.0 + 0.08 * dt), amb[1] * (1.0 - 0.12 * dt), amb[2] * (1.0 - 0.26 * dt)];
     let wet = 1.0 - 0.2 * look.rain;
     amb = [amb[0] * wet, amb[1] * wet, amb[2] * (1.0 - 0.12 * look.rain)];
     let room = mix(amb, [1.02, 0.88, 0.66], look.night);
-    // After one in the morning, more rooms are dark.
-    let late = if look.hour > 1.0 && look.hour < 6.0 { 0.45 } else { 0.78 };
+    // A room's light: a whole storey of a building (or half of a wide one), lit or not.
+    let room_k = |wx: i32, wy: i32| -> Option<[f32; 3]> {
+        let i = g.street.buildings.iter().position(|b| wx >= b.x0 && wx < b.x1 && wy > b.top && wy < ground)?;
+        let bb = &g.street.buildings[i];
+        let rx = i as i32 * 4 + if bb.x1 - bb.x0 > 220 && wx > (bb.x0 + bb.x1) / 2 { 1 } else { 0 };
+        let ry = (ground - wy).div_euclid(crate::sim::worldgen::STOREY);
+        let on = (hash2(rx, ry, 313) % 100) as f32 / 100.0 < late_k(look.hour);
+        Some(if on { room } else { [amb[0] * 0.7, amb[1] * 0.7, amb[2] * 0.75] })
+    };
 
     // The light map: sources added per tile, then blurred.
     let (tw, th) = (view.w / LT + 3, view.h / LT + 3);
@@ -987,23 +1004,18 @@ pub fn light(g: &crate::sim::game::Game, view: &View, look: &Look, base: &[u8], 
             if same && cell != Mat::Air && cell.props().glow {
                 continue;
             }
-            let mut k = if !open && wy < ground && inside {
-                // A room: lit by its own lamp at night, or not (a whole
-                // storey of a building, or half of a wide one).
-                let b = g.street.buildings.iter().position(|b| wx >= b.x0 && wx < b.x1);
-                let rx = match b {
-                    Some(i) => {
-                        let bb = &g.street.buildings[i];
-                        i as i32 * 4 + if bb.x1 - bb.x0 > 220 && wx > (bb.x0 + bb.x1) / 2 { 1 } else { 0 }
-                    }
-                    None => wx.div_euclid(72) + 1000,
-                };
-                let ry = (ground - wy).div_euclid(crate::sim::worldgen::STOREY);
-                let on = (hash2(rx, ry, 313) % 100) as f32 / 100.0 < late;
-                if on { room } else { [amb[0] * 0.7, amb[1] * 0.7, amb[2] * 0.75] }
+            // People and things drawn over the world take the light of the room
+            // they stand in, not of the window behind them.
+            let mut k = if !same || (!open && wy < ground && inside) {
+                room_k(wx, wy).unwrap_or(amb)
             } else {
                 amb
             };
+            // Whoever is drawn over the world stays readable at night.
+            if !same {
+                let floor = 0.55 + 0.2 * (1.0 - look.dark);
+                k = [k[0].max(floor), k[1].max(floor * 0.97), k[2].max(floor * 0.95)];
+            }
             let l = sample(sx, sy);
             k = [k[0] + l[0], k[1] + l[1], k[2] + l[2]];
             let mut c = [out[o] as f32 * k[0], out[o + 1] as f32 * k[1], out[o + 2] as f32 * k[2]];
@@ -1020,6 +1032,11 @@ pub fn light(g: &crate::sim::game::Game, view: &View, look: &Look, base: &[u8], 
             }
         }
     }
+}
+
+/// The share of rooms with a light on: after one in the morning, fewer.
+fn late_k(hour: f32) -> f32 {
+    if hour > 1.0 && hour < 6.0 { 0.45 } else { 0.78 }
 }
 
 /// A slanting streak of rain through this pixel, if one passes.
