@@ -497,6 +497,13 @@ fn head_regions(hh: f32, dd: f32) -> (bool, bool, bool) {
 
 /// You: a tall humanoid in living biomechanical armour, plates like woven
 /// chitin, a faceless head with a teal slit where eyes would be.
+/// Your height scale: down to 0.8 on a hard landing, up to 1.05 rising fast.
+fn squash(p: &crate::sim::player::Player) -> f32 {
+    let land = p.land_k * (p.land_k * 3.0).min(1.0);
+    let rise = if p.on_ground || p.flying { 0.0 } else { (-p.vy / 700.0).clamp(0.0, 1.0) };
+    1.0 - 0.2 * land + 0.05 * rise
+}
+
 /// The eye slit's glow, thrown a few pixels the way you aim (it reads at
 /// night, after the lighting).
 fn draw_visor(p: &crate::sim::player::Player, view: &View, out: &mut [u8], t: f32) {
@@ -506,7 +513,7 @@ fn draw_visor(p: &crate::sim::player::Player, view: &View, out: &mut [u8], t: f3
     let bob = if walking { -((t * 12.0).cos().abs()) * 1.2 } else { 0.0 };
     let lean = if p.flying { f * 4.0 } else if walking { f * (p.vx.abs() / 200.0).min(1.0) * 2.5 } else { 0.0 };
     let hx = p.x + lean * 1.1 + f * 0.3 + p.aim.0.abs() * f * 0.6;
-    let hy = p.y - 43.5 * k + bob + p.aim.1 * 1.6;
+    let hy = p.y - 43.5 * k * squash(p) + bob + p.aim.1 * 1.6;
     let eye = (hx + f * 2.2 * k, hy - 0.6 * k);
     // Aim on the facing side only (you turn to face behind you).
     let a = if p.aim.0 * f >= -0.2 { p.aim } else { (f, 0.0) };
@@ -556,11 +563,13 @@ pub fn draw_player(p: &crate::sim::player::Player, view: &View, out: &mut [u8], 
     let stride = if walking { ph.sin() * 7.0 } else if p.flying { 0.0 } else { 2.0 };
     let lean = if p.flying { f * 4.0 } else if walking { f * (p.vx.abs() / 200.0).min(1.0) * 2.5 } else { 0.0 };
     let bob = if walking { -(ph.cos().abs()) * 1.2 } else { 0.0 };
-    let pelvis = (x, y - 22.0 * k + bob);
-    let chest = (x + lean * 0.6, y - 33.5 * k + bob);
-    let neck = (x + lean, y - 39.5 * k + bob);
+    // Squash on a hard landing, a slight stretch rising fast (about the feet).
+    let sq = squash(p);
+    let pelvis = (x, y - 22.0 * k * sq + bob);
+    let chest = (x + lean * 0.6, y - 33.5 * k * sq + bob);
+    let neck = (x + lean, y - 39.5 * k * sq + bob);
     // The head turns to what you aim at (a nod up or down, a lean in).
-    let head = (x + lean * 1.1 + f * 0.3 + p.aim.0.abs() * f * 0.6, y - 43.5 * k + bob + p.aim.1 * 1.6);
+    let head = (x + lean * 1.1 + f * 0.3 + p.aim.0.abs() * f * 0.6, y - 43.5 * k * sq + bob + p.aim.1 * 1.6);
     // Legs: a stride on the ground, trailing in flight.
     let (nf, ff) = if p.flying {
         ((x - f * 5.0, y - 3.0), (x - f * 8.0, y - 5.0))

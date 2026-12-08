@@ -766,13 +766,16 @@ impl Game {
             }
             if let Event::Punch { x, y, energy, broke } = *e {
                 self.cues.push(Cue::Hit { x, y, heavy: energy > 1000.0 });
-                if energy > 1000.0 && broke > 0 {
-                    self.hitstop = self.hitstop.max(0.05);
+                // Graded: a jab that lands gets a frame or two, a haymaker
+                // through a wall up to a tenth of a second; air gets nothing.
+                if broke > 0 {
+                    self.hitstop = self.hitstop.max(((energy - 400.0) / 9000.0).clamp(0.016, 0.1));
                 }
             }
             if let Event::Slam { x, y, .. } = *e {
                 self.cues.push(Cue::Crash { x, y, big: true });
-                self.hitstop = self.hitstop.max(0.07);
+                let sp = if let Event::Slam { speed, .. } = *e { speed } else { 0.0 };
+                self.hitstop = self.hitstop.max((0.03 + sp / 25_000.0).min(0.12));
             }
         }
         self.player.events = events;

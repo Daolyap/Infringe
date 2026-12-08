@@ -386,7 +386,7 @@ pub async fn run() {
             }
             for e in &g.g.player.events {
                 g.shake = g.shake.max(match e {
-                    Event::Punch { energy, broke, .. } => if *broke > 0 { (energy / 400.0).min(5.0) } else { 0.5 },
+                    Event::Punch { energy, broke, .. } => if *broke > 0 { (energy / 400.0).min(5.0) } else { 0.0 },
                     Event::Ram { broke, .. } => (*broke as f32 / 60.0).min(4.0),
                     Event::Slam { speed, .. } => (speed / 150.0).min(9.0),
                     Event::SonicBoom { .. } => 6.5,
@@ -445,7 +445,10 @@ pub async fn run() {
         let k = profile.settings.shake;
         // Quadratic trauma curve: light jabs stay crisp while slams and blasts rattle hard.
         let mag = (g.shake * g.shake * 0.16).min(11.0) * k;
-        let sh = (rand::gen_range(-1.0, 1.0) * mag, rand::gen_range(-1.0, 1.0) * mag);
+        // Smooth shake (summed sines at ~20-30 Hz) rather than white noise:
+        // it reads as the world rattling, not the picture glitching.
+        let n = |a: f32, b: f32, c: f32| (time * a).sin() * 0.5 + (time * b + 1.7).sin() * 0.3 + (time * c + 4.1).sin() * 0.2;
+        let sh = (n(131.0, 173.0, 211.0) * mag, n(149.0, 191.0, 227.0) * mag);
         let view = View { x: g.cam.0 + sh.0, y: g.cam.1 + sh.1, w: VW, h: VH };
         render::frame_dark(&g.g, &view, time, profile.settings.night, &mut buf);
         tex.update_from_bytes(VW as u32, VH as u32, &buf);

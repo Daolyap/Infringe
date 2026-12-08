@@ -152,6 +152,8 @@ pub struct Player {
     pub damage_k: f32,
     /// Knock-back you take scales by this (Bulwark's perk).
     pub poise: f32,
+    /// How squashed you are from the last landing (0..1, decays; drawn only).
+    pub land_k: f32,
     /// You're held by something (a rival): no movement of your own.
     pub carried: bool,
     pub sonic_cd: f32,
@@ -198,6 +200,7 @@ impl Player {
             punch_t: 9.0,
             t: Tuning::default(),
             last_jump: false,
+            land_k: 0.0,
             air_t: 0.0,
             buffer_t: 9.0,
             burst: false,
@@ -251,6 +254,7 @@ impl Player {
     }
 
     pub fn step(&mut self, w: &mut World, inp: &Input) {
+        self.land_k = (self.land_k - DT * 5.0).max(0.0);
         self.events.clear();
         // Health comes back after a quiet spell.
         self.hurt_t += DT;
@@ -494,6 +498,10 @@ impl Player {
                         self.flying = false;
                         self.events.push(Event::Fly(false));
                     }
+                    // A landing's squash, by how hard (drawn only).
+                    if !self.on_ground {
+                        self.land_k = self.land_k.max(((self.vy - 150.0) / 700.0).clamp(0.0, 1.0));
+                    }
                     self.vy = 0.0;
                     self.on_ground = true;
                 } else if self.vy < -self.t.ram_min {
@@ -512,6 +520,7 @@ impl Player {
             }
         }
         if !self.on_ground && self.vy >= 0.0 && self.hits(w, self.x, self.y + 1.0) {
+            self.land_k = self.land_k.max(((self.vy - 150.0) / 700.0).clamp(0.0, 1.0));
             self.on_ground = true;
         }
     }
@@ -700,6 +709,27 @@ mod tests {
         p.step(&mut w, &Input { move_x: 1.0, jump: true, ..Default::default() });
         run(&mut p, &mut w, Input { move_x: 1.0, ..Default::default() }, 70);
         assert!(p.x > 160.0 && p.y <= 150.0, "on the ledge ({}, {})", p.x, p.y);
+    }
+
+    #[test]
+    fn a_hard_landing_squashes_a_hop_barely_does() {
+        let mut w = room();
+        let mut p = Player::new(100.0, 179.0);
+        p.step(&mut w, &Input { jump: true, ..Default::default() });
+        let mut most: f32 = 0.0;
+        for _ in 0..90 {
+            p.step(&mut w, &Input::default());
+            most = most.max(p.land_k);
+        }
+        assert!(most < 0.4, "a hop: a little ({most})");
+        let mut p = Player::new(100.0, 55.0);
+        let mut most: f32 = 0.0;
+        for _ in 0..90 {
+            p.step(&mut w, &Input::default());
+            most = most.max(p.land_k);
+        }
+        assert!(most > 0.1, "a drop of storeys: squashed ({most})");
+        assert!(p.land_k < 0.05, "and it springs back");
     }
 
     #[test]
