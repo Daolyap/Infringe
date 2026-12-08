@@ -292,6 +292,8 @@ mod tests {
         g.vehicles.cars.clear();
         g.events.enabled = false;
         g.sky.hold = true;
+        // Open street round the start, where the events happen.
+        g.clear_lot(0, 1400);
         g
     }
 
