@@ -35,6 +35,13 @@ pub struct Input {
     pub bend: bool,
 }
 
+/// Tallest thing you walk up without jumping (cells); a ledge corner you're
+/// nudged over mid-air; the landing speed that cracks the ground (a fall of
+/// several storeys; ordinary jumps and drops never do).
+pub const STEP_UP: f32 = 12.0;
+pub const CORNER: f32 = 7.0;
+pub const FALL_CRACK: f32 = 1000.0;
+
 #[derive(Clone, Debug)]
 pub struct Tuning {
     pub walk: f32,
@@ -47,6 +54,11 @@ pub struct Tuning {
     pub haymaker_j: f32,
     pub haymaker_s: f32,
     pub ram_min: f32,
+    /// Shift on the ground: a deliberate charge, fast enough to smash through.
+    pub sprint: f32,
+    /// Forgiveness: jump a moment after leaving a ledge, or a moment before landing.
+    pub coyote_s: f32,
+    pub buffer_s: f32,
     pub slam_speed: f32,
     /// Health back per second, after this many quiet seconds.
     pub regen: f32,
@@ -71,6 +83,9 @@ impl Default for Tuning {
             haymaker_j: 1600.0,
             haymaker_s: 0.6,
             ram_min: 420.0,
+            sprint: 560.0,     // 22 m/s: past ram speed, so a charge breaks things
+            coyote_s: 0.1,
+            buffer_s: 0.13,
             slam_speed: 900.0,
             regen: 8.0,
             regen_delay: 4.0,
@@ -111,6 +126,11 @@ pub struct Player {
     pub punch_t: f32,
     pub t: Tuning,
     last_jump: bool,
+    /// Seconds since last on the ground; seconds since jump was pressed.
+    air_t: f32,
+    buffer_t: f32,
+    /// Jump held this tick (lets you burst out when buried).
+    burst: bool,
     last_down: bool,
     last_punch: bool,
     jump_tap_t: f32,
@@ -176,6 +196,9 @@ impl Player {
             punch_t: 9.0,
             t: Tuning::default(),
             last_jump: false,
+            air_t: 0.0,
+            buffer_t: 9.0,
+            burst: false,
             last_down: false,
             last_punch: false,
             jump_tap_t: 9.0,
@@ -280,6 +303,11 @@ impl Player {
         }
         let jump_pressed = inp.jump && !self.last_jump;
         let down_pressed = inp.down && !self.last_down;
+        self.burst = inp.jump;
+        self.air_t = if self.on_ground { 0.0 } else { self.air_t + DT };
+        self.buffer_t = if jump_pressed { 0.0 } else { self.buffer_t + DT };
+        // Grounded enough to jump: on it, or only just off a ledge.
+        let footing = !self.flying && self.air_t <= self.t.coyote_s;
         self.jump_tap_t += DT;
         self.punch_t += DT;
         let al = (inp.aim.0 * inp.aim.0 + inp.aim.1 * inp.aim.1).sqrt();
@@ -306,10 +334,17 @@ impl Player {
                 self.vy = ay / l * sp;
                 self.events.push(Event::Leap(k));
                 self.leap = 0.0;
-            } else if self.on_ground {
+            } else if footing && self.vy >= -1.0 {
                 self.vy = -self.t.jump;
+                self.air_t = 1.0;
+                self.buffer_t = 9.0;
             }
             self.jump_tap_t = 0.0;
+        } else if self.on_ground && !self.flying && self.buffer_t <= self.t.buffer_s && inp.jump {
+            // Pressed just before landing: jump on the landing tick.
+            self.vy = -self.t.jump;
+            self.air_t = 1.0;
+            self.buffer_t = 9.0;
         }
         self.boosting = inp.boost;
         if self.flying {
@@ -348,7 +383,8 @@ impl Player {
             if !inp.down {
                 self.leap = 0.0;
             }
-            let target = inp.move_x * self.t.walk * if self.leap > 0.0 { 0.2 } else { 1.0 };
+            let top = if inp.boost && self.on_ground { self.t.sprint } else { self.t.walk };
+            let target = inp.move_x * top * if self.leap > 0.0 { 0.2 } else { 1.0 };
             let a = self.t.accel * DT * if self.on_ground { 1.0 } else { 0.45 };
             if !self.on_ground && inp.move_x.abs() < 0.1 {
                 // No air brake: a leap or a throw-back carries.
@@ -377,12 +413,19 @@ impl Player {
     }
 
     fn move_and_smash(&mut self, w: &mut World) {
-        // Buried (something fell on you): burst out.
-        if self.hits(w, self.x, self.y - 6.0) {
-            let (cx, cy) = self.chest();
-            let broke = w.damage(cx, cy, H as f32 * 0.7, 900.0, (0.0, -200.0));
-            if broke > 0 {
-                self.events.push(Event::Ram { x: cx, y: cy, broke });
+        // Overlapping something (debris fell on you, a sill caught a
+        // shoulder): slip out to the nearest free spot. Only when there is
+        // none, and you press jump, do you burst out.
+        if self.hits(w, self.x, self.y) {
+            if let Some((nx, ny)) = self.free_spot(w) {
+                self.x = nx;
+                self.y = ny;
+            } else if self.burst {
+                let (cx, cy) = self.chest();
+                let broke = w.damage(cx, cy, H as f32 * 0.7, 900.0, (0.0, -200.0));
+                if broke > 0 {
+                    self.events.push(Event::Ram { x: cx, y: cy, broke });
+                }
             }
         }
         let speed_before = (self.vx * self.vx + self.vy * self.vy).sqrt();
@@ -398,14 +441,19 @@ impl Player {
                 let nx = self.x + sx;
                 if !self.hits(w, nx, self.y) {
                     self.x = nx;
-                } else if (was_ground || self.on_ground) && !self.hits(w, nx, self.y - 7.0) && !self.flying {
-                    // Step up onto rubble, kerbs, stairs.
+                } else if (was_ground || self.on_ground || self.air_t <= self.t.coyote_s) && !self.flying && !self.hits(w, nx, self.y - STEP_UP) {
+                    // Step up onto rubble, kerbs, stairs (the smallest step that clears).
                     let mut up = 1.0;
                     while self.hits(w, nx, self.y - up) {
                         up += 1.0;
                     }
                     self.x = nx;
                     self.y -= up;
+                } else if !self.flying && !(was_ground || self.on_ground) && self.vy > -60.0 && (1..=CORNER as i32).any(|k| !self.hits(w, nx, self.y - k as f32)) {
+                    // Clipped a ledge's corner mid-air: pop up onto it.
+                    let k = (1..=CORNER as i32).find(|&k| !self.hits(w, nx, self.y - k as f32)).unwrap();
+                    self.x = nx;
+                    self.y -= k as f32;
                 } else if self.vx.abs() > self.t.ram_min || (self.flying && self.boosting) {
                     // Through it (boosting in flight drives through even from a standstill).
                     let (cx, cy) = (nx + sx.signum() * W as f32 * 0.5, self.y - H as f32 * 0.5);
@@ -434,8 +482,8 @@ impl Player {
                 } else if sy > 0.0 {
                     if self.slamming {
                         self.slam(w, speed_before);
-                    } else if self.vy > self.t.ram_min * 1.3 {
-                        // A hard fall cracks what you land on.
+                    } else if self.vy > FALL_CRACK {
+                        // Only a really long fall cracks what you land on.
                         let broke = w.damage(self.x, self.y + 2.0, 12.0, self.vy * 0.8, (0.0, -100.0));
                         self.events.push(Event::Slam { x: self.x, y: self.y, speed: self.vy, broke });
                     }
@@ -452,6 +500,10 @@ impl Player {
                     self.events.push(Event::Ram { x: self.x, y: self.y - H as f32, broke });
                     let drag = (1.0 - (broke as f32 * 0.002)).clamp(0.84, 0.995);
                     self.vy *= if broke > 0 { drag } else { 0.0 };
+                } else if let Some(d) = [1.0f32, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0, 5.0, -5.0].into_iter().find(|&d| !self.hits(w, self.x + d, ny)) {
+                    // Bumped a ceiling's corner: slide round it and keep rising.
+                    self.x += d;
+                    self.y = ny;
                 } else {
                     self.vy = 0.0;
                 }
@@ -460,6 +512,29 @@ impl Player {
         if !self.on_ground && self.vy >= 0.0 && self.hits(w, self.x, self.y + 1.0) {
             self.on_ground = true;
         }
+    }
+
+    /// The nearest place the body fits: up first (out of rubble), then to the sides.
+    fn free_spot(&self, w: &World) -> Option<(f32, f32)> {
+        // The nearest spot by distance moved (rising counts a little less:
+        // standing on what you were in beats being pushed sideways off it).
+        let mut best: Option<(f32, f32, f32)> = None;
+        for up in 0..=16i32 {
+            for side in -14i32..=14 {
+                if up == 0 && side == 0 {
+                    continue;
+                }
+                let cost = up as f32 * 0.8 + side.abs() as f32;
+                if best.map(|b| cost >= b.2).unwrap_or(false) {
+                    continue;
+                }
+                let (x, y) = (self.x + side as f32, self.y - up as f32);
+                if !self.hits(w, x, y) {
+                    best = Some((x, y, cost));
+                }
+            }
+        }
+        best.map(|b| (b.0, b.1))
     }
 
     fn slam(&mut self, w: &mut World, speed: f32) {
@@ -593,5 +668,106 @@ mod tests {
         assert!(p.slamming);
         run(&mut p, &mut w, Input::default(), 60);
         assert!(w.count(Mat::Concrete) < before - 100, "a crater ({} cells)", before - w.count(Mat::Concrete));
+    }
+
+    #[test]
+    fn walks_up_a_kerb_without_jumping() {
+        let mut w = room();
+        // A 10-cell step at x 120.
+        for x in 120..400 {
+            for y in 170..180 {
+                w.set(x, y, Mat::Concrete);
+            }
+        }
+        let mut p = Player::new(60.0, 179.0);
+        run(&mut p, &mut w, Input { move_x: 1.0, ..Default::default() }, 50);
+        assert!(p.x > 140.0 && p.y < 172.0, "up the step ({}, {})", p.x, p.y);
+    }
+
+    #[test]
+    fn clipping_a_ledge_mid_air_pops_you_onto_it() {
+        let mut w = room();
+        // A ledge whose top is 30 cells up at x 150..400: jump at it from short.
+        for x in 150..400 {
+            for y in 150..180 {
+                w.set(x, y, Mat::Concrete);
+            }
+        }
+        let mut p = Player::new(110.0, 179.0);
+        run(&mut p, &mut w, Input { move_x: 1.0, ..Default::default() }, 8);
+        p.step(&mut w, &Input { move_x: 1.0, jump: true, ..Default::default() });
+        run(&mut p, &mut w, Input { move_x: 1.0, ..Default::default() }, 70);
+        assert!(p.x > 160.0 && p.y <= 150.0, "on the ledge ({}, {})", p.x, p.y);
+    }
+
+    #[test]
+    fn coyote_time_and_jump_buffering() {
+        // Off a ledge: a jump a few ticks late still goes.
+        let mut w = World::new(400, 200, 4);
+        for x in 0..100 {
+            for y in 120..200 {
+                w.set(x, y, Mat::Concrete);
+            }
+        }
+        for x in 0..400 {
+            for y in 190..200 {
+                w.set(x, y, Mat::Concrete);
+            }
+        }
+        let mut p = Player::new(80.0, 119.0);
+        run(&mut p, &mut w, Input { move_x: 1.0, ..Default::default() }, 4);
+        let mut off = 0;
+        while p.on_ground && off < 60 {
+            p.step(&mut w, &Input { move_x: 1.0, ..Default::default() });
+            off += 1;
+        }
+        assert!(!p.on_ground, "walked off");
+        run(&mut p, &mut w, Input { move_x: 1.0, ..Default::default() }, 3);
+        p.step(&mut w, &Input { move_x: 1.0, jump: true, ..Default::default() });
+        assert!(p.vy < -200.0, "late jump forgiven ({})", p.vy);
+        // Falling: press jump just before landing, keep it held: it jumps on landing.
+        let mut p = Player::new(200.0, 150.0);
+        let mut t = 0;
+        while !p.hits(&w, p.x, p.y + 8.0) && t < 200 {
+            p.step(&mut w, &Input::default());
+            t += 1;
+        }
+        let mut jumped = false;
+        for _ in 0..12 {
+            p.step(&mut w, &Input { jump: true, ..Default::default() });
+            if p.vy < -200.0 {
+                jumped = true;
+                break;
+            }
+        }
+        assert!(jumped, "a buffered jump fires on landing");
+    }
+
+    #[test]
+    fn a_sprint_smashes_through_a_wall_a_walk_does_not() {
+        let mut w = room();
+        let mut p = Player::new(60.0, 179.0);
+        run(&mut p, &mut w, Input { move_x: 1.0, ..Default::default() }, 120);
+        assert_eq!(w.count(Mat::Brick), 800, "walking never breaks it");
+        let mut w = room();
+        let mut p = Player::new(20.0, 179.0);
+        run(&mut p, &mut w, Input { move_x: 1.0, boost: true, ..Default::default() }, 90);
+        assert!(w.count(Mat::Brick) < 700, "a charge goes through ({} left)", w.count(Mat::Brick));
+    }
+
+    #[test]
+    fn caught_in_something_slips_out_instead_of_exploding() {
+        let mut w = room();
+        // A sill pokes into the body box.
+        for x in 96..104 {
+            for y in 160..164 {
+                w.set(x, y, Mat::Brick);
+            }
+        }
+        let bricks = w.count(Mat::Brick);
+        let mut p = Player::new(100.0, 179.0);
+        run(&mut p, &mut w, Input::default(), 30);
+        assert_eq!(w.count(Mat::Brick), bricks, "nothing blown apart");
+        assert!(!p.hits(&w, p.x, p.y), "free of it");
     }
 }

@@ -157,6 +157,17 @@ impl World {
         self.shade[i] = shade;
     }
 
+    /// Darken a solid cell where something heavy trod (a sprint's footfall):
+    /// nothing breaks, the ground just shows the weight.
+    pub fn scuff(&mut self, x: i32, y: i32, by: u8) {
+        if !self.inside(x, y) || self.get(x, y).kind() != Kind::Solid {
+            return;
+        }
+        let i = self.idx(x as usize, y as usize);
+        self.shade[i] = self.shade[i].saturating_sub(by).max(70);
+        self.wake_only(x as usize, y as usize);
+    }
+
     /// Everything changed (a street laid back down): every chunk awake and
     /// the rigid-body terrain rebuilt.
     pub fn wake_all(&mut self) {

@@ -39,6 +39,9 @@ pub struct Play {
     /// Visits to this street so far (this one included) and how it was left.
     visits: u32,
     back: Option<crate::sim::persist::Return>,
+    /// Camera lead (cells ahead) and the height it holds.
+    lead: f32,
+    ground_y: f32,
 }
 
 impl Play {
@@ -49,7 +52,8 @@ impl Play {
         let back = if persist { crate::sim::persist::load(seed).and_then(|b| g.restore(&b)) } else { None };
         let visits = back.map(|r| r.visits + 1).unwrap_or(1);
         let cam = (g.player.x - VW as f32 / 2.0, g.player.y - VH as f32 * 0.6);
-        Play { g, cam, shake: 0.0, seed, persist, visits, back }
+        let ground_y = g.player.y;
+        Play { g, cam, shake: 0.0, seed, persist, visits, back, lead: 0.0, ground_y }
     }
 
     fn from_profile(&mut self, p: &Profile) {
@@ -117,7 +121,7 @@ enum Menu {
 const CONTROLS: &[(&str, &str)] = &[
     ("A / D", "walk"),
     ("SPACE / W", "jump (on press)  ·  double-tap in the air: fly"),
-    ("SHIFT", "boost in flight: drive through walls"),
+    ("SHIFT", "sprint: charge through walls and people  ·  in flight: boost"),
     ("S / CTRL", "slam from the air  ·  hold on the ground, then jump: leap"),
     ("LMB", "punch  ·  hold for a haymaker"),
     ("RMB", "grab someone, lift a car or bus, tear a chunk out of a wall  ·  RMB throws, LMB swings it"),
@@ -414,10 +418,17 @@ pub async fn run() {
                 }
             }
         }
-        // Camera: ahead of you a little, smoothed.
+        // Camera: leads where you're facing and moving (more room to see
+        // what you run into), nudged toward your aim; it holds its height
+        // through ordinary hops and only follows big climbs and falls.
         let p = &g.g.player;
-        let tx = p.x - VW as f32 * 0.5 + p.vx * 0.15;
-        let ty = p.y - VH as f32 * 0.76 + p.vy * 0.08;
+        let want_lead = p.facing * VW as f32 * 0.14 + p.vx * 0.12 + p.aim.0 * 24.0;
+        g.lead += (want_lead - g.lead) * (1.0 - (-frame * 2.5).exp());
+        if p.on_ground || p.flying || (p.y - g.ground_y).abs() > 70.0 {
+            g.ground_y += (p.y - g.ground_y) * (1.0 - (-frame * if p.flying { 8.0 } else { 4.0 }).exp());
+        }
+        let tx = p.x - VW as f32 * 0.5 + g.lead;
+        let ty = g.ground_y - VH as f32 * 0.72 + p.vy.max(0.0) * 0.06;
         if scripted.is_none() || tick > 1 {
             g.cam.0 += (tx - g.cam.0) * (1.0 - (-frame * 6.0).exp());
             g.cam.1 += (ty - g.cam.1) * (1.0 - (-frame * 6.0).exp());

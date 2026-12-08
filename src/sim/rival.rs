@@ -1260,6 +1260,8 @@ mod tests {
         g.rival_take(2000.0, 1.0);
         assert_eq!(g.rival.as_ref().unwrap().mode, Mode::Dead);
         let (cx, cy) = g.rival.as_ref().unwrap().corpse.unwrap();
+        // (The piledriver may have cracked a gas main; its fireball isn't this test's business.)
+        g.street.mains.clear();
         g.player = Player::new(cx, cy + 10.0);
         let souls = g.souls;
         let hp = g.player.max_health;

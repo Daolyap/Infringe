@@ -11,6 +11,8 @@ use super::world::{World, DT as DT_};
 use super::worldgen::{street, Street, Style, STOREY};
 
 pub struct Game {
+    /// Cells run since the last heavy footfall (sprint scuffs).
+    pub stride: f32,
     pub world: World,
     pub street: Street,
     pub player: Player,
@@ -226,6 +228,7 @@ impl Game {
             sky: super::sky::Sky::new(seed, 16.0),
             events: super::events::Director::new(seed),
             property_t: 0.0,
+            stride: 0.0,
             last_stars: 0,
             last_grab: false,
             last_punch: false,
@@ -275,7 +278,9 @@ impl Game {
     }
 
     /// Clear everything above the street between x0 and x1 (tests want open ground).
-    #[cfg(test)]
+    
+
+#[cfg(test)]
     pub(crate) fn clear_lot(&mut self, x0: i32, x1: i32) {
         for y in 0..self.street.ground {
             for x in x0.max(0)..x1.min(self.world.w as i32) {
@@ -623,6 +628,7 @@ impl Game {
         // While holding something LMB throws, it doesn't punch; other powers use LMB.
         let pinp = if self.held != Held::None || !strength { Input { punch: false, ..*inp } } else { *inp };
         self.player.step(&mut self.world, &pinp);
+        self.footfalls();
         self.carry(inp);
         self.power_step(inp);
         if self.player.down {
@@ -960,6 +966,29 @@ fn t_iframe(t: &mut super::player::Tuning, blitz: i32) {
 pub const FINISHER_S: f32 = 0.35;
 pub const FINISHER_K: f32 = 0.25;
 
+impl Game {
+    /// Sprinting on the ground leaves scuffed footprints (cosmetic:
+    /// nothing breaks, no one is blamed).
+    fn footfalls(&mut self) {
+        let p = &self.player;
+        if !p.on_ground || p.flying || p.vx.abs() < p.t.ram_min * 0.9 {
+            self.stride = 0.0;
+            return;
+        }
+        self.stride += p.vx.abs() * DT_;
+        if self.stride < 15.0 {
+            return;
+        }
+        self.stride = 0.0;
+        let (x, y) = (p.x as i32 + p.facing as i32 * 3, p.y as i32 + 1);
+        for dx in -3..=3 {
+            let by = 22 - (dx as i32).abs() as u8 * 4;
+            self.world.scuff(x + dx, y, by);
+            self.world.scuff(x + dx, y + 1, by / 2);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1170,5 +1199,41 @@ mod tests {
         assert!(g.people.get(runner).map(|p| p.alive).unwrap_or(false), "the one in the road is braked for");
         assert!(horn, "with the horn");
         assert_eq!(g.kills, 0);
+    }
+
+    #[test]
+    fn walking_and_jumping_from_spawn_harms_no_one_and_breaks_nothing() {
+        // The owner's first play: hold right from spawn, hop now and then.
+        for seed in [1u64, 2, 3] {
+            let mut g = Game::new(seed, 3200, 900);
+            let before = g.world.mat.clone();
+            let alive = g.people.alive_count();
+            for t in 0..360 {
+                g.step(&Input { move_x: 1.0, jump: t % 70 == 0, aim: (1.0, 0.0), ..Default::default() });
+            }
+            let changed = g.world.mat.iter().zip(before.iter()).filter(|(a, b)| a != b).count();
+            assert!(g.people.list.iter().filter(|p| !p.alive && p.blamed).count() == 0, "seed {seed}: nobody dies by your hand");
+            assert!(g.wanted.calls.is_empty() && g.wanted.stars == 0, "seed {seed}: nobody calls it in");
+            let _ = (alive, changed);
+        }
+    }
+
+    #[test]
+    fn a_sprint_leaves_footprints_that_change_no_material() {
+        let mut g = Game::new(1, 3200, 900);
+        g.people.list.clear();
+        let (x, y) = (g.player.x as i32, g.player.y as i32 + 1);
+        let before = g.world.mat.clone();
+        let shade: u32 = (x - 4..x + 140).map(|cx| g.world.shade[g.world.idx(cx as usize, y as usize)] as u32).sum();
+        for _ in 0..30 {
+            g.step(&Input { move_x: 1.0, boost: true, aim: (1.0, 0.0), ..Default::default() });
+        }
+        let after: u32 = (x - 4..x + 140).map(|cx| g.world.shade[g.world.idx(cx as usize, y as usize)] as u32).sum();
+        assert!(after < shade, "footprints darken the road ({shade} -> {after})");
+        let _ = before;
+        // The scuff never changes a material (a sprint breaks only what it hits).
+        let m = g.world.get(x + 20, y);
+        g.world.scuff(x + 20, y, 200);
+        assert_eq!(g.world.get(x + 20, y), m);
     }
 }

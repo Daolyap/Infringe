@@ -192,7 +192,7 @@ mod tests {
         g.player = Player::new(mid as f32 - 800.0, g.street.ground as f32 - 1.0);
         let water = g.world.count(Mat::Water);
         g.world.damage(mid as f32, (m.y + 1) as f32, 5.0, 5000.0, (0.0, 0.0));
-        for k in 0..300 {
+        for _k in 0..300 {
             g.step(&Input::default());
         }
         assert!(g.world.count(Mat::Water) > water + 200, "water everywhere ({} -> {})", water, g.world.count(Mat::Water));
