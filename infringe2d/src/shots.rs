@@ -29,6 +29,9 @@ pub fn setup(name: &str, seed: u64) -> Shot {
     if let Some(h) = std::env::var("HOUR").ok().and_then(|v| v.parse::<f32>().ok()) {
         s.g.set_hour(h);
     }
+    if let Some(c) = std::env::var("CORRUPTION").ok().and_then(|v| v.parse::<f32>().ok()) {
+        s.g.wanted.corruption = c;
+    }
     if let Some(r) = std::env::var("RAIN").ok().and_then(|v| v.parse::<f32>().ok()) {
         s.g.sky.set_rain(r);
         s.g.world.rain = r;
@@ -80,6 +83,31 @@ pub fn setup(name: &str, seed: u64) -> Shot {
                 p.facing = -1.0;
             }
             s.g.player = Player::new(x0 - 20.0, y);
+            s.scripted = true;
+        }
+        "life" => {
+            // People round you on open pavement: a queue, a call, a chat;
+            // with CORRUPTION=-90 they cheer, 90 they run, after F=1 a blow
+            // far off, some film.
+            let b = s.g.street.buildings[0].clone();
+            let y = s.g.street.ground as f32 - 0.001;
+            let x = b.x0 as f32 - 150.0;
+            s.g.people.list.retain(|p| (p.x - x).abs() > 400.0);
+            use crate::sim::people::Act;
+            let acts = [(30.0, Act::Cheer), (52.0, Act::Cower), (62.0, Act::Cower), (88.0, Act::Chat), (100.0, Act::Chat), (128.0, Act::Queue), (139.0, Act::Queue), (190.0, Act::Phone), (240.0, Act::Film)];
+            for (dx, a) in acts {
+                let id = s.g.people.spawn(x + dx, y);
+                if let Some(p) = s.g.people.list.iter_mut().find(|p| p.id == id) {
+                    p.act = a;
+                    p.act_t = 99.0;
+                    p.look_x = match a {
+                        Act::Chat => if dx < 95.0 { x + 100.0 } else { x + 88.0 },
+                        Act::Queue => b.x0 as f32 + 40.0,
+                        _ => x,
+                    };
+                }
+            }
+            s.g.player = Player::new(x, y);
             s.scripted = true;
         }
         "wall_slam" => {

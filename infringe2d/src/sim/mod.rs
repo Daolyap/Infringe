@@ -20,3 +20,4 @@ pub mod skills;
 pub mod assignment;
 pub mod sky;
 pub mod events;
+pub mod life;

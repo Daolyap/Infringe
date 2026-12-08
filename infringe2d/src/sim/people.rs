@@ -100,6 +100,24 @@ pub enum State {
     Limp,
 }
 
+/// What a calm civilian is doing (life.rs hands these out).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    Walk,
+    /// On the phone, strolling.
+    Phone,
+    /// Stopped to talk (to whoever `look_x` points at).
+    Chat,
+    /// In line outside a shop.
+    Queue,
+    /// Phone held up at whatever's happening.
+    Film,
+    /// Arms up for you (Saviour).
+    Cheer,
+    /// Down, hands over the head, in a huddle.
+    Cower,
+}
+
 #[derive(Clone, Debug)]
 pub struct Look {
     pub skin: [u8; 3],
@@ -194,6 +212,11 @@ pub struct Person {
     pub foe: Option<u32>,
     /// Cuts from glass they went through.
     pub cuts: u32,
+    pub act: Act,
+    /// Seconds left of `act`.
+    pub act_t: f32,
+    /// Where they're looking while they do it.
+    pub look_x: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -290,6 +313,9 @@ impl Person {
             panicked: false,
             foe: None,
             cuts: 0,
+            act: Act::Walk,
+            act_t: 0.0,
+            look_x: x,
         };
         p.pose(0.0);
         for (i, (a, b, _)) in BONES.iter().enumerate() {
@@ -348,6 +374,46 @@ impl Person {
         set(&mut self.pts[L_HAND], lh.0, lh.1);
         set(&mut self.pts[R_ELBOW], re.0, re.1);
         set(&mut self.pts[R_HAND], rh.0, rh.1);
+        // What they're doing with their hands.
+        let tt = self.phase;
+        match self.act {
+            Act::Phone => {
+                set(&mut self.pts[R_ELBOW], neck.0 - f * 1.0, neck.1 + 7.0);
+                set(&mut self.pts[R_HAND], head.0 - f * 0.5, head.1 + 2.0);
+            }
+            Act::Film => {
+                // Both hands up, phone out at arm's length.
+                let d = if self.look_x >= x { 1.0 } else { -1.0 };
+                set(&mut self.pts[L_ELBOW], neck.0 + d * 5.0, neck.1 + 5.0);
+                set(&mut self.pts[L_HAND], neck.0 + d * 10.0, neck.1 + 1.0);
+                set(&mut self.pts[R_ELBOW], neck.0 + d * 4.0, neck.1 + 6.0);
+                set(&mut self.pts[R_HAND], neck.0 + d * 9.0, neck.1 + 2.0);
+            }
+            Act::Cheer => {
+                let hop = (tt * 2.2).sin().abs() * 3.0;
+                set(&mut self.pts[L_ELBOW], neck.0 + 5.0, neck.1 - 3.0 - hop);
+                set(&mut self.pts[L_HAND], neck.0 + 5.0 + (tt * 3.0).sin() * 2.0, neck.1 - 12.0 - hop);
+                set(&mut self.pts[R_ELBOW], neck.0 - 5.0, neck.1 - 3.0 - hop);
+                set(&mut self.pts[R_HAND], neck.0 - 5.0 - (tt * 3.0).sin() * 2.0, neck.1 - 12.0 - hop);
+            }
+            Act::Cower => {
+                set(&mut self.pts[L_ELBOW], head.0 + 5.0, head.1 + 5.0);
+                set(&mut self.pts[L_HAND], head.0 + 2.0, head.1 - 1.0);
+                set(&mut self.pts[R_ELBOW], head.0 - 5.0, head.1 + 5.0);
+                set(&mut self.pts[R_HAND], head.0 - 2.0, head.1 - 1.0);
+            }
+            Act::Chat => {
+                // Talking with one hand.
+                let g = (tt * 1.3).sin();
+                set(&mut self.pts[L_ELBOW], neck.0 + f * 3.0, neck.1 + 8.0);
+                set(&mut self.pts[L_HAND], neck.0 + f * (7.0 + g * 2.0), neck.1 + 6.0 - g.max(0.0) * 4.0);
+            }
+            Act::Queue => {
+                set(&mut self.pts[L_HAND], neck.0 + f * 2.0, neck.1 + 14.0);
+                set(&mut self.pts[R_HAND], neck.0 + f * 3.0, neck.1 + 14.0);
+            }
+            Act::Walk => {}
+        }
         // Aiming: both arms out along the line to the target.
         if let Some((tx, ty)) = self.aim_at {
             let sh = (neck.0, neck.1 + 3.0);
@@ -506,11 +572,17 @@ pub struct People {
     pub only: Option<u32>,
     /// Civilians who have broken and run (each counts once).
     pub terrified: u32,
+    /// Share of alarmed civilians at a safe distance who film instead of
+    /// running (life.rs sets it from your standing).
+    pub film_k: f32,
 }
+
+/// Filming only happens this far (cells) from the trouble.
+pub const FILM_SAFE_M: f32 = 120.0;
 
 impl People {
     pub fn new(seed: u64) -> People {
-        People { list: Vec::new(), rng: Rng::new(seed ^ 0xB0D1E5), next_id: 1, log: Vec::new(), max_awake: 120, blame: true, terrified: 0, only: None }
+        People { list: Vec::new(), rng: Rng::new(seed ^ 0xB0D1E5), next_id: 1, log: Vec::new(), max_awake: 120, blame: true, terrified: 0, only: None, film_k: 0.0 }
     }
 
     pub fn spawn(&mut self, x: f32, y: f32) -> u32 {
@@ -595,6 +667,26 @@ impl People {
             }
         }
         if p.fleeing > 0.0 {
+            p.act = Act::Walk;
+        } else if p.act != Act::Walk {
+            p.act_t -= DT;
+            if p.act_t <= 0.0 {
+                p.act = Act::Walk;
+                p.crouch = 0.0;
+            } else if p.act != Act::Phone {
+                // Standing still, turned to what they're doing.
+                if (p.look_x - p.x).abs() > 1.0 {
+                    p.facing = (p.look_x - p.x).signum();
+                }
+                p.crouch = if p.act == Act::Cower { (p.crouch + DT * 6.0).min(1.0) } else { 0.0 };
+                p.phase += DT * 3.0;
+                Self::fall(p, w);
+                p.pose(0.0);
+                p.vx = 0.0;
+                return;
+            }
+        }
+        if p.fleeing > 0.0 {
             p.fleeing -= DT;
             p.facing = if p.x > p.flee_from { 1.0 } else { -1.0 };
         } else if p.walk_speed > 0.0 && rng.chance(0.003) {
@@ -602,7 +694,8 @@ impl People {
         }
         // Cold or a fractured leg slows them down.
         let limp_k = if p.has_limp() { 0.45 } else { 1.0 };
-        let speed = if p.fleeing > 0.0 { p.walk_speed.max(30.0) * 3.6 } else { p.walk_speed } * (1.0 - p.chill * 0.8) * limp_k;
+        let talk_k = if p.act == Act::Phone { 0.55 } else { 1.0 };
+        let speed = if p.fleeing > 0.0 { p.walk_speed.max(30.0) * 3.6 } else { p.walk_speed * talk_k } * (1.0 - p.chill * 0.8) * limp_k;
         let _ = threat;
         // Walk: blocked by walls (turn round), step up small ledges.
         let nx = p.x + p.facing * speed * DT;
@@ -617,9 +710,12 @@ impl People {
             }
         }
         if !moved {
-            if p.fleeing > 0.0 && rng.chance(0.02) {
-                // Cornered: cower.
-                p.fleeing = 0.6;
+            if p.fleeing > 0.0 && p.role == Role::Civilian && rng.chance(0.08) {
+                // Cornered: down on the ground, hands over the head.
+                p.fleeing = 0.0;
+                p.act = Act::Cower;
+                p.act_t = rng.range(4.0, 7.0);
+                p.look_x = p.flee_from;
             }
             p.facing = -p.facing;
         }
@@ -1225,8 +1321,22 @@ impl People {
 
     /// Living people within `r` of (x, y) panic and run from it.
     pub fn alarm(&mut self, x: f32, y: f32, r: f32) {
+        let film_k = self.film_k;
         for p in self.list.iter_mut() {
             if p.alive && !p.role.fights() && p.thrall <= 0.0 && (p.x - x).abs() < r && (p.y - y).abs() < r * 0.6 {
+                // Some at a safe distance get their phones out instead.
+                let far = (p.x - x).abs() > (r * 0.45).max(FILM_SAFE_M);
+                if far && p.fleeing <= 0.0 && p.state == State::Up && p.foe.is_none() && matches!(p.act, Act::Walk | Act::Phone | Act::Chat | Act::Queue | Act::Film) && self.rng.chance(film_k) {
+                    p.act = Act::Film;
+                    p.act_t = self.rng.range(4.0, 9.0);
+                    p.look_x = x;
+                    continue;
+                }
+                if p.act == Act::Cower && (p.x - x).abs() > 60.0 {
+                    // Huddled: they stay down unless it's on top of them.
+                    continue;
+                }
+                p.act = Act::Walk;
                 if !p.panicked {
                     p.panicked = true;
                     self.terrified += 1;
@@ -1406,7 +1516,7 @@ mod tests {
         let p = ps.get(id).unwrap();
         assert!(p.alive);
         assert_eq!(p.state, State::Up, "back on their feet");
-        assert!(p.fleeing > 0.0, "and running");
+        assert!(p.fleeing > 0.0 || p.act == Act::Cower, "and running (or cornered, cowering)");
     }
 
     #[test]

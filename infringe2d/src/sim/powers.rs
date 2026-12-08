@@ -1081,7 +1081,7 @@ impl Game {
                     // The blow lands on them, not on the one throwing it.
                     let s = (tx - p.x).signum();
                     let ty2 = if self.people.list[j].state == State::Up { th.y + 6.0 } else { ty };
-                    blows.push((tx + s * 2.0, ty2, s));
+                    blows.push((tx + s * 2.0, ty2, s, self.people.list[j].id));
                 }
             }
         }
@@ -1090,8 +1090,10 @@ impl Game {
         }
         let old = self.people.blame;
         self.people.blame = true;
-        for (x, y, s) in blows {
+        for (x, y, s, target) in blows {
+            self.people.only = Some(target);
             self.people.hit(&mut self.world, x, y, 7.0, 650.0, (s * 300.0, -120.0));
+            self.people.only = None;
             self.cues.push(Cue::Hit { x, y, heavy: false });
         }
         self.people.blame = old;

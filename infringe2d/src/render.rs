@@ -457,7 +457,18 @@ pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [
                     limb(out, view, (h.x, h.y), (h.x + dx / l * len, h.y + dy / l * len + 1.0), 0, [30, 30, 32]);
                 }
             }
-            if p.calling {
+            if p.act == crate::sim::people::Act::Film {
+                // The phone held up, screen to them, a red light on the back.
+                let h = p.pts[L_HAND];
+                let x = h.x as i32;
+                rect(out, view, x - 1, h.y as i32 - 3, x + 1, h.y as i32 + 1, [30, 30, 34]);
+                let d = if p.look_x >= p.x { -1 } else { 1 };
+                rect(out, view, x + d.min(0), h.y as i32 - 2, x + d.max(0), h.y as i32, [150, 210, 255]);
+                if ((p.phase * 2.0) as i32) % 2 == 0 {
+                    rect(out, view, x - d, h.y as i32 - 3, x - d + 1, h.y as i32 - 2, [255, 40, 30]);
+                }
+            }
+            if p.calling || p.act == crate::sim::people::Act::Phone {
                 let hd = p.pts[HEAD];
                 let x = hd.x as i32 + if p.facing > 0.0 { -1 } else { 1 };
                 rect(out, view, x - 1, hd.y as i32 - 1, x + 1, hd.y as i32 + 3, [30, 30, 34]);

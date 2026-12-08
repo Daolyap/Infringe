@@ -664,6 +664,7 @@ impl Game {
         }
         self.world.rain = self.sky.rain;
         self.events_step();
+        self.life_step();
         self.knock_t = (self.knock_t - DT_).max(0.0);
         self.rival_step();
         self.afflictions();
