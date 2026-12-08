@@ -9,15 +9,19 @@ One cell = 4 cm (`CELLS_PER_M` 25). A person is ~46 cells tall. Gravity 245 cell
 
 ## Commands (verified here)
 - Tests: `cargo test --release` (sim only, headless, seeded).
-- Shots: `tools/shot <name> <ticks> [out.png] [scale]` → PNG straight from the pixel buffer (no GPU, no window). Scenarios in `src/shots.rs`: street, wide (whole map 1:1), blast, punch, fly, slam, gore, collapse, fire.
-- Run the window: `cargo run --release` (here: `xvfb-run -a`, no sound device: the audio thread panics harmlessly).
+- Shots: `tools/shot <name> <ticks> [out.png] [scale]` → PNG straight from the pixel buffer (no GPU, no window, no HUD). Scenarios in `src/shots.rs`: street, wide (whole map 1:1), blast, punch, fly, slam, gore, collapse, fire, police/heli/army, p_* (powers), rival_*, clash*, a_<directive> (a directive under way), event_<mugging|brawl|shootout>. Shots hold the clock and turn events off; `HOUR=23 RAIN=0.8` for night and weather.
+- Window captures (HUD, ship, debrief): `xvfb-run -a -s "-screen 0 1280x720x24" target/release/infringe --capture <scene|shot name> <frames> out.png` (scenes: ship, ship_tree, debrief; anything else is a shot scenario).
+- Run the window: `cargo run --release` (here: `xvfb-run -a`; no sound device: the ALSA thread dies, sounds still load and play into nothing). `INFRINGE_MUTE=1` skips sound; captures never load it.
 - Build: `tools/build` → `build/windows/Infringe.exe` (mingw cross-compile, stripped), `build/Infringe-windows.zip`, `build/linux/infringe`.
 - CI (`.github/workflows/ci.yml`): tests + a shot on ubuntu, Windows exe as the `Infringe-windows` artifact.
 
 ## Layout
-- `src/sim/` (no rendering, no window): `material.rs` (Mat table: kind, density, colour, toughness, debris, flammable, absorbs), `rng.rs` (seeded xorshift, `hash2`), `world.rs` (grid SoA, 64x64 chunks that sleep, powder/liquid/gas/fire rules, blood soaking into absorbent solids, free particles that settle back, `damage()`), `worldgen.rs` (a street of cutaway buildings: terrace, office, pub, tenement, shop; wallpaper/back-wall layer `bg`; furniture flagged `F_PROP`), `player.rs`, `people.rs`, `bodies.rs`, `game.rs` (ties them together).
-- `src/render.rs`: world → RGBA buffer (sky, parallax skyline, bg layer, cells with shade/stain/lit edges, particles), `draw_people`, `draw_player`.
-- `src/app.rs`: macroquad window (640x360 buffer scaled nearest), input, camera, shake. `src/shots.rs`: headless scenarios. `src/main.rs`: `--shot` or the window.
+- `src/sim/` (no rendering, no window): `material.rs` (Mat table: kind, density, colour, toughness, debris, flammable, absorbs, glow), `rng.rs` (seeded xorshift, `hash2`), `world.rs` (grid SoA, 64x64 chunks that sleep with a dirty rect each, powder/liquid/gas/fire rules, chemistry (water quenches to steam, toxin flashes), blood soaking in, free particles, `damage()`, `rain`), `worldgen.rs` (a street of cutaway buildings; back-wall layer `bg`; furniture `F_PROP`), `player.rs`, `people.rs` (verlet people, wounds, crippling, organs, fall damage), `bodies.rs` (rapier pieces), `game.rs` (ties them together; `Cue`s for sound and HUD).
+- The ported 3D game: `police.rs`/`response.rs`/`wanted.rs`/`vehicles.rs` (alert, witnesses, dispatch, cars, helicopter, army), `handler.rs` + `data/handler.json`/`story.json` (the handler, beats), `profile.rs`, `powers.rs` (powers 2-0, time bend), `rival.rs`/`clash.rs` (rivals, QTEs, absorb), `skills.rs` (the tree, `Mods`), `assignment.rs` + `data/scenarios/*.json` (directives, ranks, souls), `sky.rs` (hour, rain, `set_hour`), `events.rs` (street events: people with a `foe`).
+- `src/render.rs`: `frame()` = world (sky by `Look`, skyline, bg, cells, particles) → people, vehicles, rival, player → `light()` (ambient by hour, lit storeys, a blurred light map from glowing cells/fire/cars/searchlight, rain streaks, wet tops) → tracers, powers, marks.
+- `src/sfx.rs` (+ generated `sfx_files.rs`): embedded CC0 sounds by `Cue`, distance-scaled, min gaps; ambience loops (traffic, wind, synthesised rain, siren).
+- `src/ui/`: `organ.rs` (the biological UI kit), `hud.rs` (visor HUD, clock), `ship.rs` (hub, terminal, tree), `debrief.rs`.
+- `src/app.rs`: macroquad window (640x360 buffer scaled nearest), scenes Ship → Street → Debrief, input, camera, shake, pause menu. `src/shots.rs`: headless scenarios. `src/main.rs`: `--shot` or the window.
 
 ## Rules that bite
 - Cells: `set()` gives a fresh random shade (100..156); patterns (mortar 8, slate rows, floorboard joints) use `set_shade`. Render maps shade-128 × vary/28.
@@ -28,6 +32,11 @@ One cell = 4 cm (`CELLS_PER_M` 25). A person is ~46 cells tall. Gravity 245 cell
 - People: 12 points, 11 bones (`BONES`); a severed bone gets its own copy of the joint (`ends[i].0` points past index 11) so pieces don't stretch. `People.log` is cleared by `Game` after reading (hits happen before `People::step`).
 - Rigid pieces: `Bodies::check(rect)` after any blow that broke cells; the flood fill must flood whole islands (an early exit left half-marked cells and split standing buildings). Islands reaching `anchor_y` (street level) stand. Crash = velocity change > `CRASH_DV` (3 m/s): the piece returns to the grid where it hit, takes a blow (½v²·18) and is re-checked. Still pieces settle back into the grid. The back wall (`bg`) behind a piece is cleared to sky when it breaks loose.
 - `cargo test` builds the test binary only: rebuild (`cargo build --release` / `tools/shot`) before taking shots.
+- Blame: `people.blame` is true by default; anything not your doing (police rounds, events, traffic) sets it false around its `hit` and back. A knocked-down officer raises the alert only if `p.blamed`.
+- Street events: anyone with `foe` is driven by `Game::feud`; `fighters()` skips them. Events end after 6 s with fewer than two standing (knocked-down people get up), at 45 s, or 1,800 cells behind you.
+- The sky: `Game::set_hour` thins the pavement at night; the profile keeps `hour` across visits. Shots set `sky.hold`.
+- Light: `light()` treats a pixel as sky only if the cell is air with an open back and the pixel is unchanged since `render()` (people over the sky still get lit). What glows (`props().glow`) keeps its own colour.
+- Fall damage uses a swept ground check along the velocity (the collision step moves points back up before the check).
 - Steel toughness is 170 (it was 400: office window frames stopped every ram).
 
 ## Content rules (from the owner, unchanged)
