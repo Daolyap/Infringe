@@ -501,8 +501,13 @@ pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [
 /// cape, Carrion red-black and gaunt), a glow when it tells, a flicker when
 /// open, on its knees when broken, upside down when held overhead.
 pub fn draw_rival(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f32) {
+    for r in g.ally.iter().chain(g.rival.iter()) {
+        draw_one_rival(g, r, view, out, t);
+    }
+}
+
+fn draw_one_rival(g: &crate::sim::game::Game, r: &crate::sim::rival::Rival, view: &View, out: &mut [u8], t: f32) {
     use crate::sim::rival::{Mode, RKind};
-    let Some(r) = &g.rival else { return };
     if r.mode == Mode::Dead {
         return;
     }
@@ -511,7 +516,9 @@ pub fn draw_rival(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f3
     let (suit, trim, skin, cape) = match r.kind {
         RKind::Paragon => ([224, 220, 208], [200, 164, 56], [220, 186, 160], Some([40, 60, 130])),
         RKind::Carrion => ([74, 18, 24], [26, 24, 28], [150, 140, 136], None),
+        RKind::Bulwark => ([96, 92, 86], [70, 54, 38], [132, 126, 118], None),
     };
+    let heavy = r.kind == RKind::Bulwark;
     // Upside down when held over someone's head in a takedown.
     let flip = r.mode == Mode::Held && g.clash.as_ref().map(|c| !matches!(c.phase, crate::sim::clash::Phase::Strike | crate::sim::clash::Phase::Lift | crate::sim::clash::Phase::Drive)).unwrap_or(false);
     let kneel = if r.mode == Mode::Broken { 12.0 } else { 0.0 };
@@ -544,7 +551,16 @@ pub fn draw_rival(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f3
     let hip = at(0.0, -24.0);
     limb(out, view, hip, at(stride, -1.0), 3, trim);
     limb(out, view, hip, at(-stride, -1.0), 3, shade(trim, 0.7));
-    // Torso, broad shoulders.
+    // Torso, broad shoulders (Bulwark: a slab of a man, skin like poured stone).
+    if heavy {
+        rr(out, at(-10.0, -42.0), at(10.0, -15.0), suit_c);
+        rr(out, at(-13.0, -43.0), at(13.0, -36.0), shade(suit_c, 0.85));
+        // Cracks in the stone that never open.
+        for (a, b) in [((-6.0, -34.0), (-2.0, -26.0)), ((4.0, -40.0), (7.0, -30.0)), ((-2.0, -22.0), (3.0, -18.0))] {
+            limb(out, view, at(a.0, a.1), at(b.0, b.1), 1, shade(suit_c, 0.55));
+        }
+        rr(out, at(-10.0, -18.0), at(10.0, -15.0), trim);
+    }
     rr(out, at(-7.0, -42.0), at(7.0, -16.0), suit_c);
     rr(out, at(-9.0, -42.0), at(9.0, -37.0), trim);
     rr(out, at(-2.0, -36.0), at(2.0, -30.0), trim);
@@ -554,8 +570,9 @@ pub fn draw_rival(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f3
     match r.kind {
         RKind::Paragon => rr(out, at(hx - 4.0, -52.0), at(hx + 4.0, -49.0), [210, 180, 90]),
         RKind::Carrion => rr(out, at(hx - 4.0, -47.0), at(hx + 4.0, -45.0), [40, 10, 12]),
+        RKind::Bulwark => rr(out, at(hx - 5.0, -44.0), at(hx + 5.0, -42.0), shade(skin, 0.7)),
     }
-    let eye = if tell > 0.0 { [255, (200.0 - tell * 150.0) as u8, 40] } else if r.kind == RKind::Carrion { [255, 60, 50] } else { [140, 200, 255] };
+    let eye = if tell > 0.0 { [255, (200.0 - tell * 150.0) as u8, 40] } else if r.kind == RKind::Carrion { [255, 60, 50] } else if heavy { [255, 190, 90] } else { [140, 200, 255] };
     let e = at(if f > 0.0 { hx + 1.0 } else { hx - 3.0 }, -48.0);
     rect(out, view, e.0 as i32, e.1 as i32, e.0 as i32 + 2, e.1 as i32 + 1, eye);
     // Arms: out when striking, up when throwing or carrying.
@@ -566,7 +583,7 @@ pub fn draw_rival(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f3
         Mode::Tell(_) => at(-f * 8.0, -30.0),
         _ => at(f * 4.0, -24.0),
     };
-    limb(out, view, sh, hand, 3, suit_c);
+    limb(out, view, sh, hand, if heavy { 5 } else { 3 }, suit_c);
     rect(out, view, hand.0 as i32 - 2, hand.1 as i32 - 2, hand.0 as i32 + 3, hand.1 as i32 + 3, trim);
     // The tell: an orange halo that tightens.
     if tell > 0.0 {

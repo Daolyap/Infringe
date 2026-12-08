@@ -79,10 +79,11 @@ impl Game {
             if self.down_t > 3.5 {
                 self.down_t = 0.0;
                 let (sx, sy) = self.street.start;
-                let keep = (self.player.damage_k, self.player.max_health);
+                let keep = (self.player.damage_k, self.player.max_health, self.player.poise);
                 self.player = super::player::Player::new(sx, sy);
                 self.player.damage_k = keep.0;
                 self.player.max_health = keep.1;
+                self.player.poise = keep.2;
                 self.player.health = keep.1;
                 self.wanted.stars = 0;
                 self.wanted.calls.clear();

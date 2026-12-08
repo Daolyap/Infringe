@@ -18,6 +18,8 @@ use rapier2d::prelude::RigidBodyHandle;
 pub enum RKind {
     Paragon,
     Carrion,
+    /// Skin nothing breaks; a grappler (STORY.md roster, 3).
+    Bulwark,
 }
 
 impl RKind {
@@ -25,14 +27,17 @@ impl RKind {
         match self {
             RKind::Paragon => "PARAGON",
             RKind::Carrion => "CARRION",
+            RKind::Bulwark => "BULWARK",
         }
     }
     pub fn id(self) -> &'static str {
         match self {
             RKind::Paragon => "paragon",
             RKind::Carrion => "carrion",
+            RKind::Bulwark => "bulwark",
         }
     }
+    pub const ALL: [RKind; 3] = [RKind::Paragon, RKind::Carrion, RKind::Bulwark];
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -97,21 +102,26 @@ pub const OPEN_K: f32 = 2.0;
 pub const MASH_TO_ESCAPE: u32 = 9;
 pub const CARRY_S: f32 = 2.2;
 pub const ABSORB_S: f32 = 1.4;
+/// Bulwark's skin: what gets through while it isn't open.
+pub const BULWARK_SOAK: f32 = 0.3;
+/// Seconds at the top alert before a second rival joins the first.
+pub const TEAM_S: f32 = 15.0;
 
 impl Rival {
     pub fn new(kind: RKind, tier: u32, x: f32, y: f32, seed: u64) -> Rival {
         let mut body = Player::new(x, y);
+        let heavy = kind == RKind::Bulwark;
         body.t = Tuning {
-            walk: 150.0 * (1.0 + 0.1 * tier as f32),
-            jump: 380.0,
-            fly_top: 560.0,
-            boost_top: 1000.0,
-            punch_j: 520.0,
-            haymaker_j: 2400.0,
+            walk: if heavy { 118.0 } else { 150.0 } * (1.0 + 0.1 * tier as f32),
+            jump: if heavy { 330.0 } else { 380.0 },
+            fly_top: if heavy { 470.0 } else { 560.0 },
+            boost_top: if heavy { 860.0 } else { 1000.0 },
+            punch_j: if heavy { 640.0 } else { 520.0 },
+            haymaker_j: if heavy { 2900.0 } else { 2400.0 },
             haymaker_s: 0.5,
             ..Tuning::default()
         };
-        let max_pool = 120.0 * (1.0 + 0.5 * tier as f32);
+        let max_pool = if heavy { 150.0 } else { 120.0 } * (1.0 + 0.5 * tier as f32);
         Rival {
             kind,
             tier,
@@ -149,6 +159,39 @@ impl Rival {
         matches!(self.mode, Mode::Open | Mode::Stagger)
     }
 
+    /// What of a blow reaches the pool.
+    pub fn soak(&self) -> f32 {
+        if self.is_open() {
+            OPEN_K
+        } else if self.kind == RKind::Bulwark {
+            BULWARK_SOAK
+        } else {
+            1.0
+        }
+    }
+
+    /// E presses to break its grip.
+    pub fn mash_needed(&self) -> u32 {
+        if self.kind == RKind::Bulwark {
+            MASH_TO_ESCAPE + 6
+        } else {
+            MASH_TO_ESCAPE
+        }
+    }
+
+    /// A blow this big rocks it back.
+    pub fn poise_j(&self) -> f32 {
+        if self.kind == RKind::Bulwark {
+            2600.0
+        } else {
+            1200.0
+        }
+    }
+
+    pub fn alive(&self) -> bool {
+        !matches!(self.mode, Mode::Dead | Mode::Broken)
+    }
+
     /// The glow of a tell (0..1): how close it is to committing.
     pub fn tell(&self) -> f32 {
         match self.mode {
@@ -183,21 +226,78 @@ impl Game {
         if self.rival.as_ref().map(|r| r.mode != Mode::Dead).unwrap_or(false) {
             return;
         }
-        let kind = kind.unwrap_or(if self.wanted.corruption >= 20.0 { RKind::Paragon } else { RKind::Carrion });
-        let tier = self.rivals_beaten.iter().filter(|k| k.as_str() == kind.id()).count() as u32;
+        let kind = kind.unwrap_or_else(|| self.pick_kind(None));
         let side = if self.player.x < self.street.land_end as f32 * 0.5 { 1.0 } else { -1.0 };
-        let x = (self.player.x + side * 420.0).clamp(40.0, self.street.land_end as f32 - 40.0);
-        let y = self.street.ground as f32 - 600.0;
-        let mut r = Rival::new(kind, tier, x, y.max(40.0), self.world.tick ^ 0x77);
-        r.body.flying = true;
+        let r = self.make_rival(kind, side);
         self.wanted.notes.push(format!("{} IS COMING", r.title()));
         let trigger = match kind {
             RKind::Paragon => "rival_paragon",
             RKind::Carrion => "rival_carrion",
+            RKind::Bulwark => "rival_bulwark",
         };
         self.handler.react(trigger, self.wanted.corruption, 30.0, 1.0);
         self.cues.push(Cue::RivalArrives);
         self.rival = Some(r);
+    }
+
+    fn make_rival(&self, kind: RKind, side: f32) -> Rival {
+        let tier = self.rivals_beaten.iter().filter(|k| k.as_str() == kind.id()).count() as u32;
+        let x = (self.player.x + side * 420.0).clamp(40.0, self.street.land_end as f32 - 40.0);
+        let y = self.street.ground as f32 - 600.0;
+        let mut r = Rival::new(kind, tier, x, y.max(40.0), self.world.tick ^ 0x77 ^ (kind as u64) << 8);
+        r.body.flying = true;
+        r
+    }
+
+    /// Who comes: the Paragon for the corrupt, Carrion otherwise, until
+    /// you've beaten one; then whoever you've beaten least (Bulwark on a tie).
+    pub(crate) fn pick_kind(&self, not: Option<RKind>) -> RKind {
+        let moral = if self.wanted.corruption >= 20.0 { RKind::Paragon } else { RKind::Carrion };
+        let beaten = |k: RKind| self.rivals_beaten.iter().filter(|b| b.as_str() == k.id()).count();
+        let mut opts: Vec<RKind> = if self.rivals_beaten.is_empty() { vec![moral] } else { vec![RKind::Bulwark, moral] };
+        opts.retain(|k| Some(*k) != not);
+        if opts.is_empty() {
+            opts = RKind::ALL.iter().copied().filter(|k| Some(*k) != not).collect();
+        }
+        opts.into_iter().min_by_key(|k| beaten(*k)).unwrap_or(RKind::Bulwark)
+    }
+
+    /// At the top alert they stop coming one at a time: a second joins
+    /// the first, from your other side.
+    pub fn spawn_ally(&mut self) {
+        let Some(first) = self.rival.as_ref() else { return };
+        if self.ally.is_some() || !first.alive() {
+            return;
+        }
+        let kind = self.pick_kind(Some(first.kind));
+        let side = if first.body.x > self.player.x { -1.0 } else { 1.0 };
+        let mut r = self.make_rival(kind, side);
+        r.cd = 2.5;
+        self.wanted.notes.push(format!("{} JOINS {}", r.title(), first.title()));
+        self.handler.react("rival_team", self.wanted.corruption, 0.0, 1.0);
+        self.cues.push(Cue::RivalArrives);
+        self.ally = Some(r);
+    }
+
+    /// Your blows, powers and takedowns go to the rival nearest you; a
+    /// dead one gives way to a living one.
+    fn rival_focus(&mut self) {
+        if self.rival.is_none() {
+            self.rival = self.ally.take();
+            return;
+        }
+        let (Some(r), Some(a)) = (self.rival.as_ref(), self.ally.as_ref()) else { return };
+        if self.clash.is_some() || self.player.carried || matches!(r.mode, Mode::Carry | Mode::Held) || r.absorb_t > 0.0 {
+            return;
+        }
+        let you = self.player.chest();
+        let score = |x: &Rival, other: &Rival| {
+            let (cx, cy) = x.chest();
+            ((cx - you.0).powi(2) + (cy - you.1).powi(2)).sqrt() + if x.mode == Mode::Dead && other.mode != Mode::Dead { 5000.0 } else { 0.0 }
+        };
+        if score(a, r) + 40.0 < score(r, a) {
+            std::mem::swap(&mut self.rival, &mut self.ally);
+        }
     }
 
     /// Force the next attack (tests, the dev key).
@@ -223,7 +323,7 @@ impl Game {
             }
             _ => {}
         }
-        let k = if r.is_open() { OPEN_K } else { 1.0 };
+        let k = r.soak();
         r.pool -= energy * 0.01 * k;
         let (x, y) = r.chest();
         self.cues.push(Cue::Hit { x, y, heavy: energy > 1000.0 });
@@ -237,7 +337,7 @@ impl Game {
             return;
         }
         // Poise: a heavy blow rocks it back.
-        if energy >= 1200.0 && !matches!(r.mode, Mode::Carry) {
+        if energy >= r.poise_j() && !matches!(r.mode, Mode::Carry) {
             r.set(Mode::Stagger);
             r.body.vx = dir * 520.0;
             r.body.vy = -160.0;
@@ -299,6 +399,7 @@ impl Game {
         match kind {
             RKind::Paragon => self.player.damage_k = (self.player.damage_k * 0.8).max(0.4),
             RKind::Carrion => self.player.max_health += 25.0,
+            RKind::Bulwark => self.player.poise = (self.player.poise * 0.6).max(0.25),
         }
         self.player.health = self.player.max_health;
         // The body goes up as souls.
@@ -321,6 +422,7 @@ impl Game {
         self.wanted.notes.push(match kind {
             RKind::Paragon => "ABSORBED: THEIR SKIN IS YOURS (HARM TAKEN -20%)".into(),
             RKind::Carrion => "ABSORBED: THEIR HUNGER IS YOURS (+25 VITAE)".into(),
+            RKind::Bulwark => "ABSORBED: THEIR WEIGHT IS YOURS (KNOCKED BACK 40% LESS)".into(),
         });
         self.handler.react("absorb", self.wanted.corruption, 0.0, 1.0);
     }
@@ -335,6 +437,16 @@ impl Game {
             }
         } else {
             self.rival_timer = 0.0;
+        }
+        let first_up = self.rival.as_ref().map(|r| r.alive()).unwrap_or(false);
+        if self.wanted.stars >= super::wanted::MAX_STARS && first_up && self.ally.is_none() {
+            self.ally_timer += DT;
+            if self.ally_timer > TEAM_S {
+                self.ally_timer = 0.0;
+                self.spawn_ally();
+            }
+        } else if !first_up {
+            self.ally_timer = 0.0;
         }
     }
 
@@ -354,7 +466,23 @@ impl Game {
     /// The rival's tick (at the world's speed: time bend slows it too).
     pub(crate) fn rival_step(&mut self) {
         self.rival_director();
+        self.rival_focus();
+        self.rival_tick(false);
+        if self.ally.is_some() {
+            // The second waits its turn while the first is at you (one
+            // attack at a time reads; two at once is just unfair).
+            let busy = self.clash.is_some() || self.player.carried || self.rival.as_ref().map(|r| matches!(r.mode, Mode::Tell(_) | Mode::Strike(_) | Mode::Carry | Mode::Held)).unwrap_or(false);
+            std::mem::swap(&mut self.rival, &mut self.ally);
+            self.rival_tick(busy);
+            std::mem::swap(&mut self.rival, &mut self.ally);
+        }
+    }
+
+    fn rival_tick(&mut self, second: bool) {
         let Some(mut r) = self.rival.take() else { return };
+        if second && r.mode == Mode::Stalk {
+            r.cd = r.cd.max(0.6);
+        }
         if r.mode == Mode::Dead {
             self.rival = Some(r);
             return;
@@ -390,7 +518,11 @@ impl Game {
                     }
                 }
                 if r.cd <= 0.0 && dist < 420.0 && !self.player.down {
-                    let a = self.pick_attack(&mut r, dist);
+                    let mut a = self.pick_attack(&mut r, dist);
+                    if second && a == Attack::Grab {
+                        // Only the one in front grabs (takedowns follow it).
+                        a = Attack::Haymaker;
+                    }
                     r.set(Mode::Tell(a));
                     let (x, y) = r.chest();
                     self.cues.push(Cue::Tell { x, y });
@@ -597,6 +729,17 @@ impl Game {
         if car_near && !self.player.flying {
             opts.push((Attack::Throw, 1.3));
         }
+        if r.kind == RKind::Bulwark {
+            // A grappler: it wants its hands on you, and it isn't quick.
+            for o in opts.iter_mut() {
+                o.1 *= match o.0 {
+                    Attack::Grab => 3.0,
+                    Attack::Dash => 0.3,
+                    Attack::Combo => 0.8,
+                    _ => 1.0,
+                };
+            }
+        }
         if self.player.flying {
             opts.retain(|o| !matches!(o.0, Attack::Leap | Attack::Throw));
         }
@@ -784,7 +927,12 @@ impl Game {
             self.cues.push(Cue::Crash { x: px, y: py, big: true });
             self.hitstop = self.hitstop.max(0.04);
         }
-        if r.mash >= MASH_TO_ESCAPE {
+        if r.kind == RKind::Bulwark && (((r.t + 0.2) / 0.4) as u32) != (((r.t + 0.2 - DT) / 0.4) as u32) {
+            // It squeezes.
+            self.player.take_damage(3.0);
+            self.cues.push(Cue::Hit { x: px, y: py, heavy: false });
+        }
+        if r.mash >= r.mash_needed() {
             // Free: it reels.
             self.player.carried = false;
             self.player.vx = -dir * 320.0;
@@ -798,7 +946,8 @@ impl Game {
         if r.t > CARRY_S || r.carry_walls >= 3 {
             self.player.carried = false;
             // At the end of it: a pound from the sky now and then (clash.rs), else hurled.
-            if r.rng.chance(0.4) && self.open_sky(px, py) {
+            let pound = if r.kind == RKind::Bulwark { 0.75 } else { 0.4 };
+            if r.rng.chance(pound) && self.open_sky(px, py) {
                 r.set(Mode::Held);
                 self.begin_pound();
             } else {
@@ -838,11 +987,12 @@ impl Game {
         if self.player.down {
             return;
         }
-        self.player.vx = vx;
-        self.player.vy = vy;
+        let k = self.player.poise;
+        self.player.vx = vx * k;
+        self.player.vy = vy * k.sqrt();
         self.player.flying = false;
         self.player.carried = false;
-        self.knock_t = 0.8;
+        self.knock_t = 0.8 * k.sqrt();
         self.hitstop = self.hitstop.max(0.07);
     }
 
@@ -1047,5 +1197,119 @@ mod tests {
         run(&mut g, 60, Input::default());
         let p = g.people.get(id);
         assert!(p.map(|p| !p.alive && p.gone[0]).unwrap_or(true), "spiked");
+    }
+
+    #[test]
+    fn bulwark_shrugs_off_blows_unless_it_is_open() {
+        let mut g = duel(RKind::Bulwark);
+        let p0 = g.rival.as_ref().unwrap().pool;
+        g.rival_take(1800.0, 1.0);
+        let shut = p0 - g.rival.as_ref().unwrap().pool;
+        assert!(!g.rival.as_ref().unwrap().is_open(), "1.8 kJ doesn't rock it");
+        let r = g.rival.as_mut().unwrap();
+        r.mode = Mode::Open;
+        let p1 = r.pool;
+        g.rival_take(1800.0, 1.0);
+        let open = p1 - g.rival.as_ref().unwrap().pool;
+        assert!(open > shut * 5.0, "open it before you hit it ({shut} vs {open})");
+        // Paragon takes the same blow whole and is rocked by it.
+        let mut p = duel(RKind::Paragon);
+        let q0 = p.rival.as_ref().unwrap().pool;
+        p.rival_take(1800.0, 1.0);
+        assert!(q0 - p.rival.as_ref().unwrap().pool > shut * 2.0);
+        assert!(p.rival.as_ref().unwrap().is_open());
+    }
+
+    #[test]
+    fn bulwark_grip_takes_more_breaking_and_squeezes() {
+        let mut g = duel(RKind::Bulwark);
+        g.force_attack(Attack::Grab);
+        for _ in 0..160 {
+            g.step(&Input::default());
+            if g.player.carried {
+                break;
+            }
+        }
+        assert!(g.player.carried, "it caught you");
+        let hp = g.player.health;
+        // What frees you from the others doesn't free you from it.
+        for k in 0..(MASH_TO_ESCAPE * 2) {
+            g.step(&Input { use_: k % 2 == 0, ..Default::default() });
+        }
+        assert!(g.player.carried, "still held after {MASH_TO_ESCAPE} presses");
+        assert!(g.player.health < hp, "it squeezes");
+        for k in 0..40 {
+            g.step(&Input { use_: k % 2 == 0, ..Default::default() });
+            if !g.player.carried {
+                break;
+            }
+        }
+        assert!(!g.player.carried, "but enough gets you out");
+    }
+
+    #[test]
+    fn after_the_first_kill_bulwark_comes_and_absorbing_it_steadies_you() {
+        let mut g = duel(RKind::Carrion);
+        g.rival = None;
+        g.wanted.corruption = 0.0;
+        assert_eq!(g.pick_kind(None), RKind::Carrion);
+        g.rivals_beaten.push("carrion".into());
+        assert_eq!(g.pick_kind(None), RKind::Bulwark, "a new face once you've beaten one");
+        g.rivals_beaten.push("bulwark".into());
+        assert_eq!(g.pick_kind(None), RKind::Bulwark, "a tie goes to Bulwark");
+        // Its weight: knock-backs land lighter.
+        let mut h = duel(RKind::Bulwark);
+        h.rivals_beaten.push("bulwark".into());
+        h.apply_skills(&std::collections::BTreeMap::new(), true);
+        assert!(h.player.poise < 0.7);
+        h.knock_you(1000.0, -200.0);
+        assert!(h.player.vx < 700.0, "knocked {} not 1000", h.player.vx);
+    }
+
+    #[test]
+    fn at_the_top_alert_a_second_rival_joins_and_you_fight_the_nearer() {
+        let mut g = duel(RKind::Paragon);
+        g.rivals_beaten.clear();
+        for _ in 0..((TEAM_S / DT) as usize + 30) {
+            g.wanted.stars = super::super::wanted::MAX_STARS;
+            if let Some(r) = g.rival.as_mut() {
+                r.cd = 99.0;
+            }
+            g.step(&Input::default());
+        }
+        let a = g.ally.as_ref().expect("a second came");
+        assert_ne!(a.kind, RKind::Paragon, "a different one");
+        // Bring the second right up to you: it becomes the one you're fighting.
+        let second = a.kind;
+        let (x, y) = (g.player.x, g.player.y);
+        g.ally.as_mut().unwrap().body = Player::new(x + 30.0, y);
+        g.rival.as_mut().unwrap().body = Player::new(x - 200.0, y);
+        g.step(&Input::default());
+        assert_eq!(g.rival.as_ref().unwrap().kind, second, "blows go to the nearer");
+        assert_eq!(g.ally.as_ref().unwrap().kind, RKind::Paragon);
+        // Kill the nearer: the living one takes the front again.
+        g.rival.as_mut().unwrap().pool = 1.0;
+        g.rival_take(3000.0, 1.0);
+        g.rival_take(3000.0, 1.0);
+        assert_eq!(g.rival.as_ref().unwrap().mode, Mode::Dead);
+        g.step(&Input::default());
+        assert_eq!(g.rival.as_ref().unwrap().kind, RKind::Paragon, "the living one comes forward");
+        assert_eq!(g.ally.as_ref().unwrap().mode, Mode::Dead);
+    }
+
+    #[test]
+    fn only_one_attacks_at_a_time() {
+        let mut g = duel(RKind::Paragon);
+        g.spawn_ally();
+        let (x, y) = (g.player.x, g.player.y);
+        g.ally.as_mut().unwrap().body = Player::new(x - 150.0, y);
+        g.ally.as_mut().unwrap().cd = 0.0;
+        g.force_attack(Attack::Haymaker);
+        for _ in 0..30 {
+            g.step(&Input::default());
+            let busy = |r: &Rival| matches!(r.mode, Mode::Tell(_) | Mode::Strike(_));
+            let both = g.rival.as_ref().map(busy).unwrap_or(false) && g.ally.as_ref().map(busy).unwrap_or(false);
+            assert!(!both, "two attacks at once");
+        }
     }
 }

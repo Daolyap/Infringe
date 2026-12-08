@@ -128,6 +128,8 @@ pub struct Player {
     pub down: bool,
     /// Damage taken scales by this (perks).
     pub damage_k: f32,
+    /// Knock-back you take scales by this (Bulwark's perk).
+    pub poise: f32,
     /// You're held by something (a rival): no movement of your own.
     pub carried: bool,
     pub sonic_cd: f32,
@@ -187,6 +189,7 @@ impl Player {
             leap: 0.0,
             down: false,
             damage_k: 1.0,
+            poise: 1.0,
             carried: false,
             sonic_cd: 0.0,
             was_supersonic: false,

@@ -37,9 +37,12 @@ pub struct Game {
     pub handler: super::handler::Handler,
     pub powers: super::powers::Powers,
     pub rival: Option<super::rival::Rival>,
+    /// A second rival at the top alert (rival.rs keeps the nearest in `rival`).
+    pub ally: Option<super::rival::Rival>,
     /// Rival kinds absorbed (each comes back a tier higher).
     pub rivals_beaten: Vec<String>,
     pub(crate) rival_timer: f32,
+    pub(crate) ally_timer: f32,
     /// Seconds you've been knocked flying (walls you go through hurt).
     pub(crate) knock_t: f32,
     pub clash: Option<super::clash::Clash>,
@@ -143,8 +146,10 @@ impl Game {
             handler: super::handler::Handler::new(seed),
             powers: super::powers::Powers::new(seed),
             rival: None,
+            ally: None,
             rivals_beaten: Vec::new(),
             rival_timer: 0.0,
+            ally_timer: 0.0,
             knock_t: 0.0,
             clash: None,
             clash_done: false,
@@ -252,6 +257,8 @@ impl Game {
         self.player.max_health = 100.0 * m.health + 25.0 * carrion;
         self.player.health = self.player.health.min(self.player.max_health).max(if self.player.health <= 0.0 { 0.0 } else { 1.0 });
         self.player.damage_k = 0.8f32.powi(paragon).max(0.4);
+        let bulwark = self.rivals_beaten.iter().filter(|k| k.as_str() == "bulwark").count() as i32;
+        self.player.poise = 0.6f32.powi(bulwark).max(0.25);
         self.powers.open = open;
         self.bend_open = bend;
         self.mods = m;

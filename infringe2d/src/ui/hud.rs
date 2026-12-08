@@ -248,13 +248,28 @@ impl Hud {
 
     /// The rival's bar, the takedown prompts, the mash bar, absorbing.
     fn rival_parts(&mut self, g: &Game, f: &Fonts, t: f32, sw: f32, sh: f32, k: f32) {
-        use crate::sim::rival::{Mode, ABSORB_S, MASH_TO_ESCAPE};
+        use crate::sim::rival::{Mode, RKind, ABSORB_S};
+        let kind_col = |k: RKind| match k {
+            RKind::Paragon => mix(BONE, BILE, 0.2),
+            RKind::Carrion => BLOOD,
+            RKind::Bulwark => mix(BONE, Color::new(0.45, 0.42, 0.38, 1.0), 0.6),
+        };
+        if let Some(a) = g.ally.as_ref().filter(|a| a.mode != Mode::Dead) {
+            // The second one: a thinner bar under the first.
+            let bw = 300.0 * k;
+            let rect = Rect::new(sw * 0.5 - bw * 0.5, 150.0 * k, bw, 8.0 * k);
+            sinew(rect, a.pool / a.max_pool, kind_col(a.kind), t, 3.0, 4);
+            let title = a.title();
+            let fs = 16.0 * k;
+            let w = width(&f.semi, &title, fs);
+            text(&f.semi, &title, sw * 0.5 - w * 0.5, rect.y - 5.0 * k, fs, BONE);
+        }
         if let Some(r) = &g.rival {
             if r.mode != Mode::Dead {
                 // A bar of sinew across the top, its name, and what it's doing.
                 let bw = 520.0 * k;
                 let rect = Rect::new(sw * 0.5 - bw * 0.5, 74.0 * k, bw, 14.0 * k);
-                let col = if r.kind == crate::sim::rival::RKind::Paragon { mix(BONE, BILE, 0.2) } else { BLOOD };
+                let col = kind_col(r.kind);
                 sinew(rect, r.pool / r.max_pool, col, t, 4.0, 6);
                 let title = r.title();
                 let fs = 24.0 * k;
@@ -275,7 +290,7 @@ impl Hud {
                 if r.mode == Mode::Carry {
                     // Mash E.
                     let c = vec2(sw * 0.5, sh * 0.62);
-                    let left = r.mash as f32 / MASH_TO_ESCAPE as f32;
+                    let left = r.mash as f32 / r.mash_needed() as f32;
                     pod(&f.bold, c, 34.0 * k + (t * 30.0).sin().abs() * 4.0 * k, "E", BILE, t, left, 1.0);
                     let s = "BREAK FREE";
                     let w = width(&f.bold, s, 22.0 * k);

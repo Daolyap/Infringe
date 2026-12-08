@@ -391,6 +391,13 @@ impl Person {
                 self.look.shoes = [20, 20, 22];
                 self.look.bald = true;
             }
+            super::rival::RKind::Bulwark => {
+                self.look.top = [92, 88, 82];
+                self.look.legs = [58, 46, 34];
+                self.look.shoes = [40, 34, 28];
+                self.look.skin = [128, 122, 116];
+                self.look.bald = true;
+            }
         }
     }
 

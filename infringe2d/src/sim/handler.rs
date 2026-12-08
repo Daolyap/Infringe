@@ -126,7 +126,7 @@ impl Handler {
     }
 
     /// The next untold story beat whose conditions hold, if any.
-    pub fn next_beat(&self, harvested: u32, spared: u32, specimens: u32, stage: &str) -> Option<(String, Vec<String>)> {
+    pub fn next_beat(&self, harvested: u32, spared: u32, specimens: u32, stage: &str, absorbed: &[&str]) -> Option<(String, Vec<String>)> {
         for b in self.story["beats"].as_array()? {
             let id = b["id"].as_str()?.to_string();
             if self.beats.contains(&id) {
@@ -136,7 +136,8 @@ impl Handler {
             let ok = w["harvested"].as_u64().map(|n| harvested as u64 >= n).unwrap_or(true)
                 && w["spared"].as_u64().map(|n| spared as u64 >= n).unwrap_or(true)
                 && w["specimens"].as_u64().map(|n| specimens as u64 >= n).unwrap_or(true)
-                && w["stage"].as_array().map(|a| a.iter().any(|s| s.as_str() == Some(stage))).unwrap_or(true);
+                && w["stage"].as_array().map(|a| a.iter().any(|s| s.as_str() == Some(stage))).unwrap_or(true)
+                && w["absorbed"].as_array().map(|a| a.iter().all(|k| k.as_str().map(|k| absorbed.contains(&k)).unwrap_or(false))).unwrap_or(true);
             if ok {
                 let lines = b["lines"].as_array()?.iter().filter_map(|v| v.as_str().map(String::from)).collect();
                 return Some((id, lines));
@@ -188,8 +189,8 @@ mod tests {
     #[test]
     fn story_beats_come_in_order() {
         let h = Handler::new(1);
-        assert!(h.next_beat(0, 0, 0, "Unaligned").is_none());
-        let (id, lines) = h.next_beat(5, 0, 0, "Unaligned").unwrap();
+        assert!(h.next_beat(0, 0, 0, "Unaligned", &[]).is_none());
+        let (id, lines) = h.next_beat(5, 0, 0, "Unaligned", &[]).unwrap();
         assert_eq!(id, "first_harvest");
         assert!(!lines.is_empty());
     }

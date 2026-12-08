@@ -388,6 +388,38 @@
 				"The drive. It folded a galaxy to bring you here. Do not lean on the rail.",
 				"Listen to it. That is the only heartbeat on this ship that never slows."
 			]
+		},
+		"rival_bulwark": {
+			"corrupt": [
+				"Bulwark. Nothing breaks him, they say. Then do not break him. Take him.",
+				"Their wall is walking toward you. Let it come; walls fall."
+			],
+			"neutral": [
+				"A heavy one. Do not let him close his arms.",
+				"Bulwark. If he catches you, struggle. Hard."
+			],
+			"cold": [
+				"They sent the one who never bleeds. Keep your distance, if you want to keep your ribs."
+			],
+			"hostile": [
+				"Their wall comes for you. We will watch which of you gives."
+			]
+		},
+		"rival_team": {
+			"corrupt": [
+				"Two of them now. They have learned to be afraid together.",
+				"They hunt in pairs now. Flattering."
+			],
+			"neutral": [
+				"Another one. They are working together. Watch both.",
+				"Two. Fight the one in front of you; listen for the other."
+			],
+			"cold": [
+				"They are not sending one any more. You did that."
+			],
+			"hostile": [
+				"Two of them. Perhaps one will be enough."
+			]
 		}
 	}
 }

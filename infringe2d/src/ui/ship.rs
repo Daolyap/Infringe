@@ -62,7 +62,8 @@ impl Ship {
         self.handler.skip();
         self.handler.beats = p.beats.clone();
         let stage = handler::stage(p.corruption);
-        if let Some((id, lines)) = self.handler.next_beat(p.harvested, p.spared, p.specimens, stage) {
+        let absorbed: Vec<&str> = p.rivals_beaten.iter().filter(|(_, n)| **n > 0).map(|(k, _)| k.as_str()).collect();
+        if let Some((id, lines)) = self.handler.next_beat(p.harvested, p.spared, p.specimens, stage, &absorbed) {
             if let Some(u) = self.handler.unlock_of(&id) {
                 let title = assignment::get(&u).map(|d| d.title()).unwrap_or(u);
                 self.toast = Some((format!("NEW DIRECTIVE: {}", title.to_uppercase()), 0.0));

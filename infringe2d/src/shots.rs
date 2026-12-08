@@ -126,7 +126,13 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             s.g.player = Player::new(x, y);
             s.g.vehicles.cars.retain(|c| (c.x - x).abs() > 600.0 || n == "rival_throw");
             s.g.people.list.retain(|p| (p.x - x).abs() > 300.0);
-            let kind = if n.contains("carrion") { crate::sim::rival::RKind::Carrion } else { crate::sim::rival::RKind::Paragon };
+            let kind = if n.contains("carrion") {
+                crate::sim::rival::RKind::Carrion
+            } else if n.contains("bulwark") {
+                crate::sim::rival::RKind::Bulwark
+            } else {
+                crate::sim::rival::RKind::Paragon
+            };
             s.g.spawn_rival(Some(kind));
             let r = s.g.rival.as_mut().unwrap();
             r.body = Player::new(x + 110.0, y);
@@ -136,6 +142,16 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             let a = if n.contains("grab") || n.contains("carry") { Some(Attack::Grab) } else if n.contains("leap") { Some(Attack::Leap) } else if n.contains("throw") { Some(Attack::Throw) } else if n.contains("haymaker") { Some(Attack::Haymaker) } else { None };
             if let Some(a) = a {
                 s.g.force_attack(a);
+            }
+            if n.contains("team") {
+                // A second one on your other side.
+                s.g.spawn_ally();
+                if let Some(a) = s.g.ally.as_mut() {
+                    let k = a.kind;
+                    a.body = Player::new(x - 90.0, y);
+                    a.body.t = crate::sim::rival::Rival::new(k, 0, 0.0, 0.0, 1).body.t;
+                    a.cd = 99.0;
+                }
             }
             if n == "rival_throw" {
                 // A parked car to throw, between it and you.
