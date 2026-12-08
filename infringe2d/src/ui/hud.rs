@@ -12,12 +12,14 @@ pub struct Hud {
     pub toasts: Vec<(String, f32)>,
     flash: f32,
     last_health: f32,
+    last_innocents: u32,
+    desens_cue: f32,
     pub show_debug: bool,
 }
 
 impl Hud {
     pub fn new() -> Hud {
-        Hud { toasts: Vec::new(), flash: 0.0, last_health: 100.0, show_debug: false }
+        Hud { toasts: Vec::new(), flash: 0.0, last_health: 100.0, last_innocents: 0, desens_cue: 0.0, show_debug: false }
     }
 
     pub fn draw(&mut self, g: &mut Game, f: &Fonts, t: f32, dt: f32, mouse: Vec2, debug: &str) {
@@ -30,6 +32,26 @@ impl Hud {
         }
         self.last_health = p.health;
         self.flash = (self.flash - dt * 2.5).max(0.0);
+        // Desensitisation (GAME_BRIEF 7.3): killing innocents recoils cold when uncorrupted, and pulses warm crimson when corrupt.
+        if g.wanted.innocents > self.last_innocents {
+            self.last_innocents = g.wanted.innocents;
+            self.desens_cue = 1.0;
+            if g.wanted.corruption >= 35.0 {
+                g.hitstop = g.hitstop.max(0.085);
+            }
+        }
+        self.desens_cue = (self.desens_cue - dt * 0.85).max(0.0);
+        if self.desens_cue > 0.01 {
+            let corr = g.wanted.corruption;
+            let col = if corr >= 35.0 {
+                Color::new(0.65, 0.08, 0.05, 0.16 * self.desens_cue)
+            } else if corr < 12.0 {
+                Color::new(0.08, 0.11, 0.14, 0.24 * self.desens_cue)
+            } else {
+                Color::new(0.25, 0.08, 0.09, 0.12 * self.desens_cue)
+            };
+            draw_rectangle(0.0, 0.0, sw, sh, col);
+        }
         for n in g.wanted.notes.drain(..) {
             self.toasts.push((n, 0.0));
         }

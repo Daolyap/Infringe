@@ -55,6 +55,8 @@ pub struct World {
     pub ch: usize,
     keep: Vec<u8>,
     active: Vec<bool>,
+    /// Per-chunk local dirty bounding box (x0, y0, x1, y1) inside 0..CHUNK.
+    rect: Vec<(u8, u8, u8, u8)>,
     /// Chunks whose cells changed since the rigid-body terrain was rebuilt.
     pub dirty: Vec<bool>,
     pub tick: u64,
@@ -82,6 +84,7 @@ impl World {
             keep: vec![KEEP; cw * ch],
             dirty: vec![true; cw * ch],
             active: vec![true; cw * ch],
+            rect: vec![(0, 0, (CHUNK - 1) as u8, (CHUNK - 1) as u8); cw * ch],
             tick: 0,
             rng: Rng::new(seed),
             particles: Vec::new(),
@@ -146,24 +149,51 @@ impl World {
         self.wake_only(x, y);
     }
 
+    #[inline]
+    fn expand_chunk_rect(&mut self, c: usize, x0: usize, y0: usize, x1: usize, y1: usize) {
+        let r = &mut self.rect[c];
+        let (ax0, ay0, ax1, ay1) = (x0 as u8, y0 as u8, x1.min(CHUNK - 1) as u8, y1.min(CHUNK - 1) as u8);
+        if r.0 > r.2 {
+            *r = (ax0, ay0, ax1, ay1);
+        } else {
+            r.0 = r.0.min(ax0);
+            r.1 = r.1.min(ay0);
+            r.2 = r.2.max(ax1);
+            r.3 = r.3.max(ay1);
+        }
+    }
+
     /// Wake without marking the terrain dirty (rigid bodies stamping themselves).
     pub fn wake_only(&mut self, x: usize, y: usize) {
         let cx = x / CHUNK;
         let cy = y / CHUNK;
+        if cx >= self.cw || cy >= self.ch {
+            return;
+        }
         let lx = x % CHUNK;
         let ly = y % CHUNK;
-        self.keep[cy * self.cw + cx] = KEEP;
-        if lx == 0 && cx > 0 {
-            self.keep[cy * self.cw + cx - 1] = KEEP;
+        let c = cy * self.cw + cx;
+        self.keep[c] = KEEP;
+        self.expand_chunk_rect(c, lx.saturating_sub(2), ly.saturating_sub(2), lx + 2, ly + 2);
+        if lx <= 1 && cx > 0 {
+            let left = cy * self.cw + cx - 1;
+            self.keep[left] = KEEP;
+            self.expand_chunk_rect(left, CHUNK - 3, ly.saturating_sub(2), CHUNK - 1, ly + 2);
         }
-        if lx == CHUNK - 1 && cx + 1 < self.cw {
-            self.keep[cy * self.cw + cx + 1] = KEEP;
+        if lx >= CHUNK - 2 && cx + 1 < self.cw {
+            let right = cy * self.cw + cx + 1;
+            self.keep[right] = KEEP;
+            self.expand_chunk_rect(right, 0, ly.saturating_sub(2), 2, ly + 2);
         }
-        if ly == 0 && cy > 0 {
-            self.keep[(cy - 1) * self.cw + cx] = KEEP;
+        if ly <= 1 && cy > 0 {
+            let up = (cy - 1) * self.cw + cx;
+            self.keep[up] = KEEP;
+            self.expand_chunk_rect(up, lx.saturating_sub(2), CHUNK - 3, lx + 2, CHUNK - 1);
         }
-        if ly == CHUNK - 1 && cy + 1 < self.ch {
-            self.keep[(cy + 1) * self.cw + cx] = KEEP;
+        if ly >= CHUNK - 2 && cy + 1 < self.ch {
+            let down = (cy + 1) * self.cw + cx;
+            self.keep[down] = KEEP;
+            self.expand_chunk_rect(down, lx.saturating_sub(2), 0, lx + 2, 2);
         }
     }
 
@@ -175,7 +205,9 @@ impl World {
         let cy1 = (y1.max(0) as usize / CHUNK).min(self.ch - 1);
         for cy in cy0..=cy1 {
             for cx in cx0..=cx1 {
-                self.keep[cy * self.cw + cx] = KEEP;
+                let c = cy * self.cw + cx;
+                self.keep[c] = KEEP;
+                self.rect[c] = (0, 0, (CHUNK - 1) as u8, (CHUNK - 1) as u8);
             }
         }
     }
@@ -240,19 +272,31 @@ impl World {
         self.tick = self.tick.wrapping_add(1);
         for c in 0..self.keep.len() {
             self.active[c] = self.keep[c] > 0;
+            if !self.active[c] {
+                self.rect[c] = (CHUNK as u8, CHUNK as u8, 0, 0);
+            }
             self.keep[c] = self.keep[c].saturating_sub(1);
         }
         let left_first = self.tick & 1 == 0;
         let s = self.tick as u8;
         for y in (0..self.h).rev() {
             let cy = y / CHUNK;
+            let ly = (y % CHUNK) as u8;
             for k in 0..self.cw {
                 let cx = if left_first { k } else { self.cw - 1 - k };
-                if !self.active[cy * self.cw + cx] {
+                let ci = cy * self.cw + cx;
+                if !self.active[ci] {
                     continue;
                 }
-                let x0 = cx * CHUNK;
-                let x1 = (x0 + CHUNK).min(self.w);
+                let (rx0, ry0, rx1, ry1) = self.rect[ci];
+                if rx0 > rx1 || ly < ry0 || ly > ry1 {
+                    continue;
+                }
+                let x0 = cx * CHUNK + rx0 as usize;
+                let x1 = (cx * CHUNK + rx1 as usize + 1).min(self.w);
+                if x0 >= x1 {
+                    continue;
+                }
                 for t in 0..(x1 - x0) {
                     let x = if left_first { x0 + t } else { x1 - 1 - t };
                     let i = y * self.w + x;
@@ -298,25 +342,71 @@ impl World {
     }
 
     fn liquid(&mut self, x: i32, y: i32, mat: Mat) {
+        // Emergent chemistry: water quenches fire and burning structure into rising steam.
+        if mat == Mat::Water {
+            for (dx, dy) in [(0, 1), (0, -1), (-1, 0), (1, 0)] {
+                let (nx, ny) = (x + dx, y + dy);
+                if !self.inside(nx, ny) {
+                    continue;
+                }
+                let j = self.idx(nx as usize, ny as usize);
+                let nm = Mat::from_u8(self.mat[j]);
+                if nm == Mat::Fire || self.flags[j] & F_BURN != 0 {
+                    if nm == Mat::Fire {
+                        self.mat[j] = 0;
+                        self.life[j] = 0;
+                    } else {
+                        self.flags[j] &= !F_BURN;
+                        self.life[j] = 0;
+                    }
+                    self.wake(nx as usize, ny as usize);
+                    let i = self.idx(x as usize, y as usize);
+                    self.mat[i] = Mat::Smoke as u8;
+                    self.shade[i] = 220;
+                    self.life[i] = 75 + self.rng.below(45) as u8;
+                    self.wake(x as usize, y as usize);
+                    return;
+                }
+            }
+        }
         if mat == Mat::Blood && self.soak(x, y) {
             return;
         }
         if self.try_move(x, y, x, y + 1) {
+            // Running down a wall leaves wet crimson streaks behind.
+            if mat == Mat::Blood && self.rng.chance(0.35) {
+                for dx in [-1, 1] {
+                    let nx = x + dx;
+                    if self.inside(nx, y) && self.get(nx, y).props().absorbs {
+                        let j = self.idx(nx as usize, y as usize);
+                        self.stain[j] = self.stain[j].saturating_add(22);
+                    }
+                }
+            }
             return;
         }
         let d = if self.rng.coin() { 1 } else { -1 };
         if self.try_move(x, y, x + d, y + 1) || self.try_move(x, y, x - d, y + 1) {
             return;
         }
-        // Spread sideways: blood is thick, water runs.
-        let reach = if mat == Mat::Blood { 2 } else { 4 };
+        // Spread sideways: displace air and gases cleanly so blood settles into flat pools rather than mounds.
+        let reach = match mat {
+            Mat::Blood => 3,
+            Mat::Bile => 2,
+            _ => 5,
+        };
         let mut cx = x;
         for _ in 0..reach {
-            if self.get(cx + d, y) != Mat::Air || !self.inside(cx + d, y) {
+            if !self.inside(cx + d, y) {
+                break;
+            }
+            let next_m = self.get(cx + d, y);
+            if !(next_m == Mat::Air || next_m.kind() == Kind::Gas) {
                 break;
             }
             cx += d;
-            if self.get(cx, y + 1) == Mat::Air {
+            let under = self.get(cx, y + 1);
+            if under == Mat::Air || under.kind() == Kind::Gas {
                 break;
             }
         }
@@ -361,8 +451,11 @@ impl World {
     }
 
     fn keep_awake(&mut self, x: i32, y: i32) {
-        let c = (y as usize / CHUNK) * self.cw + x as usize / CHUNK;
+        let (ux, uy) = (x as usize, y as usize);
+        let c = (uy / CHUNK) * self.cw + ux / CHUNK;
         self.keep[c] = self.keep[c].max(1);
+        let (lx, ly) = (ux % CHUNK, uy % CHUNK);
+        self.expand_chunk_rect(c, lx.saturating_sub(2), ly.saturating_sub(2), lx + 2, ly + 2);
     }
 
     fn gas(&mut self, x: i32, y: i32, mat: Mat, i: usize) {
@@ -413,6 +506,16 @@ impl World {
                 continue;
             }
             let m = self.get(nx, ny);
+            // Ice and frost melt near open flame.
+            if matches!(m, Mat::Ice | Mat::IceShards) && self.rng.chance(0.22 * k) {
+                self.set(nx, ny, Mat::Water);
+                continue;
+            }
+            // Miasma toxin clouds deflagrate into rolling flame when sparked.
+            if m == Mat::Toxin && self.rng.chance(0.75 * k) {
+                self.flash_toxin(nx, ny);
+                continue;
+            }
             let f = m.props().flammable;
             if f > 0.0 && self.rng.chance(f * k) {
                 let j = self.idx(nx as usize, ny as usize);
@@ -455,6 +558,32 @@ impl World {
         }
     }
 
+    /// A spark in miasma: the whole connected cloud (gaps of a couple of
+    /// cells bridged) goes up at once, a flash through the gas.
+    fn flash_toxin(&mut self, x: i32, y: i32) {
+        let mut queue = vec![(x, y)];
+        let mut n = 0;
+        while let Some((cx, cy)) = queue.pop() {
+            for dy in -2..=2 {
+                for dx in -2..=2 {
+                    let (nx, ny) = (cx + dx, cy + dy);
+                    if dx * dx + dy * dy > 5 || self.get(nx, ny) != Mat::Toxin {
+                        continue;
+                    }
+                    let j = self.idx(nx as usize, ny as usize);
+                    self.mat[j] = Mat::Fire as u8;
+                    self.shade[j] = 180;
+                    self.life[j] = 36 + self.rng.below(28) as u8;
+                    self.wake(nx as usize, ny as usize);
+                    n += 1;
+                    if n < 400 {
+                        queue.push((nx, ny));
+                    }
+                }
+            }
+        }
+    }
+
     pub fn ignite(&mut self, x: i32, y: i32, r: i32) {
         for dy in -r..=r {
             for dx in -r..=r {
@@ -470,6 +599,10 @@ impl World {
                     if self.rng.chance(0.3) {
                         self.set(nx, ny, Mat::Fire);
                     }
+                } else if m == Mat::Toxin {
+                    self.flash_toxin(nx, ny);
+                } else if matches!(m, Mat::Ice | Mat::IceShards) {
+                    self.set(nx, ny, Mat::Water);
                 } else if m.props().flammable > 0.0 {
                     let j = self.idx(nx as usize, ny as usize);
                     self.flags[j] |= F_BURN;
@@ -871,5 +1004,36 @@ mod tests {
             w.step();
         }
         assert!(w.count(Mat::Wood) < wood / 2, "most of it burned ({} of {wood} left)", w.count(Mat::Wood));
+    }
+
+    #[test]
+    fn water_quenches_fire_into_steam_and_spark_ignites_toxin() {
+        let mut w = floor_world();
+        for x in 50..70 {
+            w.set(x, 118, Mat::Toxin);
+        }
+        assert_eq!(w.count(Mat::Toxin), 20);
+        w.ignite(52, 118, 2);
+        for _ in 0..45 {
+            w.step();
+        }
+        assert!(w.count(Mat::Toxin) < 5, "the toxin cloud flashed into fire");
+
+        let mut w2 = floor_world();
+        for x in 55..65 {
+            w2.set(x, 119, Mat::Wood);
+        }
+        w2.ignite(60, 119, 3);
+        for x in 54..66 {
+            for y in 110..116 {
+                w2.set(x, y, Mat::Water);
+            }
+        }
+        for _ in 0..90 {
+            w2.step();
+        }
+        let burning = (0..w2.w * w2.h).filter(|&i| w2.flags[i] & F_BURN != 0).count();
+        assert_eq!(burning, 0, "water extinguished the burning wood");
+        assert!(w2.count(Mat::Smoke) > 0, "and flashed into rising steam");
     }
 }

@@ -217,6 +217,7 @@ pub async fn run() {
                     Event::Punch { energy, broke, .. } => if *broke > 0 { (energy / 400.0).min(5.0) } else { 0.5 },
                     Event::Ram { broke, .. } => (*broke as f32 / 60.0).min(4.0),
                     Event::Slam { speed, .. } => (speed / 150.0).min(9.0),
+                    Event::SonicBoom { .. } => 6.5,
                     Event::Hurt(a) => (a / 6.0).min(4.0),
                     Event::Leap(k) => 1.0 + k,
                     _ => 0.0,
@@ -244,9 +245,11 @@ pub async fn run() {
         }
         g.cam.0 = g.cam.0.clamp(0.0, (g.g.world.w - VW) as f32);
         g.cam.1 = g.cam.1.clamp(0.0, (g.g.world.h - VH) as f32);
-        g.shake *= (-frame * 9.0).exp();
+        g.shake *= (-frame * 8.0).exp();
         let k = profile.settings.shake;
-        let sh = (rand::gen_range(-1.0, 1.0) * g.shake * k, rand::gen_range(-1.0, 1.0) * g.shake * k);
+        // Quadratic trauma curve: light jabs stay crisp while slams and blasts rattle hard.
+        let mag = (g.shake * g.shake * 0.16).min(11.0) * k;
+        let sh = (rand::gen_range(-1.0, 1.0) * mag, rand::gen_range(-1.0, 1.0) * mag);
         let view = View { x: g.cam.0 + sh.0, y: g.cam.1 + sh.1, w: VW, h: VH };
         render(&g.g.world, &view, g.g.street.ground, &mut buf);
         draw_people(&g.g.people, &view, &mut buf);

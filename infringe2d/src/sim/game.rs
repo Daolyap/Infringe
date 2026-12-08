@@ -208,7 +208,8 @@ impl Game {
         t.punch_j = base.punch_j * m.punch;
         t.haymaker_j = base.haymaker_j * m.punch;
         t.fly_top = base.fly_top * m.fly;
-        t.boost_top = base.boost_top * m.fly;
+        t.boost_top = base.boost_top * m.fly * if m.sonic { 1.25 } else { 1.0 };
+        t.sonic = m.sonic;
         t.regen = base.regen * m.regen;
         t.regen_delay = base.regen_delay / m.regen;
         t.iframe_s = base.iframe_s * m.dodge;
@@ -538,6 +539,19 @@ impl Game {
                         self.people.hit(&mut self.world, x + side * r * 0.35, y - 8.0, r * 0.7, 700.0 * k, (side * 500.0 * k, -500.0 * k));
                     }
                     self.people.alarm(x, y, 600.0);
+                }
+                Event::SonicBoom { x, y } => {
+                    // Sound-barrier shockwave: shatters nearby windows (energy 14 > Glass 6, < Plaster 18) and knocks crowds flat without killing.
+                    let broke = self.world.damage(x, y, 135.0, 14.0, (self.player.vx * 0.35, -90.0));
+                    if broke > 0 {
+                        self.bodies.check(x as i32 - 140, y as i32 - 140, x as i32 + 140, y as i32 + 140);
+                    }
+                    let old = self.people.blame;
+                    self.people.blame = false;
+                    self.people.hit(&mut self.world, x, y, 95.0, 95.0, (self.player.vx * 0.35, -180.0));
+                    self.people.blame = old;
+                    self.people.alarm(x, y, 650.0);
+                    self.cues.push(Cue::Crash { x, y, big: false });
                 }
                 Event::Hurt(_) => self.cues.push(Cue::Hurt),
                 Event::Evaded => self.cues.push(Cue::Evade),

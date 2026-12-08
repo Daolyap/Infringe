@@ -37,6 +37,7 @@ pub const NODES: &[Node] = &[
     Node { id: "poison", branch: "PLAGUE", title: "Miasma", text: "Unlock MIASMA (0): clouds that linger.", costs: &[30], requires: &["radiation"], unlock: Some(10) },
     Node { id: "virulence", branch: "PLAGUE", title: "Virulence", text: "Stronger doses.", costs: &[28, 56], requires: &["poison"], unlock: None },
     Node { id: "burn", branch: "FLIGHT & TIME", title: "Burn Rate", text: "Faster flight, harder rams.", costs: &[16, 34, 64], requires: &[], unlock: None },
+    Node { id: "sonic", branch: "FLIGHT & TIME", title: "Sound Barrier", text: "Boost a quarter faster. Break the barrier and it booms: they're knocked flat and the glass blows out.", costs: &[38], requires: &["burn"], unlock: None },
     Node { id: "time", branch: "FLIGHT & TIME", title: "Stillness", text: "Unlock TIME BEND (T): the world slows, you don't.", costs: &[40], requires: &["burn"], unlock: Some(11) },
     Node { id: "eternity", branch: "FLIGHT & TIME", title: "Eternity", text: "Bend time longer.", costs: &[32, 64], requires: &["time"], unlock: None },
 ];
@@ -61,11 +62,12 @@ pub struct Mods {
     pub dose: f32,
     pub fly: f32,
     pub bend: f32,
+    pub sonic: bool,
 }
 
 impl Default for Mods {
     fn default() -> Mods {
-        Mods { health: 1.0, regen: 1.0, dodge: 1.0, punch: 1.0, throw: 1.0, slam: 1.0, harvest_extra: 0, tk: 1.0, thrall: 1.0, drain: 1.0, dose: 1.0, fly: 1.0, bend: 1.0 }
+        Mods { health: 1.0, regen: 1.0, dodge: 1.0, punch: 1.0, throw: 1.0, slam: 1.0, harvest_extra: 0, tk: 1.0, thrall: 1.0, drain: 1.0, dose: 1.0, fly: 1.0, bend: 1.0, sonic: false }
     }
 }
 
@@ -137,6 +139,7 @@ pub fn mods(levels: &BTreeMap<String, u32>) -> Mods {
         dose: 1.0 + 0.3 * l("virulence"),
         fly: 1.0 + 0.1 * l("burn"),
         bend: 1.0 / (1.0 + 0.35 * l("eternity")),
+        sonic: level(levels, "sonic") > 0,
     }
 }
 
@@ -158,5 +161,35 @@ mod tests {
         buy(&mut lv, "laser", 999);
         assert!(open_powers(&lv, false).0[3], "heat vision open");
         assert!(open_powers(&BTreeMap::new(), true).0.iter().all(|o| *o), "sandbox opens all");
+    }
+
+    #[test]
+    fn the_sound_barrier_is_bought_and_makes_you_faster() {
+        use super::super::game::Game;
+        use super::super::player::{Event, Input, SONIC_MPS};
+        let boom = |levels: &BTreeMap<String, u32>| {
+            let mut g = Game::new(1, 2400, 800);
+            g.apply_skills(levels, true);
+            let top = g.player.t.boost_top;
+            g.player.flying = true;
+            g.player.y -= 300.0;
+            g.player.vx = SONIC_MPS - 20.0;
+            let mut boomed = false;
+            for _ in 0..30 {
+                g.player.vy = 0.0;
+                g.step(&Input { boost: true, move_x: 1.0, ..Default::default() });
+                boomed |= g.player.events.iter().any(|e| matches!(e, Event::SonicBoom { .. }));
+            }
+            (boomed, top)
+        };
+        let mut lv = BTreeMap::new();
+        let (boomed, base_top) = boom(&lv);
+        assert!(!boomed, "no boom without the skill");
+        assert!(buy(&mut lv, "sonic", 999).is_none(), "needs Burn Rate");
+        buy(&mut lv, "burn", 999);
+        assert!(buy(&mut lv, "sonic", 999).is_some());
+        let (boomed, top) = boom(&lv);
+        assert!(top > base_top * 1.3, "faster ({base_top} -> {top})");
+        assert!(boomed, "and it booms");
     }
 }

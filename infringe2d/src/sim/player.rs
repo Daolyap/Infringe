@@ -8,6 +8,8 @@ use super::material::{Kind, Mat};
 use super::world::{World, DT, GRAVITY};
 
 pub const W: i32 = 14;
+/// The sound barrier in cells/s (~343 m/s is out of reach; this is the game's).
+pub const SONIC_MPS: f32 = 1150.0;
 pub const H: i32 = 46;
 
 #[derive(Clone, Copy, Default, Debug)]
@@ -52,6 +54,8 @@ pub struct Tuning {
     /// Dodge: invulnerable seconds, cooldown.
     pub iframe_s: f32,
     pub dodge_cd_s: f32,
+    /// The Sound Barrier skill: breaking it while boosting booms.
+    pub sonic: bool,
 }
 
 impl Default for Tuning {
@@ -72,6 +76,7 @@ impl Default for Tuning {
             regen_delay: 4.0,
             iframe_s: 0.3,
             dodge_cd_s: 0.45,
+            sonic: false,
         }
     }
 }
@@ -81,6 +86,7 @@ pub enum Event {
     Punch { x: f32, y: f32, energy: f32, broke: usize },
     Ram { x: f32, y: f32, broke: usize },
     Slam { x: f32, y: f32, speed: f32, broke: usize },
+    SonicBoom { x: f32, y: f32 },
     Fly(bool),
     Hurt(f32),
     Evaded,
@@ -124,6 +130,8 @@ pub struct Player {
     pub damage_k: f32,
     /// You're held by something (a rival): no movement of your own.
     pub carried: bool,
+    pub sonic_cd: f32,
+    was_supersonic: bool,
     last_dodge: bool,
 }
 
@@ -180,6 +188,8 @@ impl Player {
             down: false,
             damage_k: 1.0,
             carried: false,
+            sonic_cd: 0.0,
+            was_supersonic: false,
             last_dodge: false,
         }
     }
@@ -220,6 +230,7 @@ impl Player {
         }
         self.iframes = (self.iframes - DT).max(0.0);
         self.dodge_cd = (self.dodge_cd - DT).max(0.0);
+        self.sonic_cd = (self.sonic_cd - DT).max(0.0);
         if self.down || self.carried {
             self.last_jump = inp.jump;
             self.last_down = inp.down;
@@ -304,6 +315,13 @@ impl Player {
             self.vy += my.clamp(-1.0, 1.0) * self.t.fly_accel * DT * if inp.boost { 1.8 } else { 1.0 };
             // Drag: quadratic so top speed is a soft wall; let go and you stop hard.
             let sp = (self.vx * self.vx + self.vy * self.vy).sqrt();
+            let supersonic = self.t.sonic && inp.boost && sp > SONIC_MPS;
+            if supersonic && !self.was_supersonic && self.sonic_cd <= 0.0 {
+                self.sonic_cd = 2.2;
+                let (cx, cy) = self.chest();
+                self.events.push(Event::SonicBoom { x: cx, y: cy });
+            }
+            self.was_supersonic = supersonic;
             if sp > top {
                 let k = (top / sp).max(0.96);
                 self.vx *= k;
@@ -322,6 +340,7 @@ impl Player {
                 self.vy = self.t.slam_speed;
             }
         } else {
+            self.was_supersonic = false;
             if !inp.down {
                 self.leap = 0.0;
             }
@@ -393,7 +412,8 @@ impl Player {
                         broke += w.damage(cx, self.y - H as f32 * k, W as f32 * 1.1, e, (self.vx * 1.3, -60.0));
                     }
                     let _ = cy;
-                    self.vx *= if broke > 0 { 0.9 } else { 0.0 };
+                    let drag = (1.0 - (broke as f32 * 0.0016)).clamp(0.86, 0.996);
+                    self.vx *= if broke > 0 { drag } else { 0.0 };
                     self.events.push(Event::Ram { x: cx, y: cy, broke });
                     if !self.hits(w, nx, self.y) {
                         self.x = nx;
@@ -426,7 +446,8 @@ impl Player {
                     // Up through a ceiling.
                     let broke = w.damage(self.x, self.y - H as f32 - 2.0, W as f32 * 1.4, -self.vy * 1.6, (0.0, self.vy * 0.6));
                     self.events.push(Event::Ram { x: self.x, y: self.y - H as f32, broke });
-                    self.vy *= if broke > 0 { 0.8 } else { 0.0 };
+                    let drag = (1.0 - (broke as f32 * 0.002)).clamp(0.84, 0.995);
+                    self.vy *= if broke > 0 { drag } else { 0.0 };
                 } else {
                     self.vy = 0.0;
                 }

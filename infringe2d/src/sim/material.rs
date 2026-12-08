@@ -104,6 +104,20 @@ const fn p(
     Props { name, kind, density, rgb, vary, toughness, debris, flammable, absorbs, glow: false }
 }
 
+const fn pg(
+    name: &'static str,
+    kind: Kind,
+    density: u8,
+    rgb: [u8; 3],
+    vary: u8,
+    toughness: f32,
+    debris: Mat,
+    flammable: f32,
+    absorbs: bool,
+) -> Props {
+    Props { name, kind, density, rgb, vary, toughness, debris, flammable, absorbs, glow: true }
+}
+
 pub static PROPS: [Props; COUNT] = [
     p("air", Kind::Empty, 0, [0, 0, 0], 0, 0.0, Mat::Air, 0.0, false),
     p("bedrock", Kind::Solid, 255, [46, 40, 38], 10, 1.0e9, Mat::Bedrock, 0.0, false),
@@ -127,13 +141,13 @@ pub static PROPS: [Props; COUNT] = [
     p("water", Kind::Liquid, 100, [52, 96, 150], 8, 0.0, Mat::Water, 0.0, false),
     p("flesh", Kind::Powder, 115, [168, 52, 56], 30, 0.0, Mat::Flesh, 0.0, true),
     p("bone", Kind::Powder, 150, [222, 210, 186], 16, 0.0, Mat::Bone, 0.0, true),
-    p("fire", Kind::Gas, 1, [255, 150, 40], 60, 0.0, Mat::Fire, 0.0, false),
+    pg("fire", Kind::Gas, 1, [255, 150, 40], 60, 0.0, Mat::Fire, 0.0, false),
     p("smoke", Kind::Gas, 2, [70, 68, 70], 14, 0.0, Mat::Smoke, 0.0, false),
     p("ash", Kind::Powder, 60, [60, 58, 56], 10, 0.0, Mat::Ash, 0.0, false),
     p("metal scrap", Kind::Powder, 220, [96, 100, 110], 16, 0.0, Mat::Metal, 0.0, false),
     p("rubber", Kind::Solid, 140, [26, 26, 28], 6, 30.0, Mat::Ash, 0.01, false),
     p("cloth", Kind::Solid, 80, [80, 90, 120], 20, 10.0, Mat::Dust, 0.05, true),
-    p("soul", Kind::Gas, 1, [110, 255, 225], 30, 0.0, Mat::Soul, 0.0, false),
+    pg("soul", Kind::Gas, 1, [110, 255, 225], 30, 0.0, Mat::Soul, 0.0, false),
     p("red paint", Kind::Solid, 220, [168, 30, 34], 10, 110.0, Mat::Metal, 0.0, false),
     p("blue paint", Kind::Solid, 220, [34, 62, 150], 10, 110.0, Mat::Metal, 0.0, false),
     p("white paint", Kind::Solid, 220, [214, 214, 210], 8, 110.0, Mat::Metal, 0.0, false),
@@ -144,7 +158,7 @@ pub static PROPS: [Props; COUNT] = [
     p("ice", Kind::Solid, 120, [176, 222, 240], 14, 14.0, Mat::IceShards, 0.0, false),
     p("ice shards", Kind::Powder, 110, [196, 232, 246], 24, 0.0, Mat::IceShards, 0.0, false),
     p("toxin", Kind::Gas, 3, [120, 190, 60], 26, 0.0, Mat::Toxin, 0.0, false),
-    p("isotope", Kind::Powder, 150, [120, 255, 90], 40, 0.0, Mat::Isotope, 0.0, false),
+    pg("isotope", Kind::Powder, 150, [120, 255, 90], 40, 0.0, Mat::Isotope, 0.0, false),
     p("bile", Kind::Liquid, 105, [170, 170, 50], 16, 0.0, Mat::Bile, 0.0, false),
 ];
 
@@ -183,5 +197,6 @@ mod tests {
         }
         assert_eq!(Mat::Blood.kind(), Kind::Liquid);
         assert_eq!(Mat::Brick.props().debris, Mat::BrickRubble);
+        assert!(Mat::Fire.props().glow && Mat::Soul.props().glow && Mat::Isotope.props().glow);
     }
 }
