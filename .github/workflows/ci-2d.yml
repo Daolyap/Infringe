@@ -1,0 +1,39 @@
+# The 2D game (infringe2d/): tests on Linux, then the Windows exe as the
+# `Infringe2D-windows` artifact. Its own infringe2d/.github is for when it
+# moves to a repo of its own (GitHub only reads the root .github).
+name: CI 2D
+on:
+  pull_request:
+    paths: ["infringe2d/**", ".github/workflows/ci-2d.yml"]
+  push:
+    branches: [main]
+    paths: ["infringe2d/**", ".github/workflows/ci-2d.yml"]
+defaults:
+  run:
+    working-directory: infringe2d
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: infringe2d
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libx11-dev libxi-dev libgl1-mesa-dev
+      - run: cargo test --release
+      - run: cargo run --release -- --shot collapse --ticks 120 --out collapse.png
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: infringe2d
+      - run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Infringe2D-windows
+          path: infringe2d/target/release/infringe.exe

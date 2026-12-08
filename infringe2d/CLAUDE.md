@@ -13,7 +13,7 @@ One cell = 4 cm (`CELLS_PER_M` 25). A person is ~46 cells tall. Gravity 245 cell
 - Window captures (HUD, ship, debrief): `xvfb-run -a -s "-screen 0 1280x720x24" target/release/infringe --capture <scene|shot name> <frames> out.png` (scenes: ship, ship_tree, debrief; anything else is a shot scenario).
 - Run the window: `cargo run --release` (here: `xvfb-run -a`; no sound device: the ALSA thread dies, sounds still load and play into nothing). `INFRINGE_MUTE=1` skips sound; captures never load it.
 - Build: `tools/build` → `build/windows/Infringe.exe` (mingw cross-compile, stripped), `build/Infringe-windows.zip`, `build/linux/infringe`.
-- CI (`.github/workflows/ci.yml`): tests + a shot on ubuntu, Windows exe as the `Infringe-windows` artifact.
+- CI: while the 2D game lives in `Daolyap/Infringe`, the root `.github/workflows/ci-2d.yml` runs it (tests + a shot on ubuntu, the Windows exe as the `Infringe2D-windows` artifact). `infringe2d/.github/workflows/ci.yml` is for its own repo later.
 
 ## Layout
 - `src/sim/` (no rendering, no window): `material.rs` (Mat table: kind, density, colour, toughness, debris, flammable, absorbs, glow), `rng.rs` (seeded xorshift, `hash2`), `world.rs` (grid SoA, 64x64 chunks that sleep with a dirty rect each, powder/liquid/gas/fire rules, chemistry (water quenches to steam, toxin flashes), blood soaking in, free particles, `damage()`, `rain`), `worldgen.rs` (a street of cutaway buildings; back-wall layer `bg`; furniture `F_PROP`), `player.rs`, `people.rs` (verlet people, wounds, crippling, organs, fall damage), `bodies.rs` (rapier pieces), `game.rs` (ties them together; `Cue`s for sound and HUD).

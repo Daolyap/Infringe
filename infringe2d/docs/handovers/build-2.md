@@ -3,7 +3,7 @@
 Everything the 3D Infringe had that fits a side-on street is in. You start aboard the ship, take a directive (or a free hunt) at the terminal, descend, and come back up to a debrief and the skill tree. Gemini's proposal branch was reviewed: its systems stay (faster world updates, water/steam/toxin chemistry, crippled limbs, organs, police cover), and its story changes were dropped, as you asked.
 
 ## Get it
-- From CI: the `Infringe-windows` artifact on the latest run of the PR branch, or
+- From CI: the **`Infringe2D-windows`** artifact on the latest "CI 2D" run of the PR branch (the `Infringe-windows` artifact is the old 3D game), or
 - build it yourself: install Rust (https://rustup.rs), then in `infringe2d/` run `cargo run --release`.
 
 One file, `Infringe.exe` (sound included). It writes `infringe_profile.json` next to itself (souls, skills, best scores, the street's clock). Delete that file to see the intro again.
