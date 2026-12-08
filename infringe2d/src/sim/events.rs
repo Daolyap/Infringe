@@ -262,7 +262,7 @@ impl Game {
                 p.aim_at = None;
                 if (tx - p.x).abs() < 16.0 && (ty - p.pts[CHEST].y).abs() < 30.0 && (tick + id as u64) % 32 == 0 {
                     let s = (tx - p.x).signum();
-                    blows.push((tx + s * 2.0, th.y + 6.0, s));
+                    blows.push((tx + s * 2.0, th.y + 18.0, s, foe));
                 }
             }
         }
@@ -271,8 +271,10 @@ impl Game {
         }
         let old = self.people.blame;
         self.people.blame = false;
-        for (x, y, s) in blows {
-            self.people.hit(&mut self.world, x, y, 7.0, 420.0, (s * 260.0, -100.0));
+        for (x, y, s, foe) in blows {
+            self.people.only = Some(foe);
+            self.people.hit(&mut self.world, x, y, 7.0, 300.0, (s * 240.0, -90.0));
+            self.people.only = None;
             self.cues.push(Cue::Hit { x, y, heavy: false });
         }
         self.people.blame = old;
@@ -319,11 +321,11 @@ mod tests {
         for _ in 0..30 {
             g.step(&Input::default());
         }
+        assert!(g.events.current.is_some(), "still going");
         // You put him down.
-        let h = g.people.get(m).unwrap().pts[HEAD];
-        let (x, y) = (h.x, h.y);
-        g.people.blame = true;
-        g.people.hit(&mut g.world, x, y, 6.0, 9000.0, (200.0, -100.0));
+        let p = g.people.list.iter_mut().find(|p| p.id == m).unwrap();
+        p.blamed = true;
+        p.kill();
         for _ in 0..10 {
             g.step(&Input::default());
         }

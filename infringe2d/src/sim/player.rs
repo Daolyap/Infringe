@@ -213,7 +213,8 @@ impl Player {
         for yy in y0..y1 {
             for xx in x0..x1 {
                 let m = w.get(xx, yy);
-                if Self::blocks(m) && !(fast && m.kind() == Kind::Powder) {
+                // Furniture, lamp posts and signs stand in front: you pass them like everyone else.
+                if Self::blocks(m) && !(fast && m.kind() == Kind::Powder) && !w.is_prop(xx, yy) {
                     return true;
                 }
             }

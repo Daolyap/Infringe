@@ -873,6 +873,12 @@ impl World {
         }
     }
 
+    /// Furniture and street dressing (people and you pass in front of it).
+    #[inline]
+    pub fn is_prop(&self, x: i32, y: i32) -> bool {
+        self.inside(x, y) && self.flags[self.idx(x as usize, y as usize)] & F_PROP != 0
+    }
+
     pub fn count(&self, m: Mat) -> usize {
         self.mat.iter().filter(|c| **c == m as u8).count()
     }

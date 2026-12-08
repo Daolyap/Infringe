@@ -38,6 +38,8 @@ pub struct Building {
     pub top: i32,
     pub storeys: i32,
     pub style: Style,
+    /// The name on a shop's or pub's sign.
+    pub name: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,6 +77,7 @@ pub fn street(seed: u64, w: usize, h: usize) -> (World, Street) {
         buildings.push(b);
         x += bw + 50 + rng.below(140) as i32;
     }
+    lamps(&mut world, &buildings, ground);
     world.wake_rect(0, 0, w as i32, h as i32);
     let start = (80.0, ground as f32 - 1.0);
     (world, Street { ground, buildings, start })
@@ -294,7 +297,8 @@ fn build(w: &mut World, rng: &mut Rng, x0: i32, bw: i32, storeys: i32, ground: i
             fill(w, cx + 10, cy - 40, cx + 15, cy - 34, Mat::Concrete);
         }
     }
-    Building { x0, x1, top, storeys, style }
+    let name = sign(w, rng, x0 + wt, x1 - wt, ground, style);
+    Building { x0, x1, top, storeys, style, name }
 }
 
 /// Furniture on a floor between x0 and x1 standing on `floor`.
@@ -437,6 +441,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn lamps_stand_in_the_gaps_and_shops_have_names() {
+        let (w, st) = street(4, 3200, 900);
+        let lamps = w.count(Mat::Lamp);
+        assert!(lamps >= 60, "a few lamp heads ({lamps} cells)");
+        // Every lamp head is furniture and stands clear of the buildings.
+        for y in 0..w.h as i32 {
+            for x in 0..w.w as i32 {
+                if w.get(x, y) == Mat::Lamp {
+                    assert!(w.is_prop(x, y));
+                    assert!(!st.buildings.iter().any(|b| x >= b.x0 && x < b.x1), "lamp inside a building at {x}");
+                }
+            }
+        }
+        let named = st.buildings.iter().filter(|b| b.name.is_some()).count();
+        let shops = st.buildings.iter().filter(|b| matches!(b.style, Style::Shop | Style::Pub)).count();
+        assert_eq!(named, shops, "every shop and pub has a sign");
+        assert!(w.count(Mat::Neon) + w.count(Mat::Lamp) > lamps, "letters were drawn");
+    }
+
+    #[test]
+    fn you_walk_past_a_lamp_post() {
+        let mut g = crate::sim::game::Game::new(4, 3200, 900);
+        let ground = g.street.ground;
+        // The first lamp post.
+        let x = (0..3200).find(|&x| g.world.get(x, ground - 50) == Mat::Steel && g.world.is_prop(x, ground - 50)).expect("a post");
+        g.player = crate::sim::player::Player::new(x as f32 - 40.0, ground as f32 - 0.01);
+        let inp = crate::sim::player::Input { move_x: 1.0, ..Default::default() };
+        for _ in 0..120 {
+            g.step(&inp);
+        }
+        assert!(g.player.x > x as f32 + 20.0, "walked past it: {} vs post at {x}", g.player.x);
+    }
+
+    #[test]
     fn same_seed_same_street() {
         let (a, sa) = street(9, 1600, 600);
         let (b, sb) = street(9, 1600, 600);
@@ -455,5 +493,129 @@ mod tests {
         }
         let moved = w.mat.iter().zip(before.iter()).filter(|(a, b)| a != b).count();
         assert_eq!(moved, 0, "{moved} cells moved");
+    }
+}
+
+/// Made-up names (parody, nothing real) for the signs.
+const SHOP_NAMES: &[&str] = &[
+    "THE CODFATHER", "BATTER DAYS", "OH MY COD!", "KEBAB KINGDOM", "ABRA KEBABRA", "WOK THIS WAY",
+    "GOLDEN DRAGON", "NAAN STOP", "KORMA CHAMELEON", "GREASY SPOON", "CURL UP & DYE", "BARBER STREISAND",
+    "SPIN CITY", "BUN INTENDED", "KWIK STOP", "SPARE CHANGE", "CLOUD NINE VAPES", "PATTY WAGON",
+    "BUBBLE TROUBLE", "PIZZA HURT", "BIG SLICE", "CASH 4 GOLD", "HAIR TODAY", "SOCK EXCHANGE",
+];
+const PUB_NAMES: &[&str] = &[
+    "THE SWIMMING NUT", "THE HORSEPOWER", "THE MATES MATE", "THE GOTH & BADDIE", "THE RUM SHACK",
+    "THE CROOKED HOOK", "THE LAME DUCK", "THE DROWNED RAT",
+];
+
+/// A 3x5 pixel font: each glyph is five rows of three bits (high bit left).
+fn glyph(c: char) -> [u8; 5] {
+    match c {
+        'A' => [2, 5, 7, 5, 5], 'B' => [6, 5, 6, 5, 6], 'C' => [3, 4, 4, 4, 3], 'D' => [6, 5, 5, 5, 6],
+        'E' => [7, 4, 6, 4, 7], 'F' => [7, 4, 6, 4, 4], 'G' => [3, 4, 5, 5, 3], 'H' => [5, 5, 7, 5, 5],
+        'I' => [7, 2, 2, 2, 7], 'J' => [1, 1, 1, 5, 2], 'K' => [5, 5, 6, 5, 5], 'L' => [4, 4, 4, 4, 7],
+        'M' => [5, 7, 7, 5, 5], 'N' => [6, 5, 5, 5, 5], 'O' => [2, 5, 5, 5, 2], 'P' => [6, 5, 6, 4, 4],
+        'Q' => [2, 5, 5, 6, 3], 'R' => [6, 5, 6, 5, 5], 'S' => [3, 4, 2, 1, 6], 'T' => [7, 2, 2, 2, 2],
+        'U' => [5, 5, 5, 5, 7], 'V' => [5, 5, 5, 5, 2], 'W' => [5, 5, 7, 7, 5], 'X' => [5, 5, 2, 5, 5],
+        'Y' => [5, 5, 2, 2, 2], 'Z' => [7, 1, 2, 4, 7], '0' => [7, 5, 5, 5, 7], '1' => [2, 6, 2, 2, 7],
+        '2' => [6, 1, 2, 4, 7], '3' => [6, 1, 2, 1, 6], '4' => [5, 5, 7, 1, 1], '5' => [7, 4, 6, 1, 6],
+        '6' => [3, 4, 7, 5, 7], '7' => [7, 1, 2, 2, 2], '8' => [7, 5, 7, 5, 7], '9' => [7, 5, 7, 1, 6],
+        '&' => [2, 5, 2, 5, 3], '!' => [2, 2, 2, 0, 2], '\'' => [2, 2, 0, 0, 0], '.' => [0, 0, 0, 0, 2],
+        _ => [0; 5],
+    }
+}
+
+/// Text in neon (`m`) at (x, y), each font pixel `k` cells square. Returns the width.
+pub fn letters(w: &mut World, text: &str, x: i32, y: i32, k: i32, m: Mat) -> i32 {
+    let mut cx = x;
+    for c in text.chars() {
+        let g = glyph(c);
+        for (row, bits) in g.iter().enumerate() {
+            for col in 0..3 {
+                if bits & (4 >> col) != 0 {
+                    for dy in 0..k {
+                        for dx in 0..k {
+                            let (px, py) = (cx + col * k + dx, y + row as i32 * k + dy);
+                            if w.inside(px, py) {
+                                w.set_shade(px, py, m, 128);
+                                let i = w.idx(px as usize, py as usize);
+                                w.flags[i] |= super::world::F_PROP;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        cx += 4 * k;
+    }
+    cx - x
+}
+
+pub fn text_width(text: &str, k: i32) -> i32 {
+    text.chars().count() as i32 * 4 * k - k
+}
+
+/// A shop's or pub's fascia: a painted board along the top of the ground
+/// floor with its name in neon (pubs in warm white). It stands in front, like
+/// furniture: people pass it, blows break it.
+fn sign(w: &mut World, rng: &mut Rng, x0: i32, x1: i32, ground: i32, style: Style) -> Option<String> {
+    let names = match style {
+        Style::Shop => SHOP_NAMES,
+        Style::Pub => PUB_NAMES,
+        _ => return None,
+    };
+    let name = names[rng.below(names.len() as u32) as usize];
+    let y0 = ground - STOREY + 1;
+    let h = 14;
+    let board = if style == Style::Pub { Mat::PaintGreen } else { [Mat::PaintBlack, Mat::PaintBlue, Mat::PaintRed][rng.below(3) as usize] };
+    for y in y0..y0 + h {
+        for x in x0..x1 {
+            if w.get(x, y) == Mat::Air {
+                w.set_shade(x, y, board, if y == y0 || y == y0 + h - 1 { 90 } else { 128 });
+                let i = w.idx(x as usize, y as usize);
+                w.flags[i] |= super::world::F_PROP;
+            }
+        }
+    }
+    let k = if text_width(name, 2) <= x1 - x0 - 8 { 2 } else { 1 };
+    let tw = text_width(name, k);
+    let m = if style == Style::Pub { Mat::Lamp } else { Mat::Neon };
+    letters(w, name, (x0 + x1) / 2 - tw / 2, y0 + (h - 5 * k) / 2, k, m);
+    Some(name.to_string())
+}
+
+/// Street lamps in the gaps between buildings and along open pavement: a
+/// steel post, an arm, a lamp head. All furniture (people pass), all breakable.
+fn lamps(w: &mut World, buildings: &[Building], ground: i32) {
+    let mut spots = Vec::new();
+    let mut prev = 0;
+    for b in buildings.iter().chain(std::iter::once(&Building { x0: w.w as i32, x1: w.w as i32, top: 0, storeys: 0, style: Style::Shop, name: None })) {
+        let gap = b.x0 - prev;
+        if gap >= 40 {
+            let n = (gap / 320).max(1);
+            for k in 0..n {
+                spots.push(prev + (k * 2 + 1) * gap / (n * 2));
+            }
+        }
+        prev = b.x1;
+    }
+    for x in spots {
+        if x < 30 || x > w.w as i32 - 30 {
+            continue;
+        }
+        let top = ground - 112;
+        let put = |w: &mut World, x0: i32, y0: i32, x1: i32, y1: i32, m: Mat| {
+            for y in y0..y1 {
+                for xx in x0..x1 {
+                    w.set(xx, y, m);
+                    let i = w.idx(xx as usize, y as usize);
+                    w.flags[i] |= super::world::F_PROP;
+                }
+            }
+        };
+        put(w, x - 1, top, x + 2, ground, Mat::Steel);
+        put(w, x - 2, ground - 6, x + 3, ground, Mat::Steel);
+        put(w, x - 1, top, x + 14, top + 2, Mat::Steel);
+        put(w, x + 6, top + 2, x + 16, top + 5, Mat::Lamp);
     }
 }

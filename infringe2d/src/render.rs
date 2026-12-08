@@ -194,6 +194,10 @@ pub fn render(world: &World, view: &View, ground: i32, look: &Look, out: &mut [u
                 } else {
                     let d = (world.shade[i] as f32 - 128.0) * vary[m];
                     c = [base[m][0] + d, base[m][1] + d, base[m][2] + d];
+                    // Lamps are off by day: frosted glass.
+                    if mat == Mat::Lamp && look.night < 0.35 && look.rain < 0.6 {
+                        c = [196.0, 192.0, 176.0];
+                    }
                     if kind == Kind::Gas {
                         let a = if mat == Mat::Fire {
                             let l = world.life[i] as f32 / 60.0;
@@ -880,6 +884,10 @@ pub fn light(g: &crate::sim::game::Game, view: &View, look: &Look, base: &[u8], 
         let bb = &g.street.buildings[i];
         let rx = i as i32 * 4 + if bb.x1 - bb.x0 > 220 && wx > (bb.x0 + bb.x1) / 2 { 1 } else { 0 };
         let ry = (ground - wy).div_euclid(crate::sim::worldgen::STOREY);
+        // Shops and pubs keep the ground floor lit, a little brighter.
+        if ry == 0 && matches!(bb.style, crate::sim::worldgen::Style::Shop | crate::sim::worldgen::Style::Pub) {
+            return Some(mix(amb, [1.12, 0.98, 0.78], look.night));
+        }
         let on = (hash2(rx, ry, 313) % 100) as f32 / 100.0 < late_k(look.hour);
         Some(if on { room } else { [amb[0] * 0.7, amb[1] * 0.7, amb[2] * 0.75] })
     };
@@ -899,6 +907,8 @@ pub fn light(g: &crate::sim::game::Game, view: &View, look: &Look, base: &[u8], 
             l[i] += c[i] * k * strength;
         }
     };
+    let mut lamps: Vec<(f32, f32)> = Vec::new();
+    let lamp_on = look.night.max(look.rain * 0.4);
     // Glowing cells (fire, souls, isotope), sampled every other cell.
     for sy in (0..view.h).step_by(2) {
         for sx in (0..view.w).step_by(2) {
@@ -907,9 +917,16 @@ pub fn light(g: &crate::sim::game::Game, view: &View, look: &Look, base: &[u8], 
                 continue;
             }
             let m = Mat::from_u8(world.mat[world.idx(wx as usize, wy as usize)]);
+            if m == Mat::Lamp {
+                // Lamp heads: gathered, lit below as cones (per pixel, later).
+                if !lamps.iter().any(|&(lx, ly): &(f32, f32)| (lx - wx as f32).abs() < 14.0 && (ly - wy as f32).abs() < 8.0) {
+                    lamps.push((wx as f32 + 4.0, wy as f32 + 2.0));
+                }
+                continue;
+            }
             if m != Mat::Air && m.props().glow {
                 let c = if m == Mat::Fire { [1.0, 0.55, 0.22] } else { let r = m.props().rgb; [r[0] as f32 / 255.0, r[1] as f32 / 255.0, r[2] as f32 / 255.0] };
-                add(wx as f32, wy as f32, c, 0.05);
+                add(wx as f32, wy as f32, c, if m == Mat::Neon { 0.03 } else { 0.05 });
             }
         }
     }
@@ -979,6 +996,28 @@ pub fn light(g: &crate::sim::game::Game, view: &View, look: &Look, base: &[u8], 
         r
     };
     let streak_len = 3 + (look.rain * 4.0) as i32;
+    let lamp_e = |wx: i32, wy: i32| -> f32 {
+        if lamp_on <= 0.05 {
+            return 0.0;
+        }
+        let mut e = 0.0;
+        for &(lx, ly) in &lamps {
+            let dx = (wx as f32 - lx).abs();
+            let dy = wy as f32 - ly;
+            if dy > 0.0 && dy < 125.0 {
+                let half = 6.0 + dy * 0.6;
+                if dx < half {
+                    let a = 1.0 - dx / half;
+                    e += a * a * (0.35 + 0.65 * (dy / 125.0)) * 0.75;
+                }
+            }
+            let r = (dx * dx + dy * dy).sqrt();
+            if r < 16.0 {
+                e += (1.0 - r / 16.0) * 0.6;
+            }
+        }
+        e * lamp_on
+    };
     for sy in 0..view.h {
         let wy = oy + sy as i32;
         for sx in 0..view.w {
@@ -995,6 +1034,13 @@ pub fn light(g: &crate::sim::game::Game, view: &View, look: &Look, base: &[u8], 
             let same = out[o] == base[o] && out[o + 1] == base[o + 1] && out[o + 2] == base[o + 2];
             // The sky itself is already painted for the hour.
             if cell == Mat::Air && open && same {
+                // A lamp's light hangs in the air a little (more in rain).
+                let e = lamp_e(wx, wy) * (0.3 + 0.3 * look.rain);
+                if e > 0.0 {
+                    for (i, t) in [255.0, 214.0, 150.0].iter().enumerate() {
+                        out[o + i] = (out[o + i] as f32 + t * e).min(255.0) as u8;
+                    }
+                }
                 if look.rain > 0.0 && back == bg::SKY {
                     rain_streak(out, o, sx, sy, look, streak_len);
                 }
@@ -1018,6 +1064,11 @@ pub fn light(g: &crate::sim::game::Game, view: &View, look: &Look, base: &[u8], 
             }
             let l = sample(sx, sy);
             k = [k[0] + l[0], k[1] + l[1], k[2] + l[2]];
+            // Street lamps: a soft cone down to the pavement and a halo round the head.
+            let e = lamp_e(wx, wy);
+            if e > 0.0 {
+                k = [k[0] + e, k[1] + e * 0.86, k[2] + e * 0.6];
+            }
             let mut c = [out[o] as f32 * k[0], out[o + 1] as f32 * k[1], out[o + 2] as f32 * k[2]];
             // Wet tops in the open catch the sky.
             if look.rain > 0.0 && same && open && cell.kind() == crate::sim::material::Kind::Solid && inside && world.get(wx, wy - 1) == Mat::Air {

@@ -492,13 +492,15 @@ pub struct People {
     pub max_awake: usize,
     /// Hits made while this is set are yours (the game sets it round your blows).
     pub blame: bool,
+    /// When set, `hit` lands only on this person (a fist meant for one).
+    pub only: Option<u32>,
     /// Civilians who have broken and run (each counts once).
     pub terrified: u32,
 }
 
 impl People {
     pub fn new(seed: u64) -> People {
-        People { list: Vec::new(), rng: Rng::new(seed ^ 0xB0D1E5), next_id: 1, log: Vec::new(), max_awake: 120, blame: true, terrified: 0 }
+        People { list: Vec::new(), rng: Rng::new(seed ^ 0xB0D1E5), next_id: 1, log: Vec::new(), max_awake: 120, blame: true, terrified: 0, only: None }
     }
 
     pub fn spawn(&mut self, x: f32, y: f32) -> u32 {
@@ -938,7 +940,11 @@ impl People {
         let mut touched = 0;
         let mut rng = self.rng.clone();
         let mut log = Vec::new();
+        let only = self.only;
         for p in self.list.iter_mut() {
+            if only.is_some_and(|o| o != p.id) {
+                continue;
+            }
             let (mx, my) = p.centre();
             if (mx - cx).abs() > radius + 30.0 || (my - cy).abs() > radius + 30.0 {
                 continue;

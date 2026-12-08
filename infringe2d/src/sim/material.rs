@@ -65,6 +65,10 @@ pub enum Mat {
     Isotope,
     /// What the sick bring up.
     Bile,
+    /// A street lamp's head: lit at night, breaks to shards.
+    Lamp,
+    /// Neon letters on a shop's sign.
+    Neon,
     Count,
 }
 
@@ -160,6 +164,8 @@ pub static PROPS: [Props; COUNT] = [
     p("toxin", Kind::Gas, 3, [120, 190, 60], 26, 0.0, Mat::Toxin, 0.0, false),
     pg("isotope", Kind::Powder, 150, [120, 255, 90], 40, 0.0, Mat::Isotope, 0.0, false),
     p("bile", Kind::Liquid, 105, [170, 170, 50], 16, 0.0, Mat::Bile, 0.0, false),
+    pg("lamp", Kind::Solid, 150, [255, 222, 150], 6, 5.0, Mat::Shards, 0.0, false),
+    pg("neon", Kind::Solid, 150, [255, 120, 170], 10, 6.0, Mat::Shards, 0.0, false),
 ];
 
 impl Mat {
