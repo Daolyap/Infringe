@@ -17,17 +17,70 @@ pub struct View {
 
 const BLOOD_DARK: [f32; 3] = [86.0, 4.0, 8.0];
 
-/// Sky colour at screen row `y` of `h`: a warm late-afternoon gradient.
-fn sky(y: usize, h: usize) -> [f32; 3] {
+/// What the hour and the weather do to the picture.
+#[derive(Clone, Copy, Debug)]
+pub struct Look {
+    pub night: f32,
+    pub dusk: f32,
+    pub rain: f32,
+    /// Seconds (rain and sirens move with it).
+    pub t: f32,
+    /// Hour of the night lights go out in some rooms (0..24).
+    pub hour: f32,
+}
+
+impl Look {
+    pub fn of(sky: &crate::sim::sky::Sky, t: f32) -> Look {
+        Look { night: sky.night(), dusk: sky.dusk(), rain: sky.rain, t, hour: sky.hour }
+    }
+    pub fn day() -> Look {
+        Look { night: 0.0, dusk: 0.0, rain: 0.0, t: 0.0, hour: 16.0 }
+    }
+}
+
+/// Sky colour at screen row `y` of `h`: day, a sunset glow, night, overcast.
+fn sky(y: usize, h: usize, look: &Look) -> [f32; 3] {
     let t = y as f32 / h as f32;
-    let top = [58.0, 92.0, 150.0];
-    let low = [214.0, 176.0, 140.0];
     let k = t.powf(1.4);
-    [top[0] + (low[0] - top[0]) * k, top[1] + (low[1] - top[1]) * k, top[2] + (low[2] - top[2]) * k]
+    let grad = |top: [f32; 3], low: [f32; 3]| [top[0] + (low[0] - top[0]) * k, top[1] + (low[1] - top[1]) * k, top[2] + (low[2] - top[2]) * k];
+    let day = grad([58.0, 92.0, 150.0], [214.0, 176.0, 140.0]);
+    let dusk = grad([52.0, 48.0, 104.0], [246.0, 128.0, 74.0]);
+    let night = grad([6.0, 8.0, 22.0], [30.0, 34.0, 60.0]);
+    let mut c = mix(day, dusk, look.dusk * 0.85);
+    c = mix(c, night, look.night);
+    // Overcast: a flat grey that darkens with the night.
+    let grey = mix([124.0, 128.0, 136.0], [22.0, 24.0, 32.0], look.night);
+    mix(c, grey, look.rain * 0.75)
 }
 
 fn mix(a: [f32; 3], b: [f32; 3], k: f32) -> [f32; 3] {
     [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
+}
+
+/// Stars and the moon on a clear night (fixed to the screen: they're far).
+fn stars(c: [f32; 3], sx: usize, sy: usize, view: &View, look: &Look) -> [f32; 3] {
+    let k = (look.night - 0.3).max(0.0) / 0.7 * (1.0 - look.rain);
+    if k <= 0.0 {
+        return c;
+    }
+    let (mx, my) = (view.w as f32 * 0.8, view.h as f32 * 0.16);
+    let d = ((sx as f32 - mx).powi(2) + (sy as f32 - my).powi(2)).sqrt();
+    if d < 9.0 {
+        // A gibbous moon: a darker bite on one side, a few maria.
+        let bite = ((sx as f32 - mx - 5.0).powi(2) + (sy as f32 - my + 2.0).powi(2)).sqrt() < 7.0;
+        let mare = hash2(sx as i32 / 3, sy as i32 / 3, 41) % 5 == 0;
+        let m = if bite { [70.0, 74.0, 96.0] } else if mare { [186.0, 186.0, 172.0] } else { [232.0, 230.0, 212.0] };
+        return mix(c, m, k);
+    }
+    if d < 22.0 {
+        return mix(c, [120.0, 124.0, 150.0], k * (1.0 - d / 22.0) * 0.35);
+    }
+    let h = hash2(sx as i32, sy as i32, 77);
+    if h % 700 == 0 && (sy as f32) < view.h as f32 * 0.7 {
+        let tw = 0.6 + 0.4 * ((look.t * 3.0 + (h % 13) as f32).sin());
+        return mix(c, [255.0, 250.0, 230.0], k * tw);
+    }
+    c
 }
 
 fn bg_colour(b: u8, x: i32, y: i32) -> [f32; 3] {
@@ -72,7 +125,7 @@ fn bg_colour(b: u8, x: i32, y: i32) -> [f32; 3] {
 }
 
 /// Distant rooftops behind everything, moving at a fraction of the camera.
-fn skyline(wx: f32, sy: usize, h: usize, ground_screen: f32) -> Option<[f32; 3]> {
+fn skyline(wx: f32, sy: usize, h: usize, ground_screen: f32, look: &Look) -> Option<[f32; 3]> {
     for (layer, k, col) in [(0u32, 0.25f32, [120.0, 120.0, 140.0]), (1u32, 0.5f32, [92.0, 92.0, 112.0])] {
         let px = (wx * k) as i32;
         let w = 50 + (layer as i32) * 30;
@@ -83,15 +136,19 @@ fn skyline(wx: f32, sy: usize, h: usize, ground_screen: f32) -> Option<[f32; 3]>
             // Lit windows here and there.
             let lx = px.rem_euclid(w);
             let ly = (sy as f32 - top) as i32;
-            let win = lx % 8 > 4 && ly % 10 > 5 && hash2(px / 8, ly / 10, layer) % 7 == 0;
-            return Some(if win { [200.0, 180.0, 120.0] } else { col });
+            let every = if look.night > 0.5 { 3 } else { 7 };
+            let win = lx % 8 > 4 && ly % 10 > 5 && hash2(px / 8, ly / 10, layer) % every == 0;
+            let lit = mix([200.0, 180.0, 120.0], [255.0, 214.0, 140.0], look.night);
+            let dark = mix(mix(col, [150.0, 112.0, 120.0], look.dusk * 0.3), [col[0] * 0.18, col[1] * 0.2, col[2] * 0.3], look.night);
+            let dark = mix(dark, [dark[0] * 0.8 + 20.0, dark[1] * 0.8 + 22.0, dark[2] * 0.8 + 26.0], look.rain * 0.6);
+            return Some(if win { lit } else { dark });
         }
         let _ = h;
     }
     None
 }
 
-pub fn render(world: &World, view: &View, ground: i32, out: &mut [u8]) {
+pub fn render(world: &World, view: &View, ground: i32, look: &Look, out: &mut [u8]) {
     let mut base = [[0f32; 3]; COUNT];
     let mut vary = [0f32; COUNT];
     for i in 0..COUNT {
@@ -103,14 +160,14 @@ pub fn render(world: &World, view: &View, ground: i32, out: &mut [u8]) {
     let oy = view.y.floor() as i32;
     let ground_screen = (ground - oy) as f32;
     for sy in 0..view.h {
-        let skyc = sky(sy, view.h);
+        let skyc = sky(sy, view.h, look);
         let wy = oy + sy as i32;
         for sx in 0..view.w {
             let wx = ox + sx as i32;
             let o = (sy * view.w + sx) * 4;
             let mut c;
             if !world.inside(wx, wy) {
-                c = if wy >= ground { [30.0, 26.0, 24.0] } else { skyc };
+                c = if wy >= ground { [30.0, 26.0, 24.0] } else { stars(skyc, sx, sy, view, look) };
             } else {
                 let i = world.idx(wx as usize, wy as usize);
                 let m = world.mat[i] as usize;
@@ -120,7 +177,7 @@ pub fn render(world: &World, view: &View, ground: i32, out: &mut [u8]) {
                 let back = {
                     let b = world.bg[i];
                     if b == bg::SKY || b == bg::WINDOW {
-                        let s = skyline(wx as f32, sy, view.h, ground_screen).unwrap_or(skyc);
+                        let s = skyline(wx as f32, sy, view.h, ground_screen, look).unwrap_or_else(|| stars(skyc, sx, sy, view, look));
                         if b == bg::WINDOW { mix(s, [40.0, 50.0, 70.0], 0.35) } else { s }
                     } else {
                         // Interiors in shade.
@@ -766,6 +823,220 @@ pub fn draw_tracers(ts: &[crate::sim::response::Tracer], view: &View, out: &mut 
         // Muzzle flash.
         if tr.t > 0.04 {
             rect(out, view, tr.x0 as i32 - 2, tr.y0 as i32 - 2, tr.x0 as i32 + 2, tr.y0 as i32 + 2, [255, 240, 180]);
+        }
+    }
+}
+
+/// One whole frame of the street: the world, everyone in it, the light of
+/// the hour and the weather, then what glows (tracers, powers) and the marks.
+pub fn frame(g: &crate::sim::game::Game, view: &View, t: f32, out: &mut [u8]) {
+    let look = Look::of(&g.sky, t);
+    render(&g.world, view, g.street.ground, &look, out);
+    let base = out.to_vec();
+    draw_people(&g.people, view, out);
+    draw_vehicles(&g.vehicles, view, out, t);
+    draw_rival(g, view, out, t);
+    draw_player(&g.player, view, out, t);
+    light(g, view, &look, &base, out);
+    draw_tracers(&g.tracers, view, out);
+    draw_powers(g, view, out, t);
+    draw_marks(g, view, out, t);
+}
+
+/// Tile size of the light map (cells).
+const LT: usize = 8;
+
+/// Light the frame: the open street takes the hour's ambient, rooms behind
+/// the cutaway light up warm at night (not all of them), and fire, headlights,
+/// sirens and the searchlight throw light around. Rain falls over the open.
+pub fn light(g: &crate::sim::game::Game, view: &View, look: &Look, base: &[u8], out: &mut [u8]) {
+    let world = &g.world;
+    let ground = g.street.ground;
+    if look.night < 0.005 && look.dusk < 0.005 && look.rain < 0.005 {
+        return;
+    }
+    let ox = view.x.floor() as i32;
+    let oy = view.y.floor() as i32;
+    // Ambient in the open: a navy night, a warm dusk, a grey rain.
+    let mut amb = mix([1.0, 1.0, 1.0], [0.2, 0.25, 0.44], look.night);
+    let dt = look.dusk * (1.0 - look.night * 0.7) * 0.7;
+    amb = [amb[0] * (1.0 + 0.08 * dt), amb[1] * (1.0 - 0.12 * dt), amb[2] * (1.0 - 0.26 * dt)];
+    let wet = 1.0 - 0.2 * look.rain;
+    amb = [amb[0] * wet, amb[1] * wet, amb[2] * (1.0 - 0.12 * look.rain)];
+    let room = mix(amb, [1.02, 0.88, 0.66], look.night);
+    // After one in the morning, more rooms are dark.
+    let late = if look.hour > 1.0 && look.hour < 6.0 { 0.45 } else { 0.78 };
+
+    // The light map: sources added per tile, then blurred.
+    let (tw, th) = (view.w / LT + 3, view.h / LT + 3);
+    let mut lm = vec![[0f32; 3]; tw * th];
+    let strength = 0.25 + 0.75 * look.night.max(look.rain * 0.5);
+    let mut add = |x: f32, y: f32, c: [f32; 3], k: f32| {
+        let tx = ((x - ox as f32) / LT as f32 + 1.0).floor();
+        let ty = ((y - oy as f32) / LT as f32 + 1.0).floor();
+        if tx < 0.0 || ty < 0.0 || tx as usize >= tw || ty as usize >= th {
+            return;
+        }
+        let l = &mut lm[ty as usize * tw + tx as usize];
+        for i in 0..3 {
+            l[i] += c[i] * k * strength;
+        }
+    };
+    // Glowing cells (fire, souls, isotope), sampled every other cell.
+    for sy in (0..view.h).step_by(2) {
+        for sx in (0..view.w).step_by(2) {
+            let (wx, wy) = (ox + sx as i32, oy + sy as i32);
+            if !world.inside(wx, wy) {
+                continue;
+            }
+            let m = Mat::from_u8(world.mat[world.idx(wx as usize, wy as usize)]);
+            if m != Mat::Air && m.props().glow {
+                let c = if m == Mat::Fire { [1.0, 0.55, 0.22] } else { let r = m.props().rgb; [r[0] as f32 / 255.0, r[1] as f32 / 255.0, r[2] as f32 / 255.0] };
+                add(wx as f32, wy as f32, c, 0.05);
+            }
+        }
+    }
+    // People on fire.
+    for p in &g.people.list {
+        if p.burning > 0.0 {
+            let (x, y) = p.centre();
+            add(x, y, [1.0, 0.5, 0.2], 0.9);
+        }
+    }
+    // Cars: headlights ahead after dark; police lights flash red and blue.
+    for c in &g.vehicles.cars {
+        if look.night > 0.2 {
+            for k in 1..6 {
+                add(c.x + c.dir * (c.len * 0.5 + k as f32 * 10.0), c.y - c.height * 0.3, [1.0, 0.95, 0.8], 0.5 * look.night / k as f32);
+            }
+        }
+        if c.siren {
+            let red = ((look.t * 6.0) as i32 + c.id as i32) % 2 == 0;
+            add(c.x, c.y - c.height - 4.0, if red { [1.0, 0.1, 0.1] } else { [0.15, 0.3, 1.0] }, 1.6);
+        }
+    }
+    if let Some(h) = g.vehicles.heli.as_ref() {
+        let (x1, y1) = h.light;
+        add(x1, y1 - 6.0, [0.95, 0.95, 1.0], 2.2);
+        add(x1 - 12.0, y1 - 6.0, [0.95, 0.95, 1.0], 1.0);
+        add(x1 + 12.0, y1 - 6.0, [0.95, 0.95, 1.0], 1.0);
+    }
+    // Blur: two box passes each way (radius 2 tiles, ~1.3 m of falloff).
+    let mut tmp = lm.clone();
+    for _ in 0..2 {
+        for y in 0..th {
+            for x in 0..tw {
+                let mut s = [0f32; 3];
+                for dx in -2i32..=2 {
+                    let xx = (x as i32 + dx).clamp(0, tw as i32 - 1) as usize;
+                    let v = lm[y * tw + xx];
+                    s = [s[0] + v[0], s[1] + v[1], s[2] + v[2]];
+                }
+                tmp[y * tw + x] = [s[0] / 5.0, s[1] / 5.0, s[2] / 5.0];
+            }
+        }
+        for y in 0..th {
+            for x in 0..tw {
+                let mut s = [0f32; 3];
+                for dy in -2i32..=2 {
+                    let yy = (y as i32 + dy).clamp(0, th as i32 - 1) as usize;
+                    let v = tmp[yy * tw + x];
+                    s = [s[0] + v[0], s[1] + v[1], s[2] + v[2]];
+                }
+                lm[y * tw + x] = [s[0] / 5.0 * 2.2, s[1] / 5.0 * 2.2, s[2] / 5.0 * 2.2];
+            }
+        }
+    }
+    let sample = |sx: usize, sy: usize| -> [f32; 3] {
+        // Bilinear between tile centres.
+        let fx = sx as f32 / LT as f32 + 0.5;
+        let fy = sy as f32 / LT as f32 + 0.5;
+        let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
+        let (ax, ay) = (fx - x0 as f32, fy - y0 as f32);
+        let at = |x: usize, y: usize| lm[y.min(th - 1) * tw + x.min(tw - 1)];
+        let (a, b, c, d) = (at(x0, y0), at(x0 + 1, y0), at(x0, y0 + 1), at(x0 + 1, y0 + 1));
+        let mut r = [0f32; 3];
+        for i in 0..3 {
+            r[i] = (a[i] * (1.0 - ax) + b[i] * ax) * (1.0 - ay) + (c[i] * (1.0 - ax) + d[i] * ax) * ay;
+        }
+        r
+    };
+    let streak_len = 3 + (look.rain * 4.0) as i32;
+    for sy in 0..view.h {
+        let wy = oy + sy as i32;
+        for sx in 0..view.w {
+            let wx = ox + sx as i32;
+            let o = (sy * view.w + sx) * 4;
+            let inside = world.inside(wx, wy);
+            let (cell, back) = if inside {
+                let i = world.idx(wx as usize, wy as usize);
+                (Mat::from_u8(world.mat[i]), world.bg[i])
+            } else {
+                (Mat::Air, if wy < ground { bg::SKY } else { bg::BRICK })
+            };
+            let open = back == bg::SKY || back == bg::WINDOW;
+            let same = out[o] == base[o] && out[o + 1] == base[o + 1] && out[o + 2] == base[o + 2];
+            // The sky itself is already painted for the hour.
+            if cell == Mat::Air && open && same {
+                if look.rain > 0.0 && back == bg::SKY {
+                    rain_streak(out, o, sx, sy, look, streak_len);
+                }
+                continue;
+            }
+            // What glows keeps its own light.
+            if same && cell != Mat::Air && cell.props().glow {
+                continue;
+            }
+            let mut k = if !open && wy < ground && inside {
+                // A room: lit by its own lamp at night, or not (a whole
+                // storey of a building, or half of a wide one).
+                let b = g.street.buildings.iter().position(|b| wx >= b.x0 && wx < b.x1);
+                let rx = match b {
+                    Some(i) => {
+                        let bb = &g.street.buildings[i];
+                        i as i32 * 4 + if bb.x1 - bb.x0 > 220 && wx > (bb.x0 + bb.x1) / 2 { 1 } else { 0 }
+                    }
+                    None => wx.div_euclid(72) + 1000,
+                };
+                let ry = (ground - wy).div_euclid(crate::sim::worldgen::STOREY);
+                let on = (hash2(rx, ry, 313) % 100) as f32 / 100.0 < late;
+                if on { room } else { [amb[0] * 0.7, amb[1] * 0.7, amb[2] * 0.75] }
+            } else {
+                amb
+            };
+            let l = sample(sx, sy);
+            k = [k[0] + l[0], k[1] + l[1], k[2] + l[2]];
+            let mut c = [out[o] as f32 * k[0], out[o + 1] as f32 * k[1], out[o + 2] as f32 * k[2]];
+            // Wet tops in the open catch the sky.
+            if look.rain > 0.0 && same && open && cell.kind() == crate::sim::material::Kind::Solid && inside && world.get(wx, wy - 1) == Mat::Air {
+                let sh = 0.35 * look.rain;
+                c = mix(c, [150.0 * amb[0] + 40.0, 160.0 * amb[1] + 40.0, 180.0 * amb[2] + 40.0], sh);
+            }
+            out[o] = c[0].clamp(0.0, 255.0) as u8;
+            out[o + 1] = c[1].clamp(0.0, 255.0) as u8;
+            out[o + 2] = c[2].clamp(0.0, 255.0) as u8;
+            if look.rain > 0.0 && open && cell == Mat::Air {
+                rain_streak(out, o, sx, sy, look, streak_len);
+            }
+        }
+    }
+}
+
+/// A slanting streak of rain through this pixel, if one passes.
+fn rain_streak(out: &mut [u8], o: usize, sx: usize, sy: usize, look: &Look, len: i32) {
+    let col = sx as i32 + sy as i32 / 4;
+    let h = hash2(col, 0, 907);
+    if (h % 1000) as f32 > look.rain * 420.0 {
+        return;
+    }
+    let speed = 380.0 + (h % 90) as f32;
+    let period = 46 + (h % 31) as i32;
+    let v = (sy as i32 - (look.t * speed) as i32 + (h % 997) as i32).rem_euclid(period);
+    if v < len {
+        let a = 0.5 * (1.0 - v as f32 / len as f32);
+        for i in 0..3 {
+            let c = [168.0, 178.0, 196.0][i];
+            out[o + i] = (out[o + i] as f32 * (1.0 - a) + c * a) as u8;
         }
     }
 }

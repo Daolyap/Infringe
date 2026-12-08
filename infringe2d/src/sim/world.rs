@@ -62,6 +62,8 @@ pub struct World {
     pub tick: u64,
     pub rng: Rng,
     pub particles: Vec<Particle>,
+    /// Rain now (0..1, set by the game from the sky): fire in the open goes out.
+    pub rain: f32,
 }
 
 impl World {
@@ -88,6 +90,7 @@ impl World {
             tick: 0,
             rng: Rng::new(seed),
             particles: Vec::new(),
+            rain: 0.0,
         }
     }
 
@@ -480,6 +483,14 @@ impl World {
             return;
         }
         if mat == Mat::Fire {
+            // Rain puts out fire in the open (under the sky, not indoors).
+            if self.rain > 0.0 && self.bg[i] == crate::sim::worldgen::bg::SKY && self.rng.chance(self.rain * 0.08) {
+                self.mat[i] = Mat::Smoke as u8;
+                self.shade[i] = 220;
+                self.life[i] = 40;
+                self.wake(x as usize, y as usize);
+                return;
+            }
             self.ignite_around(x, y, 1.0);
         }
         // Rise with a wobble.
@@ -1004,6 +1015,40 @@ mod tests {
             w.step();
         }
         assert!(w.count(Mat::Wood) < wood / 2, "most of it burned ({} of {wood} left)", w.count(Mat::Wood));
+    }
+
+    #[test]
+    fn rain_puts_out_fire_in_the_open_but_not_indoors() {
+        use crate::sim::worldgen::bg;
+        let run = |rain: f32, back: u8| {
+            let mut w = World::new(128, 128, 3);
+            w.rain = rain;
+            for y in 40..100 {
+                for x in 20..100 {
+                    let i = w.idx(x, y);
+                    w.bg[i] = back;
+                }
+            }
+            let mut lit = 0;
+            for t in 0..240 {
+                // A steady flame: a new tongue every few ticks.
+                if t % 3 == 0 {
+                    for x in 50..70 {
+                        w.set(x, 90, Mat::Fire);
+                    }
+                }
+                w.step();
+                if t > 200 {
+                    lit += w.count(Mat::Fire);
+                }
+            }
+            lit
+        };
+        let dry = run(0.0, bg::SKY);
+        let wet = run(1.0, bg::SKY);
+        let indoors = run(1.0, bg::PAPER_A);
+        assert!(wet * 2 < dry, "rain halves the flames at least: {wet} vs {dry}");
+        assert!(indoors * 10 > dry * 8, "under a roof it burns as before: {indoors} vs {dry}");
     }
 
     #[test]

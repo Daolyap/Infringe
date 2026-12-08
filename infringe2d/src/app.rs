@@ -5,7 +5,7 @@
 //! `--capture <scenario> <ticks> <out.png>` runs a shot scenario in the real
 //! window (HUD and all) and saves the screen (for checks under xvfb).
 
-use crate::render::{draw_people, draw_player, draw_marks, draw_powers, draw_rival, draw_tracers, draw_vehicles, render, View};
+use crate::render::{self, View};
 use crate::sim::game::Game;
 use crate::sim::player::{Event, Input};
 use crate::sim::profile::Profile;
@@ -49,6 +49,7 @@ impl Play {
         self.g.apply_skills(&p.skills, p.settings.sandbox);
         self.g.player.health = self.g.player.max_health;
         self.g.wanted.corruption = p.corruption;
+        self.g.set_hour(p.hour.unwrap_or(16.0));
         self.g.handler.beats = p.beats.clone();
         self.g.handler.said_first_kill = p.innocents > 0;
     }
@@ -66,6 +67,7 @@ impl Play {
 
     /// Leaving the street: the tallies go into the profile once.
     fn bank(&mut self, p: &mut Profile) {
+        p.hour = Some(self.g.sky.hour);
         p.harvested += self.g.harvested;
         p.specimens += self.g.specimens;
         self.g.harvested = 0;
@@ -113,6 +115,8 @@ pub async fn run() {
     let capture = args.iter().position(|a| a == "--capture").map(|i| (args[i + 1].clone(), args[i + 2].parse::<u32>().unwrap_or(60), args[i + 3].clone()));
     let fonts = Fonts::load();
     let mut profile = if capture.is_some() { Profile::default() } else { Profile::load() };
+    // No sound under the capture tool (no device there) or with INFRINGE_MUTE.
+    let mut sfx = if capture.is_none() && std::env::var("INFRINGE_MUTE").is_err() { crate::sfx::Sfx::load(profile.settings.volume).await } else { None };
     if profile.settings.fullscreen && capture.is_none() {
         set_fullscreen(true);
     }
@@ -183,6 +187,12 @@ pub async fn run() {
         time += frame;
         // Aboard, or reading a debrief: no street this frame.
         let mut next: Option<Scene> = None;
+        if let Some(s) = sfx.as_mut() {
+            s.master = profile.settings.volume;
+            if !matches!(scene, Scene::Street) {
+                s.ambience(None, frame);
+            }
+        }
         match &mut scene {
             Scene::Ship => {
                 clear_background(BLACK);
@@ -289,6 +299,21 @@ pub async fn run() {
                 g.g.force_attack(all[dev_attack]);
                 g.g.wanted.notes.push(format!("{:?}", all[dev_attack]).to_uppercase());
             }
+            // Dev: F6 rain on/off, F7 three hours on, F8 a street event now.
+            if is_key_pressed(KeyCode::F6) {
+                let r = if g.g.sky.rain > 0.2 { 0.0 } else { 0.9 };
+                g.g.sky.set_rain(r);
+            }
+            if is_key_pressed(KeyCode::F7) {
+                g.g.sky.hour = (g.g.sky.hour + 3.0) % 24.0;
+                g.g.wanted.notes.push(g.g.sky.clock());
+            }
+            if is_key_pressed(KeyCode::F8) {
+                use crate::sim::events::Kind;
+                let k = [Kind::Mugging, Kind::Brawl, Kind::Shootout][(time * 7.0) as usize % 3];
+                g.g.start_event(k);
+                g.g.wanted.notes.push(k.name().to_uppercase());
+            }
             if is_key_pressed(KeyCode::B) {
                 g.g.world.blood_spray(mwx, mwy, 0.0, -120.0, 200, 160.0);
             }
@@ -307,6 +332,9 @@ pub async fn run() {
         while acc >= DT && n < 4 {
             g.g.step(&inp);
             tick += 1;
+            if let Some(s) = sfx.as_mut() {
+                s.cues(&g.g, (g.cam.0 + VW as f32 * 0.5, g.cam.1 + VH as f32 * 0.5));
+            }
             for e in &g.g.player.events {
                 g.shake = g.shake.max(match e {
                     Event::Punch { energy, broke, .. } => if *broke > 0 { (energy / 400.0).min(5.0) } else { 0.5 },
@@ -328,6 +356,9 @@ pub async fn run() {
         }
         if n == 4 {
             acc = 0.0;
+        }
+        if let Some(s) = sfx.as_mut() {
+            s.ambience(Some(&g.g), frame);
         }
         sim_ms = sim_ms * 0.9 + t0.elapsed().as_secs_f32() * 1000.0 / n.max(1) as f32 * 0.1;
         // A directive ends: going down fails it; done or failed, the debrief follows.
@@ -358,25 +389,20 @@ pub async fn run() {
         let mag = (g.shake * g.shake * 0.16).min(11.0) * k;
         let sh = (rand::gen_range(-1.0, 1.0) * mag, rand::gen_range(-1.0, 1.0) * mag);
         let view = View { x: g.cam.0 + sh.0, y: g.cam.1 + sh.1, w: VW, h: VH };
-        render(&g.g.world, &view, g.g.street.ground, &mut buf);
-        draw_people(&g.g.people, &view, &mut buf);
-        draw_vehicles(&g.g.vehicles, &view, &mut buf, time);
-        draw_rival(&g.g, &view, &mut buf, time);
-        draw_player(&g.g.player, &view, &mut buf, time);
-        draw_tracers(&g.g.tracers, &view, &mut buf);
-        draw_powers(&g.g, &view, &mut buf, time);
-        draw_marks(&g.g, &view, &mut buf, time);
+        render::frame(&g.g, &view, time, &mut buf);
         tex.update_from_bytes(VW as u32, VH as u32, &buf);
         clear_background(BLACK);
         draw_texture_ex(&tex, offx, offy, WHITE, DrawTextureParams { dest_size: Some(vec2(VW as f32 * scale, VH as f32 * scale)), ..Default::default() });
         let debug = format!(
-            "{:.0} fps  sim {:.2} ms  particles {}  pieces {}  people {}  dead {}",
+            "{:.0} fps  sim {:.2} ms  particles {}  pieces {}  people {}  dead {}  {} rain {:.1}",
             get_fps(),
             sim_ms,
             g.g.world.particles.len(),
             g.g.bodies.pieces.len(),
             g.g.people.list.len(),
-            g.g.kills
+            g.g.kills,
+            g.g.sky.clock(),
+            g.g.sky.rain
         );
         hud.draw(&mut g.g, &fonts, time, frame, vec2(mx, my), &debug);
         // Beamed down: a column of the ship's light fading off you.

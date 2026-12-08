@@ -55,6 +55,9 @@ pub struct Game {
     /// Tallies this street (for the profile): souls harvested, specimens taken.
     pub harvested: u32,
     pub specimens: u32,
+    /// The hour and the weather; street events.
+    pub sky: super::sky::Sky,
+    pub events: super::events::Director,
     last_terrified: u32,
     last_police_vehicles: u32,
     property_t: f32,
@@ -102,6 +105,8 @@ pub enum Cue {
     Prompt,
     QteOk,
     QteFail,
+    /// A mugging stopped.
+    Saved { x: f32, y: f32 },
 }
 
 pub const HAND_REACH: f32 = 26.0;
@@ -148,6 +153,8 @@ impl Game {
             specimens: 0,
             last_terrified: 0,
             last_police_vehicles: 0,
+            sky: super::sky::Sky::new(seed, 16.0),
+            events: super::events::Director::new(seed),
             property_t: 0.0,
             last_stars: 0,
             last_grab: false,
@@ -589,6 +596,9 @@ impl Game {
 
     /// The world's part of a tick.
     fn world_step(&mut self) {
+        self.sky.step(DT_);
+        self.world.rain = self.sky.rain;
+        self.events_step();
         self.knock_t = (self.knock_t - DT_).max(0.0);
         self.rival_step();
         self.afflictions();
@@ -661,7 +671,7 @@ impl Game {
                 Happened::Knocked { id } => {
                     // Laying hands on an officer: they all know now.
                     if let Some(p) = self.people.get(id) {
-                        if p.role.fights() && self.wanted.stars == 0 {
+                        if p.role.fights() && p.blamed && self.wanted.stars == 0 {
                             let at = self.player.chest();
                             self.wanted.spotted(at);
                         }

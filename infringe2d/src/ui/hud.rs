@@ -119,6 +119,10 @@ impl Hud {
         let word = stars_word(stars);
         let ww = width(&f.semi, word, 20.0 * k);
         text(&f.semi, word, sw - 40.0 * k - ww, 84.0 * k, 20.0 * k, if stars > 0 { lighten(BLOOD, 0.3) } else { with_a(BONE, 0.45) });
+        // The street's hour (and rain), left of the alert word.
+        let clock = format!("{}{}", g.sky.clock(), if g.sky.rain > 0.25 { "  RAIN" } else { "" });
+        let cw = width(&f.medium, &clock, 16.0 * k);
+        text(&f.medium, &clock, sw - 40.0 * k - ww - 24.0 * k - cw, 84.0 * k, 16.0 * k, with_a(BONE, 0.35));
         let mut ty = 112.0 * k;
         // Calls in progress.
         for c in &g.wanted.calls {

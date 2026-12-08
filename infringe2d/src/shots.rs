@@ -2,7 +2,7 @@
 //! game is checked by eye in the cloud. `infringe --shot <name> [--ticks N]
 //! [--out file.png] [--scale k] [--seed s]`.
 
-use crate::render::{draw_people, draw_player, draw_marks, draw_powers, draw_rival, draw_tracers, draw_vehicles, render, View};
+use crate::render::{frame, View};
 use crate::sim::game::Game;
 use crate::sim::player::{Input, Player};
 #[allow(unused_imports)]
@@ -23,8 +23,25 @@ pub fn setup(name: &str, seed: u64) -> Shot {
     let b = g.street.buildings.first().map(|b| (b.x0, b.top)).unwrap_or((0, 0));
     let cam = (b.0 as f32 - 60.0, g.street.ground as f32 - VIEW_H as f32 + 40.0);
     let mut s = Shot { g, cam, scripted: false };
+    // Shots hold the clock: HOUR=23 RAIN=0.8 for night and weather; events off.
+    s.g.sky.hold = true;
+    s.g.events.enabled = false;
+    if let Some(h) = std::env::var("HOUR").ok().and_then(|v| v.parse::<f32>().ok()) {
+        s.g.set_hour(h);
+    }
+    if let Some(r) = std::env::var("RAIN").ok().and_then(|v| v.parse::<f32>().ok()) {
+        s.g.sky.set_rain(r);
+        s.g.world.rain = r;
+    }
     match name {
         "street" => {}
+        n if n.starts_with("event_") => {
+            use crate::sim::events::Kind;
+            let k = match &n[6..] { "mugging" => Kind::Mugging, "brawl" => Kind::Brawl, _ => Kind::Shootout };
+            s.g.start_event(k);
+            let x = s.g.events.current.as_ref().unwrap().x;
+            s.cam.0 = x - 200.0;
+        }
         "wide" => {}
         "blast" => {
             // A blow into the first building's side wall, then a few in.
@@ -165,8 +182,13 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             s.scripted = true;
         }
         "fire" => {
-            let b = s.g.street.buildings[0].clone();
-            s.g.world.ignite(b.x0 + 40, s.g.street.ground - 10, 6);
+            // A building that burns (offices are concrete), lit low inside.
+            use crate::sim::worldgen::Style;
+            let b = s.g.street.buildings.iter().find(|b| b.style != Style::Office).unwrap_or(&s.g.street.buildings[0]).clone();
+            for k in 0..4 {
+                s.g.world.ignite(b.x0 + 30 + k * 30, s.g.street.ground - 8, 8);
+            }
+            s.cam.0 = b.x0 as f32 - 120.0;
         }
         _ => panic!("unknown shot {name}"),
     }
@@ -190,14 +212,7 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32, seed: u64) {
     let cam = (cam.0.clamp(0.0, (s.g.world.w - vw) as f32), cam.1.clamp(0.0, (s.g.world.h - vh) as f32));
     let mut buf = vec![0u8; vw * vh * 4];
     let view = View { x: cam.0, y: cam.1, w: vw, h: vh };
-    render(&s.g.world, &view, s.g.street.ground, &mut buf);
-    draw_people(&s.g.people, &view, &mut buf);
-    draw_vehicles(&s.g.vehicles, &view, &mut buf, ticks as f32 / 60.0);
-    draw_rival(&s.g, &view, &mut buf, ticks as f32 / 60.0);
-    draw_player(&s.g.player, &view, &mut buf, ticks as f32 / 60.0);
-    draw_tracers(&s.g.tracers, &view, &mut buf);
-    draw_powers(&s.g, &view, &mut buf, ticks as f32 / 60.0);
-    draw_marks(&s.g, &view, &mut buf, ticks as f32 / 60.0);
+    frame(&s.g, &view, ticks as f32 / 60.0, &mut buf);
     let img = image::RgbaImage::from_raw(vw as u32, vh as u32, buf).unwrap();
     let img = if scale > 1 {
         image::imageops::resize(&img, vw as u32 * scale, vh as u32 * scale, image::imageops::FilterType::Nearest)

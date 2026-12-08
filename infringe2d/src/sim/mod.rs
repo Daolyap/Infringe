@@ -18,3 +18,5 @@ pub mod rival;
 pub mod clash;
 pub mod skills;
 pub mod assignment;
+pub mod sky;
+pub mod events;

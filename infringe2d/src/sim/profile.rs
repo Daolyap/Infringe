@@ -43,6 +43,8 @@ pub struct Profile {
     pub settings: Settings,
     /// Days played (a new street each day).
     pub sessions: u32,
+    /// The street's clock when you last left it (it runs on between visits).
+    pub hour: Option<f32>,
 }
 
 pub fn path() -> std::path::PathBuf {

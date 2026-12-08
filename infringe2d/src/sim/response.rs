@@ -102,6 +102,7 @@ impl Game {
         }
         self.wanted.killed(role.innocent());
         let you = self.player.chest();
+        let sight = 420.0 * self.sky.sight_k();
         let mut best: Option<(u32, f32, bool)> = None;
         for p in &self.people.list {
             if p.id == id || !p.alive || p.state != State::Up {
@@ -109,7 +110,7 @@ impl Game {
             }
             let h = p.pts[HEAD];
             let d = ((h.x - x).powi(2) + (h.y - y).powi(2)).sqrt();
-            if d > 420.0 || !line_clear(&self.world, (h.x, h.y), (x, y - 10.0)) {
+            if d > sight || !line_clear(&self.world, (h.x, h.y), (x, y - 10.0)) {
                 continue;
             }
             let officer = p.role.fights();
@@ -202,7 +203,7 @@ impl Game {
         let mut shots: Vec<(u32, (f32, f32), (f32, f32), f32, bool, f32)> = Vec::new();
         for i in 0..self.people.list.len() {
             let p = &self.people.list[i];
-            if !p.alive || !p.role.fights() || p.held || (p.role == Role::Gang && !self.gang_hostile) || p.thrall > 0.0 {
+            if !p.alive || !p.role.fights() || p.held || (p.role == Role::Gang && !self.gang_hostile) || p.thrall > 0.0 || p.foe.is_some() {
                 continue;
             }
             // A hostile gang fights you whatever the alert.

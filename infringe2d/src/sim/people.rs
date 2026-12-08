@@ -190,6 +190,8 @@ pub struct Person {
     pub shock: f32,
     /// Has broken and run at least once.
     pub panicked: bool,
+    /// Someone they're fighting in a street event (not you).
+    pub foe: Option<u32>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -284,6 +286,7 @@ impl Person {
             thrall: 0.0,
             shock: 0.0,
             panicked: false,
+            foe: None,
         };
         p.pose(0.0);
         for (i, (a, b, _)) in BONES.iter().enumerate() {
