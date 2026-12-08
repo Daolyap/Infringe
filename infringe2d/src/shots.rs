@@ -131,6 +131,31 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             }
             s.scripted = true;
         }
+        "gas_main" | "water_main" => {
+            // A main under the pavement breaks in front of you.
+            use crate::sim::worldgen::Utility;
+            let kind = if name == "gas_main" { Utility::Gas } else { Utility::Water };
+            if let Some(m) = s.g.street.mains.iter().filter(|m| m.kind == kind).max_by_key(|m| m.x1 - m.x0).cloned() {
+                let x = (m.x0 + 200).min((m.x0 + m.x1) / 2);
+                let gy = s.g.street.ground;
+                if kind == Utility::Gas {
+                    s.g.world.damage(x as f32, gy as f32, 22.0, 9000.0, (0.0, -200.0));
+                } else {
+                    // A shaft down to the water main, missing the gas main beside it.
+                    for y in gy - 2..m.y + 2 {
+                        for dx in -3..=3 {
+                            if !matches!(s.g.world.get(x + dx, y), crate::sim::material::Mat::PaintYellow) {
+                                s.g.world.set(x + dx, y, crate::sim::material::Mat::Air);
+                            }
+                        }
+                    }
+                }
+                s.g.world.damage(x as f32, (m.y + 1) as f32, 4.0, 9000.0, (0.0, -200.0));
+                s.g.player = Player::new(x as f32 - 260.0, gy as f32 - 1.0);
+                s.cam = (x as f32 - 320.0, gy as f32 - 260.0);
+            }
+            s.scripted = true;
+        }
         "church" => {
             // The Church of the Falling Light at your feet: some kneel, one
             // films, two more in white on their way.

@@ -693,6 +693,7 @@ impl Game {
         self.world.rain = self.sky.rain;
         self.events_step();
         self.life_step();
+        self.mains_step();
         let before = self.news.latest().map(|s| s.headline.clone());
         self.news.step(DT_);
         if self.news.latest().map(|s| s.headline.clone()) != before {

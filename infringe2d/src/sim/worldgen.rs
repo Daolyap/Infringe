@@ -33,6 +33,72 @@ pub struct Street {
     pub land_end: i32,
     /// Where the player starts (cells).
     pub start: (f32, f32),
+    /// Gas and water mains under the pavement (see mains.rs).
+    pub mains: Vec<Main>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Utility {
+    Gas,
+    Water,
+}
+
+/// A run of pipe under the street: yellow gas, blue water, `y` its top row.
+#[derive(Clone, Debug)]
+pub struct Main {
+    pub kind: Utility,
+    pub x0: i32,
+    pub x1: i32,
+    pub y: i32,
+    /// Where it broke, and seconds since.
+    pub burst: Option<(i32, f32)>,
+    /// Gas: how far the fireball has run each way (cells).
+    pub run: i32,
+}
+
+/// Gas mains this deep under the pavement (top row), water deeper; pipes are
+/// this many cells thick.
+pub const GAS_DEPTH: i32 = 13;
+pub const WATER_DEPTH: i32 = 21;
+pub const PIPE: i32 = 3;
+
+/// Lay mains under the pavement wherever there's open ground (not through
+/// basements), in runs at least `MIN_RUN` long.
+fn lay_mains(w: &mut World, ground: i32) -> Vec<Main> {
+    const MIN_RUN: i32 = 120;
+    let mut out = Vec::new();
+    for (kind, depth, m) in [(Utility::Gas, GAS_DEPTH, Mat::PaintYellow), (Utility::Water, WATER_DEPTH, Mat::PaintBlue)] {
+        let y = ground + depth;
+        let ww = w.w as i32;
+        let free: Vec<bool> = (0..ww).map(|x| (y - 2..y + PIPE + 2).all(|yy| w.get(x, yy) == Mat::Dirt)).collect();
+        let open = |x: i32| free[x as usize];
+        let mut x = 0;
+        while x < ww {
+            if !open(x) {
+                x += 1;
+                continue;
+            }
+            let x0 = x;
+            while x < ww && open(x) {
+                x += 1;
+            }
+            let (a, b) = (x0 + 4, x - 4);
+            if b - a >= MIN_RUN {
+                for xx in a..b {
+                    for yy in y..y + PIPE {
+                        // A seam every 40 cells.
+                        if xx % 40 == 0 {
+                            w.set_shade(xx, yy, m, 80);
+                        } else {
+                            w.set(xx, yy, m);
+                        }
+                    }
+                }
+                out.push(Main { kind, x0: a, x1: b, y, burst: None, run: 0 });
+            }
+        }
+    }
+    out
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -128,9 +194,10 @@ pub fn street(seed: u64, w: usize, h: usize) -> (World, Street) {
         }
     }
     lamps(&mut world, &buildings, ground, land_end);
+    let mains = lay_mains(&mut world, ground);
     world.wake_rect(0, 0, w as i32, h as i32);
     let start = (80.0, ground as f32 - 1.0);
-    (world, Street { ground, buildings, zones, land_end, start })
+    (world, Street { ground, buildings, zones, land_end, start, mains })
 }
 
 /// Two or three districts along the street; a seafront only at the far end,

@@ -20,6 +20,10 @@ pub const MAX_PARTICLES: usize = 40_000;
 const KEEP: u8 = 3;
 
 pub const F_BURN: u8 = 1;
+/// Fire climbs floor to floor: each tick a burning cell may heat what burns
+/// just above a ceiling or slab within this many cells.
+pub const CLIMB_PER_TICK: f32 = 0.01;
+pub const CLIMB_REACH: i32 = 16;
 /// Cell belongs to a rigid body stamped into the grid this tick.
 pub const F_BODY: u8 = 2;
 /// Furniture: people walk in front of it (bodies and debris still hit it).
@@ -599,6 +603,32 @@ impl World {
             }
         }
         self.ignite_around(x, y, 0.5);
+        // Heat climbs: through a ceiling or a slab, what burns above catches.
+        if self.rng.chance(CLIMB_PER_TICK) {
+            let mut through = false;
+            for d in 1..=CLIMB_REACH {
+                let (cx, cy) = (x + self.rng.below(5) as i32 - 2, y - d);
+                if !self.inside(cx, cy) {
+                    break;
+                }
+                let m = self.get(cx, cy);
+                if m.props().flammable > 0.0 {
+                    if through {
+                        let j = self.idx(cx as usize, cy as usize);
+                        if self.flags[j] & F_BURN == 0 {
+                            self.flags[j] |= F_BURN;
+                            self.life[j] = 120 + self.rng.below(120) as u8;
+                            self.wake(cx as usize, cy as usize);
+                        }
+                        break;
+                    }
+                } else if m.kind() == Kind::Solid {
+                    through = true;
+                } else if through {
+                    break;
+                }
+            }
+        }
         // Burning powder still falls.
         if Mat::from_u8(self.mat[i]).kind() == Kind::Powder {
             self.try_move(x, y, x, y + 1);
@@ -1216,6 +1246,33 @@ mod tests {
         }
         let stained = (0..128).filter(|x| w.stain[w.idx(*x, 120)] > 0).count();
         assert!(stained > 5, "the floor took blood ({stained} cells)");
+    }
+
+    #[test]
+    fn fire_climbs_through_a_ceiling_to_the_floor_above() {
+        let mut w = floor_world();
+        // A burning room: wooden furniture under a concrete slab, floorboards on top.
+        for x in 40..80 {
+            for y in 100..120 {
+                w.set(x, y, Mat::Wood);
+            }
+            for y in 90..100 {
+                w.set(x, y, Mat::Concrete);
+            }
+            for y in 86..90 {
+                w.set(x, y, Mat::Wood);
+            }
+        }
+        w.ignite(60, 119, 4);
+        let mut caught = false;
+        for _ in 0..2400 {
+            w.step();
+            caught |= (40..80).any(|x| (86..90).any(|y| { let i = w.idx(x, y); w.flags[i] & F_BURN != 0 }));
+            if caught {
+                break;
+            }
+        }
+        assert!(caught, "the floor above caught through the slab");
     }
 
     #[test]
