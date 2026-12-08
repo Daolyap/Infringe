@@ -69,6 +69,10 @@ pub enum Mat {
     Lamp,
     /// Neon letters on a shop's sign.
     Neon,
+    /// Turf in the park.
+    Grass,
+    /// A tree's canopy: light, burns well.
+    Leaves,
     Count,
 }
 
@@ -166,6 +170,8 @@ pub static PROPS: [Props; COUNT] = [
     p("bile", Kind::Liquid, 105, [170, 170, 50], 16, 0.0, Mat::Bile, 0.0, false),
     pg("lamp", Kind::Solid, 150, [255, 222, 150], 6, 5.0, Mat::Shards, 0.0, false),
     pg("neon", Kind::Solid, 150, [255, 120, 170], 10, 6.0, Mat::Shards, 0.0, false),
+    p("grass", Kind::Solid, 200, [70, 118, 52], 16, 30.0, Mat::Dust, 0.01, true),
+    p("leaves", Kind::Solid, 60, [58, 104, 46], 30, 4.0, Mat::WoodChips, 0.06, false),
 ];
 
 impl Mat {

@@ -27,8 +27,40 @@ pub const MORTAR: u8 = 8;
 pub struct Street {
     pub ground: i32,
     pub buildings: Vec<Building>,
+    /// The districts along it, left to right.
+    pub zones: Vec<Zone>,
+    /// Where the road ends (the sea beyond, or the world's edge).
+    pub land_end: i32,
     /// Where the player starts (cells).
     pub start: (f32, f32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum District {
+    HighStreet,
+    Residential,
+    Business,
+    Park,
+    Seafront,
+}
+
+impl District {
+    pub fn name(self) -> &'static str {
+        match self {
+            District::HighStreet => "HIGH STREET",
+            District::Residential => "TERRACES",
+            District::Business => "BUSINESS DISTRICT",
+            District::Park => "THE PARK",
+            District::Seafront => "THE SEAFRONT",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Zone {
+    pub x0: i32,
+    pub x1: i32,
+    pub kind: District,
 }
 
 #[derive(Clone, Debug)]
@@ -56,31 +88,214 @@ pub fn street(seed: u64, w: usize, h: usize) -> (World, Street) {
     let mut rng = Rng::new(seed ^ 0x5717_EE7);
     let ground = h as i32 - 150;
     ground_layers(&mut world, ground);
+    let zones = plan(&mut rng, w as i32);
     let mut buildings = Vec::new();
-    let mut x = 160;
-    let styles = [Style::Terrace, Style::Office, Style::Pub, Style::Tenement, Style::Shop, Style::Terrace, Style::Office];
-    let mut k = rng.below(styles.len() as u32) as usize;
-    while x < w as i32 - 300 {
-        let style = styles[k % styles.len()];
-        k += 1 + rng.below(2) as usize;
-        let (bw, storeys) = match style {
-            Style::Terrace => (220 + rng.below(60) as i32, 2 + rng.below(2) as i32),
-            Style::Office => (300 + rng.below(100) as i32, 4 + rng.below(3) as i32),
-            Style::Pub => (260 + rng.below(40) as i32, 2),
-            Style::Tenement => (260 + rng.below(60) as i32, 3 + rng.below(2) as i32),
-            Style::Shop => (200 + rng.below(40) as i32, 1 + rng.below(2) as i32),
-        };
-        if x + bw > w as i32 - 160 {
-            break;
+    let mut land_end = w as i32;
+    for z in &zones {
+        match z.kind {
+            District::Park => park(&mut world, &mut rng, z.x0, z.x1, ground),
+            District::Seafront => land_end = seafront(&mut world, &mut rng, z.x0, z.x1, ground),
+            _ => {
+                let styles: &[Style] = match z.kind {
+                    District::HighStreet => &[Style::Shop, Style::Pub, Style::Shop, Style::Terrace, Style::Tenement, Style::Shop],
+                    District::Residential => &[Style::Terrace, Style::Terrace, Style::Tenement, Style::Terrace, Style::Shop],
+                    _ => &[Style::Office, Style::Office, Style::Shop, Style::Office],
+                };
+                let mut x = (z.x0 + 20 + rng.below(40) as i32).max(200);
+                let mut k = rng.below(styles.len() as u32) as usize;
+                loop {
+                    let style = styles[k % styles.len()];
+                    k += 1 + rng.below(2) as usize;
+                    let tall = z.kind == District::Business;
+                    let (bw, storeys) = match style {
+                        Style::Terrace => (220 + rng.below(60) as i32, 2 + rng.below(2) as i32),
+                        Style::Office if tall => (300 + rng.below(100) as i32, 5 + rng.below(4) as i32),
+                        Style::Office => (300 + rng.below(100) as i32, 4 + rng.below(3) as i32),
+                        Style::Pub => (260 + rng.below(40) as i32, 2),
+                        Style::Tenement => (260 + rng.below(60) as i32, 3 + rng.below(2) as i32),
+                        Style::Shop => (200 + rng.below(40) as i32, 1 + rng.below(2) as i32),
+                    };
+                    // Leave the sky above the tallest towers.
+                    let storeys = storeys.min((ground - 70) / STOREY);
+                    if x + bw > z.x1 - 20 {
+                        break;
+                    }
+                    let b = build(&mut world, &mut rng, x, bw, storeys, ground, style);
+                    buildings.push(b);
+                    x += bw + 50 + rng.below(140) as i32;
+                }
+            }
         }
-        let b = build(&mut world, &mut rng, x, bw, storeys, ground, style);
-        buildings.push(b);
-        x += bw + 50 + rng.below(140) as i32;
     }
-    lamps(&mut world, &buildings, ground);
+    lamps(&mut world, &buildings, ground, land_end);
     world.wake_rect(0, 0, w as i32, h as i32);
     let start = (80.0, ground as f32 - 1.0);
-    (world, Street { ground, buildings, start })
+    (world, Street { ground, buildings, zones, land_end, start })
+}
+
+/// Two or three districts along the street; a seafront only at the far end,
+/// never where you start.
+fn plan(rng: &mut Rng, w: i32) -> Vec<Zone> {
+    let town = [District::HighStreet, District::Residential, District::Business, District::HighStreet];
+    let n = if w < 2000 { 1 } else { 2 + rng.below(2) as usize };
+    let sea = w >= 2400 && rng.chance(0.4);
+    let mut kinds = Vec::new();
+    for i in 0..n {
+        let last = i + 1 == n;
+        let k = if last && sea {
+            District::Seafront
+        } else if i > 0 && !last && rng.chance(0.35) && kinds.last() != Some(&District::Park) {
+            District::Park
+        } else {
+            let mut k = town[rng.below(town.len() as u32) as usize];
+            if kinds.last() == Some(&k) {
+                k = town[(town.iter().position(|t| *t == k).unwrap() + 1) % town.len()];
+            }
+            k
+        };
+        kinds.push(k);
+    }
+    // Widths: parks and seafronts are short stretches.
+    let mut weights: Vec<f32> = kinds.iter().map(|k| match k { District::Park => 0.6, District::Seafront => 0.7, _ => 1.0 + rng.f32() * 0.5 }).collect();
+    let total: f32 = weights.iter().sum();
+    let mut zones = Vec::new();
+    let mut x = 160;
+    let span = w - 160;
+    for (i, k) in kinds.iter().enumerate() {
+        weights[i] /= total;
+        let x1 = if i + 1 == kinds.len() { w } else { x + (span as f32 * weights[i]) as i32 };
+        zones.push(Zone { x0: x, x1, kind: *k });
+        x = x1;
+    }
+    zones[0].x0 = 0;
+    zones
+}
+
+/// Turf, a paved path, trees, benches and a pond.
+fn park(w: &mut World, rng: &mut Rng, x0: i32, x1: i32, ground: i32) {
+    for x in x0..x1 {
+        for y in ground..ground + 3 {
+            w.set(x, y, Mat::Grass);
+        }
+    }
+    // A pond in the middle third.
+    let pw = ((x1 - x0) / 4).clamp(60, 160);
+    let px = x0 + (x1 - x0) / 2 - pw / 2 + rng.range(-40.0, 40.0) as i32;
+    for x in px..px + pw {
+        let t = (x - px) as f32 / pw as f32;
+        let depth = ((t * std::f32::consts::PI).sin() * 16.0) as i32 + 2;
+        for y in ground..ground + depth {
+            w.set(x, y, if y < ground + depth - 2 { Mat::Water } else { Mat::Sand });
+        }
+    }
+    // Trees and benches, clear of the pond.
+    let mut x = x0 + 40 + rng.below(40) as i32;
+    while x < x1 - 40 {
+        if x > px - 40 && x < px + pw + 40 {
+            x = px + pw + 40;
+            continue;
+        }
+        if rng.chance(0.72) {
+            tree(w, rng, x, ground);
+            x += 50 + rng.below(50) as i32;
+        } else {
+            bench(w, x, ground);
+            x += 70 + rng.below(40) as i32;
+        }
+    }
+}
+
+fn prop_fill(w: &mut World, x0: i32, y0: i32, x1: i32, y1: i32, m: Mat) {
+    for y in y0..y1 {
+        for x in x0..x1 {
+            if w.inside(x, y) {
+                w.set(x, y, m);
+                let i = w.idx(x as usize, y as usize);
+                w.flags[i] |= super::world::F_PROP;
+            }
+        }
+    }
+}
+
+/// A trunk and a ragged canopy (props: people pass, blows and fire take them).
+pub fn tree(w: &mut World, rng: &mut Rng, x: i32, ground: i32) {
+    let h = 60 + rng.below(50) as i32;
+    prop_fill(w, x - 2, ground - h, x + 3, ground, Mat::Wood);
+    let r = 20 + rng.below(14) as i32;
+    let (cx, cy) = (x, ground - h - r / 2);
+    for dy in -r..=r {
+        for dx in -r - 6..=r + 6 {
+            let d = ((dx * dx) as f32 * 0.7 + (dy * dy) as f32).sqrt();
+            let edge = r as f32 * (0.8 + 0.3 * ((super::rng::hash2(dx / 3, dy / 3, x as u32) % 100) as f32 / 100.0));
+            if d < edge {
+                prop_fill(w, cx + dx, cy + dy, cx + dx + 1, cy + dy + 1, Mat::Leaves);
+            }
+        }
+    }
+}
+
+fn bench(w: &mut World, x: i32, ground: i32) {
+    prop_fill(w, x, ground - 12, x + 34, ground - 9, Mat::Wood);
+    prop_fill(w, x, ground - 22, x + 34, ground - 19, Mat::Wood);
+    prop_fill(w, x + 2, ground - 22, x + 4, ground, Mat::PaintBlack);
+    prop_fill(w, x + 30, ground - 22, x + 32, ground, Mat::PaintBlack);
+}
+
+/// A promenade with railings, beach huts on the sand, then the sea to the
+/// world's edge. Returns where the road ends.
+fn seafront(w: &mut World, rng: &mut Rng, x0: i32, x1: i32, ground: i32) -> i32 {
+    let prom = x0 + 120;
+    // The sea wall and the beach falling away under it.
+    let beach_w = 220;
+    for x in prom..x1 {
+        let drop = if x < prom + beach_w { 30 + (x - prom) * 30 / beach_w } else { 60 };
+        for y in ground - 1..ground + drop {
+            if w.inside(x, y) {
+                w.set(x, y, Mat::Air);
+            }
+        }
+        for y in ground + drop..ground + drop + 30 {
+            if w.inside(x, y) {
+                w.set(x, y, Mat::Sand);
+            }
+        }
+    }
+    // The sea wall itself.
+    for y in ground..ground + 40 {
+        for x in prom..prom + 6 {
+            w.set(x, y, Mat::Concrete);
+        }
+    }
+    // The sea: from the far end of the beach, a few metres deep, to the edge.
+    let sea_x = prom + beach_w - 60;
+    let level = ground + 44;
+    for x in sea_x..x1 {
+        for y in level..ground + 90 {
+            if w.inside(x, y) && w.get(x, y) == Mat::Air {
+                w.set(x, y, Mat::Water);
+            }
+        }
+    }
+    // Railings along the promenade's edge.
+    prop_fill(w, prom - 2, ground - 22, prom + 4, ground - 20, Mat::PaintSilver);
+    for x in (prom - 100..prom).step_by(14) {
+        prop_fill(w, x, ground - 22, x + 1, ground, Mat::PaintSilver);
+    }
+    prop_fill(w, prom - 100, ground - 22, prom, ground - 20, Mat::PaintSilver);
+    // Beach huts on the sand.
+    let mut x = prom + 20;
+    let paints = [Mat::PaintRed, Mat::PaintBlue, Mat::PaintYellow, Mat::PaintGreen, Mat::PaintWhite];
+    while x < sea_x - 30 {
+        let floor = (0..200).map(|d| ground + d).find(|&y| w.get(x + 12, y) == Mat::Sand).unwrap_or(ground + 40);
+        let paint = paints[rng.below(paints.len() as u32) as usize];
+        prop_fill(w, x, floor - 34, x + 26, floor, paint);
+        prop_fill(w, x + 9, floor - 22, x + 17, floor, Mat::Wood);
+        for k in 0..8 {
+            prop_fill(w, x - 2 + k, floor - 34 - k, x + 28 - k, floor - 33 - k, Mat::RoofTile);
+        }
+        x += 40 + rng.below(20) as i32;
+    }
+    prom
 }
 
 fn ground_layers(w: &mut World, ground: i32) {
@@ -263,6 +478,25 @@ fn build(w: &mut World, rng: &mut Rng, x0: i32, bw: i32, storeys: i32, ground: i
             }
         }
     }
+    // A basement under most homes, pubs and shops (and some offices).
+    let deep = match style {
+        Style::Office => rng.chance(0.4),
+        _ => rng.chance(0.55),
+    };
+    if deep {
+        basement(w, rng, x0, x1, wt, ground, style);
+    }
+    // Stairwells: each storey's stair rises from one end, alternating sides,
+    // through a hole in the floor above (people climb them and drop down them).
+    let floor_y = |s: i32| if s == 0 { ground } else { ground - s * STOREY - slab };
+    let stair_m = if style == Style::Office { Mat::Concrete } else { Mat::Wood };
+    if deep {
+        stairs(w, x0 + wt, x1 - wt, ground + STOREY - 6, ground, 9, -1, stair_m);
+    }
+    for s in 0..storeys - 1 {
+        let dir = if s % 2 == 0 { 1 } else { -1 };
+        stairs(w, x0 + wt, x1 - wt, floor_y(s), floor_y(s + 1), slab, dir, stair_m);
+    }
     // Roof.
     match style {
         Style::Office | Style::Shop => {
@@ -275,6 +509,7 @@ fn build(w: &mut World, rng: &mut Rng, x0: i32, bw: i32, storeys: i32, ground: i
                 fill(w, ax, top - 34, ax + 40, top - 8, Mat::Steel);
                 fill(w, ax + 4, top - 30, ax + 36, top - 12, Mat::Metal);
             }
+            rooftop(w, rng, x0, x1, top - 8, style);
         }
         _ => {
             fill(w, x0 - 4, top - slab, x1 + 4, top, Mat::Wood);
@@ -299,6 +534,140 @@ fn build(w: &mut World, rng: &mut Rng, x0: i32, bw: i32, storeys: i32, ground: i
     }
     let name = sign(w, rng, x0 + wt, x1 - wt, ground, style);
     Building { x0, x1, top, storeys, style, name }
+}
+
+/// A storey below the street: concrete walls and floor, lit by a bulb,
+/// boxes and shelves; reached by stairs from the ground floor.
+fn basement(w: &mut World, rng: &mut Rng, x0: i32, x1: i32, wt: i32, ground: i32, style: Style) {
+    let (top, bottom) = (ground + 9, ground + STOREY);
+    fill(w, x0, top, x1, bottom, Mat::Concrete);
+    fill(w, x0 + wt, top, x1 - wt, bottom - 6, Mat::Air);
+    fill_bg(w, x0 + wt, top, x1 - wt, bottom - 6, if style == Style::Office { bg::CONCRETE } else { bg::BRICK });
+    let floor = bottom - 6;
+    // Boxes, a shelf, a boiler: props.
+    let (ax, ay, bx, by) = (x0 + wt, top, x1 - wt, floor);
+    let before: Vec<u8> = (ay..by).flat_map(|y| (ax..bx).map(move |x| (x, y))).map(|(x, y)| w.get(x, y) as u8).collect();
+    let mut x = x0 + wt + 70;
+    while x < x1 - wt - 30 {
+        match rng.below(3) {
+            0 => {
+                fill(w, x, floor - 14, x + 16, floor, Mat::Cloth);
+                fill(w, x + 3, floor - 24, x + 15, floor - 14, Mat::Cloth);
+            }
+            1 => shelf(w, x, floor, rng),
+            _ => {
+                fill(w, x, floor - 34, x + 18, floor, Mat::PaintSilver);
+                fill(w, x + 4, floor - 30, x + 14, floor - 26, Mat::Lamp);
+            }
+        }
+        x += 40 + rng.below(40) as i32;
+    }
+    let mut k = 0;
+    for y in ay..by {
+        for x in ax..bx {
+            if before[k] == 0 && w.get(x, y) != Mat::Air {
+                let i = w.idx(x as usize, y as usize);
+                w.flags[i] |= super::world::F_PROP;
+            }
+            k += 1;
+        }
+    }
+}
+
+/// A flight of steps from `low` (a floor's top) up to `high` (the next floor's
+/// top), starting at one end of the room and rising toward the other; the
+/// floor slab above (`slab` thick) is cut where heads would hit it. Steps are
+/// 4 cells high, so people walk up them.
+fn stairs(w: &mut World, ax: i32, bx: i32, low: i32, high: i32, slab: i32, dir: i32, m: Mat) {
+    let rise = low - high;
+    if rise <= 8 {
+        return;
+    }
+    let n = (rise + 3) / 4;
+    let run = 6;
+    let len = n * run;
+    if len + 40 > bx - ax {
+        return;
+    }
+    let start = if dir > 0 { ax + 24 } else { bx - 24 };
+    let at = |k: i32| if dir > 0 { start + k * run } else { start - (k + 1) * run };
+    // Clear the way (furniture in it goes).
+    for k in 0..n {
+        let x = at(k);
+        let top = low - (k + 1) * rise / n;
+        for y in (high + slab).min(top - 48)..top {
+            for xx in x..x + run {
+                if w.inside(xx, y) && w.get(xx, y) != Mat::Air && w.is_prop(xx, y) {
+                    w.set(xx, y, Mat::Air);
+                    let i = w.idx(xx as usize, y as usize);
+                    w.flags[i] = 0;
+                }
+            }
+        }
+    }
+    for k in 0..n {
+        let x = at(k);
+        let top = low - (k + 1) * rise / n;
+        for y in top..(top + 5).min(low) {
+            for xx in x..x + run {
+                w.set(xx, y, m);
+            }
+        }
+    }
+    // The hole in the floor above, where a head would meet it.
+    // Heads (46 cells) meet the slab's underside once the steps have risen
+    // past rise - slab - 48: cut it from there on.
+    let clear_from = ((rise - slab - 48) as f32 / (rise as f32 / len as f32)).max(0.0) as i32;
+    let (h0, h1) = if dir > 0 { (start + clear_from - 4, start + len + 4) } else { (start - len - 4, start - clear_from + 4) };
+    for y in high..high + slab {
+        for x in h0.max(ax)..h1.min(bx) {
+            w.set(x, y, Mat::Air);
+            let i = w.idx(x as usize, y as usize);
+            w.flags[i] = 0;
+        }
+    }
+    // A handrail over the open edge upstairs (a prop: people pass it).
+    let rail_x = if dir > 0 { h0.max(ax) } else { h1.min(bx) - 2 };
+    for y in high - 22..high {
+        if w.inside(rail_x, y) && w.get(rail_x, y) == Mat::Air {
+            w.set(rail_x, y, Mat::Wood);
+            let i = w.idx(rail_x as usize, y as usize);
+            w.flags[i] |= super::world::F_PROP;
+        }
+    }
+}
+
+/// Flat roofs: a water tank on legs, air conditioners, an aerial, and on some
+/// offices a billboard with a neon slogan (made up).
+fn rooftop(w: &mut World, rng: &mut Rng, x0: i32, x1: i32, roof: i32, style: Style) {
+    let bw = x1 - x0;
+    let tx = x0 + 14 + rng.below((bw / 4).max(1) as u32) as i32;
+    prop_fill(w, tx, roof - 14, tx + 2, roof, Mat::Steel);
+    prop_fill(w, tx + 26, roof - 14, tx + 28, roof, Mat::Steel);
+    prop_fill(w, tx - 2, roof - 42, tx + 30, roof - 14, Mat::Wood);
+    for y in (roof - 40..roof - 14).step_by(7) {
+        prop_fill(w, tx - 2, y, tx + 30, y + 1, Mat::PaintBlack);
+    }
+    let ac = x1 - 40 - rng.below((bw / 3).max(1) as u32) as i32;
+    for k in 0..2 {
+        prop_fill(w, ac + k * 18, roof - 11, ac + k * 18 + 14, roof, Mat::PaintSilver);
+        prop_fill(w, ac + k * 18 + 3, roof - 8, ac + k * 18 + 11, roof - 3, Mat::Metal);
+    }
+    let ant = x0 + bw * 2 / 3;
+    prop_fill(w, ant, roof - 60, ant + 1, roof, Mat::Steel);
+    prop_fill(w, ant - 8, roof - 52, ant + 9, roof - 51, Mat::Steel);
+    prop_fill(w, ant - 5, roof - 44, ant + 6, roof - 43, Mat::Steel);
+    if style == Style::Office && rng.chance(0.5) {
+        const ADS: &[&str] = &["TRUST THE SKY", "BUY GOLD NOW", "VOTE NOBODY", "PEYLEOF GAZETTE", "SLEEP IS A LIE", "WE SEE YOU"];
+        let ad = ADS[rng.below(ADS.len() as u32) as usize];
+        let tw = text_width(ad, 2);
+        let bx0 = x0 + bw / 2 - tw / 2 - 8;
+        let (by0, by1) = (roof - 70, roof - 50);
+        prop_fill(w, bx0, by0, bx0 + tw + 16, by1, Mat::PaintBlack);
+        prop_fill(w, bx0 + 6, by1, bx0 + 8, roof, Mat::Steel);
+        prop_fill(w, bx0 + tw + 8, by1, bx0 + tw + 10, roof, Mat::Steel);
+        letters(w, ad, bx0 + 8, by0 + 5, 2, Mat::Neon);
+    }
 }
 
 /// Furniture on a floor between x0 and x1 standing on `floor`.
@@ -448,7 +817,8 @@ mod tests {
         // Every lamp head is furniture and stands clear of the buildings.
         for y in 0..w.h as i32 {
             for x in 0..w.w as i32 {
-                if w.get(x, y) == Mat::Lamp {
+                // Lamp heads (pub letters and basement bulbs use the same stuff).
+                if w.get(x, y) == Mat::Lamp && y > st.ground - 115 && y < st.ground - 100 {
                     assert!(w.is_prop(x, y));
                     assert!(!st.buildings.iter().any(|b| x >= b.x0 && x < b.x1), "lamp inside a building at {x}");
                 }
@@ -458,6 +828,60 @@ mod tests {
         let shops = st.buildings.iter().filter(|b| matches!(b.style, Style::Shop | Style::Pub)).count();
         assert_eq!(named, shops, "every shop and pub has a sign");
         assert!(w.count(Mat::Neon) + w.count(Mat::Lamp) > lamps, "letters were drawn");
+    }
+
+    #[test]
+    fn streets_vary_by_district_and_the_sea_is_only_at_the_far_end() {
+        let mut seen = std::collections::HashSet::new();
+        for seed in 1..40 {
+            let mut rng = Rng::new(seed ^ 0x5717_EE7);
+            let zones = plan(&mut rng, 3200);
+            assert_ne!(zones[0].kind, District::Seafront);
+            assert_ne!(zones[0].kind, District::Park, "you start in town");
+            for (i, z) in zones.iter().enumerate() {
+                seen.insert(z.kind as u8);
+                if z.kind == District::Seafront {
+                    assert_eq!(i + 1, zones.len(), "the sea is at the end");
+                }
+                assert!(z.x1 > z.x0);
+            }
+            assert_eq!(zones.last().unwrap().x1, 3200);
+        }
+        assert_eq!(seen.len(), 5, "every kind of district turns up");
+    }
+
+    #[test]
+    fn a_seafront_ends_the_road_and_has_the_sea() {
+        let found = (1..40).find_map(|seed| {
+            let (w, st) = street(seed, 3200, 900);
+            (st.land_end < 3200).then_some((w, st))
+        });
+        let (w, st) = found.expect("a seed with a seafront");
+        assert!(w.count(Mat::Water) > 2000, "the sea");
+        assert!(st.buildings.iter().all(|b| b.x1 <= st.land_end), "nothing built on the beach");
+    }
+
+    #[test]
+    fn people_climb_the_stairs_to_the_next_floor() {
+        let mut g = crate::sim::game::Game::new(2, 3200, 900);
+        g.vehicles.traffic = 0;
+        g.vehicles.cars.clear();
+        let b = g.street.buildings.iter().find(|b| b.storeys >= 2 && b.style != Style::Office).expect("a house").clone();
+        let ground = g.street.ground;
+        g.people.list.clear();
+        g.player = crate::sim::player::Player::new(b.x0 as f32 - 80.0, ground as f32 - 0.01);
+        // Someone on the ground floor, walking toward the stairs (they rise from the left).
+        let id = g.people.spawn(b.x0 as f32 + 28.0, ground as f32 - 0.01);
+        let p = g.people.list.iter_mut().find(|p| p.id == id).unwrap();
+        p.facing = 1.0;
+        let mut best = ground as f32;
+        for _ in 0..60 * 40 {
+            g.step(&crate::sim::player::Input::default());
+            if let Some(p) = g.people.get(id) {
+                best = best.min(p.y);
+            }
+        }
+        assert!(best < (ground - STOREY + 10) as f32, "reached the floor above: best y {best} vs ground {ground}");
     }
 
     #[test]
@@ -586,10 +1010,10 @@ fn sign(w: &mut World, rng: &mut Rng, x0: i32, x1: i32, ground: i32, style: Styl
 
 /// Street lamps in the gaps between buildings and along open pavement: a
 /// steel post, an arm, a lamp head. All furniture (people pass), all breakable.
-fn lamps(w: &mut World, buildings: &[Building], ground: i32) {
+fn lamps(w: &mut World, buildings: &[Building], ground: i32, land_end: i32) {
     let mut spots = Vec::new();
     let mut prev = 0;
-    for b in buildings.iter().chain(std::iter::once(&Building { x0: w.w as i32, x1: w.w as i32, top: 0, storeys: 0, style: Style::Shop, name: None })) {
+    for b in buildings.iter().chain(std::iter::once(&Building { x0: land_end, x1: land_end, top: 0, storeys: 0, style: Style::Shop, name: None })) {
         let gap = b.x0 - prev;
         if gap >= 40 {
             let n = (gap / 320).max(1);
@@ -600,7 +1024,9 @@ fn lamps(w: &mut World, buildings: &[Building], ground: i32) {
         prev = b.x1;
     }
     for x in spots {
-        if x < 30 || x > w.w as i32 - 30 {
+        // Only on paving or grass at street level (not the beach or the sea).
+        // The start (x 80) stays open pavement.
+        if x < 200 || x > land_end - 10 || !matches!(w.get(x, ground), Mat::Paving | Mat::Asphalt | Mat::Grass | Mat::Concrete) {
             continue;
         }
         let top = ground - 112;

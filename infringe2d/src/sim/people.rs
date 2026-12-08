@@ -750,7 +750,12 @@ impl People {
                     p.pts[PELVIS].y -= dy * k;
                 }
             }
+            // In a power's grip (beam, telekinesis) they pass street dressing.
+            let ghost = p.held;
             for q in p.pts.iter_mut() {
+                if ghost && w.is_prop(q.x as i32, q.y as i32) {
+                    continue;
+                }
                 Self::collide(q, w);
             }
         }

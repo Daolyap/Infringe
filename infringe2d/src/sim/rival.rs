@@ -185,8 +185,8 @@ impl Game {
         }
         let kind = kind.unwrap_or(if self.wanted.corruption >= 20.0 { RKind::Paragon } else { RKind::Carrion });
         let tier = self.rivals_beaten.iter().filter(|k| k.as_str() == kind.id()).count() as u32;
-        let side = if self.player.x < self.world.w as f32 * 0.5 { 1.0 } else { -1.0 };
-        let x = (self.player.x + side * 420.0).clamp(40.0, self.world.w as f32 - 40.0);
+        let side = if self.player.x < self.street.land_end as f32 * 0.5 { 1.0 } else { -1.0 };
+        let x = (self.player.x + side * 420.0).clamp(40.0, self.street.land_end as f32 - 40.0);
         let y = self.street.ground as f32 - 600.0;
         let mut r = Rival::new(kind, tier, x, y.max(40.0), self.world.tick ^ 0x77);
         r.body.flying = true;
@@ -584,7 +584,7 @@ impl Game {
         // Fell off the world or stuck far away: bring it back near you.
         if let Some(r) = self.rival.as_mut() {
             if r.body.y > self.world.h as f32 - 4.0 || (r.body.x - self.player.x).abs() > 1600.0 {
-                r.body.x = (self.player.x + 300.0).min(self.world.w as f32 - 40.0);
+                r.body.x = (self.player.x + 300.0).min(self.street.land_end as f32 - 40.0);
                 r.body.y = self.street.ground as f32 - 400.0;
                 r.body.flying = true;
             }
@@ -881,6 +881,7 @@ mod tests {
         g.people.list.clear();
         g.vehicles.cars.clear();
         g.vehicles.traffic = 0;
+        g.clear_lot(0, 700);
         let (x, y) = g.street.start;
         g.player = Player::new(x, y);
         g.spawn_rival(Some(kind));

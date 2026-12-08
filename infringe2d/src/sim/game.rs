@@ -59,6 +59,8 @@ pub struct Game {
     pub sky: super::sky::Sky,
     pub events: super::events::Director,
     last_terrified: u32,
+    /// The district you're in (its name shows when you cross into it).
+    pub zone: Option<usize>,
     last_police_vehicles: u32,
     property_t: f32,
     last_stars: u32,
@@ -155,6 +157,7 @@ impl Game {
             specimens: 0,
             last_terrified: 0,
             last_police_vehicles: 0,
+            zone: None,
             sky: super::sky::Sky::new(seed, 16.0),
             events: super::events::Director::new(seed),
             property_t: 0.0,
@@ -172,7 +175,11 @@ impl Game {
         // The pavement.
         let n = self.world.w / 160;
         for _ in 0..n {
-            let x = rng.range(200.0, self.world.w as f32 - 40.0);
+            let x = rng.range(200.0, self.street.land_end as f32 - 40.0);
+            // Not in the pond.
+            if self.world.get(x as i32, self.street.ground).kind() != super::material::Kind::Solid {
+                continue;
+            }
             self.people.spawn(x, ground);
         }
         // Each storey of each building.
@@ -199,6 +206,23 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// Clear everything above the street between x0 and x1 (tests want open ground).
+    #[cfg(test)]
+    pub(crate) fn clear_lot(&mut self, x0: i32, x1: i32) {
+        for y in 0..self.street.ground {
+            for x in x0.max(0)..x1.min(self.world.w as i32) {
+                if self.world.get(x, y) != super::material::Mat::Air {
+                    self.world.set(x, y, super::material::Mat::Air);
+                }
+                let i = self.world.idx(x as usize, y as usize);
+                self.world.flags[i] = 0;
+                self.world.bg[i] = super::worldgen::bg::SKY;
+            }
+        }
+        self.street.buildings.retain(|b| b.x1 <= x0 || b.x0 >= x1);
+        self.people.list.retain(|p| p.x < x0 as f32 || p.x > x1 as f32);
     }
 
     /// Tell the directive something happened.
@@ -249,7 +273,7 @@ impl Game {
                 // An armed gang holds the street ahead.
                 let x0 = self.player.x + 300.0;
                 for k in 0..run.target {
-                    let x = (x0 + k as f32 * 46.0 + rng.range(0.0, 20.0)).min(self.world.w as f32 - 40.0);
+                    let x = (x0 + k as f32 * 46.0 + rng.range(0.0, 20.0)).min(self.street.land_end as f32 - 40.0);
                     let id = self.people.spawn(x, ground);
                     if let Some(p) = self.people.list.iter_mut().find(|p| p.id == id) {
                         p.dress(super::people::Role::Gang);
@@ -264,13 +288,15 @@ impl Game {
                 let mut best: Option<(u32, f32)> = None;
                 for p in &self.people.list {
                     let d = (p.x - you).abs();
-                    if p.alive && p.role == super::people::Role::Civilian && (p.y - ground).abs() < 4.0 && d > 300.0 && best.map(|b| d < b.1).unwrap_or(true) {
+                    // Out in the open, where the beam can reach them.
+                    let indoors = self.street.buildings.iter().any(|b| p.x > b.x0 as f32 - 30.0 && p.x < b.x1 as f32 + 30.0);
+                    if p.alive && !indoors && p.role == super::people::Role::Civilian && (p.y - ground).abs() < 4.0 && d > 300.0 && best.map(|b| d < b.1).unwrap_or(true) {
                         best = Some((p.id, d));
                     }
                 }
                 let id = match best {
                     Some((id, _)) => id,
-                    None => self.people.spawn((you + 400.0).min(self.world.w as f32 - 40.0), ground),
+                    None => self.people.spawn((you + 400.0).min(self.street.land_end as f32 - 40.0), ground),
                 };
                 run.marked.push(id);
             }
@@ -599,6 +625,13 @@ impl Game {
     /// The world's part of a tick.
     fn world_step(&mut self) {
         self.sky.step(DT_);
+        let z = self.street.zones.iter().position(|z| self.player.x >= z.x0 as f32 && self.player.x < z.x1 as f32);
+        if z != self.zone {
+            if let (Some(_), Some(i)) = (self.zone, z) {
+                self.wanted.notes.push(self.street.zones[i].kind.name().into());
+            }
+            self.zone = z;
+        }
         self.world.rain = self.sky.rain;
         self.events_step();
         self.knock_t = (self.knock_t - DT_).max(0.0);
@@ -768,6 +801,7 @@ mod tests {
         // A building with a solid brick side (no shop door).
         let b = g.street.buildings.iter().find(|b| matches!(b.style, Style::Terrace | Style::Tenement)).unwrap().clone();
         g.player = Player::new(b.x0 as f32 - 60.0, g.street.ground as f32 - 0.01);
+        g.clear_lot(b.x0 - 130, b.x0);
         for _ in 0..10 {
             g.step(&Input::default());
         }

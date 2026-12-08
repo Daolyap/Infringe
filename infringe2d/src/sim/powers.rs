@@ -1301,7 +1301,8 @@ mod tests {
         g.people.list.clear();
         g.vehicles.cars.clear();
         g.vehicles.traffic = 0;
-        // Open pavement: the start is clear of buildings.
+        // Open pavement: the start, cleared of buildings.
+        g.clear_lot(0, 700);
         let (x, y) = g.street.start;
         g.player = Player::new(x, y);
         for _ in 0..10 {

@@ -65,7 +65,7 @@ impl Game {
             self.end_event();
         }
         let ground = self.street.ground as f32 - 0.001;
-        let w = self.world.w as f32;
+        let w = self.street.land_end as f32;
         let side = if self.events.rng.coin() { 1.0 } else { -1.0 };
         let mut x = self.player.x + side * self.events.rng.range(260.0, 480.0);
         if x < 120.0 || x > w - 320.0 {

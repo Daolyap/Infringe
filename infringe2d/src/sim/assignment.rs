@@ -250,7 +250,10 @@ mod tests {
         let p = g.people.list.iter_mut().find(|p| p.id == id).unwrap();
         p.walk_speed = 0.0;
         let (x, y) = (p.x, p.y);
-        g.player = Player::new(x - 60.0, y);
+        // Stand beside them out in the open (not in a building over a basement).
+        let open = |px: f32| !g.street.buildings.iter().any(|b| px > b.x0 as f32 - 8.0 && px < b.x1 as f32 + 8.0);
+        let px = if open(x - 60.0) { x - 60.0 } else { x + 60.0 };
+        g.player = Player::new(px, y);
         g.step(&Input { power: 3, ..Default::default() });
         for _ in 0..600 {
             let (cx, cy) = g.player.chest();

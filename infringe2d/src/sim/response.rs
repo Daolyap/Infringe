@@ -152,7 +152,7 @@ impl Game {
         if self.fighters_count() < self.wanted.officers_wanted() {
             let rng = &mut self.vehicles.rng;
             let side = if rng.coin() { 1.0 } else { -1.0 };
-            let ww = self.world.w as f32;
+            let ww = self.street.land_end as f32;
             let mut x = lx + side * 800.0;
             if x < 80.0 || x > ww - 80.0 {
                 x = lx - side * 800.0;
@@ -227,7 +227,7 @@ impl Game {
                 'search: for s in [side, -side] {
                     for off in [0.0, 50.0, -50.0, 100.0, 160.0, 230.0, -90.0] {
                         let x = tx + s * (range + off);
-                        if x < 20.0 || x > self.world.w as f32 - 20.0 {
+                        if x < 20.0 || x > self.street.land_end as f32 - 20.0 {
                             continue;
                         }
                         if line_clear(&self.world, (x, p.y + eye), (tx, ty)) {
@@ -369,7 +369,7 @@ impl Game {
 
     fn traffic(&mut self) {
         let ground = self.street.ground as f32;
-        let arrived = self.vehicles.step((self.player.x, self.player.y), ground, self.world.w as f32);
+        let arrived = self.vehicles.step((self.player.x, self.player.y), ground, self.street.land_end as f32);
         // The response gets out.
         for (vid, x) in arrived {
             let Some(c) = self.vehicles.cars.iter().find(|c| c.id == vid) else { continue };
