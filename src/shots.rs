@@ -20,7 +20,9 @@ pub struct Shot {
 
 pub fn setup(name: &str, seed: u64) -> Shot {
     // The railway shots need a street with the viaduct (the game's width).
-    let g = if name.starts_with("train") {
+    let g = if name == "town" {
+        Game::new(seed, crate::sim::persist::TOWN_W, 900)
+    } else if name.starts_with("train") {
         (seed..seed + 30).map(|k| Game::new(k, 3200, 900)).find(|g| g.street.line.is_some()).expect("a street with a railway")
     } else {
         Game::new(seed, 2400, 800)
@@ -45,6 +47,17 @@ pub fn setup(name: &str, seed: u64) -> Shot {
     s.g.disguised = std::env::var("DISGUISE").is_ok();
     match name {
         "street" => {}
+        "town" => {
+            // The full-length town; AT=<x cells> or MARK=<n> (a landmark) to look.
+            let x = std::env::var("AT").ok().and_then(|v| v.parse::<f32>().ok()).or_else(|| {
+                let n = std::env::var("MARK").ok().and_then(|v| v.parse::<usize>().ok())?;
+                s.g.street.landmarks.get(n).map(|m| m.x as f32)
+            }).unwrap_or(400.0);
+            s.cam = (x - VIEW_W as f32 * 0.5, s.g.street.ground as f32 - VIEW_H as f32 + 40.0);
+            let names: Vec<String> = s.g.street.landmarks.iter().map(|m| format!("{}@{}", m.name, m.x)).collect();
+            let zones: Vec<String> = s.g.street.zones.iter().map(|z| format!("{}:{}-{}", z.kind.name(), z.x0, z.x1)).collect();
+            eprintln!("zones {}\nlandmarks {}", zones.join(", "), names.join(", "));
+        }
         "arrive" | "reveal" => {
             // Open pavement with people about; you among them disguised
             // ("arrive"), or dropping it a moment in ("reveal").

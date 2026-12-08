@@ -929,12 +929,17 @@ fn draw_facades(g: &crate::sim::game::Game, view: &View, out: &mut [u8], look: &
             Style::Terrace => [[142.0, 74.0, 58.0], [128.0, 84.0, 62.0], [156.0, 96.0, 70.0]][(hb % 3) as usize],
             Style::Tenement => [[118.0, 92.0, 74.0], [104.0, 78.0, 66.0]][(hb % 2) as usize],
             Style::Office => [150.0, 154.0, 162.0],
+            Style::Warehouse => [[112.0, 128.0, 136.0], [150.0, 120.0, 96.0], [92.0, 110.0, 96.0]][(hb % 3) as usize],
             Style::Pub => [140.0, 70.0, 54.0],
             Style::Shop => [[206.0, 196.0, 176.0], [190.0, 182.0, 168.0], [150.0, 74.0, 60.0]][(hb % 3) as usize],
         };
         let brick = matches!(b.style, Style::Terrace | Style::Tenement | Style::Pub) || wall[0] - wall[2] > 50.0;
         let width = b.x1 - b.x0;
-        let (pitch, win_w) = if b.style == Style::Office { (30, 22) } else { (38, 16) };
+        let (pitch, win_w) = match b.style {
+            Style::Office => (30, 22),
+            Style::Warehouse => (90, 30),
+            _ => (38, 16),
+        };
         let shopfront = matches!(b.style, Style::Shop | Style::Pub);
         for wy in b.top.max(oy)..ground.min(oy + view.h as i32) {
             let sy = (wy - oy) as usize;
@@ -1005,6 +1010,13 @@ fn draw_facades(g: &crate::sim::game::Game, view: &View, out: &mut [u8], look: &
                         let off = if (wy / 5) % 2 == 0 { 0 } else { 5 };
                         if row == 0 || (wx + off).rem_euclid(10) == 0 {
                             c = [c[0] * 0.78, c[1] * 0.78, c[2] * 0.8];
+                        }
+                    } else if b.style == Style::Warehouse {
+                        // Corrugated sheet: ribs every 4 cells.
+                        if (wx - b.x0).rem_euclid(4) == 0 {
+                            c = [c[0] * 0.78, c[1] * 0.78, c[2] * 0.8];
+                        } else if (wx - b.x0).rem_euclid(4) == 1 {
+                            c = [c[0] * 1.08, c[1] * 1.08, c[2] * 1.08];
                         }
                     } else if (wx - b.x0).rem_euclid(24) == 0 || wy.rem_euclid(25) == 0 {
                         c = [c[0] * 0.85, c[1] * 0.85, c[2] * 0.87];

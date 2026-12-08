@@ -48,7 +48,7 @@ impl Play {
     /// The street a session's descent lands on, as it was left.
     pub fn new(session: u64, persist: bool) -> Play {
         let seed = crate::sim::persist::street_seed(session);
-        let mut g = Game::new(seed, 3200, 900);
+        let mut g = Game::new(seed, crate::sim::persist::TOWN_W, 900);
         let back = if persist { crate::sim::persist::load(seed).and_then(|b| g.restore(&b)) } else { None };
         let visits = back.map(|r| r.visits + 1).unwrap_or(1);
         let cam = (g.player.x - VW as f32 / 2.0, g.player.y - VH as f32 * 0.6);

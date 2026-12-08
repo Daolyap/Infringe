@@ -17,6 +17,8 @@ pub struct Game {
     pub shimmer_t: f32,
     /// Wreckage someone has watched you cause, not yet phoned in (cells).
     pub seen_damage: f32,
+    /// The landmark you last passed (its name shows once as you reach it).
+    pub at_mark: Option<usize>,
     /// The human you look like (a puppet that walks where you walk).
     pub mask: super::people::Person,
     /// Cells run since the last heavy footfall (sprint scuffs).
@@ -243,6 +245,7 @@ impl Game {
             disguised: true,
             shimmer_t: 0.0,
             seen_damage: 0.0,
+            at_mark: None,
             mask,
             last_stars: 0,
             last_grab: false,
@@ -800,6 +803,13 @@ impl Game {
                 self.wanted.notes.push(self.street.zones[i].kind.name().into());
             }
             self.zone = z;
+        }
+        let m = self.street.landmarks.iter().position(|m| (m.x as f32 - self.player.x).abs() < 160.0);
+        if m.is_some() && m != self.at_mark {
+            self.wanted.notes.push(self.street.landmarks[m.unwrap()].name.into());
+        }
+        if m.is_some() {
+            self.at_mark = m;
         }
         self.world.rain = self.sky.rain;
         self.events_step();

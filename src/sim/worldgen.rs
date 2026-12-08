@@ -37,7 +37,18 @@ pub struct Street {
     pub mains: Vec<Main>,
     /// The elevated railway (train.rs), if this street has one.
     pub line: Option<Line>,
+    /// Things you can see from down the street and steer by.
+    pub landmarks: Vec<Landmark>,
 }
+
+#[derive(Clone, Debug)]
+pub struct Landmark {
+    pub x: i32,
+    pub name: &'static str,
+}
+
+/// A long town gets a landmark about this often (cells; ~110 m).
+pub const LANDMARK_EVERY: i32 = 2800;
 
 /// The viaduct: from x0 to x1 (portal to portal), trains run with their
 /// wheels on `rail_y` (the top of the rails).
@@ -191,6 +202,8 @@ pub enum District {
     Business,
     Park,
     Seafront,
+    /// Sheds, yards and a works chimney.
+    Industrial,
 }
 
 impl District {
@@ -201,6 +214,7 @@ impl District {
             District::Business => "BUSINESS DISTRICT",
             District::Park => "THE PARK",
             District::Seafront => "THE SEAFRONT",
+            District::Industrial => "THE WORKS",
         }
     }
 }
@@ -230,6 +244,9 @@ pub enum Style {
     Pub,
     Tenement,
     Shop,
+    /// A wide shed of one or two tall storeys (built as an office, fronted
+    /// in corrugated steel).
+    Warehouse,
 }
 
 pub fn street(seed: u64, w: usize, h: usize) -> (World, Street) {
@@ -241,6 +258,9 @@ pub fn street(seed: u64, w: usize, h: usize) -> (World, Street) {
     // The railway: a stretch of the town kept clear for the viaduct.
     let rail = rail_span(seed, &zones, w as i32);
     let mut buildings = Vec::new();
+    let mut landmarks = Vec::new();
+    let long = w as i32 >= LONG_TOWN;
+    let mut last_mark = 600 - LANDMARK_EVERY / 2;
     let mut land_end = w as i32;
     for z in &zones {
         match z.kind {
@@ -250,6 +270,7 @@ pub fn street(seed: u64, w: usize, h: usize) -> (World, Street) {
                 let styles: &[Style] = match z.kind {
                     District::HighStreet => &[Style::Shop, Style::Pub, Style::Shop, Style::Terrace, Style::Tenement, Style::Shop],
                     District::Residential => &[Style::Terrace, Style::Terrace, Style::Tenement, Style::Terrace, Style::Shop],
+                    District::Industrial => &[Style::Warehouse, Style::Warehouse, Style::Pub, Style::Warehouse],
                     _ => &[Style::Office, Style::Office, Style::Shop, Style::Office],
                 };
                 let mut x = (z.x0 + 20 + rng.below(40) as i32).max(200);
@@ -265,9 +286,19 @@ pub fn street(seed: u64, w: usize, h: usize) -> (World, Street) {
                         Style::Pub => (260 + rng.below(40) as i32, 2),
                         Style::Tenement => (260 + rng.below(60) as i32, 3 + rng.below(2) as i32),
                         Style::Shop => (200 + rng.below(40) as i32, 1 + rng.below(2) as i32),
+                        Style::Warehouse => (420 + rng.below(220) as i32, 1 + rng.below(2) as i32),
                     };
                     // Leave the sky above the tallest towers.
                     let storeys = storeys.min((ground - 70) / STOREY);
+                    // Landmarks along a long town, in the gaps between buildings.
+                    if long && x - last_mark > LANDMARK_EVERY && x + 260 < z.x1 - 20 && rail.map_or(true, |(r0, r1)| x + 260 < r0 - 30 || x > r1 + 30) {
+                        let used: Vec<&str> = landmarks.iter().map(|m: &Landmark| m.name).collect();
+                        let (lw, name) = landmark(&mut world, &mut rng, x + 40, ground, z.kind, &used);
+                        landmarks.push(Landmark { x: x + 40 + lw / 2, name });
+                        last_mark = x;
+                        x += lw + 100;
+                        continue;
+                    }
                     if x + bw > z.x1 - 20 {
                         break;
                     }
@@ -289,12 +320,18 @@ pub fn street(seed: u64, w: usize, h: usize) -> (World, Street) {
     let mains = lay_mains(&mut world, ground);
     world.wake_rect(0, 0, w as i32, h as i32);
     let start = (80.0, ground as f32 - 1.0);
-    (world, Street { ground, buildings, zones, land_end, start, mains, line })
+    (world, Street { ground, buildings, zones, land_end, start, mains, line, landmarks })
 }
 
 /// Two or three districts along the street; a seafront only at the far end,
 /// never where you start.
+/// From this width a street is a whole town: districts by length, landmarks.
+pub const LONG_TOWN: i32 = 8000;
+
 fn plan(rng: &mut Rng, w: i32) -> Vec<Zone> {
+    if w >= LONG_TOWN {
+        return plan_town(rng, w);
+    }
     let town = [District::HighStreet, District::Residential, District::Business, District::HighStreet];
     let n = if w < 2000 { 1 } else { 2 + rng.below(2) as usize };
     let sea = w >= 2400 && rng.chance(0.4);
@@ -328,6 +365,170 @@ fn plan(rng: &mut Rng, w: i32) -> Vec<Zone> {
     }
     zones[0].x0 = 0;
     zones
+}
+
+/// A long town: a district every ~100 m, never the same twice running,
+/// the high street first (where you come down), parks as breathers, the
+/// works away from the centre, the sea at the far end now and then.
+fn plan_town(rng: &mut Rng, w: i32) -> Vec<Zone> {
+    let n = (w / 2600).max(3) as usize;
+    let sea = rng.chance(0.5);
+    let pool = [District::HighStreet, District::Residential, District::Business, District::Industrial, District::Residential, District::HighStreet];
+    let mut kinds = vec![District::HighStreet];
+    for i in 1..n {
+        let last = i + 1 == n;
+        let prev = kinds[i - 1];
+        let k = if last && sea {
+            District::Seafront
+        } else if prev != District::Park && !last && rng.chance(0.2) {
+            District::Park
+        } else {
+            let mut k = pool[rng.below(pool.len() as u32) as usize];
+            let mut tries = 0;
+            while (k == prev || (k == District::Industrial && i < 2)) && tries < 8 {
+                k = pool[rng.below(pool.len() as u32) as usize];
+                tries += 1;
+            }
+            k
+        };
+        kinds.push(k);
+    }
+    let mut weights: Vec<f32> = kinds.iter().map(|k| match k { District::Park => 0.45, District::Seafront => 0.35, _ => 0.85 + rng.f32() * 0.5 }).collect();
+    let total: f32 = weights.iter().sum();
+    let mut zones = Vec::new();
+    let mut x = 0;
+    for (i, k) in kinds.iter().enumerate() {
+        weights[i] /= total;
+        let x1 = if i + 1 == kinds.len() { w } else { x + (w as f32 * weights[i]) as i32 };
+        zones.push(Zone { x0: x, x1, kind: *k });
+        x = x1;
+    }
+    zones
+}
+
+/// A landmark at x (its width and name): a clock tower on the high street
+/// and among offices, a works chimney in the works, a memorial elsewhere.
+/// Solid brick and stone standing on the street: they break and topple.
+fn landmark(w: &mut World, rng: &mut Rng, x: i32, ground: i32, d: District, used: &[&str]) -> (i32, &'static str) {
+    const CLOCK: &str = "THE CLOCK TOWER";
+    const CHIMNEY: &str = "THE WORKS CHIMNEY";
+    const MEMORIAL: &str = "THE MEMORIAL";
+    const WATER: &str = "THE WATER TOWER";
+    const MAST: &str = "THE RADIO MAST";
+    let prefs: &[&str] = match d {
+        District::HighStreet => &[CLOCK, MEMORIAL, WATER],
+        District::Business => &[MAST, CLOCK, WATER],
+        District::Industrial => &[CHIMNEY, WATER, MAST],
+        _ => &[MEMORIAL, WATER, CLOCK],
+    };
+    // The district's own kinds, a new one if any is left, never the same
+    // as the last one along the street.
+    let last = used.last().copied();
+    let pick = prefs.iter().find(|n| !used.contains(n)).or_else(|| prefs.iter().find(|n| Some(**n) != last)).copied().unwrap_or(prefs[0]);
+    let put = |w: &mut World, x0: i32, y0: i32, x1: i32, y1: i32, m: Mat| {
+        for y in y0..y1 {
+            for xx in x0..x1 {
+                if w.inside(xx, y) {
+                    w.set(xx, y, m);
+                }
+            }
+        }
+    };
+    match pick {
+        WATER => {
+            // A steel water tower: four legs, cross-braces, a riveted tank.
+            let (lw, leg_h) = (110, 230);
+            let top = ground - leg_h;
+            for lx in [x + 8, x + 34, x + 72, x + 98] {
+                put(w, lx, top, lx + 5, ground, Mat::Steel);
+            }
+            for k in 0..3 {
+                let y = ground - 60 - k * 60;
+                put(w, x + 8, y, x + 103, y + 3, Mat::Steel);
+            }
+            put(w, x - 6, top - 120, x + lw + 6, top, Mat::Steel);
+            for k in (0..120).step_by(20) {
+                put(w, x - 6, top - 120 + k, x + lw + 6, top - 118 + k, Mat::PaintSilver);
+            }
+            for k in 0..20 {
+                let half = (lw / 2 + 6) * (20 - k) / 20;
+                put(w, x + lw / 2 - half, top - 121 - k, x + lw / 2 + half, top - 120 - k, Mat::Steel);
+            }
+            (lw, WATER)
+        }
+        MAST => {
+            // A lattice radio mast with red lamps.
+            let h = 560;
+            for k in 0..h {
+                let half = 18 - k * 14 / h;
+                let y = ground - 1 - k;
+                put(w, x + 20 - half, y, x + 20 - half + 2, y + 1, Mat::Steel);
+                put(w, x + 20 + half - 2, y, x + 20 + half, y + 1, Mat::Steel);
+                if k % 24 < 2 {
+                    put(w, x + 20 - half, y, x + 20 + half, y + 1, Mat::Steel);
+                }
+            }
+            for k in [h / 3, 2 * h / 3, h - 2] {
+                put(w, x + 18, ground - k - 4, x + 23, ground - k, Mat::Lamp);
+            }
+            put(w, x - 6, ground - 12, x + 46, ground, Mat::Concrete);
+            (40, MAST)
+        }
+        CLOCK => {
+            // The clock tower: brick shaft, stone bands, a clock face each
+            // way, a slate spire.
+            let (tw, th) = (72, 360 + rng.below(60) as i32);
+            let top = ground - th;
+            bricks(w, x, top, x + tw, ground);
+            for k in (1..th / 70).map(|k| ground - k * 70) {
+                put(w, x - 2, k, x + tw + 2, k + 5, Mat::Concrete);
+            }
+            put(w, x - 4, top, x + tw + 4, top + 8, Mat::Concrete);
+            // The face: a white disc, a dark rim, two hands, lit at night.
+            let (cx, cy, r) = (x + tw / 2, top + 50, 24);
+            for y in cy - r..=cy + r {
+                for xx in cx - r..=cx + r {
+                    let d2 = (xx - cx).pow(2) + (y - cy).pow(2);
+                    if d2 <= r * r {
+                        w.set_shade(xx, y, if d2 >= (r - 3).pow(2) { Mat::PaintBlack } else { Mat::PaintWhite }, 128);
+                    }
+                }
+            }
+            put(w, cx - 1, cy - 18, cx + 1, cy, Mat::PaintBlack);
+            put(w, cx, cy - 1, cx + 13, cy + 1, Mat::PaintBlack);
+            // The spire.
+            for k in 0..60 {
+                let half = (tw / 2 + 4) * (60 - k) / 60;
+                put(w, cx - half, top - k, cx + half, top - k + 1, Mat::RoofTile);
+            }
+            (tw, CLOCK)
+        }
+        CHIMNEY => {
+            // The works chimney: tapering brick with soot bands.
+            let th = 480 + rng.below(80) as i32;
+            for k in 0..th {
+                let half = 24 - k * 12 / th;
+                let m = if (k / 40) % 6 == 5 { Mat::Concrete } else { Mat::Brick };
+                put(w, x + 30 - half, ground - k - 1, x + 30 + half, ground - k, m);
+            }
+            put(w, x, ground - 20, x + 60, ground, Mat::Concrete);
+            (60, CHIMNEY)
+        }
+        _ => {
+            // A memorial: steps, a plinth and an obelisk.
+            put(w, x, ground - 8, x + 90, ground, Mat::Concrete);
+            put(w, x + 10, ground - 16, x + 80, ground - 8, Mat::Concrete);
+            put(w, x + 25, ground - 60, x + 65, ground - 16, Mat::Concrete);
+            for k in 0..170 {
+                let half = 12 - k * 6 / 170;
+                put(w, x + 45 - half, ground - 61 - k, x + 45 + half, ground - 60 - k, Mat::Concrete);
+            }
+            for k in 0..8 {
+                put(w, x + 45 - (8 - k) * 6 / 8, ground - 231 - k, x + 45 + (8 - k) * 6 / 8, ground - 230 - k, Mat::Concrete);
+            }
+            (90, MEMORIAL)
+        }
+    }
 }
 
 /// Turf, a paved path, trees, benches and a pond.
@@ -540,9 +741,14 @@ fn window(w: &mut World, x0: i32, y0: i32, x1: i32, y1: i32, frame: Mat) {
 }
 
 fn build(w: &mut World, rng: &mut Rng, x0: i32, bw: i32, storeys: i32, ground: i32, style: Style) -> Building {
+    if style == Style::Warehouse {
+        let mut b = build(w, rng, x0, bw, storeys, ground, Style::Office);
+        b.style = Style::Warehouse;
+        return b;
+    }
     let x1 = x0 + bw;
     let (wall_m, slab_m, wt, slab) = match style {
-        Style::Office => (Mat::Concrete, Mat::Concrete, 8, 7),
+        Style::Office | Style::Warehouse => (Mat::Concrete, Mat::Concrete, 8, 7),
         Style::Pub | Style::Terrace | Style::Tenement => (Mat::Brick, Mat::Wood, 9, 5),
         Style::Shop => (Mat::Brick, Mat::Concrete, 8, 6),
     };
@@ -982,6 +1188,28 @@ fn shelf(w: &mut World, x: i32, floor: i32, rng: &mut Rng) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_whole_town_has_districts_and_landmarks_to_steer_by() {
+        for seed in [1u64, 2, 3] {
+            let (w, st) = street(seed, crate::sim::persist::TOWN_W, 900);
+            assert!(st.zones.len() >= 7, "seed {seed}: a district every ~100 m ({})", st.zones.len());
+            assert!(st.zones.windows(2).all(|z| z[0].kind != z[1].kind), "seed {seed}: never the same district twice running");
+            let kinds: std::collections::HashSet<_> = st.zones.iter().map(|z| z.kind.name()).collect();
+            assert!(kinds.len() >= 4, "seed {seed}: at least four kinds of district ({kinds:?})");
+            assert!(st.landmarks.len() >= 6, "seed {seed}: landmarks ({})", st.landmarks.len());
+            let names: std::collections::HashSet<_> = st.landmarks.iter().map(|m| m.name).collect();
+            assert!(names.len() >= 3, "seed {seed}: varied landmarks ({names:?})");
+            assert!(st.landmarks.windows(2).all(|m| m[0].name != m[1].name), "seed {seed}: never the same landmark twice running");
+            for m in &st.landmarks {
+                // Standing on the street: solid at its foot.
+                assert!((-60..60).any(|dx| w.get(m.x + dx, st.ground - 2).kind() == crate::sim::material::Kind::Solid), "{} stands on the street", m.name);
+            }
+            // Spaced through the town, none far from the next.
+            let gaps: Vec<i32> = st.landmarks.windows(2).map(|m| m[1].x - m[0].x).collect();
+            assert!(gaps.iter().all(|&g| g < 5200), "seed {seed}: gaps {gaps:?}");
+        }
+    }
     use super::*;
 
     #[test]
