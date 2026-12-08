@@ -745,7 +745,15 @@ impl Game {
                     }
                     self.kills += 1;
                     self.people.alarm(x, y, 500.0);
-                    self.cues.push(Cue::Death { x, y });
+                    // The faithful go without a sound.
+                    let glad = self.people.get(id).map(|p| p.believer).unwrap_or(false);
+                    if glad {
+                        if blamed {
+                            self.handler.react("believer_kill", self.wanted.corruption, 20.0, 0.6);
+                        }
+                    } else {
+                        self.cues.push(Cue::Death { x, y });
+                    }
                     self.witness(&h);
                     // Fighters nearby lose their nerve.
                     for p in self.people.list.iter_mut() {

@@ -436,6 +436,40 @@
 			"hostile": [
 				"Blitz comes for you. He has never been touched. Prove something."
 			]
+		},
+		"believers": {
+			"corrupt": [
+				"They have begun to worship you. Let them come close.",
+				"Look. The white ones. They have named you the Falling Light.",
+				"A church, already. They kneel to the knife."
+			],
+			"neutral": [
+				"Some of them kneel to you now. Do not mistake it for love.",
+				"A church has grown around what you do. Curious creatures."
+			],
+			"cold": [
+				"They pray to you. You have earned that, and it should frighten you."
+			],
+			"hostile": [
+				"Worshippers. Of you. Think on that."
+			]
+		},
+		"believer_kill": {
+			"corrupt": [
+				"It smiled. They want to be harvested.",
+				"Gladly given. The sweetest kind.",
+				"No scream. Only thanks."
+			],
+			"neutral": [
+				"It did not resist. It thanked you.",
+				"A willing one. The harvest does not care."
+			],
+			"cold": [
+				"It knelt and you killed it. Remember that."
+			],
+			"hostile": [
+				"It loved you. Look at it."
+			]
 		}
 	}
 }

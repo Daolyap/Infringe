@@ -50,6 +50,11 @@ const DESKS: &[(&str, &[u32], &[&str])] = &[
     ("mutilate", &[4], &[
         "'NOT HUMAN': SURGEON ON THE STATE OF THE BODIES",
     ]),
+    ("converted", &[2, 8, 20], &[
+        "'IT IS THE FALLING LIGHT': STRANGE NEW CHURCH ON {where}",
+        "CHURCH OF THE FALLING LIGHT: {n} NOW KNEEL IN THE STREET",
+        "{n} FOLLOWERS. ROLO: 'THEY WANT TO DIE FOR IT'",
+    ]),
     ("saved", &[1, 3], &[
         "HERO FOIL MUGGING ON {where}?",
         "A GUARDIAN ANGEL? {n} RESCUED BY FIGURE IN BLACK",

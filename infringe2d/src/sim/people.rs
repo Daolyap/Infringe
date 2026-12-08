@@ -116,6 +116,8 @@ pub enum Act {
     Cheer,
     /// Down, hands over the head, in a huddle.
     Cower,
+    /// On their knees before you, arms raised (the Church of the Falling Light).
+    Kneel,
 }
 
 #[derive(Clone, Debug)]
@@ -217,6 +219,9 @@ pub struct Person {
     pub act_t: f32,
     /// Where they're looking while they do it.
     pub look_x: f32,
+    /// Of the Church of the Falling Light: they come to you, kneel, film,
+    /// never run and never call it in.
+    pub believer: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -316,6 +321,7 @@ impl Person {
             act: Act::Walk,
             act_t: 0.0,
             look_x: x,
+            believer: false,
         };
         p.pose(0.0);
         for (i, (a, b, _)) in BONES.iter().enumerate() {
@@ -412,6 +418,16 @@ impl Person {
                 set(&mut self.pts[L_HAND], neck.0 + f * 2.0, neck.1 + 14.0);
                 set(&mut self.pts[R_HAND], neck.0 + f * 3.0, neck.1 + 14.0);
             }
+            Act::Kneel => {
+                // Arms raised to you, bowing and rising.
+                let d = if self.look_x >= x { 1.0 } else { -1.0 };
+                let bow = ((tt * 0.9).sin() * 0.5 + 0.5) * 4.0;
+                set(&mut self.pts[HEAD], head.0 + d * bow * 0.6, head.1 + bow);
+                set(&mut self.pts[L_ELBOW], neck.0 + d * 6.0, neck.1 - 2.0 + bow);
+                set(&mut self.pts[L_HAND], neck.0 + d * 11.0, neck.1 - 10.0 + bow);
+                set(&mut self.pts[R_ELBOW], neck.0 + d * 5.0, neck.1 - 1.0 + bow);
+                set(&mut self.pts[R_HAND], neck.0 + d * 9.0, neck.1 - 11.0 + bow);
+            }
             Act::Walk => {}
         }
         // Aiming: both arms out along the line to the target.
@@ -441,7 +457,14 @@ impl Person {
         }
     }
 
-    /// Dress for a role: uniforms, a gun.
+    /// The Church of the Falling Light's white, with a gold cord.
+    pub fn dress_believer(&mut self) {
+        self.believer = true;
+        self.look.top = [232, 228, 216];
+        self.look.legs = [222, 218, 206];
+        self.look.shoes = [196, 160, 64];
+    }
+
     /// A dead rival's body in its suit.
     pub fn dress_rival(&mut self, kind: super::rival::RKind) {
         match kind {
@@ -687,7 +710,7 @@ impl People {
                 if (p.look_x - p.x).abs() > 1.0 {
                     p.facing = (p.look_x - p.x).signum();
                 }
-                p.crouch = if p.act == Act::Cower { (p.crouch + DT * 6.0).min(1.0) } else { 0.0 };
+                p.crouch = if matches!(p.act, Act::Cower | Act::Kneel) { (p.crouch + DT * 6.0).min(1.0) } else { 0.0 };
                 p.phase += DT * 3.0;
                 Self::fall(p, w);
                 p.pose(0.0);
@@ -1339,7 +1362,7 @@ impl People {
     pub fn alarm(&mut self, x: f32, y: f32, r: f32) {
         let film_k = self.film_k;
         for p in self.list.iter_mut() {
-            if p.alive && !p.role.fights() && p.thrall <= 0.0 && (p.x - x).abs() < r && (p.y - y).abs() < r * 0.6 {
+            if p.alive && !p.role.fights() && p.thrall <= 0.0 && !p.believer && (p.x - x).abs() < r && (p.y - y).abs() < r * 0.6 {
                 // Some at a safe distance get their phones out instead.
                 let far = (p.x - x).abs() > (r * 0.45).max(FILM_SAFE_M);
                 if far && p.fleeing <= 0.0 && p.state == State::Up && p.foe.is_none() && matches!(p.act, Act::Walk | Act::Phone | Act::Chat | Act::Queue | Act::Film) && self.rng.chance(film_k) {

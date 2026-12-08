@@ -106,7 +106,7 @@ impl Game {
         let sight = 420.0 * self.sky.sight_k();
         let mut best: Option<(u32, f32, bool)> = None;
         for p in &self.people.list {
-            if p.id == id || !p.alive || p.state != State::Up {
+            if p.id == id || !p.alive || p.state != State::Up || p.believer {
                 continue;
             }
             let h = p.pts[HEAD];

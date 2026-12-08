@@ -16,6 +16,14 @@ pub const DREAD_M: f32 = 240.0;
 pub const CHEER_M: f32 = 170.0;
 /// Filmers bolt once you're this close.
 pub const FILM_BOLT_M: f32 = 70.0;
+/// The church: at most this many believers at once (Destroyer; half at Ruthless).
+pub const BELIEVERS_MAX: usize = 6;
+/// Chance per second that someone converts while there's room.
+pub const CONVERT_PER_S: f32 = 0.12;
+/// Converts come from at least this far off (they walk to you).
+pub const CONVERT_FROM_M: f32 = 300.0;
+/// Believers kneel this close.
+pub const KNEEL_M: f32 = 70.0;
 /// At most this many in one queue.
 pub const QUEUE_MAX: usize = 4;
 
@@ -49,6 +57,21 @@ impl Game {
         let walkers: Vec<(u32, f32, f32)> = self.people.list.iter().filter(|p| calm(p) && p.act == Act::Walk && p.walk_speed > 0.0).map(|p| (p.id, p.x, p.y)).collect();
         let mut chats: Vec<(u32, f32)> = Vec::new();
         let mut terrified = 0;
+        // The Church of the Falling Light: at Ruthless and beyond, someone far
+        // off now and then takes the white and comes to you.
+        let flock = self.people.list.iter().filter(|p| p.believer && p.alive).count();
+        let cap = match stage {
+            "Destroyer" => BELIEVERS_MAX,
+            "Ruthless" => BELIEVERS_MAX / 2,
+            _ => 0,
+        };
+        let mut converted = 0;
+        if flock < cap && rng.chance(CONVERT_PER_S * k) {
+            if let Some(p) = self.people.list.iter_mut().find(|p| calm(p) && !p.believer && p.act == Act::Walk && p.thrall <= 0.0 && (p.x - px).abs() > CONVERT_FROM_M && (p.x - px).abs() < CONVERT_FROM_M * 3.0) {
+                p.dress_believer();
+                converted += 1;
+            }
+        }
         for p in self.people.list.iter_mut() {
             if !p.alive || p.state != State::Up || p.role != Role::Civilian || p.foe.is_some() || p.thrall > 0.0 || p.held {
                 continue;
@@ -62,6 +85,28 @@ impl Game {
                     p.act = Act::Cower;
                     p.act_t = rng.range(4.0, 8.0);
                     p.look_x = px;
+                }
+                continue;
+            }
+            if p.believer {
+                // To you, then down on their knees (some film it for the others).
+                if dx < DREAD_M * 2.5 && (p.y - py).abs() < 160.0 {
+                    p.fleeing = 0.0;
+                    if matches!(p.act, Act::Kneel | Act::Film) {
+                        p.look_x = px;
+                        p.act_t = p.act_t.max(2.0);
+                        if dx > KNEEL_M * 1.6 {
+                            p.act = Act::Walk;
+                            p.crouch = 0.0;
+                        }
+                    } else if dx > KNEEL_M {
+                        p.act = Act::Walk;
+                        p.facing = (px - p.x).signum();
+                    } else {
+                        p.act = if rng.chance(0.3) { Act::Film } else { Act::Kneel };
+                        p.act_t = rng.range(6.0, 12.0);
+                        p.look_x = px;
+                    }
                 }
                 continue;
             }
@@ -170,6 +215,13 @@ impl Game {
         }
         self.people.terrified += terrified;
         self.people.rng = rng;
+        if converted > 0 {
+            self.act("converted");
+            if flock == 0 {
+                let c = self.wanted.corruption;
+                self.handler.react("believers", c, 60.0, 1.0);
+            }
+        }
     }
 }
 
@@ -292,5 +344,58 @@ mod tests {
         // An alarm far off doesn't move them.
         g.people.alarm(x + 650.0, y, 400.0);
         assert_eq!(g.people.get(id).unwrap().act, Act::Cower);
+    }
+
+    #[test]
+    fn at_high_corruption_believers_come_kneel_and_stay() {
+        let (mut g, _) = street(90.0, 2000.0);
+        let (x, y) = g.street.start;
+        g.people.list.clear();
+        // The cleared lot's basement: pave it over.
+        for yy in g.street.ground..g.street.ground + 90 {
+            for xx in 0..700 {
+                if g.world.get(xx, yy) == crate::sim::material::Mat::Air {
+                    g.world.set(xx, yy, crate::sim::material::Mat::Concrete);
+                }
+            }
+        }
+        let ids: Vec<u32> = (0..12).map(|k| g.people.spawn(x + 420.0 + k as f32 * 14.0, y)).collect();
+        let mut found = None;
+        for _ in 0..1800 {
+            g.step(&Input::default());
+            if let Some(p) = g.people.list.iter().find(|p| p.believer && p.alive) {
+                found = Some(p.id);
+                break;
+            }
+            // Keep the others from running out of reach.
+            for p in g.people.list.iter_mut() {
+                p.x = p.x.clamp(x + 330.0, x + 700.0);
+            }
+        }
+        let b = found.expect("someone converts");
+
+        assert!(ids.contains(&b));
+        let mut knelt = false;
+        for _ in 0..1200 {
+            g.step(&Input::default());
+            let p = g.people.get(b).unwrap();
+            knelt |= p.act == Act::Kneel || p.act == Act::Film;
+            assert!(p.fleeing <= 0.0, "they don't run from you");
+            if knelt {
+                break;
+            }
+        }
+        let p = g.people.get(b).unwrap();
+        assert!(knelt, "kneel or film before you");
+        assert!((p.x - g.player.x).abs() < 120.0, "close to you ({})", p.x - g.player.x);
+        // A death nearby doesn't scatter them.
+        g.people.alarm(p.x + 30.0, y, 500.0);
+        assert!(g.people.get(b).unwrap().fleeing <= 0.0, "they stay");
+        // Nobody converts when you're unaligned.
+        let (mut g, _) = street(0.0, 2000.0);
+        for _ in 0..1800 {
+            g.step(&Input::default());
+        }
+        assert!(!g.people.list.iter().any(|p| p.believer), "no church for the unaligned");
     }
 }

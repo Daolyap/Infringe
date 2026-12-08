@@ -118,6 +118,29 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             s.g.player = Player::new(x, y);
             s.scripted = true;
         }
+        "church" => {
+            // The Church of the Falling Light at your feet: some kneel, one
+            // films, two more in white on their way.
+            let b = s.g.street.buildings[0].clone();
+            let y = s.g.street.ground as f32 - 0.001;
+            let x = b.x0 as f32 - 150.0;
+            s.g.wanted.corruption = s.g.wanted.corruption.max(85.0);
+            s.g.people.list.retain(|p| (p.x - x).abs() > 500.0);
+            use crate::sim::people::Act;
+            for (dx, a) in [(-60.0, Act::Kneel), (-44.0, Act::Kneel), (40.0, Act::Kneel), (58.0, Act::Kneel), (76.0, Act::Film), (200.0, Act::Walk), (260.0, Act::Walk)] {
+                let id = s.g.people.spawn(x + dx, y);
+                if let Some(p) = s.g.people.list.iter_mut().find(|p| p.id == id) {
+                    p.dress_believer();
+                    p.act = a;
+                    p.act_t = 99.0;
+                    p.look_x = x;
+                    p.facing = if dx > 0.0 { -1.0 } else { 1.0 };
+                    p.phase = dx;
+                }
+            }
+            s.g.player = Player::new(x, y);
+            s.scripted = true;
+        }
         "wall_slam" => {
             // Someone thrown hard into the side of a building that holds.
             let b = s.g.street.buildings[0].clone();
