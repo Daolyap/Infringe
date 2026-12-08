@@ -100,7 +100,7 @@ const CONTROLS: &[(&str, &str)] = &[
     ("SHIFT", "boost in flight: drive through walls"),
     ("S / CTRL", "slam from the air  ·  hold on the ground, then jump: leap"),
     ("LMB", "punch  ·  hold for a haymaker"),
-    ("RMB", "grab someone, or tear a lump out of a wall  ·  LMB/RMB throws"),
+    ("RMB", "grab someone, lift a car or bus, tear a chunk out of a wall  ·  RMB throws, LMB swings it"),
     ("E (hold)", "harvest the one you hold"),
     ("V / ALT", "dodge"),
     ("1 - 0", "powers: strength, telekinesis, the beam, heat vision, frost, lightning, pyre, thrall, radiance, miasma"),

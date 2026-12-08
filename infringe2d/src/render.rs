@@ -895,6 +895,10 @@ pub fn frame_dark(g: &crate::sim::game::Game, view: &View, t: f32, dark: f32, ou
     let base = out.to_vec();
     draw_people(&g.people, view, out);
     draw_vehicles(&g.vehicles, view, out, t);
+    // Cars in your hands or in the air.
+    for c in g.carried_car.iter().chain(g.vehicles.flying.iter().map(|f| &f.car)) {
+        draw_cells(out, view, c.x as i32, c.y as i32 - 1, &c.cells, t, false);
+    }
     draw_rival(g, view, out, t);
     draw_player(&g.player, view, out, t);
     let front: Vec<bool> = out.chunks(4).zip(base.chunks(4)).map(|(a, b)| a != b).collect();

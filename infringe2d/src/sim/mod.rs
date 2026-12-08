@@ -22,6 +22,7 @@ pub mod sky;
 pub mod events;
 pub mod life;
 pub mod news;
+pub mod heavy;
 pub mod mains;
 pub mod experiment;
 pub mod relics;

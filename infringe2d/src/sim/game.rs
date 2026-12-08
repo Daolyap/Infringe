@@ -65,6 +65,12 @@ pub struct Game {
     pub clash: Option<super::clash::Clash>,
     pub(crate) clash_done: bool,
     pub(crate) last_use: bool,
+    /// The car in your hands, a swing under way (seconds left, which side)
+    /// and who it has already hit.
+    pub carried_car: Option<super::vehicles::Vehicle>,
+    pub swing_t: f32,
+    pub swing_dir: f32,
+    pub(crate) swing_hit: Vec<u32>,
     /// The skill tree's effect on the numbers; time bend open.
     pub mods: super::skills::Mods,
     pub bend_open: bool,
@@ -95,6 +101,8 @@ pub enum Held {
     None,
     Person(u32),
     Piece(RigidBodyHandle),
+    /// A car or bus (`Game::carried_car`), overhead.
+    Car,
 }
 
 /// Something worth a sound or a flash (the front-end turns these into feedback).
@@ -191,6 +199,10 @@ impl Game {
             clash: None,
             clash_done: false,
             last_use: false,
+            carried_car: None,
+            swing_t: 0.0,
+            swing_dir: 1.0,
+            swing_hit: Vec::new(),
             mods: Default::default(),
             bend_open: true,
             assignment: None,
@@ -368,8 +380,12 @@ impl Game {
     /// Where held things are carried: over your head for lumps, out in front for people.
     pub fn hand(&self) -> (f32, f32) {
         let (cx, cy) = self.player.chest();
+        if let Some(p) = self.swing_point() {
+            return p;
+        }
         match self.held {
             Held::Piece(_) => (cx, cy - 34.0),
+            Held::Car => (cx, cy - 22.0),
             // People are hoisted by the chest, feet off the ground.
             _ => (cx + self.player.aim.0 * 14.0, cy + self.player.aim.1 * 10.0 - 14.0),
         }
@@ -381,6 +397,22 @@ impl Game {
         self.last_grab = inp.grab;
         self.last_punch = inp.punch;
         if self.held != Held::None && (grab_pressed || punch_pressed) {
+            // Throw (or swing) where you're aiming now.
+            let al = (inp.aim.0 * inp.aim.0 + inp.aim.1 * inp.aim.1).sqrt();
+            if al > 0.01 {
+                self.player.aim = (inp.aim.0 / al, inp.aim.1 / al);
+            }
+            // A lump or a car: LMB swings it, RMB throws it. People: either throws.
+            if punch_pressed && matches!(self.held, Held::Piece(_) | Held::Car) {
+                if self.swing_t <= 0.0 {
+                    let al = inp.aim.0.abs();
+                    self.swing_dir = if al > 0.01 { inp.aim.0.signum() } else { self.player.facing };
+                    self.swing_t = super::heavy::SWING_S;
+                    self.swing_hit.clear();
+                    self.cues.push(Cue::Throw);
+                }
+                return;
+            }
             self.throw();
             return;
         }
@@ -413,11 +445,17 @@ impl Game {
             }
             return;
         }
-        // Nobody: tear a lump out of whatever's in front of you.
+        // Nobody: a car or a bus, if one's under your hand.
+        for k in [0.6f32, 1.0, 1.4] {
+            if self.lift_car(cx + aim.0 * HAND_REACH * k, cy + aim.1 * HAND_REACH * k) {
+                return;
+            }
+        }
+        // Else tear a chunk out of whatever's in front of you.
         let (rx, ry) = (cx + aim.0 * HAND_REACH, cy + aim.1 * HAND_REACH);
         for k in [1.0f32, 0.7, 1.3] {
             let (x, y) = (cx + aim.0 * HAND_REACH * k, cy + aim.1 * HAND_REACH * k);
-            if let Some(h) = self.bodies.rip(&mut self.world, x, y, 11.0) {
+            if let Some(h) = self.bodies.rip(&mut self.world, x, y, super::heavy::CHUNK_R) {
                 self.bodies.set_held(h, true);
                 self.held = Held::Piece(h);
                 self.cues.push(Cue::Rip { x: rx, y: ry });
@@ -449,6 +487,17 @@ impl Game {
                 let tk = 800.0 * self.mods.throw;
                 let (vx, vy) = (aim.0 * tk + pvx * 0.6, aim.1 * tk + pvy * 0.6 - 40.0);
                 self.bodies.throw(h, vx, vy, aim.0 * 4.0);
+                self.swing_t = 0.0;
+            }
+            Held::Car => {
+                // A hatchback flies further than a bus.
+                let size = self.carried_car.as_ref().map(|c| (110.0 / c.len).sqrt().clamp(0.55, 1.1)).unwrap_or(1.0);
+                let tk = 760.0 * size * self.mods.throw;
+                let (vx, vy) = (aim.0 * tk + pvx * 0.6, aim.1 * tk + pvy * 0.6 - 60.0);
+                if let Some(c) = self.carried_car.take() {
+                    self.vehicles.flying.push(super::vehicles::Flying { car: c, vx, vy, hit: Vec::new() });
+                }
+                self.swing_t = 0.0;
             }
             Held::None => return,
         }
@@ -506,9 +555,22 @@ impl Game {
             Held::Piece(h) => {
                 if !self.bodies.exists(h) {
                     self.held = Held::None;
+                    self.swing_t = 0.0;
                     return;
                 }
                 self.bodies.place(h, hx, hy, pvx, pvy);
+                self.swing_step();
+            }
+            Held::Car => {
+                let Some(c) = self.carried_car.as_mut() else {
+                    self.held = Held::None;
+                    return;
+                };
+                // Held up by its underside, over your head (mid-swing, by its middle).
+                c.x = hx;
+                c.y = if self.swing_t > 0.0 { hy + c.height * 0.5 } else { hy };
+                c.speed = 0.0;
+                self.swing_step();
             }
             Held::None => self.harvest_t = 0.0,
         }
@@ -694,6 +756,7 @@ impl Game {
         self.events_step();
         self.life_step();
         self.mains_step();
+        self.flying_step();
         let before = self.news.latest().map(|s| s.headline.clone());
         self.news.step(DT_);
         if self.news.latest().map(|s| s.headline.clone()) != before {
@@ -967,7 +1030,8 @@ mod tests {
         press(&mut g, Input { grab: true, aim: (1.0, -1.1), ..Default::default() }, 1);
         assert!(matches!(g.held, Held::Piece(_)), "a lump came away ({:?})", g.held);
         press(&mut g, Input { aim: (-1.0, -0.2), ..Default::default() }, 20);
-        press(&mut g, Input { punch: true, aim: (-1.0, -0.2), ..Default::default() }, 1);
+        // RMB throws a lump (LMB swings it).
+        press(&mut g, Input { grab: true, aim: (-1.0, -0.2), ..Default::default() }, 1);
         assert_eq!(g.held, Held::None);
         let mut moved = 0.0f32;
         for _ in 0..20 {

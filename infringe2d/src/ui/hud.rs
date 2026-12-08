@@ -200,9 +200,11 @@ impl Hud {
                 pod(&f.bold, vec2(x, base.y), 18.0 * k, "LMB", BONE, t, 1.0, 0.0);
                 text(&f.semi, "THROW", x + 28.0 * k, base.y + 7.0 * k, 20.0 * k, with_a(BONE, 0.85));
             }
-            Held::Piece(_) => {
-                pod(&f.bold, vec2(base.x - 40.0 * k, base.y), 18.0 * k, "LMB", BONE, t, 1.0, 0.0);
-                text(&f.semi, "THROW", base.x - 12.0 * k, base.y + 7.0 * k, 20.0 * k, with_a(BONE, 0.85));
+            Held::Piece(_) | Held::Car => {
+                pod(&f.bold, vec2(base.x - 110.0 * k, base.y), 18.0 * k, "LMB", BONE, t, 1.0, 0.0);
+                text(&f.semi, "SWING", base.x - 82.0 * k, base.y + 7.0 * k, 20.0 * k, with_a(BONE, 0.85));
+                pod(&f.bold, vec2(base.x + 20.0 * k, base.y), 18.0 * k, "RMB", BONE, t, 1.0, 0.0);
+                text(&f.semi, "THROW", base.x + 48.0 * k, base.y + 7.0 * k, 20.0 * k, with_a(BONE, 0.85));
             }
             Held::None => {}
         }

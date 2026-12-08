@@ -156,6 +156,32 @@ pub fn setup(name: &str, seed: u64) -> Shot {
             }
             s.scripted = true;
         }
+        "lift_bus" => {
+            // A double-decker held overhead on open pavement; SWING=1 mid-swing.
+            let gy = s.g.street.ground as f32;
+            let x = s.g.street.start.0 + 200.0;
+            s.g.vehicles.cars.clear();
+            s.g.vehicles.traffic = 0;
+            s.g.people.list.retain(|p| (p.x - x).abs() > 400.0);
+            s.g.player = Player::new(x, gy - 1.0);
+            s.g.vehicles.spawn(crate::sim::vehicles::VKind::Bus, x + 60.0, gy, -1.0);
+            s.g.vehicles.cars[0].speed = 0.0;
+            s.g.vehicles.cars[0].cruise = 0.0;
+            s.g.lift_car(x + 60.0, gy - 30.0);
+            for k in 0..4 {
+                s.g.people.spawn(x + 120.0 + k as f32 * 12.0, gy - 1.0);
+            }
+            if std::env::var("SWING").is_ok() {
+                s.g.swing_t = crate::sim::heavy::SWING_S * 0.5;
+                s.g.swing_dir = 1.0;
+            }
+            if std::env::var("THROW").is_ok() {
+                s.g.player.aim = (0.9, -0.45);
+                s.g.throw();
+            }
+            s.cam = (x - 320.0, gy - 280.0);
+            s.scripted = true;
+        }
         "church" => {
             // The Church of the Falling Light at your feet: some kneel, one
             // films, two more in white on their way.

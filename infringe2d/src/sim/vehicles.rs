@@ -17,6 +17,8 @@ pub enum VKind {
     Police,
     Swat,
     Truck,
+    /// A red double-decker.
+    Bus,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -27,6 +29,7 @@ pub struct VCell {
     pub shade: u8,
 }
 
+#[derive(Clone)]
 pub struct Vehicle {
     pub id: u32,
     pub kind: VKind,
@@ -176,6 +179,7 @@ pub fn sprite(kind: VKind, paint: Mat, rng: &mut Rng) -> (Vec<VCell>, f32, f32) 
         VKind::Saloon | VKind::Police => (110, 36, -0.22, 0.22, 36),
         VKind::Van | VKind::Swat => (124, 52, 0.12, 0.42, 52),
         VKind::Truck => (170, 74, 0.26, 0.5, 66),
+        VKind::Bus => (262, 108, 0.0, 0.0, 108),
     };
     let mut out: Vec<VCell> = Vec::new();
     let mut put = |x: i32, y: i32, m: Mat, shade: u8| {
@@ -187,9 +191,13 @@ pub fn sprite(kind: VKind, paint: Mat, rng: &mut Rng) -> (Vec<VCell>, f32, f32) 
         }
     };
     let half = len / 2;
-    let wr = if kind == VKind::Truck { 12 } else { 9 };
+    let wr = if matches!(kind, VKind::Truck | VKind::Bus) { 12 } else { 9 };
     let sill = wr; // body bottom above the road
-    let belt = if matches!(kind, VKind::Van | VKind::Swat | VKind::Truck) { h - 10 } else { (h as f32 * 0.55) as i32 };
+    let belt = match kind {
+        VKind::Bus => roof,
+        VKind::Van | VKind::Swat | VKind::Truck => h - 10,
+        _ => (h as f32 * 0.55) as i32,
+    };
     // Lower body with rounded ends.
     for x in -half..half {
         let edge = (half - x.abs()).min(6);
@@ -231,6 +239,37 @@ pub fn sprite(kind: VKind, paint: Mat, rng: &mut Rng) -> (Vec<VCell>, f32, f32) 
                     let glass = x > c0 + 26 && y > belt + 4 && y < roof - 12;
                     put(x, -y, if glass { Mat::Glass } else { paint }, 120);
                 }
+            }
+        }
+        VKind::Bus => {
+            // Two decks of windows between pillars, a cream band between,
+            // the windscreen and the door at the front, a destination blind.
+            let decks = [(sill + 24, sill + 48), (sill + 62, roof - 8)];
+            for x in -half + 4..half - 2 {
+                for &(y0, y1) in &decks {
+                    let pillar = (x + half) % 30 < 3;
+                    for y in y0..y1 {
+                        if !pillar {
+                            put(x, -y, Mat::Glass, 126 + ((x + y) % 5) as u8);
+                        }
+                    }
+                }
+                for y in sill + 52..sill + 56 {
+                    put(x, -y, Mat::PaintWhite, 150);
+                }
+            }
+            for x in half - 22..half - 8 {
+                for y in sill + 2..sill + 48 {
+                    put(x, -y, if x == half - 15 { paint } else { Mat::Glass }, 120);
+                }
+            }
+            for x in half - 30..half - 4 {
+                for y in roof - 7..roof - 2 {
+                    put(x, -y, Mat::PaintBlack, 60);
+                }
+            }
+            for x in -half..half {
+                put(x, -(roof - 1), paint, 100);
             }
         }
         _ => {
@@ -327,8 +366,20 @@ pub fn heli_sprite() -> Vec<VCell> {
     out
 }
 
+/// A car or bus you threw, in the air: it stays in the street's layer (in
+/// front of the buildings) until it lands or hits something solid.
+#[derive(Clone)]
+pub struct Flying {
+    pub car: Vehicle,
+    pub vx: f32,
+    pub vy: f32,
+    /// People it has already hit.
+    pub hit: Vec<u32>,
+}
+
 pub struct Vehicles {
     pub cars: Vec<Vehicle>,
+    pub flying: Vec<Flying>,
     pub wrecks: Vec<Wreck>,
     pub heli: Option<Heli>,
     pub rng: Rng,
@@ -344,13 +395,14 @@ pub struct Vehicles {
 
 impl Vehicles {
     pub fn new(seed: u64) -> Vehicles {
-        Vehicles { cars: Vec::new(), wrecks: Vec::new(), heli: None, rng: Rng::new(seed ^ 0xCA25), next_id: 1, traffic: 3, in_road: Vec::new(), honks: Vec::new() }
+        Vehicles { cars: Vec::new(), flying: Vec::new(), wrecks: Vec::new(), heli: None, rng: Rng::new(seed ^ 0xCA25), next_id: 1, traffic: 3, in_road: Vec::new(), honks: Vec::new() }
     }
 
     pub fn spawn(&mut self, kind: VKind, x: f32, y: f32, dir: f32) -> u32 {
         let paint = match kind {
             VKind::Police | VKind::Swat => Mat::PaintWhite,
             VKind::Truck => Mat::PaintGreen,
+            VKind::Bus => Mat::PaintRed,
             VKind::Van => [Mat::PaintWhite, Mat::PaintSilver, Mat::PaintBlue][self.rng.below(3) as usize],
             _ => paint_for(&mut self.rng),
         };
@@ -365,6 +417,7 @@ impl Vehicles {
         let cruise = match kind {
             VKind::Police | VKind::Swat => 420.0,
             VKind::Truck => 300.0,
+            VKind::Bus => 160.0,
             _ => 200.0 + self.rng.range(0.0, 80.0),
         };
         self.cars.push(Vehicle {
@@ -402,7 +455,7 @@ impl Vehicles {
             let side = if self.rng.coin() { 1.0 } else { -1.0 };
             let x = (player.0 + side * self.rng.range(700.0, 900.0)).clamp(60.0, world_w - 60.0);
             if (x - player.0).abs() > 500.0 {
-                let kind = [VKind::Hatch, VKind::Saloon, VKind::Saloon, VKind::Van][self.rng.below(4) as usize];
+                let kind = [VKind::Hatch, VKind::Saloon, VKind::Saloon, VKind::Van, VKind::Hatch, VKind::Saloon, VKind::Bus][self.rng.below(7) as usize];
                 self.spawn(kind, x, ground, -side);
             }
         }
@@ -514,7 +567,7 @@ mod tests {
     #[test]
     fn sprites_have_wheels_glass_and_paint() {
         let mut r = Rng::new(1);
-        for k in [VKind::Hatch, VKind::Saloon, VKind::Van, VKind::Police, VKind::Swat, VKind::Truck] {
+        for k in [VKind::Hatch, VKind::Saloon, VKind::Van, VKind::Police, VKind::Swat, VKind::Truck, VKind::Bus] {
             let (cells, len, h) = sprite(k, Mat::PaintRed, &mut r);
             assert!(cells.iter().any(|c| c.mat == Mat::Rubber), "{k:?} wheels");
             assert!(cells.iter().any(|c| c.mat == Mat::Glass), "{k:?} glass");
