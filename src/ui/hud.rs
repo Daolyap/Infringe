@@ -124,6 +124,19 @@ impl Hud {
         let cw = width(&f.medium, &clock, 16.0 * k);
         text(&f.medium, &clock, sw - 40.0 * k - ww - 24.0 * k - cw, 84.0 * k, 16.0 * k, with_a(BONE, 0.35));
         let mut ty = 112.0 * k;
+        // Your form: human (nobody knows) or yourself (they see what you are).
+        {
+            let (s, c) = if g.disguised {
+                ("HUMAN FORM  ·  H", with_a(BONE, 0.5))
+            } else if g.watched() {
+                ("SEEN AS YOU ARE", with_a(lighten(BLOOD, 0.3), 0.85))
+            } else {
+                ("UNWATCHED  ·  H: HUMAN FORM", with_a(BILE, 0.75))
+            };
+            let w = width(&f.medium, s, 16.0 * k);
+            text(&f.medium, s, sw - 40.0 * k - w, ty, 16.0 * k, c);
+            ty += 26.0 * k;
+        }
         // Calls in progress.
         for c in &g.wanted.calls {
             let frac = c.t / CALL_S;

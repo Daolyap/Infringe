@@ -119,6 +119,7 @@ enum Menu {
 }
 
 const CONTROLS: &[(&str, &str)] = &[
+    ("H", "your human form on / off (on only where nobody is watching)"),
     ("A / D", "walk"),
     ("SPACE / W", "jump (on press)  ·  double-tap in the air: fly"),
     ("SHIFT", "sprint: charge through walls and people  ·  in flight: boost"),
@@ -308,6 +309,7 @@ pub async fn run() {
             dodge: key(&[KeyCode::V, KeyCode::LeftAlt]),
             power: if paused { 0 } else { number_key() },
             bend: !paused && is_key_pressed(KeyCode::T),
+            disguise: !paused && is_key_pressed(KeyCode::H),
         };
         if let Some((name, _)) = &scripted {
             inp = crate::shots::drive(name, tick as f32 / 60.0, &g.g);
@@ -374,6 +376,10 @@ pub async fn run() {
         let mut n = 0;
         while acc >= DT && n < 4 {
             g.g.step(&inp);
+            // Presses count once, however many ticks this frame runs.
+            inp.disguise = false;
+            inp.bend = false;
+            inp.power = 0;
             tick += 1;
             if let Some(s) = sfx.as_mut() {
                 s.cues(&g.g, (g.cam.0 + VW as f32 * 0.5, g.cam.1 + VH as f32 * 0.5));

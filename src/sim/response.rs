@@ -46,7 +46,8 @@ impl Game {
         let ground = self.street.ground as f32;
         // Who can see you.
         let mut seen = false;
-        for p in &self.people.list {
+        // In your human form you're one of the crowd: nobody knows it's you.
+        for p in self.people.list.iter().filter(|_| !self.disguised) {
             if p.alive && p.state == State::Up && p.role.fights() && p.fleeing <= 0.0 {
                 let h = p.pts[HEAD];
                 if (h.x - you.0).abs() < 560.0 && line_clear(&self.world, (h.x, h.y), you) {
@@ -215,7 +216,7 @@ impl Game {
             }
             let h = p.pts[HEAD];
             let dist = ((h.x - you.0).powi(2) + (h.y - you.1).powi(2)).sqrt();
-            let sees = stars > 0 && dist < 600.0 && line_clear(&self.world, (h.x, h.y), you);
+            let sees = stars > 0 && !self.disguised && dist < 600.0 && line_clear(&self.world, (h.x, h.y), you);
             // Now and then pick a firing spot with a clear line to you.
             let replan = p.goal_x.is_none() || (self.world.tick + id as u64) % 40 == 0;
             let mut spot = None;
@@ -522,7 +523,7 @@ impl Game {
         if police {
             self.police_vehicles += 1;
         }
-        self.people.alarm(c.x, c.y, 500.0);
+        self.alarm(c.x, c.y, 500.0);
     }
 
     fn down_heli(&mut self, push: (f32, f32)) {
@@ -678,7 +679,7 @@ impl Game {
             }
         }
         self.bodies.check(x as i32 - 70, y as i32 - 70, x as i32 + 70, y as i32 + 70);
-        self.people.alarm(x, y, 800.0);
+        self.alarm(x, y, 800.0);
         self.hitstop = self.hitstop.max(0.09);
         self.cues.push(Cue::Explosion { x, y });
         if (x - self.player.x).abs() < 400.0 {

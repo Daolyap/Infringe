@@ -424,6 +424,35 @@ fn head_regions(hh: f32, dd: f32) -> (bool, bool, bool) {
 
 /// You: a tall humanoid in living biomechanical armour, plates like woven
 /// chitin, a faceless head with a teal slit where eyes would be.
+/// You: the human form while disguised, yourself otherwise; a change
+/// flickers between the two behind teal scan lines.
+fn draw_you(g: &crate::sim::game::Game, view: &View, out: &mut [u8], t: f32) {
+    let human = if g.shimmer_t > 0.0 { ((t * 24.0) as i32 % 2 == 0) == g.disguised } else { g.disguised };
+    if human {
+        draw_person(&g.mask, view, out);
+        // Only you can tell: a teal eye (the mask's `thrall` mark) and a
+        // small mark overhead.
+        let h = g.mask.pts[crate::sim::people::HEAD];
+        let (mx, my) = (h.x as i32, h.y as i32 - 9);
+        for (dx, dy) in [(-2, 0), (-1, 1), (0, 2), (1, 1), (2, 0)] {
+            blend(out, view, mx + dx, my + dy, [90, 255, 220], 0.75);
+        }
+    } else {
+        draw_player(&g.player, view, out, t);
+    }
+    if g.shimmer_t > 0.0 {
+        let (x, y) = (g.player.x as i32, g.player.y as i32);
+        let k = g.shimmer_t / 0.5;
+        let mut row = y - 50 + ((t * 90.0) as i32 % 4);
+        while row < y + 1 {
+            for cx in x - 9..=x + 9 {
+                blend(out, view, cx, row, [90, 255, 220], 0.55 * k);
+            }
+            row += 4;
+        }
+    }
+}
+
 pub fn draw_player(p: &crate::sim::player::Player, view: &View, out: &mut [u8], t: f32) {
     let (x, y) = (p.x, p.y);
     let f = if p.facing >= 0.0 { 1.0 } else { -1.0 };
@@ -746,90 +775,95 @@ fn draw_body(p: &crate::sim::people::Person, view: &View, out: &mut [u8], colour
 /// People: far limbs darker behind, torso, near limbs, head; torn ends red
 /// with a bone stub; clothes darken with blood.
 pub fn draw_people(people: &crate::sim::people::People, view: &View, out: &mut [u8]) {
-    use crate::sim::people::*;
     for p in &people.list {
-        let (cx, cy) = p.centre();
-        if cx < view.x - 60.0 || cx > view.x + view.w as f32 + 60.0 || cy < view.y - 60.0 || cy > view.y + view.h as f32 + 60.0 {
+        draw_person(p, view, out);
+    }
+}
+
+/// One person (also your human form).
+pub fn draw_person(p: &crate::sim::people::Person, view: &View, out: &mut [u8]) {
+    use crate::sim::people::*;
+    let (cx, cy) = p.centre();
+    if cx < view.x - 60.0 || cx > view.x + view.w as f32 + 60.0 || cy < view.y - 60.0 || cy > view.y + view.h as f32 + 60.0 {
+        return;
+    }
+    let soak = p.soaked * 0.7;
+    let look = &p.look;
+    let colour = |part: Part| -> [u8; 3] {
+        match part {
+            Part::Head | Part::Neck | Part::Forearm => look.skin,
+            Part::Torso | Part::Belly | Part::UpperArm => bloody(look.top, soak),
+            Part::Thigh | Part::Shin => bloody(look.legs, soak * 0.6),
+        }
+    };
+    // Which side is near: the one facing you (left limbs when facing right).
+    let near_left = p.facing > 0.0;
+    let far = |i: usize| -> bool {
+        let left = matches!(i, 3 | 4 | 7 | 8);
+        let right = matches!(i, 5 | 6 | 9 | 10);
+        (left && !near_left) || (right && near_left)
+    };
+    draw_body(p, view, out, &colour, &far);
+    // A gun in the hands of those who carry one; a phone at the ear of a caller.
+    if p.alive && p.state == State::Up {
+        if let (Some(g), Some((tx, ty))) = (&p.armed, p.aim_at) {
+            let h = p.pts[L_HAND];
+            let (dx, dy) = (tx - h.x, ty - h.y);
+            let l = (dx * dx + dy * dy).sqrt().max(1.0);
+            let len = if g.rifle { 11.0 } else { 5.0 };
+            limb(out, view, (h.x, h.y), (h.x + dx / l * len, h.y + dy / l * len), 0, [22, 22, 24]);
+            if g.rifle {
+                limb(out, view, (h.x, h.y), (h.x + dx / l * len, h.y + dy / l * len + 1.0), 0, [30, 30, 32]);
+            }
+        }
+        if p.act == crate::sim::people::Act::Film {
+            // The phone held up, screen to them, a red light on the back.
+            let h = p.pts[L_HAND];
+            let x = h.x as i32;
+            rect(out, view, x - 1, h.y as i32 - 3, x + 1, h.y as i32 + 1, [30, 30, 34]);
+            let d = if p.look_x >= p.x { -1 } else { 1 };
+            rect(out, view, x + d.min(0), h.y as i32 - 2, x + d.max(0), h.y as i32, [150, 210, 255]);
+            if ((p.phase * 2.0) as i32) % 2 == 0 {
+                rect(out, view, x - d, h.y as i32 - 3, x - d + 1, h.y as i32 - 2, [255, 40, 30]);
+            }
+        }
+        if p.calling || p.act == crate::sim::people::Act::Phone {
+            let hd = p.pts[HEAD];
+            let x = hd.x as i32 + if p.facing > 0.0 { -1 } else { 1 };
+            rect(out, view, x - 1, hd.y as i32 - 1, x + 1, hd.y as i32 + 3, [30, 30, 34]);
+            rect(out, view, x - 1, hd.y as i32, x, hd.y as i32 + 2, [140, 200, 255]);
+        }
+    }
+    // Torn ends: raw meat round a white bone (handles head/neck severs cleanly).
+    for (i, cut) in p.cut.iter().enumerate() {
+        if !*cut || p.gone[i] {
             continue;
         }
-        let soak = p.soaked * 0.7;
-        let look = &p.look;
-        let colour = |part: Part| -> [u8; 3] {
-            match part {
-                Part::Head | Part::Neck | Part::Forearm => look.skin,
-                Part::Torso | Part::Belly | Part::UpperArm => bloody(look.top, soak),
-                Part::Thigh | Part::Shin => bloody(look.legs, soak * 0.6),
-            }
+        let (a, b) = p.ends[i];
+        let stumps = if i == 0 {
+            [b, NECK]
+        } else if i == 1 {
+            [b, CHEST]
+        } else {
+            [a, BONES[i].0]
         };
-        // Which side is near: the one facing you (left limbs when facing right).
-        let near_left = p.facing > 0.0;
-        let far = |i: usize| -> bool {
-            let left = matches!(i, 3 | 4 | 7 | 8);
-            let right = matches!(i, 5 | 6 | 9 | 10);
-            (left && !near_left) || (right && near_left)
-        };
-        draw_body(p, view, out, &colour, &far);
-        // A gun in the hands of those who carry one; a phone at the ear of a caller.
-        if p.alive && p.state == State::Up {
-            if let (Some(g), Some((tx, ty))) = (&p.armed, p.aim_at) {
-                let h = p.pts[L_HAND];
-                let (dx, dy) = (tx - h.x, ty - h.y);
-                let l = (dx * dx + dy * dy).sqrt().max(1.0);
-                let len = if g.rifle { 11.0 } else { 5.0 };
-                limb(out, view, (h.x, h.y), (h.x + dx / l * len, h.y + dy / l * len), 0, [22, 22, 24]);
-                if g.rifle {
-                    limb(out, view, (h.x, h.y), (h.x + dx / l * len, h.y + dy / l * len + 1.0), 0, [30, 30, 32]);
-                }
-            }
-            if p.act == crate::sim::people::Act::Film {
-                // The phone held up, screen to them, a red light on the back.
-                let h = p.pts[L_HAND];
-                let x = h.x as i32;
-                rect(out, view, x - 1, h.y as i32 - 3, x + 1, h.y as i32 + 1, [30, 30, 34]);
-                let d = if p.look_x >= p.x { -1 } else { 1 };
-                rect(out, view, x + d.min(0), h.y as i32 - 2, x + d.max(0), h.y as i32, [150, 210, 255]);
-                if ((p.phase * 2.0) as i32) % 2 == 0 {
-                    rect(out, view, x - d, h.y as i32 - 3, x - d + 1, h.y as i32 - 2, [255, 40, 30]);
-                }
-            }
-            if p.calling || p.act == crate::sim::people::Act::Phone {
-                let hd = p.pts[HEAD];
-                let x = hd.x as i32 + if p.facing > 0.0 { -1 } else { 1 };
-                rect(out, view, x - 1, hd.y as i32 - 1, x + 1, hd.y as i32 + 3, [30, 30, 34]);
-                rect(out, view, x - 1, hd.y as i32, x, hd.y as i32 + 2, [140, 200, 255]);
-            }
+        for pt in stumps {
+            let q = p.pts[pt];
+            disc(out, view, q.x, q.y, 2.3, [120, 16, 22]);
+            disc(out, view, q.x, q.y, 1.6, [168, 34, 40]);
+            disc(out, view, q.x, q.y, 0.75, [226, 214, 196]);
         }
-        // Torn ends: raw meat round a white bone (handles head/neck severs cleanly).
-        for (i, cut) in p.cut.iter().enumerate() {
-            if !*cut || p.gone[i] {
-                continue;
-            }
-            let (a, b) = p.ends[i];
-            let stumps = if i == 0 {
-                [b, NECK]
-            } else if i == 1 {
-                [b, CHEST]
-            } else {
-                [a, BONES[i].0]
-            };
-            for pt in stumps {
-                let q = p.pts[pt];
-                disc(out, view, q.x, q.y, 2.3, [120, 16, 22]);
-                disc(out, view, q.x, q.y, 1.6, [168, 34, 40]);
-                disc(out, view, q.x, q.y, 0.75, [226, 214, 196]);
-            }
+    }
+    for (i, g) in p.gone.iter().enumerate() {
+        if !*g {
+            continue;
         }
-        for (i, g) in p.gone.iter().enumerate() {
-            if !*g {
-                continue;
-            }
-            let (a, b) = p.ends[i];
-            for pt in [a, b] {
-                let q = p.pts[pt];
-                disc(out, view, q.x, q.y, 2.6, [110, 12, 18]);
-                disc(out, view, q.x + 0.4, q.y - 0.3, 1.5, [150, 26, 32]);
-                disc(out, view, q.x, q.y, 0.75, [220, 206, 186]);
-            }
+        let (a, b) = p.ends[i];
+        for pt in [a, b] {
+            let q = p.pts[pt];
+            disc(out, view, q.x, q.y, 2.6, [110, 12, 18]);
+            disc(out, view, q.x + 0.4, q.y - 0.3, 1.5, [150, 26, 32]);
+            disc(out, view, q.x, q.y, 0.75, [220, 206, 186]);
         }
     }
 }
@@ -1311,7 +1345,7 @@ pub fn frame_dark(g: &crate::sim::game::Game, view: &View, t: f32, dark: f32, ou
         draw_cells(out, view, c.x as i32, c.y as i32 - 1, &c.cells, t, false);
     }
     draw_rival(g, view, out, t);
-    draw_player(&g.player, view, out, t);
+    draw_you(g, view, out, t);
     let front: Vec<bool> = out.chunks(4).zip(base.chunks(4)).map(|(a, b)| a != b).collect();
     light(g, view, &look, &base, out);
     draw_tvs(g, view, out, t, &front);

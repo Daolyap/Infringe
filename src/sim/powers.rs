@@ -355,7 +355,7 @@ impl Game {
             }
             if !got.is_empty() {
                 self.cues.push(Cue::Grab);
-                self.people.alarm(cur.0, cur.1, 400.0);
+                self.alarm(cur.0, cur.1, 400.0);
             }
             self.powers.tk = got;
         }
@@ -475,7 +475,7 @@ impl Game {
             }
         }
         if !taken.is_empty() {
-            self.people.alarm(bx, ground, 500.0);
+            self.alarm(bx, ground, 500.0);
         }
         for pc in &self.bodies.pieces {
             if pc.held || pc.size > 40.0 {
@@ -624,7 +624,7 @@ impl Game {
                 if tick % 4 == 0 {
                     let s = self.world.rand_shade();
                     self.world.spawn(x, y, -dir.0 * 40.0, -60.0, Mat::Smoke, s);
-                    self.people.alarm(x, y, 300.0);
+                    self.alarm(x, y, 300.0);
                 }
                 end = (x, y);
                 break 'ray;
@@ -778,7 +778,7 @@ impl Game {
             self.bodies.make_from_cells(&mut self.world, &cells, v.0 * 0.5, v.1 * 0.5, 0.0);
         }
         self.cues.push(Cue::Freeze { x, y });
-        self.people.alarm(x, y, 400.0);
+        self.alarm(x, y, 400.0);
     }
 
     // --- 6: chain lightning ----------------------------------------------
@@ -865,7 +865,7 @@ impl Game {
             pts.push((x, y));
         } else if tick % 20 == 0 {
             let (x, y) = pts[1];
-            self.people.alarm(x, y, 400.0);
+            self.alarm(x, y, 400.0);
         }
         // Jagged arcs between the points.
         for w in pts.windows(2) {
@@ -974,7 +974,7 @@ impl Game {
             }
         }
         if self.world.tick % 30 == 0 {
-            self.people.alarm(x, y, 350.0);
+            self.alarm(x, y, 350.0);
             self.hit_vehicle(x, y, 8.0, 200.0, (0.0, 0.0));
         }
     }

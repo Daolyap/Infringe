@@ -321,7 +321,7 @@ impl Game {
                 }
                 self.world.damage(x + c.dir * 14.0, y + 2.0, 10.0, 600.0, (0.0, -200.0));
                 self.cues.push(Cue::Burst { x: x + c.dir * 14.0, y });
-                self.people.alarm(x, y, 500.0);
+                self.alarm(x, y, 500.0);
                 self.hitstop = self.hitstop.max(0.12);
             }
             _ => {
@@ -335,7 +335,7 @@ impl Game {
                 for side in [-1.0f32, 1.0] {
                     self.people.hit(&mut self.world, x + side * 34.0, y - 8.0, 40.0, 1200.0, (side * 700.0, -600.0));
                 }
-                self.people.alarm(x, y, 700.0);
+                self.alarm(x, y, 700.0);
                 self.cues.push(Cue::Crash { x, y, big: true });
                 self.hitstop = self.hitstop.max(0.2);
                 let dir = c.dir;

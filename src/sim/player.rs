@@ -33,6 +33,8 @@ pub struct Input {
     pub power: u8,
     /// T: time bend on/off.
     pub bend: bool,
+    /// H pressed this tick: the disguise on or off.
+    pub disguise: bool,
 }
 
 /// Tallest thing you walk up without jumping (cells); a ledge corner you're

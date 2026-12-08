@@ -41,8 +41,27 @@ pub fn setup(name: &str, seed: u64) -> Shot {
         s.g.sky.set_rain(r);
         s.g.world.rain = r;
     }
+    // Shots show you as you are; DISGUISE=1 for your human form.
+    s.g.disguised = std::env::var("DISGUISE").is_ok();
     match name {
         "street" => {}
+        "arrive" | "reveal" => {
+            // Open pavement with people about; you among them disguised
+            // ("arrive"), or dropping it a moment in ("reveal").
+            let b = s.g.street.buildings[0].clone();
+            let y = s.g.street.ground as f32 - 0.001;
+            let x = b.x0 as f32 - 150.0;
+            s.g.people.list.retain(|p| (p.x - x).abs() > 400.0);
+            for (k, dx) in [-120.0f32, -70.0, 60.0, 95.0, 150.0, 210.0, 260.0].iter().enumerate() {
+                let id = s.g.people.spawn(x + dx, y);
+                if let Some(p) = s.g.people.list.iter_mut().find(|p| p.id == id) {
+                    p.facing = if k % 2 == 0 { 1.0 } else { -1.0 };
+                }
+            }
+            s.g.player = Player::new(x, y);
+            s.g.disguised = true;
+            s.scripted = true;
+        }
         "return" => {
             // A street wrecked last visit, laid back down over a fresh copy.
             let seed = 2;
@@ -533,6 +552,7 @@ pub fn drive(name: &str, t: f32, g: &Game) -> Input {
 pub fn script(name: &str, t: f32) -> Input {
     let mut i = Input { aim: (1.0, 0.0), ..Default::default() };
     match name {
+        "reveal" => i.disguise = (t * 60.0).round() as i32 == 20,
         // Walk up to the wall, haymaker it, walk in, haymaker the next thing up.
         "punch" => {
             if t < 0.5 {

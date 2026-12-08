@@ -287,7 +287,7 @@ mod tests {
         g.people.list.clear();
         let ids: Vec<u32> = (0..20).map(|k| g.people.spawn(x + 300.0 + k as f32 * 6.0, y)).collect();
         g.people.film_k = 0.3;
-        g.people.alarm(x, y, 500.0);
+        g.alarm(x, y, 500.0);
         let filming: Vec<u32> = ids.iter().copied().filter(|id| g.people.get(*id).map(|p| p.act == Act::Film).unwrap_or(false)).collect();
         assert!(!filming.is_empty() && filming.len() < ids.len(), "some film, most run ({}/{})", filming.len(), ids.len());
         // You walk up to one.
@@ -342,7 +342,7 @@ mod tests {
         let p = g.people.get(id).unwrap();
         assert!(p.act == Act::Cower && p.crouch > 0.5, "still down");
         // An alarm far off doesn't move them.
-        g.people.alarm(x + 650.0, y, 400.0);
+        g.alarm(x + 650.0, y, 400.0);
         assert_eq!(g.people.get(id).unwrap().act, Act::Cower);
     }
 
@@ -389,7 +389,7 @@ mod tests {
         assert!(knelt, "kneel or film before you");
         assert!((p.x - g.player.x).abs() < 120.0, "close to you ({})", p.x - g.player.x);
         // A death nearby doesn't scatter them.
-        g.people.alarm(p.x + 30.0, y, 500.0);
+        g.alarm(p.x + 30.0, y, 500.0);
         assert!(g.people.get(b).unwrap().fleeing <= 0.0, "they stay");
         // Nobody converts when you're unaligned.
         let (mut g, _) = street(0.0, 2000.0);

@@ -36,7 +36,7 @@ impl Game {
         c.crew = 0;
         c.siren = false;
         self.cues.push(Cue::Rip { x: c.x, y: c.y - c.height * 0.5 });
-        self.people.alarm(c.x, c.y, 600.0);
+        self.alarm(c.x, c.y, 600.0);
         self.impact(0.35);
         self.carried_car = Some(c);
         self.held = Held::Car;
@@ -114,7 +114,7 @@ impl Game {
                 Some(h) => self.vehicles.wrecks.push(super::vehicles::Wreck { h, x: c.x, y: c.y - c.height * 0.5, burn: CAR_FUSE_S, police: c.police(), paint: c.paint }),
                 None => self.explode_painted(c.x, c.y - c.height * 0.5, c.paint),
             }
-            self.people.alarm(c.x, c.y, 600.0);
+            self.alarm(c.x, c.y, 600.0);
         }
         self.vehicles.flying = flying;
     }

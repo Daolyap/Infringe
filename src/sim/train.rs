@@ -251,7 +251,7 @@ impl Game {
         self.cues.push(Cue::Explosion { x: t.x, y: rail as f32 - 30.0 });
         self.impact(1.0);
         self.hitstop = self.hitstop.max(0.12);
-        self.people.alarm(t.x, rail as f32, 900.0);
+        self.alarm(t.x, rail as f32, 900.0);
         self.act("derail");
         self.handler.react("derail", self.wanted.corruption, 0.0, 1.0);
     }

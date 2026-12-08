@@ -29,3 +29,4 @@ pub mod experiment;
 pub mod relics;
 pub mod combo;
 pub mod persist;
+pub mod disguise;

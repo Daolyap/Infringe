@@ -11,6 +11,14 @@ use super::world::{World, DT as DT_};
 use super::worldgen::{street, Street, Style, STOREY};
 
 pub struct Game {
+    /// Wearing your human form (you arrive in it; H toggles), and the
+    /// shimmer left from the last change.
+    pub disguised: bool,
+    pub shimmer_t: f32,
+    /// Wreckage someone has watched you cause, not yet phoned in (cells).
+    pub seen_damage: f32,
+    /// The human you look like (a puppet that walks where you walk).
+    pub mask: super::people::Person,
     /// Cells run since the last heavy footfall (sprint scuffs).
     pub stride: f32,
     pub world: World,
@@ -166,6 +174,9 @@ impl Game {
     pub fn new(seed: u64, w: usize, h: usize) -> Game {
         let (world, street) = street(seed, w, h);
         let player = Player::new(street.start.0, street.start.1);
+        let mut mask = super::people::Person::new(street.start.0, street.start.1, &mut Rng::new(seed ^ 0x4D41_534B), 0);
+        // Drawn with a thrall's teal eye: your tell (it never steps as a person).
+        mask.thrall = 1.0;
         let bodies = Bodies::new(&world, street.ground);
         let mut g = Game {
             world,
@@ -229,11 +240,16 @@ impl Game {
             events: super::events::Director::new(seed),
             property_t: 0.0,
             stride: 0.0,
+            disguised: true,
+            shimmer_t: 0.0,
+            seen_damage: 0.0,
+            mask,
             last_stars: 0,
             last_grab: false,
             last_punch: false,
         };
         g.populate(seed);
+        g.quiet_start();
         g.place_relic(seed);
         g
     }
@@ -456,7 +472,7 @@ impl Game {
                 p.fleeing = 0.0;
                 self.held = Held::Person(id);
                 self.cues.push(Cue::Grab);
-                self.people.alarm(cx, cy, 300.0);
+                self.alarm(cx, cy, 300.0);
             }
             return;
         }
@@ -561,7 +577,7 @@ impl Game {
                             self.world.spawn(hx + (cx - hx) * t * 0.3, hy - 10.0, (cx - hx) * 2.0, (cy - hy) * 2.0 - 60.0, super::material::Mat::Soul, s);
                         }
                         self.hitstop = self.hitstop.max(0.12);
-                        self.people.alarm(hx, hy, 500.0);
+                        self.alarm(hx, hy, 500.0);
                     }
                 } else {
                     self.harvest_t = 0.0;
@@ -597,7 +613,7 @@ impl Game {
         let turns = if self.powers.bend { super::powers::BEND_K } else { 1 };
         for k in 0..turns {
             // A key press counts once.
-            let i = if k == 0 { *inp } else { Input { power: 0, bend: false, ..*inp } };
+            let i = if k == 0 { *inp } else { Input { power: 0, bend: false, disguise: false, ..*inp } };
             self.you_step(&i);
         }
         self.world_step();
@@ -605,8 +621,12 @@ impl Game {
 
     /// Your part of a tick: move, strike, grab, use the power in hand.
     fn you_step(&mut self, inp: &Input) {
+        if inp.disguise {
+            self.toggle_disguise();
+        }
         // A takedown in progress takes over your verbs.
         if self.clash_step(inp) {
+            self.reveal();
             self.last_use = inp.use_;
             let events = std::mem::take(&mut self.player.events);
             for e in &events {
@@ -635,12 +655,25 @@ impl Game {
             self.release_power();
         }
         let events = std::mem::take(&mut self.player.events);
+        if self.disguised {
+            // Anything no human could do drops the disguise.
+            let p = &self.player;
+            let superhuman = events.iter().any(|e| matches!(e, Event::Punch { .. } | Event::Ram { .. } | Event::Slam { .. } | Event::SonicBoom { .. } | Event::Fly(true) | Event::Leap(_)))
+                || p.flying
+                || self.held != Held::None
+                || (inp.punch && !strength)
+                || (inp.boost && p.on_ground && p.vx.abs() > p.t.walk * 1.3);
+            if superhuman {
+                self.reveal();
+            }
+        }
         let aim = self.player.aim;
         for e in &events {
             // Whatever broke may have cut something off.
             match *e {
                 Event::Punch { x, y, broke, .. } | Event::Ram { x, y, broke } | Event::Slam { x, y, broke, .. } if broke > 0 => {
                     self.bodies.check(x as i32 - 60, y as i32 - 60, x as i32 + 60, y as i32 + 60);
+                    self.property_seen(x, y, broke);
                     if broke > 40 && self.property_t <= 0.0 {
                         self.property_t = 0.5;
                         self.act("property");
@@ -670,7 +703,7 @@ impl Game {
                             self.people.hit(&mut self.world, x + aim.0 * d, y + aim.1 * d, r, energy * k, (aim.0 * push * k, aim.1 * push * k - 60.0));
                         }
                     }
-                    self.people.alarm(x, y, if heavy { 420.0 } else { 220.0 });
+                    self.alarm(x, y, if heavy { 420.0 } else { 220.0 });
                 }
                 Event::Ram { x, y, .. } => {
                     let v = (self.player.vx, self.player.vy);
@@ -687,7 +720,7 @@ impl Game {
                     }
                     self.hit_vehicle(x, y, 10.0, 1200.0, (v.0, v.1 - 100.0));
                     self.people.hit(&mut self.world, x, y, 26.0, 900.0, (v.0 * 0.8, v.1 * 0.8 - 80.0));
-                    self.people.alarm(x, y, 400.0);
+                    self.alarm(x, y, 400.0);
                 }
                 Event::Slam { x, y, speed, .. } => {
                     let k = (speed / 900.0).clamp(0.4, 2.5);
@@ -709,7 +742,7 @@ impl Game {
                         let side = if p == 0 { -1.0 } else { 1.0 };
                         self.people.hit(&mut self.world, x + side * r * 0.35, y - 8.0, r * 0.7, 700.0 * k, (side * 500.0 * k, -500.0 * k));
                     }
-                    self.people.alarm(x, y, 600.0);
+                    self.alarm(x, y, 600.0);
                 }
                 Event::SonicBoom { x, y } => {
                     // Sound-barrier shockwave: shatters nearby windows (energy 14 > Glass 6, < Plaster 18) and knocks crowds flat without killing.
@@ -721,7 +754,7 @@ impl Game {
                     self.people.blame = false;
                     self.people.hit(&mut self.world, x, y, 95.0, 95.0, (self.player.vx * 0.35, -180.0));
                     self.people.blame = old;
-                    self.people.alarm(x, y, 650.0);
+                    self.alarm(x, y, 650.0);
                     self.cues.push(Cue::Crash { x, y, big: false });
                 }
                 Event::Hurt(_) => self.cues.push(Cue::Hurt),
@@ -771,6 +804,7 @@ impl Game {
         self.world.rain = self.sky.rain;
         self.events_step();
         self.life_step();
+        self.notice_step();
         self.mains_step();
         self.flying_step();
         self.train_step();
@@ -788,7 +822,7 @@ impl Game {
         self.people.log_deaths();
         for c in self.bodies.crashes.clone() {
             self.people.hit(&mut self.world, c.x, c.y, c.radius * 1.2, c.energy * 1.5, (c.vx * 0.4, c.vy * 0.3 - 120.0));
-            self.people.alarm(c.x, c.y, 500.0);
+            self.alarm(c.x, c.y, 500.0);
         }
         // Falling pieces crush whoever they pass through.
         if !self.bodies.pieces.is_empty() {
@@ -838,7 +872,7 @@ impl Game {
                         }
                     }
                     self.kills += 1;
-                    self.people.alarm(x, y, 500.0);
+                    self.alarm(x, y, 500.0);
                     // The faithful go without a sound.
                     let glad = self.people.get(id).map(|p| p.believer).unwrap_or(false);
                     if glad {

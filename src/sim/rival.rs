@@ -694,7 +694,7 @@ impl Game {
                     if broke > 0 {
                         self.bodies.check(x as i32 - 60, y as i32 - 60, x as i32 + 60, y as i32 + 60);
                     }
-                    self.people.alarm(x, y, 300.0);
+                    self.alarm(x, y, 300.0);
                 }
                 Event::Slam { x, y, speed, broke } => {
                     if broke > 0 {
@@ -715,7 +715,7 @@ impl Game {
                         self.people.hit(&mut self.world, x + side * 30.0, y - 8.0, 40.0, 900.0 * k, (side * 600.0, -500.0));
                     }
                     self.people.blame = old;
-                    self.people.alarm(x, y, 600.0);
+                    self.alarm(x, y, 600.0);
                     self.cues.push(Cue::Crash { x, y, big: true });
                     self.hitstop = self.hitstop.max(0.06);
                     r.ring = None;

@@ -118,6 +118,8 @@ pub enum Act {
     Cower,
     /// On their knees before you, arms raised (the Church of the Falling Light).
     Kneel,
+    /// Stopped dead, staring at something they can't place (you, undisguised).
+    Stare,
 }
 
 #[derive(Clone, Debug)]
@@ -222,6 +224,10 @@ pub struct Person {
     /// Of the Church of the Falling Light: they come to you, kneel, film,
     /// never run and never call it in.
     pub believer: bool,
+    /// Seconds they've had a good look at you undisguised (the reaction
+    /// ladder: stare, film or back off, flee), and seconds left backing away.
+    pub noticed: f32,
+    pub wary: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -322,6 +328,8 @@ impl Person {
             act_t: 0.0,
             look_x: x,
             believer: false,
+            noticed: 0.0,
+            wary: 0.0,
         };
         p.pose(0.0);
         for (i, (a, b, _)) in BONES.iter().enumerate() {
@@ -429,6 +437,13 @@ impl Person {
                 set(&mut self.pts[R_ELBOW], neck.0 + d * 5.0, neck.1 - 1.0 + bow);
                 set(&mut self.pts[R_HAND], neck.0 + d * 9.0, neck.1 - 11.0 + bow);
             }
+            Act::Stare => {
+                // Arms still at the sides, the head pushed a little forward.
+                let d = if self.look_x >= x { 1.0 } else { -1.0 };
+                set(&mut self.pts[HEAD], head.0 + d * 0.8, head.1 + 0.4);
+                set(&mut self.pts[L_HAND], neck.0 + d * 1.0, neck.1 + 15.0);
+                set(&mut self.pts[R_HAND], neck.0 - d * 0.5, neck.1 + 15.0);
+            }
             Act::Walk => {}
         }
         // Aiming: both arms out along the line to the target.
@@ -456,6 +471,16 @@ impl Person {
                 self.pts[i].y += d * 0.5;
             }
         }
+    }
+
+    /// Walk in place as a puppet (your disguise): put the feet at (x, y)
+    /// and stride at `speed`.
+    pub fn mime(&mut self, x: f32, y: f32, facing: f32, speed: f32) {
+        self.x = x;
+        self.y = y;
+        self.facing = facing;
+        self.phase += speed * DT * 0.16;
+        self.pose(speed);
     }
 
     /// The Church of the Falling Light's white, with a gold cord.
@@ -719,16 +744,25 @@ impl People {
                 return;
             }
         }
+        let wary_k = if p.wary > 0.0 && p.fleeing <= 0.0 {
+            // Backing off: away from you at a brisk walk, glancing back.
+            p.wary -= DT;
+            p.facing = if p.x > p.flee_from { 1.0 } else { -1.0 };
+            1.8
+        } else {
+            1.0
+        };
         if p.fleeing > 0.0 {
             p.fleeing -= DT;
             p.facing = if p.x > p.flee_from { 1.0 } else { -1.0 };
+        } else if p.wary > 0.0 {
         } else if p.walk_speed > 0.0 && rng.chance(0.003) {
             p.facing = -p.facing;
         }
         // Cold or a fractured leg slows them down.
         let limp_k = if p.has_limp() { 0.45 } else { 1.0 };
         let talk_k = if p.act == Act::Phone { 0.55 } else { 1.0 };
-        let speed = if p.fleeing > 0.0 { p.walk_speed.max(30.0) * 3.6 } else { p.walk_speed * talk_k } * (1.0 - p.chill * 0.8) * limp_k;
+        let speed = if p.fleeing > 0.0 { p.walk_speed.max(30.0) * 3.6 } else { p.walk_speed * talk_k * wary_k } * (1.0 - p.chill * 0.8) * limp_k;
         let _ = threat;
         // Walk: blocked by walls (turn round), step up small ledges.
         let nx = p.x + p.facing * speed * DT;
@@ -1361,9 +1395,14 @@ impl People {
 
     /// Living people within `r` of (x, y) panic and run from it.
     pub fn alarm(&mut self, x: f32, y: f32, r: f32) {
+        self.alarm_some(x, y, r, &|_| true);
+    }
+
+    /// An alarm only those who `aware` says saw or heard it react to.
+    pub fn alarm_some(&mut self, x: f32, y: f32, r: f32, aware: &dyn Fn(&Person) -> bool) {
         let film_k = self.film_k;
         for p in self.list.iter_mut() {
-            if p.alive && !p.role.fights() && p.thrall <= 0.0 && !p.believer && (p.x - x).abs() < r && (p.y - y).abs() < r * 0.6 {
+            if p.alive && aware(p) && !p.role.fights() && p.thrall <= 0.0 && !p.believer && (p.x - x).abs() < r && (p.y - y).abs() < r * 0.6 {
                 // Some at a safe distance get their phones out instead.
                 let far = (p.x - x).abs() > (r * 0.45).max(FILM_SAFE_M);
                 if far && p.fleeing <= 0.0 && p.state == State::Up && p.foe.is_none() && matches!(p.act, Act::Walk | Act::Phone | Act::Chat | Act::Queue | Act::Film) && self.rng.chance(film_k) {
