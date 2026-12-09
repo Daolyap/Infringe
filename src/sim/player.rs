@@ -40,6 +40,7 @@ pub struct Input {
     pub power_h: bool,
     pub use_p: bool,
     pub disguise_p: bool,
+    pub drop_p: bool,
     pub select: Option<usize>,
     pub aim: Vec2,
 }
@@ -158,6 +159,9 @@ pub struct Player {
     pub combo_t: f32,
     pub punch_buf: f32,
     pub held: Held,
+    /// A stolen gun and its rounds (only fired while disguised).
+    pub gun: Option<(super::people::Weapon, i32)>,
+    pub gun_cool: f32,
     pub aim: Vec2,
     pub aim_pt: Vec2,
     pub land_k: f32,
@@ -206,6 +210,8 @@ impl Player {
             combo_t: 0.0,
             punch_buf: 0.0,
             held: Held::None,
+            gun: None,
+            gun_cool: 0.0,
             aim: vec2(1.0, 0.0),
             aim_pt: at,
             land_k: 0.0,

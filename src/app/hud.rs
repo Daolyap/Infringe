@@ -93,17 +93,40 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
     if p.net > 0.0 {
         ui.center("NETTED — MASH TO TEAR FREE", screen_width() * 0.5, screen_height() * 0.36, 26.0, BLOOD, &ui.bold);
     }
-    // Powers.
+    // Powers: each with its recharge underneath (the Lance shows its heat).
     let mut px = x + 52.0 * s;
     for (i, k) in g.powers.iter().enumerate() {
         let on = i == g.power_sel;
         let label = format!("{} {}", i + 1, k.power());
-        let col = if on { TEAL } else { Color::new(0.6, 0.6, 0.62, 1.0) };
+        let cd = g.cooldown(*k);
+        let ready = cd <= 0.0 && !(*k == crate::sim::rival::RKind::Lumen && g.overheat);
+        let col = if !ready { Color::new(0.4, 0.4, 0.42, 1.0) } else if on { TEAL } else { Color::new(0.6, 0.6, 0.62, 1.0) };
         let w = ui.shadow_text(&label, px, y + 70.0 * s, if on { 18.0 } else { 15.0 }, col, &ui.semi);
         if on {
             draw_line(px, y + 74.0 * s, px + w, y + 74.0 * s, 2.0 * s, TEAL);
         }
+        let (k_bar, bar_col) = if *k == crate::sim::rival::RKind::Lumen {
+            (g.lance_heat, if g.overheat { BLOOD } else { Color::new(1.0, 0.6, 0.2, 1.0) })
+        } else {
+            let (_, full) = Game::power_cost(*k, g.tier(*k));
+            ((cd / full.max(1.0)).min(1.0), Color::new(0.5, 0.5, 0.55, 1.0))
+        };
+        if k_bar > 0.0 {
+            draw_rectangle(px, y + 77.0 * s, w * k_bar, 3.0 * s, bar_col);
+        }
         px += w + 16.0 * s;
+    }
+    if g.overheat {
+        ui.shadow_text("LANCE OVERHEATED", x + 52.0 * s, y + 96.0 * s, 15.0, BLOOD, &ui.semi);
+    }
+    if g.divine_t > 0.0 {
+        draw_rectangle_lines(4.0, 4.0, sw - 8.0, sh - 8.0, 3.0 * s, Color::new(0.9, 0.75, 0.3, 0.45));
+    }
+    // A stolen gun.
+    if let Some((w, ammo)) = p.gun {
+        let name = if w == crate::sim::people::Weapon::Rifle { "RIFLE" } else { "PISTOL" };
+        let line = if p.disguised { format!("{}  {}", name, ammo) } else { format!("{}  {} (holstered: H to fire as a human)", name, ammo) };
+        ui.shadow_text(&line, 24.0 * s, sh - 64.0 * s, 18.0, if ammo > 0 { BONE } else { BLOOD }, &ui.semi);
     }
     if !g.powers.is_empty() {
         ui.shadow_text("F", px, y + 70.0 * s, 15.0, Color::new(0.6, 0.6, 0.62, 1.0), &ui.med);
@@ -216,12 +239,24 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
         ui.text("PEYLEOFSHIRE TONIGHT", 10.0 * s, by + 19.0 * s, 17.0, WHITE, &ui.bold);
     }
     // Context hints.
-    let hint = if p.disguised {
-        "DISGUISED — H to drop it"
+    let c = p.chest();
+    let near_gun = p.disguised && g.pickups.iter().any(|k| (k.pos - c).length() < 26.0);
+    let near_cop = p.disguised && p.gun.is_none() && g.people.list.iter().any(|q| q.standing() && !q.disarmed && matches!(q.role, crate::sim::people::Role::Police | crate::sim::people::Role::Armed | crate::sim::people::Role::Soldier) && (q.chest() - c).length() < 22.0);
+    let broken = g.rivals.iter().any(|r| r.state == RState::Broken && (r.chest() - c).length() < 48.0);
+    let hint = if broken {
+        "E  ABSORB"
+    } else if near_gun {
+        "E  take the gun"
+    } else if near_cop {
+        "E  snatch their gun"
+    } else if p.disguised && p.gun.is_some() {
+        "DISGUISED — LMB fire   G drop the gun   H drop the disguise"
+    } else if p.disguised {
+        "DISGUISED — H to drop it   F1 controls"
     } else if matches!(p.held, Held::Person(_)) {
-        "LMB throw   E harvest   Q slam"
+        "LMB / RMB throw   E harvest   Q slam"
     } else if matches!(p.held, Held::Car(_)) {
-        "LMB throw   Q smash down"
+        "LMB / RMB throw   Q smash down"
     } else if g.dir.as_ref().map(|d| d.done).unwrap_or(false) {
         "Hold R to recall"
     } else {

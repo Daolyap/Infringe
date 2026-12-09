@@ -617,10 +617,19 @@ impl Frame {
                 }
             }
         }
+        // Guns lying about.
+        for pk in g.pickups.iter() {
+            let len = if pk.weapon == crate::sim::people::Weapon::Rifle { 8.0 } else { 4.0 };
+            self.c.capsule(pk.pos - vec2(len * 0.5, 1.0), pk.pos + vec2(len * 0.5, -1.0), 0.9, 0.9, 0x1a1a1e, None);
+            if (t * 3.0 + pk.pos.x).sin() > 0.9 {
+                let s = self.c.to_screen(pk.pos - vec2(0.0, 2.0));
+                self.c.glow(s.x as i32, s.y as i32, 0xfff0d0, 0.6);
+            }
+        }
         // Projectiles.
         for pr in g.proj.iter() {
             let a = pr.pos - pr.vel.normalize_or_zero() * match pr.kind {
-                ProjK::Bullet { .. } => 14.0,
+                ProjK::Bullet { .. } | ProjK::Shot { .. } => 14.0,
                 _ => 4.0,
             };
             match pr.kind {
@@ -648,7 +657,7 @@ impl Frame {
                         self.c.blend((s.x + ang.cos() * r) as i32, (s.y + ang.sin() * r) as i32, 0xc0e0ff, 0.8);
                     }
                 }
-                ProjK::Bullet { .. } => self.c.glow_line(a, pr.pos, 0xffe8a0, 0.0),
+                ProjK::Bullet { .. } | ProjK::Shot { .. } => self.c.glow_line(a, pr.pos, 0xffe8a0, 0.0),
                 ProjK::Rocket => {
                     self.c.capsule(a, pr.pos, 1.5, 1.5, 0x4a5236, None);
                     let s = self.c.to_screen(a);

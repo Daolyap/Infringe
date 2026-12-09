@@ -433,3 +433,29 @@ fn power_upgrades_and_infamy() {
     assert_eq!(p.earned, 0);
     assert!(p.power_tiers.is_empty());
 }
+
+#[test]
+fn a_disguised_gunman_shoots_like_a_human() {
+    use infringe::sim::people::Weapon;
+    let mut g = Game::new(GameCfg { seed: 3, width: 3000, district: District::High, hour: 14.0, disguised: true, events: false, ..Default::default() });
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    // A civilian beside you.
+    let at = g.player.m.pos + vec2(60.0, 0.0);
+    let i = g.people.spawn(Role::Civ, at.x, at.y);
+    g.player.gun = Some((Weapon::Pistol, 12));
+    for t in 0..120 {
+        let aim = g.people.list[i].chest();
+        g.step(&Input { punch_p: t % 15 == 0, punch_h: true, aim, ..Default::default() });
+    }
+    assert!(g.player.disguised, "firing a gun dropped the disguise");
+    assert!(!g.people.list[i].alive, "the shots didn't kill");
+    assert!(g.player.gun.unwrap().1 < 12, "no rounds were spent");
+    assert!(g.exposed_t > 0.0, "nobody knew there was a gunman");
+    // H always works: off, then on again.
+    g.step(&Input { disguise_p: true, aim: g.player.chest(), ..Default::default() });
+    assert!(!g.player.disguised);
+    g.step(&Input { disguise_p: true, aim: g.player.chest(), ..Default::default() });
+    assert!(g.player.disguised);
+}

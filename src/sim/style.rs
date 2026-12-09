@@ -34,6 +34,7 @@ impl How {
             How::Harvest => "HARVESTED",
             How::Ram => "RUN DOWN",
             How::Fire => "BURNED",
+            How::Gun => "GUNNED DOWN",
         }
     }
     fn worth(self) -> f32 {
@@ -50,6 +51,7 @@ impl How {
             How::Harvest => 1.2,
             How::Ram => 0.9,
             How::Fire => 1.0,
+            How::Gun => 0.9,
         }
     }
 }

@@ -28,6 +28,17 @@ pub enum ProjK {
     Pulse,
     /// A jet's bomb: falls, then a big blast.
     Bomb,
+    /// A round from your stolen gun.
+    Shot { dmg: f32 },
+}
+
+/// A gun lying in the street.
+#[derive(Clone, Copy, Debug)]
+pub struct Pickup {
+    pub pos: Vec2,
+    pub vel: Vec2,
+    pub weapon: Weapon,
+    pub ammo: i32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -267,6 +278,9 @@ pub struct Game {
     pub wells: Vec<Well>,
     /// Divine Right: untouchable.
     pub divine_t: f32,
+    pub pickups: Vec<Pickup>,
+    /// The forces know you for what you are (a gunman, or they saw you change) even disguised.
+    pub exposed_t: f32,
     prev_hp: f32,
     prev_net: f32,
     prev_rank: usize,
@@ -370,6 +384,8 @@ impl Game {
             overheat: false,
             wells: Vec::new(),
             divine_t: 0.0,
+            pickups: Vec::new(),
+            exposed_t: 0.0,
             prev_hp: 0.0,
             prev_net: 0.0,
             prev_rank: 0,
@@ -498,6 +514,17 @@ impl Game {
         self.people.method = How::Other;
         self.style.step(DT);
         self.input_actions(inp);
+        // A disguised gunman: the left button fires instead of punching.
+        let gun_inp;
+        let inp = if self.player.disguised && self.player.gun.is_some() && self.player.alive() {
+            self.fire_gun(inp);
+            gun_inp = Input { punch_p: false, punch_h: false, ..*inp };
+            &gun_inp
+        } else {
+            inp
+        };
+        self.exposed_t = (self.exposed_t - DT).max(0.0);
+        self.step_pickups(wdt);
         // You.
         let mut cues = std::mem::take(&mut self.cues);
         let mut strikes = std::mem::take(&mut self.strikes);
@@ -524,6 +551,7 @@ impl Game {
             player: self.player.chest(),
             player_vel: self.player.m.vel,
             monster: !self.player.disguised && self.player.alive(),
+            hostile: (!self.player.disguised || self.exposed_t > 0.0) && self.player.alive(),
             target: self.heat.last_known,
             cam_x: self.cam.x,
             dt: wdt,
@@ -611,14 +639,54 @@ impl Game {
         if inp.disguise_p {
             if self.player.disguised {
                 self.reveal();
-            } else if self.watched() {
-                let at = self.player.head() - vec2(0.0, 10.0);
-                self.text(at, "SEEN", 0xff5050);
             } else if self.player.held == Held::None && !self.player.flying {
+                // Your choice, always. But anyone watching knows which face is yours.
                 self.player.disguised = true;
                 let at = self.player.head() - vec2(0.0, 10.0);
-                self.text(at, "DISGUISED", 0x60e0d0);
+                if self.watched() {
+                    self.exposed_t = 10.0;
+                    self.heat.seen(self.player.chest());
+                    self.text(at, "SEEN CHANGING", 0xff5050);
+                } else {
+                    self.text(at, "DISGUISED", 0x60e0d0);
+                }
                 self.cues.push(Cue::Reveal(self.player.chest()));
+            }
+        }
+        if inp.drop_p {
+            if let Some((weapon, ammo)) = self.player.gun.take() {
+                self.pickups.push(Pickup { pos: self.player.hand(), vel: vec2(self.player.facing * 60.0, -100.0), weapon, ammo });
+            }
+        }
+        // Disguised: E takes a gun off the ground, or out of a cop's hands.
+        if inp.use_p && self.player.disguised && self.player.held == Held::None {
+            let c = self.player.chest();
+            if let Some(i) = self.pickups.iter().position(|p| (p.pos - c).length() < 26.0) {
+                let p = self.pickups.remove(i);
+                if let Some((w, a)) = self.player.gun.take() {
+                    self.pickups.push(Pickup { pos: self.player.hand(), vel: vec2(0.0, -80.0), weapon: w, ammo: a });
+                }
+                self.player.gun = Some((p.weapon, p.ammo));
+                self.text(self.player.head() - vec2(0.0, 10.0), if p.weapon == Weapon::Rifle { "RIFLE" } else { "PISTOL" }, 0xd0d0c0);
+                self.cues.push(Cue::Ui);
+                return;
+            }
+            if self.player.gun.is_none() {
+                if let Some(i) = self.people.list.iter().position(|p| p.standing() && matches!(p.role, Role::Police | Role::Armed | Role::Soldier) && !p.disarmed && (p.chest() - c).length() < 22.0) {
+                    let w = self.people.list[i].weapon().unwrap_or(Weapon::Pistol);
+                    let p = &mut self.people.list[i];
+                    p.disarmed = true;
+                    p.act = Act::Flee;
+                    p.t = 6.0;
+                    p.fear = 3.0;
+                    self.player.gun = Some((w, if w == Weapon::Rifle { 30 } else { 12 }));
+                    self.text(self.player.head() - vec2(0.0, 10.0), "SNATCHED", 0xd0d0c0);
+                    self.cues.push(Cue::Punch(c));
+                    self.exposed_t = 12.0;
+                    self.heat.add(12.0, c);
+                    self.heat.seen(c);
+                    return;
+                }
             }
         }
         if let Some(s) = inp.select {
@@ -702,6 +770,60 @@ impl Game {
         self.cues.push(Cue::Reveal(c));
         self.fx.push(Fx::Ring { at: c, r: 4.0, max: 50.0, t: 0.35, col: 0x40e0c8 });
         self.people.alarm(&self.world, c, 220.0, 0.9);
+    }
+
+    /// Fire the stolen gun (disguised).
+    fn fire_gun(&mut self, inp: &Input) {
+        self.player.gun_cool = (self.player.gun_cool - DT).max(0.0);
+        let Some((w, ammo)) = self.player.gun else { return };
+        let auto = w == Weapon::Rifle;
+        let want = if auto { inp.punch_h } else { inp.punch_p };
+        if !want || self.player.gun_cool > 0.0 || self.player.busy() {
+            return;
+        }
+        if ammo <= 0 {
+            self.text(self.player.head() - vec2(0.0, 10.0), "EMPTY (G to drop)", 0x909090);
+            self.player.gun_cool = 0.4;
+            return;
+        }
+        let from = self.player.chest() + vec2(self.player.facing * 6.0, -3.0);
+        let spread = if auto { 0.05 } else { 0.02 };
+        let dir = (self.player.aim_pt - from).normalize_or(vec2(self.player.facing, 0.0)).rotate(Vec2::from_angle(self.rng.sym() * spread));
+        self.player.facing = if dir.x.abs() > 0.05 { dir.x.signum() } else { self.player.facing };
+        let dmg = if auto { 20.0 } else { 26.0 };
+        self.proj.push(Proj { pos: from + dir * 6.0, vel: dir * 1700.0, kind: ProjK::Shot { dmg }, life: 1.0 });
+        self.fx.push(Fx::Flash { at: from + dir * 8.0, r: 5.0, t: 0.05 });
+        self.cues.push(if auto { Cue::Rifle(from) } else { Cue::Pistol(from) });
+        self.player.gun = Some((w, ammo - 1));
+        self.player.gun_cool = if auto { 0.1 } else { 0.22 };
+        self.shake(0.04);
+        self.violence_t = 3.0;
+        // Gunfire: a human with a gun is still a gunman. Everyone near hears it.
+        let c = self.player.chest();
+        self.people.alarm(&self.world, c, 320.0, 1.4);
+        let witnessed = self.people.list.iter().any(|p| p.standing() && (p.chest() - c).length() < 320.0 && self.world.line_of_sight(p.chest() - vec2(0.0, 8.0), c));
+        if witnessed {
+            self.exposed_t = self.exposed_t.max(10.0);
+            if self.heat.points < super::heat::STARS[2] {
+                self.heat.add(2.0, c);
+            }
+            self.news_once("gunman", "GUNMAN ON THE LOOSE: POLICE 'LOOKING FOR A MAN IN A GREY COAT'");
+        }
+    }
+
+    fn step_pickups(&mut self, dt: f32) {
+        for p in self.pickups.iter_mut() {
+            p.vel.y += 900.0 * self.world.grav_k * dt;
+            let np = p.pos + p.vel * dt;
+            if self.world.walk_blocked(np.x as i32, np.y as i32) {
+                p.vel = Vec2::ZERO;
+            } else {
+                p.pos = np;
+            }
+        }
+        if self.pickups.len() > 24 {
+            self.pickups.remove(0);
+        }
     }
 
     fn parasite(&mut self) {
@@ -1589,6 +1711,10 @@ impl Game {
                     self.player.feed(4.0);
                     self.player.hp = (self.player.hp + 3.0).min(self.player.max_hp);
                 }
+                if matches!(role, Role::Police | Role::Armed | Role::Soldier) && self.pickups.len() < 24 && self.rng.chance(0.6) {
+                    let weapon = if role == Role::Police { Weapon::Pistol } else { Weapon::Rifle };
+                    self.pickups.push(Pickup { pos: at, vel: vec2(self.rng.sym() * 80.0, -150.0), weapon, ammo: if weapon == Weapon::Rifle { 30 } else { 12 } });
+                }
                 if by_player {
                     let fresh = self.style.kill(how, !self.player.m.on_ground, role.is_force());
                     self.stats.best_style = self.stats.best_style.max(self.style.rank());
@@ -2413,7 +2539,7 @@ impl Game {
                 q += st;
                 // You.
                 let pm = self.player.m.pos;
-                if self.player.alive() && (q.x - pm.x).abs() < HW as f32 + 1.0 && q.y < pm.y && q.y > pm.y - PH as f32 {
+                if self.player.alive() && !matches!(p.kind, ProjK::Shot { .. }) && (q.x - pm.x).abs() < HW as f32 + 1.0 && q.y < pm.y && q.y > pm.y - PH as f32 {
                     match p.kind {
                         ProjK::Bullet { dmg } => {
                             if self.player.hurt(dmg * self.player.mods.bullet, p.vel.normalize_or_zero() * 40.0) {
@@ -2436,7 +2562,7 @@ impl Game {
                                 cues.push(Cue::Net(q));
                             }
                         }
-                        ProjK::Pulse => {}
+                        ProjK::Pulse | ProjK::Shot { .. } => {}
                     }
                     done = true;
                     break;
@@ -2465,6 +2591,11 @@ impl Game {
                             ProjK::Bullet { .. } => {
                                 self.people.hurt(i, near, p.vel.normalize_or_zero() * 120.0, 18.0, &mut self.world, &mut cues, false);
                             }
+                            ProjK::Shot { dmg } => {
+                                self.people.method = How::Gun;
+                                self.people.hurt(i, near, p.vel.normalize_or_zero() * 160.0, dmg, &mut self.world, &mut cues, true);
+                                self.people.method = How::Other;
+                            }
                             _ => booms.push((q, 20.0, 220.0)),
                         }
                         hit_person = true;
@@ -2478,7 +2609,7 @@ impl Game {
                 let m = self.world.get(q.x as i32, q.y as i32);
                 if kind(m) == Kind::Solid || kind(m) == Kind::Prop {
                     match p.kind {
-                        ProjK::Bullet { .. } => {
+                        ProjK::Bullet { .. } | ProjK::Shot { .. } => {
                             self.world.blast(q.x, q.y, 1.5, 30.0, p.vel * 0.1);
                             self.world.parts_push(Particle { x: q.x, y: q.y, vx: -p.vel.x * 0.05 + self.rng.sym() * 60.0, vy: -self.rng.f() * 120.0, col: 0xffe8a0, kind: PK::Spark, mat: AIR, life: 0.15, size: 1 });
                         }

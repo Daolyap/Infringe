@@ -66,6 +66,8 @@ pub enum How {
     Harvest,
     Ram,
     Fire,
+    /// Shot with a stolen gun.
+    Gun,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -121,6 +123,8 @@ pub struct Person {
     pub seen_kill: bool,
     pub film_k: f32,
     pub id: u32,
+    /// Their gun was taken.
+    pub disarmed: bool,
 }
 
 const SKINS: [u32; 6] = [0xf1c8a8, 0xe0ac88, 0xc68a64, 0x9a6444, 0x6e4630, 0xf6d6c0];
@@ -184,6 +188,7 @@ impl Person {
             seen_kill: false,
             film_k: rng.f(),
             id,
+            disarmed: false,
         }
     }
 
@@ -201,6 +206,9 @@ impl Person {
         self.alive && !self.ragdoll && !self.gone
     }
     pub fn weapon(&self) -> Option<Weapon> {
+        if self.disarmed {
+            return None;
+        }
         match self.role {
             Role::Police => Some(Weapon::Pistol),
             Role::Armed | Role::Soldier => Some(Weapon::Rifle),
@@ -218,6 +226,8 @@ pub struct Ctx {
     pub player_vel: Vec2,
     /// The player looks like what they are (not disguised).
     pub monster: bool,
+    /// The forces should treat the player as a target (the monster, or a gunman they know about).
+    pub hostile: bool,
     /// Where the forces think the player is.
     pub target: Option<Vec2>,
     pub cam_x: f32,
@@ -694,7 +704,7 @@ impl People {
             }
             _ => {
                 // Forces.
-                let seen = ctx.monster && sees(w);
+                let seen = ctx.hostile && sees(w) && !p.disarmed;
                 if seen {
                     out.push(PEvent::Spotted { at: ctx.player });
                 }
@@ -782,7 +792,7 @@ impl People {
                 }
             }
         }
-        if matches!(p.act, Act::Shoot) && !(ctx.monster && pd < 420.0) {
+        if matches!(p.act, Act::Shoot) && !(ctx.hostile && pd < 420.0 && !p.disarmed) {
             p.act = Act::Pursue;
         }
         // Move.

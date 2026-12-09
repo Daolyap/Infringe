@@ -34,6 +34,7 @@ struct Latch {
     power: bool,
     use_: bool,
     disguise: bool,
+    drop: bool,
     select: Option<usize>,
 }
 
@@ -50,6 +51,8 @@ struct Play {
     dir_id: Option<String>,
     t: f32,
     leaving: f32,
+    /// The controls card (F1), shown by itself on the first descent.
+    controls: bool,
 }
 
 struct Debrief {
@@ -83,7 +86,19 @@ enum ShipView {
     Evolve,
     Archive,
     Settings,
+    Powers,
+    Controls,
 }
+
+/// Every control, grouped, for the controls screen and the in-game card (F1).
+pub const CONTROLS: &[(&str, &[(&str, &str)])] = &[
+    ("MOVE", &[("A / D", "walk (hold SHIFT to sprint and smash through)"), ("SPACE", "jump; again in the air to fly"), ("SPACE held / W", "climb while flying"), ("S", "drop through a floor; land while flying"), ("SHIFT tap", "dash (untouchable for a moment)"), ("SHIFT held", "sprint on the ground, boost in the air")]),
+    ("FIGHT", &[("LMB", "punch (tap again to chain three)"), ("LMB held", "wind up a smash; aim with the mouse"), ("Q", "stomp; in the air, dive and slam"), ("RMB", "grab a person or a car, or tear out a wall")]),
+    ("HOLDING", &[("RMB / LMB", "throw where you aim"), ("E", "eat them (harvest: heals, feeds)"), ("Q", "slam them into the ground")]),
+    ("POWERS", &[("1-9", "choose an absorbed power"), ("F", "use it (hold F for the Lance)"), ("E", "absorb a broken supe")]),
+    ("DISGUISE", &[("H", "put on or drop the human shape"), ("E", "take a gun from a body, or snatch one from a cop's hands"), ("LMB", "fire the gun (disguised only)"), ("G", "drop the gun")]),
+    ("THE STREET", &[("hold R", "recall to the ship"), ("ESC", "pause"), ("F1", "this card")]),
+];
 
 enum Scene {
     Title,
@@ -116,6 +131,8 @@ struct App {
     free_hour: usize,
     seed: u64,
     run: Option<Run>,
+    /// Settings: reset progress needs a second click.
+    reset_arm: bool,
 }
 
 fn typed(s: &str, t: f32) -> String {
@@ -178,7 +195,9 @@ impl App {
             dir_id: dir.map(|d| d.id),
             t: 0.0,
             leaving: 0.0,
+            controls: !self.profile.controls_seen,
         }));
+        self.profile.controls_seen = true;
         show_mouse(false);
     }
 
@@ -335,8 +354,8 @@ impl App {
         vec2(wx as f32 + (m.x - ox) / scale, wy as f32 + (m.y - oy) / scale)
     }
 
-    fn settings_items(&self) -> Vec<(String, bool)> {
-        vec![
+    fn settings_items(&self, ship: bool) -> Vec<(String, bool)> {
+        let mut v = vec![
             (format!("Screen shake: {:.0}%", self.profile.settings.shake * 100.0), true),
             (format!("Volume: {:.0}%", self.profile.settings.volume * 100.0), true),
             (format!("Fullscreen: {}", if self.profile.settings.fullscreen { "on" } else { "off" }), true),
@@ -348,13 +367,32 @@ impl App {
                 },
                 true,
             ),
-            ("Back".into(), true),
-        ]
+        ];
+        if ship {
+            v.push((if self.reset_arm { "RESET PROGRESS: click again to wipe it all".to_string() } else { "Reset progress".to_string() }, true));
+        }
+        v.push(("Back".into(), true));
+        v
     }
 
     /// Returns true when Back is chosen.
-    fn settings_choose(&mut self, i: usize) -> bool {
+    fn settings_choose(&mut self, i: usize, ship: bool) -> bool {
+        if i != 5 || !ship {
+            self.reset_arm = false;
+        }
         match i {
+            5 if ship => {
+                if self.reset_arm {
+                    self.reset_arm = false;
+                    self.profile.reset();
+                    self.profile.seen_intro = true;
+                    self.profile.save();
+                    self.ship_line = Some(("Everything you were is gone. Begin again.".into(), 0.0));
+                } else {
+                    self.reset_arm = true;
+                }
+                return false;
+            }
             0 => {
                 self.profile.settings.shake = ((self.profile.settings.shake * 4.0).round() as i32 + 1).rem_euclid(5) as f32 / 4.0;
             }
@@ -396,6 +434,7 @@ fn gather(latch: &mut Latch) {
     latch.power |= is_key_pressed(KeyCode::F);
     latch.use_ |= is_key_pressed(KeyCode::E);
     latch.disguise |= is_key_pressed(KeyCode::H);
+    latch.drop |= is_key_pressed(KeyCode::G);
     for (k, i) in [(KeyCode::Key1, 0), (KeyCode::Key2, 1), (KeyCode::Key3, 2), (KeyCode::Key4, 3), (KeyCode::Key5, 4), (KeyCode::Key6, 5), (KeyCode::Key7, 6), (KeyCode::Key8, 7), (KeyCode::Key9, 8)] {
         if is_key_pressed(k) {
             latch.select = Some(i);
@@ -421,6 +460,7 @@ fn input_now(latch: &Latch, aim: Vec2) -> Input {
         power_h: is_key_down(KeyCode::F),
         use_p: latch.use_,
         disguise_p: latch.disguise,
+        drop_p: latch.drop,
         select: latch.select,
         aim,
     }
@@ -445,6 +485,7 @@ pub async fn main() {
         free_district: 0,
         free_hour: 1,
         run: None,
+        reset_arm: false,
         seed: (get_time() * 1e6) as u64 ^ 0x1F2E,
         profile,
     };
@@ -558,6 +599,25 @@ pub async fn main() {
     }
 }
 
+/// The controls, in two columns of groups.
+pub fn draw_controls(ui: &Ui, x: f32, y: f32, w: f32) {
+    let s = ui.s;
+    let col_w = w * 0.5;
+    let mut cy = [y, y];
+    for (gi, (head, rows)) in CONTROLS.iter().enumerate() {
+        let c = if gi < 3 { 0 } else { 1 };
+        let cx = x + col_w * c as f32;
+        ui.shadow_text(head, cx, cy[c], 18.0, TEAL, &ui.bold);
+        cy[c] += 24.0 * s;
+        for (k, v) in rows.iter() {
+            ui.shadow_text(k, cx, cy[c], 17.0, BONE, &ui.bold);
+            ui.shadow_text(v, cx + 120.0 * s, cy[c], 17.0, Color::new(0.8, 0.8, 0.8, 1.0), &ui.med);
+            cy[c] += 21.0 * s;
+        }
+        cy[c] += 12.0 * s;
+    }
+}
+
 fn title(app: &mut App) -> Scene {
     ship::ship(&mut app.frame.c, app.t, 2, 0.0);
     app.present(0.0, Vec2::ZERO);
@@ -636,6 +696,13 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
     let souls = format!("{} SOULS", app.profile.souls);
     let w = app.ui.measure(&souls, 26.0, &app.ui.bold);
     app.ui.shadow_text(&souls, sw - w - 30.0 * s, 44.0 * s, 26.0, TEAL, &app.ui.bold);
+    let (lv, k) = app.profile.infamy();
+    let inf = format!("INFAMY {}: {}", lv + 1, crate::sim::profile::INFAMY[lv].0);
+    let w = app.ui.measure(&inf, 17.0, &app.ui.semi);
+    app.ui.shadow_text(&inf, sw - w - 30.0 * s, 68.0 * s, 17.0, BONE, &app.ui.semi);
+    let bw = 180.0 * s;
+    draw_rectangle(sw - bw - 30.0 * s, 76.0 * s, bw, 5.0 * s, Color::new(0.1, 0.1, 0.1, 0.8));
+    draw_rectangle(sw - bw - 30.0 * s, 76.0 * s, bw * k, 5.0 * s, BLOOD);
     // The handler's line.
     if let Some((line, t)) = &mut app.ship_line {
         *t += dt;
@@ -648,7 +715,7 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
     let back = is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right);
     match app.view {
         ShipView::Main => {
-            app.ui.panel(x - 24.0 * s, 70.0 * s, 360.0 * s, 372.0 * s);
+            app.ui.panel(x - 24.0 * s, 70.0 * s, 360.0 * s, 456.0 * s);
             app.ui.shadow_text("THE TABLE", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
             let self_deep_open = app.profile.ended || app.profile.done.contains_key("the_party");
             let items: Vec<(String, bool)> = vec![
@@ -656,7 +723,9 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 ("FREE DESCENT".into(), true),
                 (if self_deep_open { format!("THE DEEP  (best {})", app.profile.best_depth) } else { "THE DEEP  (after Act I)".into() }, self_deep_open),
                 ("EVOLVE".into(), true),
+                (format!("POWERS  ({})", app.powers().len()), !app.powers().is_empty()),
                 ("ARCHIVE".into(), true),
+                ("CONTROLS".into(), true),
                 ("SETTINGS".into(), true),
                 ("LEAVE".into(), true),
             ];
@@ -680,8 +749,13 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                         return std::mem::replace(&mut app.scene, Scene::Ship);
                     }
                     3 => app.view = ShipView::Evolve,
-                    4 => app.view = ShipView::Archive,
-                    5 => app.view = ShipView::Settings,
+                    4 => app.view = ShipView::Powers,
+                    5 => app.view = ShipView::Archive,
+                    6 => app.view = ShipView::Controls,
+                    7 => {
+                        app.reset_arm = false;
+                        app.view = ShipView::Settings;
+                    }
                     _ => {
                         app.profile.save();
                         std::process::exit(0);
@@ -819,6 +893,71 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 app.view = ShipView::Main;
             }
         }
+        ShipView::Powers => {
+            app.ui.panel(x - 24.0 * s, 70.0 * s, sw - 2.0 * x + 24.0 * s, sh - 200.0 * s);
+            app.ui.shadow_text("POWERS — feed them souls", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
+            let ps = app.powers();
+            let items: Vec<(String, bool)> = ps
+                .iter()
+                .map(|k| {
+                    let tier = app.profile.power_tier(*k);
+                    let cost = if tier >= 3 { "MAX".to_string() } else { format!("{}", crate::sim::profile::power_cost(tier)) };
+                    (format!("{}  {}/3  {}", k.power(), tier, cost), tier < 3 && app.profile.souls >= crate::sim::profile::power_cost(tier))
+                })
+                .chain(std::iter::once(("BACK".into(), true)))
+                .collect();
+            app.sub.nav(items.len());
+            let chosen = app.sub.draw(&app.ui, &items, x, 150.0 * s, 24.0, 32.0);
+            if let Some(k) = ps.get(app.sub.sel) {
+                let dx = sw * 0.52;
+                let mut y = 160.0 * s;
+                app.ui.shadow_text(&format!("{} — from {}", k.power(), k.name()), dx, y, 22.0, BONE, &app.ui.bold);
+                y += 30.0 * s;
+                let tier = app.profile.power_tier(*k);
+                let (cost, cd) = Game::power_cost(*k, tier);
+                let base = if *k == RKind::Lumen { "Hold F. Overheats; let it cool.".to_string() } else { format!("{:.0} force, {:.0}s to recharge", cost, cd.max(1.0)) };
+                app.ui.shadow_text(&base, dx, y, 17.0, TEAL, &app.ui.med);
+                y += 30.0 * s;
+                for (i, d) in crate::sim::profile::POWER_UPS[k.slot().unwrap_or(0)].iter().enumerate() {
+                    let have = (i as u8) < tier;
+                    let c = if have { TEAL } else { Color::new(0.6, 0.6, 0.62, 1.0) };
+                    for (n, l) in app.ui.wrap(&format!("{} {}", if have { "[x]" } else { "[ ]" }, d), sw * 0.38, 18.0, &app.ui.med).iter().enumerate() {
+                        app.ui.shadow_text(l, dx + if n > 0 { 26.0 * s } else { 0.0 }, y, 18.0, c, &app.ui.med);
+                        y += 22.0 * s;
+                    }
+                    y += 6.0 * s;
+                }
+            }
+            if let Some(i) = chosen {
+                if i < ps.len() {
+                    let k = ps[i];
+                    let tier = app.profile.power_tier(k);
+                    let cost = crate::sim::profile::power_cost(tier);
+                    if tier < 3 && app.profile.souls >= cost {
+                        app.profile.souls -= cost;
+                        app.profile.power_tiers.insert(k.id().to_string(), tier + 1);
+                        app.profile.save();
+                        if let Some(a) = &mut app.audio {
+                            a.cue(crate::sim::Cue::Absorb(Vec2::ZERO), Vec2::ZERO);
+                        }
+                    }
+                } else {
+                    app.view = ShipView::Main;
+                }
+            }
+            if back {
+                app.view = ShipView::Main;
+            }
+        }
+        ShipView::Controls => {
+            app.ui.panel(x - 24.0 * s, 70.0 * s, sw - 2.0 * x + 24.0 * s, sh - 170.0 * s);
+            app.ui.shadow_text("CONTROLS", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
+            draw_controls(&app.ui, x, 140.0 * s, sw - 2.0 * x);
+            app.ui.shadow_text("ESC / RMB back.  F1 shows this card in the street.", x, sh - 110.0 * s, 16.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
+            if back || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) {
+                app.view = ShipView::Main;
+            }
+        }
         ShipView::Archive => {
             app.ui.panel(x - 24.0 * s, 70.0 * s, sw - 2.0 * x + 24.0 * s, sh - 200.0 * s);
             app.ui.shadow_text("ARCHIVE", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
@@ -860,12 +999,12 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             }
         }
         ShipView::Settings => {
-            app.ui.panel(x - 24.0 * s, 70.0 * s, 420.0 * s, 260.0 * s);
+            app.ui.panel(x - 24.0 * s, 70.0 * s, 520.0 * s, 330.0 * s);
             app.ui.shadow_text("SETTINGS", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
-            let items = app.settings_items();
+            let items = app.settings_items(true);
             app.sub.nav(items.len());
             if let Some(i) = app.sub.draw(&app.ui, &items, x, 150.0 * s, 26.0, 36.0) {
-                if app.settings_choose(i) {
+                if app.settings_choose(i, true) {
                     app.view = ShipView::Main;
                 }
             }
@@ -875,7 +1014,7 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
         }
     }
     if app.view == ShipView::Main {
-        app.ui.text("WASD move · SPACE jump (again in the air to fly) · SHIFT dash/sprint/boost · LMB punch (hold: smash) · RMB grab · Q slam · F power · H disguise", 20.0 * s, sh - 16.0 * s, 14.0, Color::new(0.55, 0.55, 0.55, 1.0), &app.ui.med);
+        app.ui.text("WASD move · SPACE jump (again in the air to fly) · SHIFT dash/sprint · LMB punch (hold: smash) · RMB grab · Q slam · F power · H disguise · F1 all controls", 20.0 * s, sh - 16.0 * s, 14.0, Color::new(0.55, 0.55, 0.55, 1.0), &app.ui.med);
     }
     Scene::Ship
 }
@@ -883,14 +1022,19 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
 fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
     let mouse = vec2(mouse_position().0, mouse_position().1);
     p.t += dt;
-    if is_key_pressed(KeyCode::Escape) {
+    if is_key_pressed(KeyCode::F1) {
+        p.controls = !p.controls;
+    } else if p.controls && (is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) || is_mouse_button_pressed(MouseButton::Left)) {
+        p.controls = false;
+        p.latch = Latch::default();
+    } else if is_key_pressed(KeyCode::Escape) {
         p.paused = !p.paused;
         p.settings = false;
         p.pause_menu = Menu::new();
         show_mouse(p.paused);
     }
     let zoom = p.g.zoom;
-    if !p.paused {
+    if !p.paused && !p.controls {
         gather(&mut p.latch);
         let aim = app.screen_to_world(&p.g, mouse, zoom);
         p.acc += dt;
@@ -944,6 +1088,17 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
     app.frame.render(&p.g, shake, p.t);
     app.present(p.g.zoom, shake);
     hud::draw(&app.ui, &p.g, &mut p.hud, mouse, p.t, dt);
+    if p.controls {
+        let sw = screen_width();
+        let sh = screen_height();
+        let s = app.ui.s;
+        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.6));
+        let x = sw * 0.1;
+        app.ui.panel(x - 24.0 * s, 60.0 * s, sw * 0.8 + 48.0 * s, sh - 120.0 * s);
+        app.ui.shadow_text("CONTROLS", x, 96.0 * s, 22.0, TEAL, &app.ui.bold);
+        draw_controls(&app.ui, x, 132.0 * s, sw * 0.8);
+        app.ui.center("F1 any time to see this again.   Click or SPACE to go on.", sw * 0.5, sh - 80.0 * s, 17.0, BONE, &app.ui.semi);
+    }
     if p.paused {
         let sw = screen_width();
         let sh = screen_height();
@@ -952,16 +1107,16 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         let x = sw * 0.5 - 150.0 * s;
         app.ui.panel(x - 30.0 * s, sh * 0.3 - 50.0 * s, 360.0 * s, 280.0 * s);
         if p.settings {
-            let items = app.settings_items();
+            let items = app.settings_items(false);
             p.pause_menu.nav(items.len());
             if let Some(i) = p.pause_menu.draw(&app.ui, &items, x, sh * 0.3, 26.0, 38.0) {
-                if app.settings_choose(i) {
+                if app.settings_choose(i, false) {
                     p.settings = false;
                     p.pause_menu = Menu::new();
                 }
             }
         } else {
-            let items: Vec<(String, bool)> = vec![("RESUME".into(), true), ("SETTINGS".into(), true), ("RECALL TO THE SHIP".into(), true), ("QUIT GAME".into(), true)];
+            let items: Vec<(String, bool)> = vec![("RESUME".into(), true), ("SETTINGS".into(), true), ("CONTROLS".into(), true), ("RECALL TO THE SHIP".into(), true), ("QUIT GAME".into(), true)];
             p.pause_menu.nav(items.len());
             if let Some(i) = p.pause_menu.draw(&app.ui, &items, x, sh * 0.3, 30.0, 44.0) {
                 match i {
@@ -974,6 +1129,11 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
                         p.pause_menu = Menu::new();
                     }
                     2 => {
+                        p.paused = false;
+                        p.controls = true;
+                        show_mouse(false);
+                    }
+                    3 => {
                         p.paused = false;
                         p.g.end = Some(End::Recall);
                     }

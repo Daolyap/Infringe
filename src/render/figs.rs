@@ -319,6 +319,12 @@ pub fn player(c: &mut Canvas, pl: &Player, t: f32, held_car: bool) {
         }
     }
     let flash = pl.hit_flash > 0.0;
+    if pl.disguised && pl.gun.is_some() && pl.alive() {
+        // Arm out, gun on the aim.
+        let d = pl.aim;
+        j[RELB] = j[NECK] + d * 5.0 + vec2(0.0, 3.0);
+        j[RHAND] = j[NECK] + d * 10.0 + vec2(0.0, 2.0);
+    }
     if pl.disguised {
         // Their shape: a coat, a face. Only the eye gives it away.
         let st = FigStyle { limb: 0x3a3a40, far: 0x2a2a30, torso: 0x4a4a52, rim: 0x6a6a74, head: 0xd8b898, thick: 0.85 };
@@ -329,6 +335,11 @@ pub fn player(c: &mut Canvas, pl: &Player, t: f32, held_car: bool) {
         c.capsule(h + vec2(-f * 1.2, -1.4), h + vec2(f * 1.0, -2.4), 2.6, 2.0, 0x2a2018, None);
         let e = c.to_screen(h + vec2(f * 1.8, -0.4));
         c.glow(e.x as i32, e.y as i32, 0x40e0c8, 1.0);
+        if let Some((w, _)) = pl.gun {
+            let hnd = j[RHAND];
+            let len = if w == crate::sim::people::Weapon::Rifle { 9.0 } else { 4.5 };
+            c.capsule(hnd - pl.aim * 1.0, hnd + pl.aim * len, 0.9, 0.8, 0x18181c, None);
+        }
         return;
     }
     let chit = if flash { 0xffffff } else { 0x1c2028 };
