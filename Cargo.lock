@@ -208,10 +208,13 @@ dependencies = [
 name = "infringe"
 version = "0.2.0"
 dependencies = [
+ "hound",
  "image 0.25.10",
+ "lewton",
  "macroquad",
  "serde",
  "serde_json",
+ "winapi",
 ]
 
 [[package]]

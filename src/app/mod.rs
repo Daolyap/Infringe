@@ -2,6 +2,7 @@
 //! the debrief and the ending. The sim runs at a fixed 60 Hz under whatever the display does.
 
 pub mod audio;
+mod music;
 pub mod hud;
 pub mod ui;
 mod sfx_list;

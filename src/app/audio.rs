@@ -4,7 +4,8 @@
 //! Distance-scaled, with a minimum gap per event.
 //!
 //! Music is never synthesised: it's whatever OGG or WAV files sit in `assets/music/<layer>/`
-//! (layers: ship, explore, chase, boss), read from disk at start. Layers crossfade by intensity.
+//! (layers: ship, explore, chase, boss), streamed from disk by `music.rs`. Layers crossfade by
+//! intensity, and a layer picks a new track each time it starts.
 
 use super::sfx_list::SFX;
 use crate::rng::Rng;
@@ -12,6 +13,7 @@ use crate::sim::Cue;
 use macroquad::audio::{load_sound_from_bytes, play_sound, set_sound_volume, stop_sound, PlaySoundParams, Sound};
 use macroquad::math::Vec2;
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 pub struct Audio {
     banks: HashMap<&'static str, Vec<Sound>>,
@@ -28,13 +30,16 @@ pub struct Audio {
     pub muted: bool,
     pub music_volume: f32,
     music: Vec<Layer>,
+    /// The music output (None if there are no tracks or no audio device).
+    out: Option<super::music::Out>,
 }
 
-/// A music layer: its tracks, the one playing, and its current fade.
+/// A music layer: its track files, the track playing, the last pick, and its fade.
 struct Layer {
     name: &'static str,
-    tracks: Vec<Sound>,
-    playing: Option<usize>,
+    paths: Vec<PathBuf>,
+    cur: Option<super::music::Id>,
+    last: Option<usize>,
     vol: f32,
 }
 
@@ -264,55 +269,62 @@ impl Audio {
         let siren = synthd.get("siren").cloned();
         let mut music = Vec::new();
         for name in LAYERS {
-            let mut tracks = Vec::new();
+            let mut paths = Vec::new();
             for dir in music_dirs(name) {
                 let Ok(rd) = std::fs::read_dir(&dir) else { continue };
-                let mut files: Vec<_> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().map(|x| x == "ogg" || x == "wav").unwrap_or(false)).collect();
-                files.sort();
-                for f in files {
-                    if let Ok(bytes) = std::fs::read(&f) {
-                        if let Ok(s) = load_sound_from_bytes(&bytes).await {
-                            tracks.push(s);
-                        }
-                    }
-                }
-                if !tracks.is_empty() {
+                paths = rd.flatten().map(|e| e.path()).filter(|p| p.extension().map(|x| x == "ogg" || x == "wav").unwrap_or(false)).collect();
+                paths.sort();
+                if !paths.is_empty() {
                     break;
                 }
             }
-            music.push(Layer { name, tracks, playing: None, vol: 0.0 });
+            music.push(Layer { name, paths, cur: None, last: None, vol: 0.0 });
         }
-        Audio { banks, synth: synthd, gaps: HashMap::new(), rng: Rng::new(42), volume: 0.8, rain, rain_on: false, siren, siren_on: false, traffic_on: false, heart_on: false, muted: false, music_volume: 0.6, music }
+        let out = if music.iter().any(|l| !l.paths.is_empty()) { super::music::Out::new() } else { None };
+        // Seeded from the clock, so the first track differs from one run to the next.
+        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(42);
+        Audio { banks, synth: synthd, gaps: HashMap::new(), rng: Rng::new(seed | 1), volume: 0.8, rain, rain_on: false, siren, siren_on: false, traffic_on: false, heart_on: false, muted: false, music_volume: 0.6, music, out }
     }
 
     /// How many music tracks were found (for the settings screen).
     pub fn music_tracks(&self) -> usize {
-        self.music.iter().map(|l| l.tracks.len()).sum()
+        if self.out.is_none() {
+            return 0;
+        }
+        self.music.iter().map(|l| l.paths.len()).sum()
     }
 
     /// Crossfade to the `want` layer (None for silence). Call every frame.
     pub fn music(&mut self, want: Option<&str>, dt: f32) {
         let master = if self.muted { 0.0 } else { self.music_volume * self.volume };
+        let Some(out) = self.out.as_mut() else { return };
         for l in self.music.iter_mut() {
-            if l.tracks.is_empty() {
+            if l.paths.is_empty() {
                 continue;
             }
-            let target = if Some(l.name) == want { 1.0 } else { 0.0 };
+            let wanted = Some(l.name) == want;
+            if wanted && l.cur.is_none() {
+                // A new track each time the layer starts, not the one it played last.
+                let n = l.paths.len();
+                let mut i = self.rng.int(0, n as i32) as usize;
+                if n > 1 && Some(i) == l.last {
+                    i = (i + 1) % n;
+                }
+                l.last = Some(i);
+                l.vol = 0.0;
+                l.cur = out.play(&l.paths[i]);
+            }
+            let Some(id) = l.cur else { continue };
+            let target = if wanted { 1.0 } else { 0.0 };
             // Fade in over 1.5 s, out over 2.5 s.
             let rate = if target > l.vol { dt / 1.5 } else { dt / 2.5 };
             l.vol = if target > l.vol { (l.vol + rate).min(target) } else { (l.vol - rate).max(target) };
-            match l.playing {
-                None if target > 0.0 => {
-                    let i = self.rng.int(0, l.tracks.len() as i32) as usize;
-                    play_sound(&l.tracks[i], PlaySoundParams { looped: true, volume: l.vol * master });
-                    l.playing = Some(i);
-                }
-                Some(i) if l.vol <= 0.0 => {
-                    stop_sound(&l.tracks[i]);
-                    l.playing = None;
-                }
-                Some(i) => set_sound_volume(&l.tracks[i], l.vol * master),
-                None => {}
+            if l.vol <= 0.0 && !wanted {
+                out.stop(id);
+                l.cur = None;
+            } else {
+                // Squared, so the fade sounds even to the ear.
+                out.set_volume(id, l.vol * l.vol * master);
             }
         }
     }

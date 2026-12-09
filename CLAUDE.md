@@ -45,7 +45,7 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 - `tower: true` on a directive stages the DEP Tower (`Game::stage_tower`): guards on each floor, the `rival` (Hale) dormant on the roof until you get close.
 - First-time tips: `Game::tip(bit, text)`, bits in `game::tip`, saved in `Profile::tips`.
 - The Deep's rule-changers (`deep::RULES`) set `game::Rules`; one is always offered while any are left.
-- Music is never synthesised: OGG/WAV files in `assets/music/<ship|explore|chase|boss>/`, read from disk at start and crossfaded by intensity (`Audio::music`).
+- Music is never synthesised: CC0 OGG/WAV files in `assets/music/<ship|explore|chase|boss>/`, crossfaded by intensity (`Audio::music`). `app/music.rs` streams them on its own WASAPI thread: macroquad decodes a whole file on the main thread (a 0.4 s freeze), and rodio/cpal/tinyaudio won't link beside macroquad (`links = "alsa"`).
 
 ## Content rules (from the owner)
 - No child characters. No sexual content. No real brands or real people. No animal cruelty.
