@@ -131,6 +131,8 @@ pub struct World {
     last_push: Vec2,
     /// Cells broken this run (for the score).
     pub broken_total: u64,
+    /// Gravity scale (the moon is about a sixth).
+    pub grav_k: f32,
 }
 
 impl World {
@@ -162,6 +164,7 @@ impl World {
             checks: Vec::new(),
             last_push: Vec2::ZERO,
             broken_total: 0,
+            grav_k: 1.0,
         }
     }
 
@@ -632,7 +635,7 @@ impl World {
                         p.y += p.vy * dt;
                     }
                     PK::Ember | PK::Spark => {
-                        p.vy += if p.kind == PK::Ember { -10.0 } else { G_DEBRIS * 0.6 } * dt;
+                        p.vy += if p.kind == PK::Ember { -10.0 } else { G_DEBRIS * 0.6 * self.grav_k } * dt;
                         let nx = p.x + p.vx * dt;
                         let ny = p.y + p.vy * dt;
                         if self.body_blocked(nx as i32, ny as i32) {
@@ -648,7 +651,7 @@ impl World {
                         p.y = ny;
                     }
                     _ => {
-                        p.vy += G_DEBRIS * dt;
+                        p.vy += G_DEBRIS * self.grav_k * dt;
                         p.vx *= 0.995;
                         let sp = (p.vx * p.vx + p.vy * p.vy).sqrt() * dt;
                         let steps = sp.ceil().max(1.0) as i32;
@@ -1119,7 +1122,7 @@ impl World {
             let crashed = {
                 let p = &mut self.pieces[i];
                 p.age += dt;
-                p.vy = (p.vy + G_PIECE * dt).min(1400.0);
+                p.vy = (p.vy + G_PIECE * self.grav_k * dt).min(1400.0);
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
                 p.ang += p.av * dt;

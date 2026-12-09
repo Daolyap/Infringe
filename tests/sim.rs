@@ -383,3 +383,53 @@ fn volatile_kills_burst() {
     }
     assert!(g.people.list[b].hp < hp0 - 10.0 || !g.people.list[b].alive, "the bystander was untouched: {} -> {}", hp0, g.people.list[b].hp);
 }
+
+#[test]
+fn the_lance_overheats_and_powers_recharge() {
+    use infringe::sim::rival::RKind;
+    let mut g = Game::new(GameCfg { seed: 3, width: 3000, district: District::High, hour: 14.0, disguised: false, events: false, powers: vec![RKind::Lumen, RKind::Paragon], ..Default::default() });
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    // Hold the Lance for ten seconds: it must lock out, and spend less than half the time burning.
+    let mut burning = 0;
+    let mut locked = false;
+    for _ in 0..600 {
+        let aim = g.player.chest() + vec2(200.0, 0.0);
+        g.step(&Input { power_h: true, aim, ..Default::default() });
+        if g.lancing {
+            burning += 1;
+        }
+        locked |= g.overheat;
+    }
+    assert!(locked, "the lance never overheated");
+    assert!(burning < 330, "the lance burned for {} of 600 ticks", burning);
+    // The clap can't be spammed.
+    g.player.energy = 100.0;
+    g.step(&Input { select: Some(1), aim: g.player.chest(), ..Default::default() });
+    g.step(&Input { power_p: true, aim: g.player.chest(), ..Default::default() });
+    let after_one = g.player.energy;
+    g.player.energy = 100.0;
+    g.step(&Input { power_p: true, aim: g.player.chest(), ..Default::default() });
+    assert!(after_one < 100.0, "the clap cost nothing");
+    assert_eq!(g.player.energy, 100.0, "the clap fired again while recharging");
+    assert!(g.cooldown(RKind::Paragon) > 4.0);
+}
+
+#[test]
+fn power_upgrades_and_infamy() {
+    use infringe::sim::profile::Profile;
+    use infringe::sim::rival::RKind;
+    let mut p = Profile::default();
+    assert_eq!(p.infamy().0, 0);
+    p.earned = 1000;
+    assert_eq!(p.infamy().0, 4);
+    assert!(p.mods().hp > 1.0);
+    p.power_tiers.insert("lumen".into(), 2);
+    assert_eq!(p.power_tiers()[RKind::Lumen.slot().unwrap()], 2);
+    p.souls = 50;
+    p.reset();
+    assert_eq!(p.souls, 0);
+    assert_eq!(p.earned, 0);
+    assert!(p.power_tiers.is_empty());
+}

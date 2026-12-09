@@ -317,6 +317,10 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
             QteWhat::Rush => "READ THE RUSH",
             QteWhat::Laser => "THROUGH THE LIGHT",
             QteWhat::Absorb => "",
+            QteWhat::Pin => "STAND UP",
+            QteWhat::Smite => "JUMP CLEAR",
+            QteWhat::Surge => "JUMP THE WAVE",
+            QteWhat::Rain => "DASH OUT",
         };
         ui.center(what, cx, cy - r - 14.0 * s, 22.0, BONE, &ui.bold);
         ui.center(sub, cx, cy + r + 50.0 * s, 16.0, TEAL, &ui.semi);

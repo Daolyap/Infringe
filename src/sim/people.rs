@@ -478,7 +478,7 @@ impl People {
             if p.held {
                 return;
             }
-            p.body.step(w, G_BODY, dt, None, &mut imps);
+            p.body.step(w, G_BODY * w.grav_k, dt, None, &mut imps);
             p.down_t += dt;
         }
         // Hard landings and wall slams.

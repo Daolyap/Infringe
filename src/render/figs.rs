@@ -421,7 +421,11 @@ pub fn rival(c: &mut Canvas, r: &Rival, t: f32) {
         rotate_about(&mut j, chest, v.x.atan2(-v.y) * 0.6);
     }
     let flash = r.hit_flash > 0.0;
-    let th = if r.kind == RKind::Bulwark { 1.35 } else { 1.0 };
+    let th = match r.kind {
+        RKind::Bulwark => 1.35,
+        RKind::Regal => 1.2,
+        _ => 1.0,
+    };
     let st = FigStyle {
         limb: if flash { 0xffffff } else { suit },
         far: if flash { 0xe0e0e0 } else { mul(suit, 0.65) },
@@ -431,8 +435,13 @@ pub fn rival(c: &mut Canvas, r: &Rival, t: f32) {
         thick: th,
     };
     // Cape behind.
-    if matches!(r.kind, RKind::Paragon | RKind::Prime) {
-        let cape = if r.kind == RKind::Paragon { 0xb02020 } else { 0x0c0c10 };
+    if matches!(r.kind, RKind::Paragon | RKind::Prime | RKind::Regal | RKind::Pontifex) {
+        let cape = match r.kind {
+            RKind::Paragon => 0xb02020,
+            RKind::Regal => 0x8a1020,
+            RKind::Pontifex => 0xd8c890,
+            _ => 0x0c0c10,
+        };
         let flow = vec2(-r.m.vel.x * 0.02 - f * 4.0, 12.0 + (t * 5.0).sin() * 2.0);
         c.capsule(j[NECK], j[NECK] + flow, 3.0 * scale, 4.5 * scale, cape, None);
         c.capsule(j[NECK] + flow * 0.5, j[NECK] + flow * 1.25 + vec2(-f * 3.0, 0.0), 4.0 * scale, 3.0 * scale, mul(cape, 0.8), None);
@@ -460,6 +469,45 @@ pub fn rival(c: &mut Canvas, r: &Rival, t: f32) {
         RKind::Blitz => c.capsule(h + vec2(-f * 2.0, -1.4 * scale), h + vec2(f * 2.0, -1.0 * scale), 3.4 * scale, 1.2 * scale, accent, None),
         RKind::Lumen => c.capsule(h + vec2(-f * 2.0, -1.0 * scale), h + vec2(-f * 3.2, 4.0 * scale), 2.4 * scale, 1.6 * scale, 0xf0e8d0, None),
         RKind::Prime => c.capsule(h + vec2(-f * 1.0, -1.6 * scale), h + vec2(f * 1.2, -2.0 * scale), 2.8 * scale, 2.0 * scale, 0x101010, None),
+        RKind::Gravitas => {
+            // Slicked hair, a ring of dust orbiting.
+            c.capsule(h + vec2(-f * 1.5, -1.6 * scale), h + vec2(f * 1.0, -2.2 * scale), 2.4 * scale, 1.2 * scale, 0x101018, None);
+            let s0 = c.to_screen(j[CHEST]);
+            for k in 0..8 {
+                let a = k as f32 / 8.0 * 6.28 + t * 1.5;
+                c.put((s0.x + a.cos() * 16.0) as i32, (s0.y + a.sin() * 6.0) as i32, 0xa070ff);
+            }
+        }
+        RKind::Static => {
+            // Big preacher's hair, crackling.
+            c.capsule(h + vec2(-f * 1.8, -1.8 * scale), h + vec2(f * 1.5, -3.0 * scale), 3.2 * scale, 2.0 * scale, 0xe8e0c0, None);
+            if (t * 9.0).sin() > 0.3 {
+                let s0 = c.to_screen(h);
+                c.glow(s0.x as i32 + 3, s0.y as i32 - 6, 0x80b0ff, 0.9);
+                c.glow(s0.x as i32 - 4, s0.y as i32 - 4, 0x80b0ff, 0.7);
+            }
+        }
+        RKind::Riptide => {
+            // Wet sandy hair, a whistle.
+            c.capsule(h + vec2(-f * 1.6, -1.6 * scale), h + vec2(f * 1.2, -2.0 * scale), 2.6 * scale, 1.4 * scale, 0xc8a860, None);
+            c.disc(j[NECK] + vec2(f * 1.5, 2.0), 0.9, 0xf0f0f0);
+        }
+        RKind::Regal => {
+            // A crown.
+            c.capsule(h + vec2(-f * 2.0, -2.6 * scale), h + vec2(f * 2.0, -2.6 * scale), 1.2 * scale, 1.2 * scale, 0xe0c050, None);
+            for k in [-1.6f32, 0.0, 1.6] {
+                c.disc(h + vec2(k * scale, -4.2 * scale), 0.8 * scale, 0xf0d060);
+            }
+        }
+        RKind::Pontifex => {
+            // Mitre and halo.
+            c.capsule(h + vec2(0.0, -1.0 * scale), h + vec2(0.0, -6.0 * scale), 2.2 * scale, 1.0 * scale, 0xf4f0e4, None);
+            let s0 = c.to_screen(h - vec2(0.0, 9.0 * scale));
+            for k in 0..16 {
+                let a = k as f32 / 16.0 * 6.28;
+                c.glow((s0.x + a.cos() * 6.0) as i32, (s0.y + a.sin() * 2.0) as i32, 0xffc040, 0.8);
+            }
+        }
         RKind::Hale => {
             // The prototype: a white helm, a black visor, no slit.
             c.disc(h, hs * 1.25, if flash { 0xffffff } else { 0xdcdce2 });
@@ -475,12 +523,14 @@ pub fn rival(c: &mut Canvas, r: &Rival, t: f32) {
     c.sil_on = 0;
     let e = c.to_screen(h + vec2(f * 1.8 * scale, -0.4));
     let eye = match r.kind {
-        RKind::Lumen | RKind::Prime => 0x80f0ff,
+        RKind::Lumen | RKind::Prime | RKind::Static => 0x80f0ff,
+        RKind::Gravitas => 0xc090ff,
+        RKind::Pontifex => 0xffc040,
         RKind::Warden => 0xff8030,
         RKind::Hale => 0xff2030,
         _ => 0x101010,
     };
-    if matches!(r.kind, RKind::Lumen | RKind::Prime | RKind::Warden | RKind::Hale) {
+    if matches!(r.kind, RKind::Lumen | RKind::Prime | RKind::Warden | RKind::Hale | RKind::Static | RKind::Gravitas | RKind::Pontifex) {
         c.glow(e.x as i32, e.y as i32, eye, 1.0);
     } else {
         c.put(e.x as i32, e.y as i32, eye);
@@ -527,6 +577,32 @@ fn vehicle_px(v: &Vehicle, lx: f32, ly: f32, t: f32) -> Option<(u32, bool)> {
     let burnt = v.exploded;
     let body = if burnt { mul(v.color, 0.8) } else { v.color };
     let wheel_r = if matches!(v.kind, VKind::Truck | VKind::Decon | VKind::Armed) { 5.0 } else { 4.2 };
+    if v.kind == VKind::Jet {
+        // Fuselage, nose cone, swept wing, tail fin.
+        let cy = ly - h * 0.5;
+        let nose = hw - 10.0;
+        let half = if fx > nose { 3.0 * (1.0 - (fx - nose) / 10.0) } else { 3.2 };
+        if fx > -hw && fx < hw && cy.abs() <= half {
+            if fx > nose - 12.0 && fx < nose - 2.0 && cy > 0.5 {
+                return Some((0x203040, false));
+            }
+            return Some((if cy < -1.5 { mul(body, 0.8) } else { body }, false));
+        }
+        // Wing (seen edge-on as a swept blade below the middle).
+        let wx = fx + 6.0;
+        if wx > -16.0 && wx < 6.0 && cy < -1.0 && cy > -2.6 + (wx + 16.0) * -0.04 {
+            return Some((mul(body, 0.7), false));
+        }
+        // Fin.
+        if fx < -hw + 12.0 && fx > -hw && cy > 0.0 && cy < 3.0 + (fx + hw) * 0.6 && cy < h * 0.5 {
+            return Some((mul(body, 0.9), false));
+        }
+        // Exhaust.
+        if fx <= -hw && fx > -hw - 4.0 && cy.abs() < 2.0 && !burnt {
+            return Some((if (t * 30.0).sin() > 0.0 { 0xffb040 } else { 0xff6020 }, true));
+        }
+        return None;
+    }
     if v.kind == VKind::Heli {
         // Pod, tail, skids.
         let cx = fx - 8.0;

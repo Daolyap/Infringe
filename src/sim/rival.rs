@@ -20,10 +20,42 @@ pub enum RKind {
     Warden,
     /// Director Ines Hale of DECON, in the prototype suit. The last fight before the Prime.
     Hale,
+    /// Gravity: pins you to the street, floats cars.
+    Gravitas,
+    /// Saint Static: an electric TV evangelist.
+    Static,
+    /// Riptide: the coast's hydrokinetic lifeguard.
+    Riptide,
+    /// Sir Regal: invulnerable by inheritance.
+    Regal,
+    /// Pontifex: haloed, flying, holy fire.
+    Pontifex,
 }
 
 impl RKind {
-    pub const ALL: [RKind; 5] = [RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen, RKind::Prime];
+    pub const ALL: [RKind; 10] = [RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen, RKind::Gravitas, RKind::Static, RKind::Riptide, RKind::Regal, RKind::Pontifex, RKind::Prime];
+    /// The supes whose power you can take, in the order the powers are numbered.
+    pub const POWERS: [RKind; 9] = [RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen, RKind::Gravitas, RKind::Static, RKind::Riptide, RKind::Regal, RKind::Pontifex];
+    /// Index into `POWERS` (for upgrade tiers), if this supe gives a power.
+    pub fn slot(self) -> Option<usize> {
+        Self::POWERS.iter().position(|k| *k == self)
+    }
+    pub fn id(self) -> &'static str {
+        match self {
+            RKind::Paragon => "paragon",
+            RKind::Bulwark => "bulwark",
+            RKind::Blitz => "blitz",
+            RKind::Lumen => "lumen",
+            RKind::Prime => "prime",
+            RKind::Warden => "warden",
+            RKind::Hale => "hale",
+            RKind::Gravitas => "gravitas",
+            RKind::Static => "static",
+            RKind::Riptide => "riptide",
+            RKind::Regal => "regal",
+            RKind::Pontifex => "pontifex",
+        }
+    }
     pub fn name(self) -> &'static str {
         match self {
             RKind::Paragon => "THE PARAGON",
@@ -33,6 +65,11 @@ impl RKind {
             RKind::Prime => "THE PRIME",
             RKind::Warden => "DECON WARDEN",
             RKind::Hale => "DIRECTOR HALE",
+            RKind::Gravitas => "GRAVITAS",
+            RKind::Static => "SAINT STATIC",
+            RKind::Riptide => "RIPTIDE",
+            RKind::Regal => "SIR REGAL",
+            RKind::Pontifex => "PONTIFEX",
         }
     }
     pub fn tagline(self) -> &'static str {
@@ -44,6 +81,11 @@ impl RKind {
             RKind::Prime => "The strongest of them. Never seen. Until now.",
             RKind::Warden => "Power armour built to bring you in.",
             RKind::Hale => "DECON's prototype suit, and the woman who built it.",
+            RKind::Gravitas => "Physicist, DEP poster boy. Pins you flat. Mash to stand.",
+            RKind::Static => "Televangelist. Jump clear when the sky lights up.",
+            RKind::Riptide => "Lifeguard of the Front. Jump the wave.",
+            RKind::Regal => "Invulnerable by birth. Slam him into walls; throw things.",
+            RKind::Pontifex => "Holy fire from above. Dash out from under it.",
         }
     }
     pub fn max_hp(self) -> f32 {
@@ -55,6 +97,11 @@ impl RKind {
             RKind::Prime => 2600.0,
             RKind::Warden => 520.0,
             RKind::Hale => 1100.0,
+            RKind::Gravitas => 900.0,
+            RKind::Static => 800.0,
+            RKind::Riptide => 950.0,
+            RKind::Regal => 1200.0,
+            RKind::Pontifex => 850.0,
         }
     }
     /// (suit, accent, skin)
@@ -67,6 +114,11 @@ impl RKind {
             RKind::Prime => (0x18181c, 0xe0e0e8, 0xd0b8a8),
             RKind::Warden => (0x3a4048, 0xd06020, 0x22262a),
             RKind::Hale => (0xdcdce2, 0x101418, 0xd8c0b0),
+            RKind::Gravitas => (0x2a1e4a, 0xa070ff, 0xd8b8a0),
+            RKind::Static => (0xe8e0c8, 0x60a0ff, 0xe8c8b0),
+            RKind::Riptide => (0xd03030, 0xf0f0f0, 0xb08060),
+            RKind::Regal => (0x5a1a3a, 0xe0c050, 0xf0d0c0),
+            RKind::Pontifex => (0xf4f0e4, 0xffb030, 0xd0a888),
         }
     }
     pub fn max_poise(self) -> f32 {
@@ -78,10 +130,15 @@ impl RKind {
             RKind::Prime => 160.0,
             RKind::Warden => 110.0,
             RKind::Hale => 170.0,
+            RKind::Gravitas => 60.0,
+            RKind::Static => 50.0,
+            RKind::Riptide => 80.0,
+            RKind::Regal => 150.0,
+            RKind::Pontifex => 55.0,
         }
     }
     pub fn flies(self) -> bool {
-        matches!(self, RKind::Paragon | RKind::Lumen | RKind::Prime)
+        matches!(self, RKind::Paragon | RKind::Lumen | RKind::Prime | RKind::Gravitas | RKind::Pontifex)
     }
     pub fn power(self) -> &'static str {
         match self {
@@ -90,6 +147,11 @@ impl RKind {
             RKind::Blitz => "TIME BEND",
             RKind::Lumen => "LANCE",
             RKind::Prime => "ALL OF IT",
+            RKind::Gravitas => "GRAVITY WELL",
+            RKind::Static => "CHAIN LIGHTNING",
+            RKind::Riptide => "UNDERTOW",
+            RKind::Regal => "DIVINE RIGHT",
+            RKind::Pontifex => "HOLY FIRE",
             RKind::Warden | RKind::Hale => "BIOMASS",
         }
     }
@@ -102,6 +164,11 @@ impl RKind {
             "prime" => Some(RKind::Prime),
             "warden" => Some(RKind::Warden),
             "hale" => Some(RKind::Hale),
+            "gravitas" => Some(RKind::Gravitas),
+            "static" => Some(RKind::Static),
+            "riptide" => Some(RKind::Riptide),
+            "regal" => Some(RKind::Regal),
+            "pontifex" => Some(RKind::Pontifex),
             _ => None,
         }
     }
@@ -119,6 +186,16 @@ pub enum Move {
     Laser,
     /// The answer to mashing: a flash of warning, then a burst that throws you off.
     Counter,
+    /// Gravitas: pins you to the ground (mash to stand).
+    Pin,
+    /// Saint Static: the sky lights up, then the bolt (jump clear).
+    Smite,
+    /// Riptide: a wave rolls down the street (jump it).
+    Surge,
+    /// Sir Regal: calls the guard.
+    Decree,
+    /// Pontifex: fire rains down where you stand (dash clear).
+    Rain,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -168,6 +245,10 @@ pub enum QteWhat {
     Rush,
     Laser,
     Absorb,
+    Pin,
+    Smite,
+    Surge,
+    Rain,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -190,6 +271,12 @@ pub enum ROut {
     Laser { from: Vec2, a0: f32, a1: f32, dur: f32 },
     Shock { at: Vec2, r: f32 },
     Say(&'static str),
+    /// Sir Regal's guard: armed men drop in beside him.
+    Summon { at: Vec2, n: u32 },
+    /// Water floods from here, rolling toward `dir`.
+    Flood { at: Vec2, dir: f32 },
+    /// Holy fire falls on a spot.
+    Fire { at: Vec2 },
 }
 
 pub struct Rival {
@@ -275,7 +362,8 @@ impl Rival {
         match self.kind {
             RKind::Blitz | RKind::Lumen => 3.0,
             RKind::Paragon | RKind::Prime => 4.0,
-            RKind::Bulwark | RKind::Warden | RKind::Hale => 5.0,
+            RKind::Bulwark | RKind::Warden | RKind::Hale | RKind::Regal => 5.0,
+            RKind::Gravitas | RKind::Static | RKind::Riptide | RKind::Pontifex => 4.0,
         }
     }
 
@@ -304,6 +392,8 @@ impl Rival {
             RKind::Blitz if matches!(self.state, RState::Act { mv: Move::Rush, .. }) => 0.0,
             RKind::Prime if self.stagger <= 0.0 => 0.6,
             RKind::Hale if self.stagger <= 0.0 => 0.7,
+            // Invulnerable by inheritance: only a stagger (a wall, a car, a broken guard) opens him.
+            RKind::Regal if self.stagger <= 0.0 => 0.12,
             _ if self.stagger > 0.0 => 1.5,
             _ => 1.0,
         }
@@ -338,7 +428,7 @@ impl Rival {
             if self.poise <= 0.0 {
                 // Broken guard: stagger, open to punishment.
                 self.poise = self.max_poise;
-                self.stagger = if self.kind == RKind::Bulwark { 2.2 } else { 1.4 };
+                self.stagger = if matches!(self.kind, RKind::Bulwark | RKind::Regal) { 2.2 } else { 1.4 };
                 self.pressure = 0.0;
                 self.state = RState::Knocked { t: 0.35 + imp.length() / 5000.0 };
                 self.m.vel = imp * 0.6;
@@ -360,7 +450,7 @@ impl Rival {
             self.m.vel = vec2(imp.x * 0.2, 0.0);
             return true;
         }
-        if matches!(self.kind, RKind::Prime | RKind::Hale) && !self.phase2 && self.hp < self.max_hp * 0.5 {
+        if matches!(self.kind, RKind::Prime | RKind::Hale | RKind::Regal) && !self.phase2 && self.hp < self.max_hp * 0.5 {
             self.phase2 = true;
         }
         false
@@ -431,9 +521,58 @@ impl Rival {
                     Move::Charge
                 }
             }
+            RKind::Gravitas => {
+                if special {
+                    Move::Pin
+                } else if dist < 46.0 {
+                    Move::Combo
+                } else if rng.chance(0.6) {
+                    Move::Bolt
+                } else {
+                    Move::Charge
+                }
+            }
+            RKind::Static => {
+                if special {
+                    Move::Smite
+                } else if dist < 46.0 {
+                    Move::Combo
+                } else {
+                    Move::Bolt
+                }
+            }
+            RKind::Riptide => {
+                if special {
+                    if dist < 60.0 { Move::Grab } else { Move::Surge }
+                } else if dist < 50.0 {
+                    if rng.chance(0.5) { Move::Haymaker } else { Move::Combo }
+                } else {
+                    Move::Charge
+                }
+            }
+            RKind::Regal => {
+                if special {
+                    if rng.chance(0.5) { Move::Decree } else { Move::Pound }
+                } else if dist < 50.0 {
+                    if rng.chance(0.6) { Move::Haymaker } else { Move::Combo }
+                } else {
+                    Move::Charge
+                }
+            }
+            RKind::Pontifex => {
+                if special {
+                    Move::Rain
+                } else if dist < 46.0 {
+                    Move::Combo
+                } else if rng.chance(0.7) {
+                    Move::Bolt
+                } else {
+                    Move::Charge
+                }
+            }
             RKind::Prime => {
                 if special {
-                    *rng.pick(&[Move::Grab, Move::Laser, Move::Rush, Move::Pound])
+                    *rng.pick(&[Move::Grab, Move::Laser, Move::Rush, Move::Pound, Move::Pin, Move::Smite])
                 } else if dist < 50.0 {
                     if rng.chance(0.5) { Move::Haymaker } else { Move::Combo }
                 } else if rng.chance(0.5) {
@@ -478,6 +617,11 @@ impl Rival {
                 RKind::Prime => "\"Child.\"",
                 RKind::Warden => "\"Repel.\"",
                 RKind::Hale => "\"No. You don't get to do that.\"",
+                RKind::Gravitas => "\"Sit. Down.\"",
+                RKind::Static => "\"Can I get an amen?\"",
+                RKind::Riptide => "\"Back of the flags, mate.\"",
+                RKind::Regal => "\"How dare you.\"",
+                RKind::Pontifex => "\"Kneel.\"",
             }));
         }
         let d = target - me;
@@ -491,6 +635,8 @@ impl Rival {
             RKind::Warden | RKind::Hale => 190.0,
             RKind::Blitz => 320.0,
             RKind::Lumen => 240.0,
+            RKind::Regal => 170.0,
+            RKind::Static | RKind::Pontifex => 230.0,
             _ => 280.0,
         } * if self.phase2 { 1.25 } else { 1.0 };
         let mut ram = None;
@@ -517,6 +663,11 @@ impl Rival {
                         RKind::Prime => "\"So you're what they've been whispering about.\"",
                         RKind::Warden => "\"Specimen sighted. Engaging.\"",
                         RKind::Hale => "\"I've kept your friend's hand on my desk for six years. Come and take it.\"",
+                        RKind::Gravitas => "\"Everything falls, eventually. Let me show you.\"",
+                        RKind::Static => "\"Brothers and sisters, the Lord sent me a demon. Watch me send it back.\"",
+                        RKind::Riptide => "\"Nobody drowns on my beach. Nobody but you.\"",
+                        RKind::Regal => "\"One does not run. One is run FROM.\"",
+                        RKind::Pontifex => "\"Repent. Or don't. You burn the same.\"",
                     }));
                 } else {
                     self.state = RState::Arrive { t };
@@ -526,7 +677,8 @@ impl Rival {
                 let t = t - dt;
                 // Close in (or keep range, for Lumen).
                 let want_dist = match self.kind {
-                    RKind::Lumen => 200.0,
+                    RKind::Lumen | RKind::Static | RKind::Pontifex => 200.0,
+                    RKind::Gravitas => 150.0,
                     _ => 30.0,
                 };
                 let dir = if dist > want_dist + 20.0 {
@@ -564,6 +716,11 @@ impl Rival {
                         Move::Bolt => 0.35,
                         Move::Laser => 0.7,
                         Move::Counter => 0.22,
+                        Move::Pin => 0.65,
+                        Move::Smite => 0.8,
+                        Move::Surge => 0.6,
+                        Move::Decree => 0.5,
+                        Move::Rain => 0.7,
                     };
                     let in_range = match mv {
                         Move::Combo | Move::Haymaker => dist < 52.0,
@@ -571,7 +728,7 @@ impl Rival {
                         _ => true,
                     };
                     if in_range {
-                        if matches!(mv, Move::Grab | Move::Rush | Move::Laser | Move::Pound) {
+                        if matches!(mv, Move::Grab | Move::Rush | Move::Laser | Move::Pound | Move::Pin | Move::Smite | Move::Surge | Move::Decree | Move::Rain) {
                             self.special_t = rng.range(6.0, 9.0) * if self.phase2 { 0.7 } else { 1.0 };
                         }
                         self.state = RState::Windup { t: wind, mv };
@@ -609,6 +766,26 @@ impl Rival {
                             let sweep = if rng.chance(0.5) { 0.9 } else { -0.9 };
                             out.push(ROut::Laser { from: self.head(), a0: a - sweep, a1: a + sweep, dur: 1.1 });
                             out.push(ROut::Qte(Qte { kind: QteKind::Press { key: QKey::Dash }, what: QteWhat::Laser, t: 0.9, total: 0.9, rival: self.idx, result: None, shown: 0.0 }));
+                        }
+                        Move::Pin => {
+                            out.push(ROut::Qte(Qte { kind: QteKind::Mash { need: 12, got: 0 }, what: QteWhat::Pin, t: 2.3, total: 2.3, rival: self.idx, result: None, shown: 0.0 }));
+                        }
+                        Move::Smite => {
+                            out.push(ROut::Qte(Qte { kind: QteKind::Press { key: QKey::Jump }, what: QteWhat::Smite, t: 0.8, total: 0.8, rival: self.idx, result: None, shown: 0.0 }));
+                        }
+                        Move::Surge => {
+                            let dir = d.x.signum();
+                            out.push(ROut::Flood { at: self.m.pos + vec2(dir * 20.0, -4.0), dir });
+                            out.push(ROut::Qte(Qte { kind: QteKind::Press { key: QKey::Jump }, what: QteWhat::Surge, t: 0.85, total: 0.85, rival: self.idx, result: None, shown: 0.0 }));
+                        }
+                        Move::Decree => {
+                            out.push(ROut::Summon { at: self.m.pos, n: if self.phase2 { 3 } else { 2 } });
+                        }
+                        Move::Rain => {
+                            for k in -2..=2 {
+                                out.push(ROut::Fire { at: vec2(target.x + k as f32 * 22.0, target.y) });
+                            }
+                            out.push(ROut::Qte(Qte { kind: QteKind::Press { key: QKey::Dash }, what: QteWhat::Rain, t: 0.85, total: 0.85, rival: self.idx, result: None, shown: 0.0 }));
                         }
                         _ => {}
                     }
@@ -720,6 +897,13 @@ impl Rival {
                         self.m.vel *= 0.8;
                         done = t > 1.2;
                     }
+                    Move::Pin | Move::Smite | Move::Surge | Move::Rain => {
+                        self.m.vel *= 0.8;
+                        done = t > 0.9;
+                    }
+                    Move::Decree => {
+                        done = t > 0.4;
+                    }
                     Move::Counter => {
                         if n == 0 {
                             n = 1;
@@ -781,7 +965,7 @@ impl Rival {
             }
         }
         if gravity {
-            self.m.vel.y = (self.m.vel.y + 1400.0 * dt).min(1100.0);
+            self.m.vel.y = (self.m.vel.y + 1400.0 * w.grav_k * dt).min(1100.0);
         }
         let out_m = self.m.step(w, dt, ram);
         if out_m.rammed > 0 {
@@ -796,7 +980,7 @@ impl Rival {
                     w.crack(at, vec2(-dir, 0.0), sp * 0.4);
                     cues.push(Cue::Slam(at));
                     self.hp -= sp * 0.05 * self.soak().max(0.5);
-                    if self.kind == RKind::Bulwark {
+                    if matches!(self.kind, RKind::Bulwark | RKind::Regal) {
                         self.stagger = 2.0;
                     }
                     if self.hp <= 0.0 {

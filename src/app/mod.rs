@@ -131,7 +131,7 @@ impl App {
     }
 
     fn powers(&self) -> Vec<RKind> {
-        [RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen].into_iter().filter(|k| self.profile.has(*k)).collect()
+        RKind::POWERS.into_iter().filter(|k| self.profile.has(*k)).collect()
     }
 
     fn descend(&mut self, dir: Option<Directive>, district: District, hour: f32) {
@@ -149,6 +149,7 @@ impl App {
             difficulty: self.profile.settings.difficulty,
             hunters: dir.as_ref().map(|d| d.hunter_level()).unwrap_or((self.profile.absorbed.len() as u8).min(3)),
             tips: self.profile.tips,
+            power_tiers: self.profile.power_tiers(),
             rules: self.run.as_ref().map(|r| crate::sim::deep::run_mods(Default::default(), &r.taken).rules).unwrap_or_default(),
         };
         let deep = self.run.as_ref().map(|r| (crate::sim::deep::run_mods(cfg.mods, &r.taken), crate::sim::deep::escalation(r.depth), r.biomass, r.hp));
@@ -235,6 +236,7 @@ impl App {
             }
         }
         self.profile.souls += souls;
+        self.profile.earned += souls as u64;
         self.profile.totals.kills += (st.civ_kills + st.force_kills) as u64;
         self.profile.totals.harvested += st.harvested as u64;
         self.profile.totals.toppled += st.toppled as u64;
@@ -394,7 +396,7 @@ fn gather(latch: &mut Latch) {
     latch.power |= is_key_pressed(KeyCode::F);
     latch.use_ |= is_key_pressed(KeyCode::E);
     latch.disguise |= is_key_pressed(KeyCode::H);
-    for (k, i) in [(KeyCode::Key1, 0), (KeyCode::Key2, 1), (KeyCode::Key3, 2), (KeyCode::Key4, 3)] {
+    for (k, i) in [(KeyCode::Key1, 0), (KeyCode::Key2, 1), (KeyCode::Key3, 2), (KeyCode::Key4, 3), (KeyCode::Key5, 4), (KeyCode::Key6, 5), (KeyCode::Key7, 6), (KeyCode::Key8, 7), (KeyCode::Key9, 8)] {
         if is_key_pressed(k) {
             latch.select = Some(i);
         }

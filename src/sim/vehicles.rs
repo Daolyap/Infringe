@@ -15,6 +15,14 @@ pub enum VKind {
     Truck,
     Decon,
     Heli,
+    /// A fighter: strafing runs and bombs at five stars.
+    Jet,
+}
+
+impl VKind {
+    pub fn flies(self) -> bool {
+        matches!(self, VKind::Heli | VKind::Jet)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -59,6 +67,10 @@ pub enum VEvent {
     Crash { at: Vec2, speed: f32, by_player: bool },
     Unload { at: Vec2, kind: VKind },
     HeliShot { from: Vec2, dir: Vec2 },
+    /// A jet's cannon (heavier than the gunner's rifle).
+    Cannon { from: Vec2, dir: Vec2 },
+    /// A bomb let go from a jet.
+    Bomb { from: Vec2, vel: Vec2 },
 }
 
 const CAR_COLS: [u32; 8] = [0xb02a2a, 0x2a4a8a, 0xd0d0d0, 0x2a2a2a, 0x3a6a3a, 0xc8a030, 0x6a6a74, 0x8a3a6a];
@@ -73,6 +85,7 @@ impl Vehicle {
             VKind::Truck => (78.0, 32.0, 320.0, 0x4a5236, 180.0),
             VKind::Decon => (64.0, 28.0, 420.0, 0x1a1a1e, 150.0),
             VKind::Heli => (64.0, 20.0, 260.0, 0x1e2630, 160.0),
+            VKind::Jet => (58.0, 12.0, 150.0, 0x5a6470, 620.0),
         };
         Vehicle {
             kind,
@@ -191,6 +204,37 @@ impl Vehicles {
             }
             match v.state {
                 VState::Held => {}
+                VState::Drive | VState::Stop if v.kind == VKind::Jet => {
+                    // A strafing run: low over you, guns, a bomb, then out and round again.
+                    let alt = (ground - 250.0).min(player.y - 150.0).max(50.0);
+                    let ahead = (player.x - v.pos.x) * v.facing;
+                    v.vel.x += (v.facing * v.cruise - v.vel.x) * (dt * 2.0).min(1.0);
+                    v.vel.y = (alt - v.pos.y) * 1.5;
+                    v.pos += v.vel * dt;
+                    v.ang = (v.vel.y / 1200.0).clamp(-0.2, 0.2) * v.facing;
+                    if ahead > 30.0 && ahead < 380.0 && v.cool <= 0.0 && (v.t % 6.0) > 1.0 {
+                        let from = v.center() + vec2(v.facing * 26.0, 4.0);
+                        let dir = (player - from).normalize_or_zero().rotate(Vec2::from_angle(rng.sym() * 0.06));
+                        if w.line_of_sight(from, player) {
+                            out.push(VEvent::Cannon { from, dir });
+                        }
+                        v.cool = 0.07;
+                    }
+                    if ahead.abs() < 30.0 && v.goal.is_nan() {
+                        // Bombs away, once a pass.
+                        v.goal = 1.0;
+                        out.push(VEvent::Bomb { from: v.center() + vec2(0.0, 8.0), vel: v.vel * 0.6 });
+                    }
+                    if ahead < -900.0 {
+                        v.facing = -v.facing;
+                        v.goal = f32::NAN;
+                        v.vel.x *= -0.4;
+                    }
+                    if v.pos.x < -300.0 || v.pos.x > w.w as f32 + 300.0 {
+                        v.facing = -v.facing;
+                        v.goal = f32::NAN;
+                    }
+                }
                 VState::Drive | VState::Stop if v.kind != VKind::Heli => {
                     // Road plane: no grid collision, just the ground line.
                     let mut want = v.cruise * v.facing;
@@ -255,7 +299,7 @@ impl Vehicles {
                     if v.state == VState::Wreck && v.vel.length() < 1.0 && v.kind != VKind::Heli {
                         continue;
                     }
-                    v.vel.y += 1100.0 * dt;
+                    v.vel.y += 1100.0 * w.grav_k * dt;
                     let before = v.vel;
                     v.pos += v.vel * dt;
                     v.ang += v.av * dt;

@@ -522,7 +522,7 @@ impl Frame {
             }
             figs::vehicle(&mut self.c, v, t);
             let s = self.c.to_screen(v.center());
-            if !v.exploded && l.night > 0.1 && v.kind != VKind::Heli {
+            if !v.exploded && l.night > 0.1 && !v.kind.flies() {
                 self.add_light(s.x + v.facing * (v.w * 0.5 + 20.0), s.y, 0xfff0c0, 200.0 * l.night, 46.0);
             }
             if v.siren {
@@ -654,6 +654,9 @@ impl Frame {
                     let s = self.c.to_screen(a);
                     self.c.glow(s.x as i32, s.y as i32, 0xffa040, 1.0);
                     self.add_light(s.x, s.y, 0xff9040, 200.0, 30.0);
+                }
+                ProjK::Bomb => {
+                    self.c.capsule(a - pr.vel.normalize_or_zero() * 4.0, pr.pos, 2.0, 2.0, 0x30342a, None);
                 }
                 ProjK::Bolt => {
                     self.c.glow_line(a, pr.pos, 0x80f0ff, 1.5);

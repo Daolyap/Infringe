@@ -38,6 +38,7 @@ pub fn make(name: &str) -> Game {
         difficulty: 1,
         hunters: env_f("HUNTERS", 0.0) as u8,
         tips: !0,
+        power_tiers: [0; 9],
         rules: Default::default(),
     };
     let mut g = Game::new(cfg);

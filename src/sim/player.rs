@@ -112,11 +112,19 @@ pub struct Mods {
     pub armour: f32,
     pub energy_regen: f32,
     pub parasite: bool,
+    /// Hunger burn multiplier.
+    pub hunger: f32,
+    /// Throw strength.
+    pub throw: f32,
+    /// Bullet damage taken.
+    pub bullet: f32,
+    /// Dash recharge speed.
+    pub reflex: f32,
 }
 
 impl Default for Mods {
     fn default() -> Self {
-        Mods { hp: 1.0, power: 1.0, speed: 1.0, regen: 1.0, charge: 1.0, harvest: 1.0, armour: 1.0, energy_regen: 1.0, parasite: false }
+        Mods { hp: 1.0, power: 1.0, speed: 1.0, regen: 1.0, charge: 1.0, harvest: 1.0, armour: 1.0, energy_regen: 1.0, parasite: false, hunger: 1.0, throw: 1.0, bullet: 1.0, reflex: 1.0 }
     }
 }
 
@@ -135,6 +143,8 @@ pub struct Player {
     pub hp: f32,
     pub max_hp: f32,
     pub energy: f32,
+    /// Force doesn't come back until this runs out (set by using a power).
+    pub energy_delay: f32,
     /// Hunger: the borrowed body runs on biomass. Harvest to feed it.
     pub biomass: f32,
     /// How fast biomass burns (difficulty).
@@ -186,6 +196,7 @@ impl Player {
             hp: max_hp,
             max_hp,
             energy: 100.0,
+            energy_delay: 0.0,
             biomass: 70.0,
             hunger_k: 1.0,
             dmg_taken: 1.0,
@@ -308,7 +319,7 @@ impl Player {
         // Hunger: the body burns biomass, faster when it shows what it is.
         if self.alive() {
             let burn = if self.disguised { 0.12 } else { 0.4 } + if self.flying { 0.35 } else { 0.0 } + if self.sprint { 0.15 } else { 0.0 };
-            self.biomass = (self.biomass - burn * self.hunger_k * dt).max(0.0);
+            self.biomass = (self.biomass - burn * self.hunger_k * self.mods.hunger * dt).max(0.0);
             if self.biomass <= 0.0 {
                 self.hp -= 3.0 * dt;
                 if self.hp <= 0.0 {
@@ -322,7 +333,10 @@ impl Player {
         if self.since_hurt > 3.5 && self.alive() {
             self.hp = (self.hp + dt * 10.0 * self.mods.regen * fed).min(self.max_hp);
         }
-        self.energy = (self.energy + dt * 9.0 * self.mods.energy_regen * fed.max(0.4)).min(100.0);
+        self.energy_delay = (self.energy_delay - dt).max(0.0);
+        if self.energy_delay <= 0.0 {
+            self.energy = (self.energy + dt * 8.0 * self.mods.energy_regen * fed.max(0.4)).min(100.0);
+        }
         // A net holds you until you tear out of it.
         if self.net > 0.0 {
             self.net -= dt * 0.25;
@@ -362,14 +376,14 @@ impl Player {
             PState::Dead { t } => {
                 self.state = PState::Dead { t: t + dt };
                 self.m.vel.x *= 0.9;
-                self.m.vel.y = (self.m.vel.y + GRAV * dt).min(FALL_MAX);
+                self.m.vel.y = (self.m.vel.y + GRAV * w.grav_k * dt).min(FALL_MAX);
                 self.m.step(w, dt, None);
                 return;
             }
             PState::Knocked { t } => {
                 control = 0.0;
                 let t = t - dt;
-                self.m.vel.y = (self.m.vel.y + GRAV * 0.7 * dt).min(FALL_MAX);
+                self.m.vel.y = (self.m.vel.y + GRAV * 0.7 * w.grav_k * dt).min(FALL_MAX);
                 self.m.vel.x *= 1.0 - dt * 0.8;
                 if self.speed() > 300.0 {
                     ram = Some(Ram { power: 120.0 + self.speed() * 0.25, radius: 14.0 });
@@ -540,7 +554,7 @@ impl Player {
             let d = if self.m.on_ground && d.y > 0.0 { vec2(d.x.signum().max(if d.x == 0.0 { self.facing } else { -1.0 }), 0.0) } else { d };
             self.dash_dir = d.normalize_or(vec2(self.facing, 0.0));
             self.dash_t = DASH_T;
-            self.dash_cool = 0.32;
+            self.dash_cool = 0.32 / self.mods.reflex;
             self.iframes = DASH_T + 0.04;
             cues.push(Cue::Whoosh(self.chest()));
         }
@@ -621,7 +635,7 @@ impl Player {
                 self.m.vel.y = self.m.vel.y.min(-80.0);
                 cues.push(Cue::Whoosh(self.chest()));
             }
-            let mut g = GRAV;
+            let mut g = GRAV * w.grav_k;
             if self.m.vel.y.abs() < 90.0 && inp.jump_h {
                 g *= 0.5;
             }
