@@ -45,4 +45,14 @@ pub enum Cue {
     Absorb(Vec2),
     Reveal(Vec2),
     Ui,
+    /// A net fired or landing on you.
+    Net(Vec2),
+    /// Tearing out of a net.
+    NetTear(Vec2),
+    /// Power-armour servos and footfalls.
+    Servo(Vec2),
+    /// The style rank went up (to the given rank).
+    StyleUp(u8),
+    /// The style rank fell.
+    StyleDown,
 }

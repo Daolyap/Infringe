@@ -60,6 +60,8 @@ struct Debrief {
     t: f32,
     ending: bool,
     memory: Option<String>,
+    /// Died on a directive: R tries it again.
+    retry: Option<Directive>,
 }
 
 /// A run into the Deep.
@@ -145,6 +147,8 @@ impl App {
             events: true,
             difficulty: self.profile.settings.difficulty,
             hunters: dir.as_ref().map(|d| d.hunter_level()).unwrap_or((self.profile.absorbed.len() as u8).min(3)),
+            tips: self.profile.tips,
+            rules: self.run.as_ref().map(|r| crate::sim::deep::run_mods(Default::default(), &r.taken).rules).unwrap_or_default(),
         };
         let deep = self.run.as_ref().map(|r| (crate::sim::deep::run_mods(cfg.mods, &r.taken), crate::sim::deep::escalation(r.depth), r.biomass, r.hp));
         let mut cfg = cfg;
@@ -182,6 +186,7 @@ impl App {
         let st = &g.stats;
         let score = st.score(g.world.broken_total, g.heat.max_stars);
         let rk = rank(score).to_string();
+        self.profile.tips |= g.tips;
         let mut souls = st.souls;
         let mut done = false;
         let mut memory = None;
@@ -200,6 +205,11 @@ impl App {
                 if order(&rk) < order(&best) || !replay {
                     self.profile.done.insert(d.def.id.clone(), rk.clone());
                 }
+                let met = d.def.challenges_met(st.time, st.best_style, g.low_hp);
+                let had = self.profile.challenges.get(&d.def.id).copied().unwrap_or(0);
+                let new = met & !had;
+                souls += (d.def.souls as f32 * 0.2 * new.count_ones() as f32) as u32;
+                self.profile.challenges.insert(d.def.id.clone(), had | met);
                 if let Some(m) = &d.def.memory {
                     if !self.profile.memories.contains(m) {
                         self.profile.memories.push(m.clone());
@@ -243,8 +253,20 @@ impl App {
         for k in st.absorbed.iter() {
             lines.push((format!("Absorbed {}", k.name()), "+".into()));
         }
+        let mut retry = None;
         if let Some(d) = &g.dir {
             lines.insert(0, (d.def.title.clone(), if done { "COMPLETE".into() } else { "UNFINISHED".into() }));
+            if !in_run {
+                if done {
+                    let met = d.def.challenges_met(st.time, st.best_style, g.low_hp);
+                    for (i, l) in d.def.challenge_labels().iter().enumerate() {
+                        lines.push((l.clone(), if met & (1 << i) != 0 { "MET".into() } else { "missed".into() }));
+                    }
+                }
+                if died {
+                    retry = Some(d.def.clone());
+                }
+            }
         }
         let mut r = crate::rng::Rng::new(self.seed ^ 7);
         let handler = if died {
@@ -261,7 +283,7 @@ impl App {
             if done && !died {
                 run.biomass = g.player.biomass.max(25.0);
                 run.hp = (g.player.hp / g.player.max_hp + 0.35).min(1.0);
-                let picks = crate::sim::deep::offer(run.seed, run.depth, self.profile.mods());
+                let picks = crate::sim::deep::offer(run.seed, run.depth, self.profile.mods(), &run.taken);
                 run.depth += 1;
                 self.profile.best_depth = self.profile.best_depth.max(run.depth - 1);
                 self.profile.save();
@@ -281,7 +303,7 @@ impl App {
             lines.insert(2, ("Souls this run".into(), format!("{}", total)));
             self.run = None;
         }
-        self.scene = Scene::Debrief(Debrief { lines, rank: rk, souls, headline, handler, t: 0.0, ending, memory });
+        self.scene = Scene::Debrief(Debrief { lines, rank: rk, souls, headline, handler, t: 0.0, ending, memory, retry });
         show_mouse(true);
         if let Some(a) = &mut self.audio {
             a.stop_beds();
@@ -316,6 +338,13 @@ impl App {
             (format!("Volume: {:.0}%", self.profile.settings.volume * 100.0), true),
             (format!("Fullscreen: {}", if self.profile.settings.fullscreen { "on" } else { "off" }), true),
             (format!("Difficulty: {}", crate::sim::game::DIFFICULTY[self.profile.settings.difficulty.min(3) as usize]), true),
+            (
+                match self.audio.as_ref().map(|a| a.music_tracks()).unwrap_or(0) {
+                    0 => "Music: no tracks in assets/music".to_string(),
+                    _ => format!("Music: {:.0}%", self.profile.settings.music * 100.0),
+                },
+                true,
+            ),
             ("Back".into(), true),
         ]
     }
@@ -338,6 +367,12 @@ impl App {
             }
             3 => {
                 self.profile.settings.difficulty = (self.profile.settings.difficulty + 1) % 4;
+            }
+            4 => {
+                self.profile.settings.music = ((self.profile.settings.music * 10.0).round() as i32 + 1).rem_euclid(11) as f32 / 10.0;
+                if let Some(a) = &mut self.audio {
+                    a.music_volume = self.profile.settings.music;
+                }
             }
             _ => {
                 self.profile.save();
@@ -418,6 +453,7 @@ pub async fn main() {
     if std::env::var("INFRINGE_MUTE").is_err() {
         let mut a = Audio::load().await;
         a.volume = app.profile.settings.volume;
+        a.music_volume = app.profile.settings.music;
         app.audio = Some(a);
     }
     // --capture <ship|play|rival|debrief|title> <frames> <out.png>: draw a scene and save the screen.
@@ -449,7 +485,7 @@ pub async fn main() {
             }
             "mutate" => {
                 app.run = Some(Run { depth: 3, seed: 5, taken: vec![crate::sim::deep::Mutation::Hypertrophy, crate::sim::deep::Mutation::SlowBurn], biomass: 60.0, hp: 1.0, souls: 210 });
-                app.scene = Scene::Mutate { picks: crate::sim::deep::offer(5, 2, Default::default()), menu: Menu::new(), t: 0.0 };
+                app.scene = Scene::Mutate { picks: crate::sim::deep::offer(5, 2, Default::default(), &[]), menu: Menu::new(), t: 0.0 };
             }
             "style" => {
                 let d = app.dirs.iter().find(|d| d.id == "the_party").cloned();
@@ -482,6 +518,12 @@ pub async fn main() {
         app.t += dt;
         app.ui.begin(app.t);
         clear_background(BLACK);
+        if !matches!(app.scene, Scene::Play(_)) {
+            let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Intro { .. });
+            if let Some(a) = &mut app.audio {
+                a.music(if quiet { None } else { Some("ship") }, dt);
+            }
+        }
         let scene = std::mem::replace(&mut app.scene, Scene::Title);
         app.scene = match scene {
             Scene::Title => title(&mut app),
@@ -651,7 +693,8 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             let items: Vec<(String, bool)> = list
                 .iter()
                 .map(|d| {
-                    let rk = app.profile.done.get(&d.id).map(|r| format!("  [{}]", r)).unwrap_or_default();
+                    let ch = app.profile.challenges.get(&d.id).copied().unwrap_or(0).count_ones();
+                    let rk = app.profile.done.get(&d.id).map(|r| format!("  [{}] {}/3", r, ch)).unwrap_or_default();
                     let act = if d.side { "SIDE" } else { ["I", "II", "III"][(d.act as usize).saturating_sub(1).min(2)] };
                     let fresh = if app.profile.done.contains_key(&d.id) { "" } else { "  NEW" };
                     (format!("{}  {}{}{}", act, d.title, rk, fresh), true)
@@ -679,7 +722,15 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                     y += 22.0 * s;
                 }
                 y += 10.0 * s;
-                app.ui.shadow_text(&format!("+{} souls on completion", d.souls), dx, y, 16.0, TEAL, &app.ui.med);
+                let have = app.profile.challenges.get(&d.id).copied().unwrap_or(0);
+                for (i, l) in d.challenge_labels().iter().enumerate() {
+                    let met = have & (1 << i) != 0;
+                    let c = if met { TEAL } else { Color::new(0.55, 0.55, 0.58, 1.0) };
+                    app.ui.shadow_text(&format!("{} {}", if met { "[x]" } else { "[ ]" }, l), dx, y, 16.0, c, &app.ui.med);
+                    y += 20.0 * s;
+                }
+                y += 10.0 * s;
+                app.ui.shadow_text(&format!("+{} souls on completion, +{} per new challenge", d.souls, d.souls / 5), dx, y, 16.0, TEAL, &app.ui.med);
             }
             if let Some(i) = chosen {
                 if i < list.len() {
@@ -869,6 +920,16 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
             }
             let siren = p.g.vehicles.list.iter().any(|v| v.siren && (v.pos.x - listener.x).abs() < 900.0);
             a.beds(p.g.rain, siren, p.g.heat.stars == 0);
+            a.heart(p.g.player.starving() && p.g.player.alive());
+            let boss = p.g.rivals.iter().any(|r| r.fighting() && r.dormant.is_none());
+            let layer = if boss {
+                "boss"
+            } else if p.g.heat.stars >= 2 || p.g.style.rank() >= 3 {
+                "chase"
+            } else {
+                "explore"
+            };
+            a.music(Some(layer), dt);
         } else {
             p.g.cues.clear();
         }
@@ -966,7 +1027,16 @@ fn debrief(app: &mut App, mut d: Debrief, dt: f32) -> Scene {
     }
     let shown = typed(&d.handler, (d.t - 1.0).max(0.0));
     app.ui.center(&shown, sw * 0.5, sh * 0.82, 22.0, BONE, &app.ui.med);
-    app.ui.center("continue", sw * 0.5, sh * 0.86, 16.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
+    let hint = if d.retry.is_some() { "R  try again        Space  back to the ship" } else { "continue" };
+    app.ui.center(hint, sw * 0.5, sh * 0.86, 16.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
+    if d.t > 1.0 && is_key_pressed(KeyCode::R) {
+        if let Some(dir) = d.retry.take() {
+            let district = District::from_str(&dir.district);
+            let hour = dir.hour;
+            app.descend(Some(dir), district, hour);
+            return std::mem::replace(&mut app.scene, Scene::Ship);
+        }
+    }
     if d.t > 1.0 && (is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) || is_key_pressed(KeyCode::Escape)) {
         if d.ending {
             return Scene::Ending { i: 0, t: 0.0 };

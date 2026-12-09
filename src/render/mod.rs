@@ -557,7 +557,7 @@ impl Frame {
         }
         // Supes.
         for r in g.rivals.iter() {
-            if r.gone {
+            if r.gone || r.dormant.is_some() {
                 continue;
             }
             figs::rival(&mut self.c, r, t);

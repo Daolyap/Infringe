@@ -460,6 +460,11 @@ pub fn rival(c: &mut Canvas, r: &Rival, t: f32) {
         RKind::Blitz => c.capsule(h + vec2(-f * 2.0, -1.4 * scale), h + vec2(f * 2.0, -1.0 * scale), 3.4 * scale, 1.2 * scale, accent, None),
         RKind::Lumen => c.capsule(h + vec2(-f * 2.0, -1.0 * scale), h + vec2(-f * 3.2, 4.0 * scale), 2.4 * scale, 1.6 * scale, 0xf0e8d0, None),
         RKind::Prime => c.capsule(h + vec2(-f * 1.0, -1.6 * scale), h + vec2(f * 1.2, -2.0 * scale), 2.8 * scale, 2.0 * scale, 0x101010, None),
+        RKind::Hale => {
+            // The prototype: a white helm, a black visor, no slit.
+            c.disc(h, hs * 1.25, if flash { 0xffffff } else { 0xdcdce2 });
+            c.capsule(h + vec2(f * 0.2, -0.6), h + vec2(f * 3.2, -0.2), 1.2, 1.0, 0x101418, None);
+        }
         RKind::Warden => {
             // A helmet over the whole head, a visor slit.
             c.disc(h, hs * 1.2, if flash { 0xffffff } else { 0x3a4048 });
@@ -472,9 +477,10 @@ pub fn rival(c: &mut Canvas, r: &Rival, t: f32) {
     let eye = match r.kind {
         RKind::Lumen | RKind::Prime => 0x80f0ff,
         RKind::Warden => 0xff8030,
+        RKind::Hale => 0xff2030,
         _ => 0x101010,
     };
-    if matches!(r.kind, RKind::Lumen | RKind::Prime | RKind::Warden) {
+    if matches!(r.kind, RKind::Lumen | RKind::Prime | RKind::Warden | RKind::Hale) {
         c.glow(e.x as i32, e.y as i32, eye, 1.0);
     } else {
         c.put(e.x as i32, e.y as i32, eye);

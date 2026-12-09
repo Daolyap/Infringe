@@ -37,6 +37,8 @@ pub fn make(name: &str) -> Game {
         events: false,
         difficulty: 1,
         hunters: env_f("HUNTERS", 0.0) as u8,
+        tips: !0,
+        rules: Default::default(),
     };
     let mut g = Game::new(cfg);
     g.rain = env_f("RAIN", 0.0);
@@ -182,6 +184,14 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
             i.aim = g.player.chest() + vec2(100.0, -20.0);
             i.grab_p = tick == 3;
             i.punch_p = tick == 30;
+        }
+        "tower" => {
+            if tick == 1 {
+                g.stage_tower(RKind::Hale);
+                // Straight to the roof.
+                let r = g.rivals.last().and_then(|r| r.dormant).unwrap_or(p);
+                g.player.m.pos = vec2(r.x - 60.0, r.y - 2.0);
+            }
         }
         "hunters" => {
             if tick == 1 {

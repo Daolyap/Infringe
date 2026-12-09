@@ -4,6 +4,7 @@
 //! and the run ends when you die or rise without clearing the floor.
 
 use super::directive::{Directive, Goal};
+use super::game::Rules;
 use super::player::Mods;
 use crate::rng::Rng;
 
@@ -21,9 +22,17 @@ pub enum Mutation {
     Ravenous,
     ChargedMarrow,
     Parasite,
+    Volatile,
+    SlickHide,
+    Leech,
+    Showman,
+    BloodPrice,
 }
 
-pub const MUTATIONS: [Mutation; 12] = [
+/// Mutations that change how you play rather than how strong you are.
+pub const RULES: [Mutation; 5] = [Mutation::Volatile, Mutation::SlickHide, Mutation::Leech, Mutation::Showman, Mutation::BloodPrice];
+
+pub const MUTATIONS: [Mutation; 17] = [
     Mutation::Hypertrophy,
     Mutation::DenseHide,
     Mutation::SecondHeart,
@@ -36,6 +45,11 @@ pub const MUTATIONS: [Mutation; 12] = [
     Mutation::Ravenous,
     Mutation::ChargedMarrow,
     Mutation::Parasite,
+    Mutation::Volatile,
+    Mutation::SlickHide,
+    Mutation::Leech,
+    Mutation::Showman,
+    Mutation::BloodPrice,
 ];
 
 /// What mutations change: the usual mods, plus hunger and damage taken.
@@ -44,6 +58,7 @@ pub struct RunMods {
     pub mods: Mods,
     pub hunger: f32,
     pub taken: f32,
+    pub rules: Rules,
 }
 
 impl Mutation {
@@ -61,6 +76,11 @@ impl Mutation {
             Mutation::Ravenous => "RAVENOUS",
             Mutation::ChargedMarrow => "CHARGED MARROW",
             Mutation::Parasite => "PARASITE",
+            Mutation::Volatile => "VOLATILE",
+            Mutation::SlickHide => "SLICK HIDE",
+            Mutation::Leech => "LEECH",
+            Mutation::Showman => "SHOWMAN",
+            Mutation::BloodPrice => "BLOOD PRICE",
         }
     }
     pub fn desc(self) -> &'static str {
@@ -77,6 +97,11 @@ impl Mutation {
             Mutation::Ravenous => "Harvest 60% better. Burn biomass 30% faster.",
             Mutation::ChargedMarrow => "Charged blows wind up 30% faster.",
             Mutation::Parasite => "Ride bodies: grab and hold E to wear one.",
+            Mutation::Volatile => "Everyone you kill bursts, hurting everyone near them.",
+            Mutation::SlickHide => "Nets slide off you.",
+            Mutation::Leech => "Every kill feeds you and closes your wounds a little.",
+            Mutation::Showman => "Style falls half as fast, and getting hit doesn't cost rank.",
+            Mutation::BloodPrice => "Out of force? Powers spend vitae instead.",
         }
     }
     pub fn apply(self, r: &mut RunMods) {
@@ -100,25 +125,40 @@ impl Mutation {
             }
             Mutation::ChargedMarrow => m.charge *= 1.3,
             Mutation::Parasite => m.parasite = true,
+            Mutation::Volatile => r.rules.volatile = true,
+            Mutation::SlickHide => r.rules.slick = true,
+            Mutation::Leech => r.rules.leech = true,
+            Mutation::Showman => r.rules.showman = true,
+            Mutation::BloodPrice => r.rules.blood_price = true,
         }
     }
 }
 
 /// The run's mods, from the profile's and every mutation taken.
 pub fn run_mods(base: Mods, taken: &[Mutation]) -> RunMods {
-    let mut r = RunMods { mods: base, hunger: 1.0, taken: 1.0 };
+    let mut r = RunMods { mods: base, hunger: 1.0, taken: 1.0, rules: Rules::default() };
     for m in taken {
         m.apply(&mut r);
     }
     r
 }
 
-/// Three different mutations to choose from (Parasite only if you don't have it).
-pub fn offer(seed: u64, depth: u32, base: Mods) -> [Mutation; 3] {
+/// Three different mutations to choose from, one of them always a rule-changer you don't have yet
+/// (while any are left). Parasite only if you don't have it.
+pub fn offer(seed: u64, depth: u32, base: Mods, taken: &[Mutation]) -> [Mutation; 3] {
     let mut rng = Rng::new(seed ^ (depth as u64).wrapping_mul(0x9E37_79B9));
-    let mut pool: Vec<Mutation> = MUTATIONS.iter().copied().filter(|m| *m != Mutation::Parasite || !base.parasite).collect();
+    let fresh = |m: &Mutation| !(RULES.contains(m) && taken.contains(m)) && (*m != Mutation::Parasite || !base.parasite);
+    let mut pool: Vec<Mutation> = MUTATIONS.iter().copied().filter(fresh).collect();
     let mut out = [Mutation::Hypertrophy; 3];
-    for o in out.iter_mut() {
+    let rules: Vec<Mutation> = pool.iter().copied().filter(|m| RULES.contains(m)).collect();
+    let mut start = 0;
+    if !rules.is_empty() {
+        let r = rules[rng.int(0, rules.len() as i32) as usize];
+        out[0] = r;
+        pool.retain(|m| *m != r);
+        start = 1;
+    }
+    for o in out.iter_mut().skip(start) {
         let i = rng.int(0, pool.len() as i32) as usize;
         *o = pool.remove(i);
     }
@@ -192,5 +232,7 @@ pub fn floor(depth: u32, seed: u64) -> Directive {
         hunters: Some(hunters),
         side: false,
         start_stars: ((d.saturating_sub(1)) / 2).min(4) as u8,
+        tower: false,
+        par: None,
     }
 }

@@ -41,11 +41,12 @@ pub struct Settings {
     pub fullscreen: bool,
     /// 0 Easy, 1 Normal, 2 Hard, 3 Brutal.
     pub difficulty: u8,
+    pub music: f32,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { shake: 1.0, volume: 0.8, fullscreen: false, difficulty: 1 }
+        Settings { shake: 1.0, volume: 0.8, fullscreen: false, difficulty: 1, music: 0.6 }
     }
 }
 
@@ -75,6 +76,10 @@ pub struct Profile {
     /// The Deep: deepest floor reached, and runs made.
     pub best_depth: u32,
     pub deep_runs: u32,
+    /// First-time tips already shown.
+    pub tips: u32,
+    /// Challenges met, per directive (bits).
+    pub challenges: BTreeMap<String, u8>,
     pub greeted: u32,
 }
 

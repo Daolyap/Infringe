@@ -85,6 +85,8 @@ pub struct RunStats {
     pub toppled: u32,
     pub cars: u32,
     pub absorbed: Vec<RKind>,
+    /// Bosses broken and gutted (Wardens are counted in `wardens`).
+    pub defeated: Vec<RKind>,
     pub souls: u32,
     pub time: f32,
     pub best_combo: u32,
@@ -133,11 +135,43 @@ pub struct GameCfg {
     pub difficulty: u8,
     /// Which DECON hunters are in the field: 0 none, 1 netters, 2 + sonic troopers, 3 + Wardens.
     pub hunters: u8,
+    /// First-time tips already shown (bits of `Tip`).
+    pub tips: u32,
+    /// Rule-changing mutations (the Deep).
+    pub rules: Rules,
+}
+
+/// Mutations that change the rules rather than the numbers.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Rules {
+    /// Your kills burst.
+    pub volatile: bool,
+    /// Nets slide off you.
+    pub slick: bool,
+    /// Every kill feeds and heals you a little.
+    pub leech: bool,
+    /// Style falls half as fast, and hits don't knock it down.
+    pub showman: bool,
+    /// Powers cost vitae when force runs dry.
+    pub blood_price: bool,
+}
+
+/// First-time tips (bit numbers).
+pub mod tip {
+    pub const STARVING: u32 = 0;
+    pub const NETTED: u32 = 1;
+    pub const PULSE: u32 = 2;
+    pub const WARDEN: u32 = 3;
+    pub const STYLE: u32 = 4;
+    pub const STALE: u32 = 5;
+    pub const COUNTER: u32 = 6;
+    pub const HUNTERS: u32 = 7;
+    pub const GORGED: u32 = 8;
 }
 
 impl Default for GameCfg {
     fn default() -> Self {
-        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true, difficulty: 1, hunters: 0 }
+        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true, difficulty: 1, hunters: 0, tips: 0, rules: Rules::default() }
     }
 }
 
@@ -207,7 +241,13 @@ pub struct Game {
     pub style: Style,
     /// The Deep: units and supes scale up with depth (1 elsewhere).
     pub escalate: f32,
+    pub tips: u32,
+    pub rules: Rules,
     prev_hp: f32,
+    prev_net: f32,
+    prev_rank: usize,
+    /// The lowest vitae you fell to, as a fraction (for the "never below half" challenge).
+    pub low_hp: f32,
     news_done: Vec<&'static str>,
     strikes: Vec<Strike>,
     pev: Vec<PEvent>,
@@ -298,7 +338,12 @@ impl Game {
             hunters: cfg.hunters,
             style: Style::default(),
             escalate: 1.0,
+            tips: cfg.tips,
+            rules: cfg.rules,
             prev_hp: 0.0,
+            prev_net: 0.0,
+            prev_rank: 0,
+            low_hp: 1.0,
             news_done: Vec::new(),
             strikes: Vec::new(),
             pev: Vec::new(),
@@ -317,6 +362,10 @@ impl Game {
                 g.vehicles.list[i].vel = Vec2::ZERO;
             }
             x += rng.range(160.0, 420.0);
+        }
+        if let Some(boss) = g.dir.as_ref().filter(|d| d.def.tower).map(|d| d.def.rival.clone()) {
+            let k = boss.as_deref().and_then(RKind::from_str).unwrap_or(RKind::Hale);
+            g.stage_tower(k);
         }
         if let Some(n) = g.dir.as_ref().map(|d| d.def.start_stars).filter(|n| *n > 0) {
             let c = g.player.chest();
@@ -339,6 +388,15 @@ impl Game {
     pub fn say(&mut self, who: &str, text: &str) {
         let t = 2.2 + text.len() as f32 * 0.045;
         self.lines.push(Line { who: who.into(), text: text.into(), t });
+    }
+
+    /// Say a first-time tip once per profile.
+    pub fn tip(&mut self, bit: u32, text: &str) {
+        if self.tips & (1 << bit) != 0 {
+            return;
+        }
+        self.tips |= 1 << bit;
+        self.lines.insert(0, Line { who: "J-RV7XBH".into(), text: text.into(), t: 2.6 + text.len() as f32 * 0.05 });
     }
 
     pub fn shake(&mut self, k: f32) {
@@ -498,10 +556,18 @@ impl Game {
         self.step_fx(DT);
         self.landmark_banner();
         self.update_camera(DT);
-        if self.player.hp < self.prev_hp - 2.0 && !self.player.starving() {
+        if self.player.hp < self.prev_hp - 2.0 && !self.player.starving() && !self.rules.showman {
             self.style.hit_taken(self.prev_hp - self.player.hp);
         }
         self.prev_hp = self.player.hp;
+        if self.player.alive() {
+            self.low_hp = self.low_hp.min(self.player.hp / self.player.max_hp);
+        }
+        if self.rules.showman {
+            // Give back half the decay.
+            self.style.meter += DT * (25.0 + self.style.meter * 0.06) * 0.5;
+        }
+        self.feedback();
         if self.tick % 600 == 0 && self.player.held == Held::None {
             self.vehicles.prune();
         }
@@ -961,8 +1027,14 @@ impl Game {
             RKind::Blitz => 45.0,
             RKind::Prime => 60.0,
             RKind::Lumen => 0.0,
-            RKind::Warden => return,
+            RKind::Warden | RKind::Hale => return,
         };
+        if self.player.energy < cost && self.rules.blood_price && self.player.hp > cost * 0.6 + 10.0 {
+            self.player.hp -= cost * 0.6;
+            self.player.energy += cost;
+            let at = self.player.head() - vec2(0.0, 10.0);
+            self.text(at, "BLOOD PRICE", 0xc02020);
+        }
         if self.player.energy < cost {
             let at = self.player.head() - vec2(0.0, 10.0);
             self.text(at, "SPENT", 0x808080);
@@ -1008,7 +1080,7 @@ impl Game {
                 self.cues.push(Cue::Sonic(c));
                 self.fx.push(Fx::Ring { at: c, r: 300.0, max: 4.0, t: 0.4, col: 0xf0e040 });
             }
-            RKind::Lumen | RKind::Warden => {}
+            RKind::Lumen | RKind::Warden | RKind::Hale => {}
         }
     }
 
@@ -1100,6 +1172,28 @@ impl Game {
 
     fn absorb(&mut self, ri: usize) {
         let k = self.rivals[ri].kind;
+        if k == RKind::Hale {
+            let at = self.rivals[ri].chest();
+            self.rivals[ri].state = RState::Dead;
+            self.rivals[ri].gone = true;
+            self.player.state = PState::Harvest { t: 0.9 };
+            self.player.feed(80.0);
+            self.player.hp = self.player.max_hp;
+            self.world.gibs(at, vec2(0.0, -300.0), 50, 0xd8c0b0);
+            self.world.spray_blood(at, vec2(0.0, -1.0), 140, 400.0);
+            self.world.splat(at, 18.0, 230);
+            self.cues.push(Cue::Absorb(at));
+            self.stats.souls += 80;
+            self.stats.defeated.push(k);
+            self.slowmo = 1.5;
+            self.slow_k = 0.25;
+            self.zoom = 0.12;
+            self.flash = 0.6;
+            self.shake(0.8);
+            self.banner = Some(("DIRECTOR HALE".into(), "+80 souls".into(), 3.5));
+            self.news_once("hale", "DECON DIRECTOR KILLED: DEP TOWER 'LOST'");
+            return;
+        }
         if k == RKind::Warden {
             // No power in a machine: tear the pilot out and eat.
             let at = self.rivals[ri].chest();
@@ -1162,7 +1256,7 @@ impl Game {
                     Weapon::Pistol => (1500.0, ProjK::Bullet { dmg: 3.0 }, Cue::Pistol(from)),
                     Weapon::Rifle => (1800.0, ProjK::Bullet { dmg: 3.5 }, Cue::Rifle(from)),
                     Weapon::Rocket => (420.0, ProjK::Rocket, Cue::Explosion(from, 0.2)),
-                    Weapon::Net => (520.0, ProjK::Net, Cue::Whoosh(from)),
+                    Weapon::Net => (520.0, ProjK::Net, Cue::Net(from)),
                     Weapon::Sonic => (560.0, ProjK::Pulse, Cue::Sonic(from)),
                 };
                 let life = if kind == ProjK::Pulse { 0.38 } else { 2.5 };
@@ -1175,6 +1269,13 @@ impl Game {
                 self.news_once("call", "RESIDENTS REPORT 'SOMETHING' IN THE STREET");
             }
             PEvent::Killed { role, by_player, at, how } => {
+                if by_player && self.rules.volatile && how != How::Blast {
+                    self.explode(at, 12.0, 150.0, true);
+                }
+                if by_player && self.rules.leech {
+                    self.player.feed(4.0);
+                    self.player.hp = (self.player.hp + 3.0).min(self.player.max_hp);
+                }
                 if by_player {
                     let fresh = self.style.kill(how, !self.player.m.on_ground, role.is_force());
                     self.stats.best_style = self.stats.best_style.max(self.style.rank());
@@ -1498,7 +1599,7 @@ impl Game {
             }
         }
         // Five stars and nobody's sent a supe yet: the DEP does.
-        let free_roam = self.dir.as_ref().map(|d| d.def.rival.is_none()).unwrap_or(true) && !self.rivals.iter().any(|r| r.kind != RKind::Warden && r.fighting());
+        let free_roam = self.dir.as_ref().map(|d| d.def.rival.is_none() && !d.def.tower).unwrap_or(true) && !self.rivals.iter().any(|r| r.kind != RKind::Warden && r.fighting());
         if self.heat.stars >= 5 && free_roam && self.heat.rival_t <= 0.0 {
             self.heat.rival_t = 120.0;
             let pool = [RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen];
@@ -1510,6 +1611,13 @@ impl Game {
     pub fn spawn_rival(&mut self, k: RKind) {
         let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
         let at = vec2((self.player.m.pos.x + side * 220.0).clamp(60.0, self.world.w as f32 - 60.0), self.ground());
+        self.spawn_rival_at(k, at);
+        self.banner = Some((k.name().into(), k.tagline().into(), 3.5));
+        self.news_once("supe", "DEP DEPLOYS EXCEPTIONAL PERSON: 'SITUATION CONTAINED'");
+    }
+
+    /// A supe dropping onto `at` (feet). Returns its index.
+    pub fn spawn_rival_at(&mut self, k: RKind, at: Vec2) -> usize {
         let idx = self.rivals.len();
         let mut r = Rival::new(k, at, idx);
         r.scale(self.powers.len());
@@ -1518,8 +1626,43 @@ impl Game {
         r.max_hp *= dk.sqrt();
         r.hp = r.max_hp;
         self.rivals.push(r);
-        self.banner = Some((k.name().into(), k.tagline().into(), 3.5));
-        self.news_once("supe", "DEP DEPLOYS EXCEPTIONAL PERSON: 'SITUATION CONTAINED'");
+        idx
+    }
+
+    /// The DEP Tower: guards on every floor, the boss waiting on the roof.
+    pub fn stage_tower(&mut self, boss: RKind) {
+        let Some(b) = self.world.buildings.iter().filter(|b| b.name.starts_with("DEPT")).max_by_key(|b| b.storeys as i32 * 1000 + (b.x1 - b.x0)).cloned() else { return };
+        let (x0, x1) = (b.x0 as f32 + 10.0, b.x1 as f32 - 10.0);
+        for s in 0..b.storeys as i32 {
+            let probe = b.ground - (s + 1) * b.storey_h + 6;
+            let mut floor = None;
+            for k in 0..6 {
+                let x = x0 + (x1 - x0) * (0.2 + k as f32 * 0.12);
+                if let Some(y) = self.world.surface_below(x as i32, probe, b.storey_h + 4) {
+                    floor = Some(y);
+                    break;
+                }
+            }
+            let Some(fy) = floor else { continue };
+            let roles: &[Role] = match s {
+                0 => &[Role::Armed, Role::Armed],
+                1 | 2 => &[Role::Soldier, Role::Netter, Role::Soldier],
+                3 | 4 => &[Role::Soldier, Role::Sonic, Role::Netter],
+                _ => &[Role::Soldier, Role::Rocket, Role::Sonic, Role::Netter],
+            };
+            for (k, role) in roles.iter().enumerate() {
+                let x = x0 + (x1 - x0) * ((k as f32 + 0.5) / roles.len() as f32);
+                let i = self.people.spawn(*role, x, fy as f32 - 1.0);
+                let p = &mut self.people.list[i];
+                p.indoors = true;
+                p.xmin = x0;
+                p.xmax = x1;
+                p.ammo = if role.is_hunter() { 99 } else { 30 };
+            }
+        }
+        let roof = vec2((b.x0 + b.x1) as f32 * 0.5, b.top as f32);
+        let i = self.spawn_rival_at(boss, roof);
+        self.rivals[i].dormant = Some(roof);
     }
 
     fn step_rivals(&mut self, dt: f32) {
@@ -1533,6 +1676,17 @@ impl Game {
                 continue;
             }
             rout.clear();
+            let r = &mut self.rivals[ri];
+            if let Some(spot) = r.dormant {
+                let near = (target - spot).length() < 170.0 || (target.y < spot.y + 30.0 && (target.x - spot.x).abs() < 220.0);
+                if near || r.hp < r.max_hp {
+                    r.dormant = None;
+                    let k = r.kind;
+                    self.banner = Some((k.name().into(), k.tagline().into(), 3.5));
+                } else {
+                    continue;
+                }
+            }
             let r = &mut self.rivals[ri];
             let busy = self.qte.map(|q| q.rival == ri).unwrap_or(false);
             if busy && !matches!(self.qte.map(|q| q.what), Some(QteWhat::Rush) | Some(QteWhat::Laser)) {
@@ -1792,6 +1946,8 @@ impl Game {
                     if self.player.hurt(6.0, dir * 650.0 + vec2(0.0, -200.0)) {
                         self.player.flying = false;
                         self.text(pc - vec2(0.0, 22.0), "GROUNDED", 0xa0d0ff);
+                        cues.push(Cue::Sonic(pc));
+                        self.tip(tip::PULSE, "Sonic trooper. It knocks you out of the sky and strips your disguise. Close in fast.");
                     }
                     if self.player.disguised {
                         self.reveal();
@@ -1829,10 +1985,12 @@ impl Game {
                             }
                         }
                         ProjK::Net => {
-                            if self.player.iframes <= 0.0 && !matches!(self.player.state, PState::Absorb { .. }) {
+                            if self.rules.slick {
+                                cues.push(Cue::Whoosh(q));
+                            } else if self.player.iframes <= 0.0 && !matches!(self.player.state, PState::Absorb { .. }) {
                                 self.player.net = 1.0;
                                 self.player.drop_held();
-                                cues.push(Cue::Whoosh(q));
+                                cues.push(Cue::Net(q));
                             }
                         }
                         ProjK::Pulse => {}
@@ -1932,7 +2090,7 @@ impl Game {
         let Some(mut d) = self.dir.take() else { return };
         // Rival on cue.
         if let Some(k) = d.def.rival.as_deref().and_then(RKind::from_str) {
-            if !d.rival_spawned && self.stats.time > d.def.rival_at {
+            if !d.rival_spawned && !d.def.tower && self.stats.time > d.def.rival_at {
                 d.rival_spawned = true;
                 self.spawn_rival(k);
             }
@@ -1983,6 +2141,13 @@ impl Game {
                 Goal::Hunters { .. } => self.stats.hunters as f32,
                 Goal::Wardens { .. } => self.stats.wardens as f32,
                 Goal::Style { .. } => self.stats.best_style as f32,
+                Goal::Defeat { kind } => {
+                    if RKind::from_str(kind).map(|k| self.stats.defeated.contains(&k)).unwrap_or(false) {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
             };
             d.progress[gi] = v.min(g.target());
         }
@@ -1996,6 +2161,71 @@ impl Game {
             self.cues.push(Cue::QteGood);
         }
         self.dir = Some(d);
+    }
+
+    /// Tips the first time each system shows up, and the sounds that go with them.
+    fn feedback(&mut self) {
+        let p = self.player.chest();
+        // Nets.
+        if self.player.net > 0.0 && self.prev_net <= 0.0 {
+            self.tip(tip::NETTED, "A net. Mash punch, jump or dash to tear out of it before the rifles find you.");
+        }
+        if self.prev_net > 0.0 && self.player.net <= 0.0 && self.player.alive() {
+            self.cues.push(Cue::NetTear(p));
+            self.text(p - vec2(0.0, 24.0), "TORN FREE", 0xd0c8b0);
+            self.shake(0.15);
+        }
+        self.prev_net = self.player.net;
+        // Hunger.
+        if self.player.starving() && self.player.alive() {
+            self.tip(tip::STARVING, "You're starving. Grab someone with the right button and press E to eat. You won't heal until you do.");
+        } else if self.player.biomass > 75.0 {
+            self.tip(tip::GORGED, "Gorged. You heal faster and hit harder while you're full.");
+        }
+        // Style.
+        let rk = self.style.rank();
+        if rk > self.prev_rank && rk >= 2 {
+            self.cues.push(Cue::StyleUp(rk as u8));
+            self.tip(tip::STYLE, "They're watching. Vary how you kill: throw, slam, use the walls. The rank multiplies your souls.");
+        } else if rk < self.prev_rank && self.prev_rank >= 2 {
+            self.cues.push(Cue::StyleDown);
+        }
+        self.prev_rank = rk;
+        if let Some((_, fresh, lt)) = self.style.last {
+            if fresh < 0.4 && lt < DT * 1.5 {
+                self.tip(tip::STALE, "Again? Each repeat is worth less. Kill them some other way.");
+            }
+        }
+        // Supes and armour.
+        let mut counter = false;
+        let mut warden = false;
+        let mut servo = None;
+        for r in self.rivals.iter().filter(|r| r.fighting()) {
+            if let RState::Windup { mv: Move::Counter, .. } = r.state {
+                counter = true;
+            }
+            if matches!(r.kind, RKind::Warden | RKind::Hale) {
+                warden = true;
+                if r.m.vel.x.abs() > 30.0 && self.tick % 22 == r.idx as u64 % 22 {
+                    servo = Some(r.chest());
+                }
+            }
+        }
+        if counter {
+            self.tip(tip::COUNTER, "The red mark means it's had enough of you. Dash out of the way, now.");
+        }
+        if warden {
+            self.tip(tip::WARDEN, "Power armour. Don't trade punches with it: throw cars at it, slam it, and when it breaks, press E.");
+        }
+        if let Some(at) = servo {
+            self.cues.push(Cue::Servo(at));
+        }
+        if self.tick % 30 == 0 && self.tips & (1 << tip::HUNTERS) == 0 {
+            let seen = self.people.list.iter().any(|q| q.alive && q.role.is_hunter() && (q.chest() - p).length() < 360.0);
+            if seen {
+                self.tip(tip::HUNTERS, "Orange vests: DECON hunters. Nets and sonic guns, built for us. Kill them first.");
+            }
+        }
     }
 
     fn news_once(&mut self, key: &'static str, s: &str) {

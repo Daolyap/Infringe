@@ -199,7 +199,7 @@ fn the_deep_escalates() {
     assert!(!matches!(floor(1, 5).goals[0], Goal::Absorb { .. }));
     // Three different mutations, and they stack.
     for s in 0..50 {
-        let o = offer(s, 2, Default::default());
+        let o = offer(s, 2, Default::default(), &[]);
         assert!(o[0] != o[1] && o[1] != o[2] && o[0] != o[2]);
     }
     let r = run_mods(Default::default(), &[Mutation::Hypertrophy, Mutation::Hypertrophy, Mutation::GlassFury]);
@@ -298,4 +298,88 @@ fn variety_beats_repetition() {
     let before = mixed.meter;
     mixed.hit_taken(20.0);
     assert!(mixed.meter < before - 150.0);
+}
+
+#[test]
+fn tips_are_said_once() {
+    let mut g = game(2000);
+    let n = g.lines.len();
+    g.tip(3, "first");
+    g.tip(3, "again");
+    assert_eq!(g.lines.len(), n + 1);
+    let mut seen = Game::new(GameCfg { seed: 3, width: 2000, district: District::High, hour: 14.0, events: false, tips: 1 << 3, ..Default::default() });
+    let n = seen.lines.len();
+    seen.tip(3, "already seen on this profile");
+    assert_eq!(seen.lines.len(), n);
+}
+
+#[test]
+fn the_dep_tower_is_held_and_hale_waits_on_the_roof() {
+    use infringe::sim::rival::RKind;
+    let mut g = Game::new(GameCfg { seed: 3, district: District::Civic, hour: 14.0, events: false, ..Default::default() });
+    let before = g.people.alive_count(|p| p.role.is_force());
+    g.stage_tower(RKind::Hale);
+    let guards = g.people.alive_count(|p| p.role.is_force()) - before;
+    assert!(guards >= 16, "only {} guards in the tower", guards);
+    let hale = g.rivals.iter().position(|r| r.kind == RKind::Hale).expect("Hale");
+    let roof = g.rivals[hale].dormant.expect("Hale waits");
+    // She keeps waiting while you're far below...
+    g.player.m.pos.x = roof.x - 900.0;
+    for _ in 0..120 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.rivals[hale].dormant.is_some());
+    // ...and comes for you when you reach the roof.
+    g.player.m.pos = vec2(roof.x - 60.0, roof.y - 2.0);
+    for _ in 0..10 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.rivals[hale].dormant.is_none());
+}
+
+#[test]
+fn challenges_are_judged() {
+    let d = infringe::sim::directive::directives().into_iter().find(|d| d.id == "landfall").unwrap();
+    let par = d.par();
+    assert_eq!(d.challenges_met(par - 1.0, 4, 0.6), 0b111);
+    assert_eq!(d.challenges_met(par + 1.0, 3, 0.4), 0);
+    assert_eq!(d.challenges_met(par + 1.0, 5, 0.4), 0b010);
+}
+
+#[test]
+fn the_deep_offers_a_new_rule_each_floor() {
+    use infringe::sim::deep::*;
+    let mut taken = Vec::new();
+    for depth in 1..=5 {
+        let o = offer(11, depth, Default::default(), &taken);
+        assert!(RULES.contains(&o[0]), "depth {} offered no rule-changer: {:?}", depth, o);
+        assert!(!taken.contains(&o[0]));
+        taken.push(o[0]);
+    }
+    // All five taken: none offered again.
+    let o = offer(11, 6, Default::default(), &taken);
+    assert!(o.iter().all(|m| !taken.contains(m)));
+    assert!(run_mods(Default::default(), &taken).rules.volatile);
+}
+
+#[test]
+fn volatile_kills_burst() {
+    // (Also checks that a body bursting apart still counts as a kill.)
+    let mut g = game(2000);
+    g.rules.volatile = true;
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let x = g.player.m.pos.x + 300.0;
+    let gy = g.world.surface_below(x as i32, 100, 400).unwrap() as f32;
+    let a = g.people.spawn(Role::Civ, x, gy - 1.0);
+    let b = g.people.spawn(Role::Civ, x + 5.0, gy - 1.0);
+    let mut cues = Vec::new();
+    let at = g.people.list[a].chest();
+    g.people.hurt(a, at, vec2(0.0, -10.0), 999.0, &mut g.world, &mut cues, true);
+    let hp0 = g.people.list[b].hp;
+    for _ in 0..5 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.people.list[b].hp < hp0 - 10.0 || !g.people.list[b].alive, "the bystander was untouched: {} -> {}", hp0, g.people.list[b].hp);
 }

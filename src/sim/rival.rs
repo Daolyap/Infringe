@@ -18,6 +18,8 @@ pub enum RKind {
     Prime,
     /// DECON power armour: not a supe, a machine built to hunt you. Break it and gut the pilot.
     Warden,
+    /// Director Ines Hale of DECON, in the prototype suit. The last fight before the Prime.
+    Hale,
 }
 
 impl RKind {
@@ -30,6 +32,7 @@ impl RKind {
             RKind::Lumen => "LUMEN",
             RKind::Prime => "THE PRIME",
             RKind::Warden => "DECON WARDEN",
+            RKind::Hale => "DIRECTOR HALE",
         }
     }
     pub fn tagline(self) -> &'static str {
@@ -40,6 +43,7 @@ impl RKind {
             RKind::Lumen => "Light-sculptor, influencer. Close the distance.",
             RKind::Prime => "The strongest of them. Never seen. Until now.",
             RKind::Warden => "Power armour built to bring you in.",
+            RKind::Hale => "DECON's prototype suit, and the woman who built it.",
         }
     }
     pub fn max_hp(self) -> f32 {
@@ -50,6 +54,7 @@ impl RKind {
             RKind::Lumen => 750.0,
             RKind::Prime => 2600.0,
             RKind::Warden => 520.0,
+            RKind::Hale => 1100.0,
         }
     }
     /// (suit, accent, skin)
@@ -61,6 +66,7 @@ impl RKind {
             RKind::Lumen => (0xf0f0f6, 0x40d8f0, 0xf0d0c0),
             RKind::Prime => (0x18181c, 0xe0e0e8, 0xd0b8a8),
             RKind::Warden => (0x3a4048, 0xd06020, 0x22262a),
+            RKind::Hale => (0xdcdce2, 0x101418, 0xd8c0b0),
         }
     }
     pub fn max_poise(self) -> f32 {
@@ -71,6 +77,7 @@ impl RKind {
             RKind::Lumen => 45.0,
             RKind::Prime => 160.0,
             RKind::Warden => 110.0,
+            RKind::Hale => 170.0,
         }
     }
     pub fn flies(self) -> bool {
@@ -83,7 +90,7 @@ impl RKind {
             RKind::Blitz => "TIME BEND",
             RKind::Lumen => "LANCE",
             RKind::Prime => "ALL OF IT",
-            RKind::Warden => "BIOMASS",
+            RKind::Warden | RKind::Hale => "BIOMASS",
         }
     }
     pub fn from_str(s: &str) -> Option<RKind> {
@@ -94,6 +101,7 @@ impl RKind {
             "lumen" => Some(RKind::Lumen),
             "prime" => Some(RKind::Prime),
             "warden" => Some(RKind::Warden),
+            "hale" => Some(RKind::Hale),
             _ => None,
         }
     }
@@ -211,6 +219,8 @@ pub struct Rival {
     pub pow: f32,
     /// Guard up after a stagger: poise can't be broken again until it runs out.
     pub guard_t: f32,
+    /// Waiting somewhere (a rooftop) until you come close to this spot.
+    pub dormant: Option<Vec2>,
 }
 
 impl Rival {
@@ -247,6 +257,7 @@ impl Rival {
             since_hit: 9.0,
             pow: 1.0,
             guard_t: 0.0,
+            dormant: None,
         }
     }
 
@@ -264,7 +275,7 @@ impl Rival {
         match self.kind {
             RKind::Blitz | RKind::Lumen => 3.0,
             RKind::Paragon | RKind::Prime => 4.0,
-            RKind::Bulwark | RKind::Warden => 5.0,
+            RKind::Bulwark | RKind::Warden | RKind::Hale => 5.0,
         }
     }
 
@@ -292,6 +303,7 @@ impl Rival {
             RKind::Bulwark if self.stagger <= 0.0 => 0.22,
             RKind::Blitz if matches!(self.state, RState::Act { mv: Move::Rush, .. }) => 0.0,
             RKind::Prime if self.stagger <= 0.0 => 0.6,
+            RKind::Hale if self.stagger <= 0.0 => 0.7,
             _ if self.stagger > 0.0 => 1.5,
             _ => 1.0,
         }
@@ -348,7 +360,7 @@ impl Rival {
             self.m.vel = vec2(imp.x * 0.2, 0.0);
             return true;
         }
-        if self.kind == RKind::Prime && !self.phase2 && self.hp < self.max_hp * 0.5 {
+        if matches!(self.kind, RKind::Prime | RKind::Hale) && !self.phase2 && self.hp < self.max_hp * 0.5 {
             self.phase2 = true;
         }
         false
@@ -402,6 +414,23 @@ impl Rival {
                     Move::Charge
                 }
             }
+            RKind::Hale => {
+                if special {
+                    if self.phase2 {
+                        *rng.pick(&[Move::Laser, Move::Grab, Move::Pound])
+                    } else if dist < 60.0 {
+                        Move::Grab
+                    } else {
+                        Move::Pound
+                    }
+                } else if dist < 50.0 {
+                    if rng.chance(0.5) { Move::Haymaker } else { Move::Combo }
+                } else if rng.chance(0.5) {
+                    Move::Bolt
+                } else {
+                    Move::Charge
+                }
+            }
             RKind::Prime => {
                 if special {
                     *rng.pick(&[Move::Grab, Move::Laser, Move::Rush, Move::Pound])
@@ -448,6 +477,7 @@ impl Rival {
                 RKind::Lumen => "\"Don't touch me.\"",
                 RKind::Prime => "\"Child.\"",
                 RKind::Warden => "\"Repel.\"",
+                RKind::Hale => "\"No. You don't get to do that.\"",
             }));
         }
         let d = target - me;
@@ -458,7 +488,7 @@ impl Rival {
         let flies = self.flying();
         let speed = match self.kind {
             RKind::Bulwark => 140.0,
-            RKind::Warden => 190.0,
+            RKind::Warden | RKind::Hale => 190.0,
             RKind::Blitz => 320.0,
             RKind::Lumen => 240.0,
             _ => 280.0,
@@ -486,6 +516,7 @@ impl Rival {
                         RKind::Lumen => "\"Smile, darling. We're live.\"",
                         RKind::Prime => "\"So you're what they've been whispering about.\"",
                         RKind::Warden => "\"Specimen sighted. Engaging.\"",
+                        RKind::Hale => "\"I've kept your friend's hand on my desk for six years. Come and take it.\"",
                     }));
                 } else {
                     self.state = RState::Arrive { t };

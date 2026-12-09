@@ -145,9 +145,16 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
             ui.shadow_text(&line, rx - w, dy, 16.0, if done { TEAL } else { Color::new(0.8, 0.8, 0.8, 1.0) }, &ui.med);
             dy += 19.0 * s;
         }
+        // Par time (not in the Deep).
+        if !d.done && !d.def.id.starts_with("deep_") {
+            let left = d.def.par() - g.stats.time;
+            let line = if left > 0.0 { format!("par {}:{:02}", left as i32 / 60, left as i32 % 60) } else { "par missed".to_string() };
+            let w = ui.measure(&line, 14.0, &ui.med);
+            ui.shadow_text(&line, rx - w, dy, 14.0, Color::new(0.55, 0.6, 0.6, 1.0), &ui.med);
+        }
     }
     // Rival health.
-    for r in g.rivals.iter().filter(|r| !r.gone && !matches!(r.state, RState::Absorbed | RState::Dead)) {
+    for r in g.rivals.iter().filter(|r| !r.gone && r.dormant.is_none() && !matches!(r.state, RState::Absorbed | RState::Dead)) {
         let w = 420.0 * s;
         let bx = sw * 0.5 - w * 0.5;
         let by = 92.0 * s;

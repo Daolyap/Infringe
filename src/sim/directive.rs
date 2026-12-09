@@ -21,6 +21,8 @@ pub enum Goal {
     Wardens { n: u32 },
     /// Reach a style rank (0 D .. 6 SSS).
     Style { rank: u8 },
+    /// Break and gut a named boss (Hale).
+    Defeat { kind: String },
 }
 
 impl Goal {
@@ -38,6 +40,7 @@ impl Goal {
             Goal::Hunters { n } => format!("Kill {} DECON hunters", n),
             Goal::Wardens { n } => format!("Gut {} Warden{}", n, if *n == 1 { "" } else { "s" }),
             Goal::Style { rank } => format!("Reach {} style", super::style::RANKS[(*rank as usize).min(6)].0),
+            Goal::Defeat { kind } => format!("Gut {}", RKind::from_str(kind).map(|k| k.name()).unwrap_or("?")),
         }
     }
     pub fn target(&self) -> f32 {
@@ -46,7 +49,7 @@ impl Goal {
             Goal::Style { rank } => *rank as f32,
             Goal::Stars { n } => *n as f32,
             Goal::Survive { secs, .. } => *secs,
-            Goal::Absorb { .. } => 1.0,
+            Goal::Absorb { .. } | Goal::Defeat { .. } => 1.0,
         }
     }
 }
@@ -88,9 +91,43 @@ pub struct Directive {
     /// Start with this many stars already on you.
     #[serde(default)]
     pub start_stars: u8,
+    /// A fight up the DEP Tower: guards on every floor, the boss (`rival`) waiting on the roof.
+    #[serde(default)]
+    pub tower: bool,
+    /// Par time in seconds for the speed challenge (default from the goals).
+    #[serde(default)]
+    pub par: Option<f32>,
 }
 
+/// Optional challenges every directive carries: a par time, S style, and never below half vitae.
+pub const CHALLENGES: usize = 3;
+
 impl Directive {
+    /// Par time in seconds.
+    pub fn par(&self) -> f32 {
+        self.par.unwrap_or(150.0 + 90.0 * self.goals.len() as f32 + if self.rival.is_some() { 120.0 } else { 0.0 } + if self.tower { 180.0 } else { 0.0 })
+    }
+
+    pub fn challenge_labels(&self) -> [String; CHALLENGES] {
+        let p = self.par() as i32;
+        [format!("Finish under {}:{:02}", p / 60, p % 60), "Reach S style".into(), "Never fall below half vitae".into()]
+    }
+
+    /// Which challenges a finished run met (bits), from its time, best style rank and lowest vitae.
+    pub fn challenges_met(&self, time: f32, best_style: usize, low_hp: f32) -> u8 {
+        let mut b = 0;
+        if time <= self.par() {
+            b |= 1;
+        }
+        if best_style >= 4 {
+            b |= 2;
+        }
+        if low_hp >= 0.5 {
+            b |= 4;
+        }
+        b
+    }
+
     pub fn hunter_level(&self) -> u8 {
         self.hunters.unwrap_or(match self.act {
             1 => 0,

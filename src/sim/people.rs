@@ -372,6 +372,12 @@ impl People {
         let n = self.list.len();
         for i in 0..n {
             if self.list[i].gone {
+                // Burst: still counts as a death.
+                let p = &mut self.list[i];
+                if !p.counted {
+                    p.counted = true;
+                    out.push(PEvent::Killed { role: p.role, by_player: p.by_player, at: p.body.center(), how: p.how });
+                }
                 continue;
             }
             let near = (self.list[i].x - ctx.cam_x).abs() < 1000.0 || (self.list[i].body.p[CHEST].x - ctx.cam_x).abs() < 1000.0;

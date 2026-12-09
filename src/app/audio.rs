@@ -1,5 +1,10 @@
-//! Sound: embedded CC0 samples by event, plus a few synthesised (laser, sonic boom, QTE tones,
-//! the reveal, rain, the siren). Distance-scaled, with a minimum gap per event.
+//! Sound: embedded CC0 samples by event, plus a few synthesised effects (laser, sonic boom, QTE
+//! tones, the reveal, rain, the siren, nets, servos, style stings, the starving heartbeat). A
+//! sample bank in `assets/sfx/<event>/` always wins over a synthesised effect of the same name.
+//! Distance-scaled, with a minimum gap per event.
+//!
+//! Music is never synthesised: it's whatever OGG or WAV files sit in `assets/music/<layer>/`
+//! (layers: ship, explore, chase, boss), read from disk at start. Layers crossfade by intensity.
 
 use super::sfx_list::SFX;
 use crate::rng::Rng;
@@ -19,7 +24,33 @@ pub struct Audio {
     siren: Option<Sound>,
     siren_on: bool,
     traffic_on: bool,
+    heart_on: bool,
     pub muted: bool,
+    pub music_volume: f32,
+    music: Vec<Layer>,
+}
+
+/// A music layer: its tracks, the one playing, and its current fade.
+struct Layer {
+    name: &'static str,
+    tracks: Vec<Sound>,
+    playing: Option<usize>,
+    vol: f32,
+}
+
+pub const LAYERS: [&str; 4] = ["ship", "explore", "chase", "boss"];
+
+/// Where music lives: next to the executable, or under the working folder.
+fn music_dirs(layer: &str) -> Vec<std::path::PathBuf> {
+    let mut v = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(d) = exe.parent() {
+            v.push(d.join("assets").join("music").join(layer));
+            v.push(d.join("..").join("..").join("assets").join("music").join(layer));
+        }
+    }
+    v.push(std::path::PathBuf::from("assets").join("music").join(layer));
+    v
 }
 
 fn wav(samples: &[f32]) -> Vec<u8> {
@@ -133,6 +164,73 @@ fn synth(kind: &str) -> Vec<f32> {
                 out.push(((ph * 6.283).sin() * 0.7 + (ph * 2.0 * 6.283).sin() * 0.2) * 0.25);
             }
         }
+        "net" => {
+            // A weighted mesh unfurling: a short rush of air with a snap at the end.
+            let n = (0.28 * rate) as usize;
+            let mut lp = 0.0f32;
+            for i in 0..n {
+                let t = i as f32 / rate;
+                lp += (rng.sym() - lp) * (0.08 + 0.4 * t / 0.28);
+                let snap = if t > 0.22 { rng.sym() * (1.0 - (t - 0.22) / 0.06) } else { 0.0 };
+                out.push((lp * 0.9 * (t / 0.05).min(1.0) * (1.0 - t / 0.28) + snap * 0.5) * 0.7);
+            }
+        }
+        "tear" => {
+            // Fibres giving way: crackling bursts.
+            let n = (0.35 * rate) as usize;
+            for i in 0..n {
+                let t = i as f32 / rate;
+                let crack = if rng.chance(0.02) { rng.sym() } else { 0.0 };
+                out.push((crack + rng.sym() * 0.15) * (1.0 - t / 0.35) * 0.8);
+            }
+        }
+        "servo" => {
+            // Power-armour joint: a whine rising, under a buzz.
+            let n = (0.32 * rate) as usize;
+            let mut ph = 0.0f32;
+            for i in 0..n {
+                let t = i as f32 / rate;
+                let f = 260.0 + t * 900.0;
+                ph += f / rate;
+                let s = (ph * 6.283).sin() * 0.4 + ((ph * 0.5).fract() - 0.5) * 0.3;
+                out.push(s * 0.35 * (t / 0.03).min(1.0) * (1.0 - t / 0.32));
+            }
+        }
+        "rank_lo" | "rank_mid" | "rank_hi" => {
+            // A sting: two struck notes a fifth apart, higher for higher ranks.
+            let base = match kind {
+                "rank_lo" => 330.0,
+                "rank_mid" => 440.0,
+                _ => 587.0,
+            };
+            for i in 0..(0.45 * rate) as usize {
+                let t = i as f32 / rate;
+                let f = if t < 0.09 { base } else { base * 1.5 };
+                let tt = if t < 0.09 { t } else { t - 0.09 };
+                let s = (t * f * 6.283).sin() + (t * f * 2.0 * 6.283).sin() * 0.3;
+                out.push(s * 0.28 * (-tt * 7.0).exp());
+            }
+        }
+        "rank_down" => {
+            let mut ph = 0.0f32;
+            for i in 0..(0.4 * rate) as usize {
+                let t = i as f32 / rate;
+                ph += (300.0 - t * 400.0) / rate;
+                out.push((ph * 6.283).sin() * 0.25 * (1.0 - t / 0.4));
+            }
+        }
+        "heart" => {
+            // Lub-dub, once a second.
+            let n = rate as usize;
+            for i in 0..n {
+                let t = i as f32 / rate;
+                let beat = |t0: f32, k: f32| -> f32 {
+                    let d = t - t0;
+                    if d < 0.0 { 0.0 } else { (d * 55.0 * 6.283).sin() * (-d * 22.0).exp() * k }
+                };
+                out.push((beat(0.0, 1.0) + beat(0.2, 0.7)) * 0.8);
+            }
+        }
         "explosion" => {
             let n = (1.4 * rate) as usize;
             let mut lp = 0.0f32;
@@ -157,14 +255,66 @@ impl Audio {
             }
         }
         let mut synthd = HashMap::new();
-        for k in ["laser", "sonic", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion"] {
+        for k in ["laser", "sonic", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "heart"] {
             if let Ok(s) = load_sound_from_bytes(&wav(&synth(k))).await {
                 synthd.insert(k, s);
             }
         }
         let rain = synthd.get("rain").cloned();
         let siren = synthd.get("siren").cloned();
-        Audio { banks, synth: synthd, gaps: HashMap::new(), rng: Rng::new(42), volume: 0.8, rain, rain_on: false, siren, siren_on: false, traffic_on: false, muted: false }
+        let mut music = Vec::new();
+        for name in LAYERS {
+            let mut tracks = Vec::new();
+            for dir in music_dirs(name) {
+                let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+                let mut files: Vec<_> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().map(|x| x == "ogg" || x == "wav").unwrap_or(false)).collect();
+                files.sort();
+                for f in files {
+                    if let Ok(bytes) = std::fs::read(&f) {
+                        if let Ok(s) = load_sound_from_bytes(&bytes).await {
+                            tracks.push(s);
+                        }
+                    }
+                }
+                if !tracks.is_empty() {
+                    break;
+                }
+            }
+            music.push(Layer { name, tracks, playing: None, vol: 0.0 });
+        }
+        Audio { banks, synth: synthd, gaps: HashMap::new(), rng: Rng::new(42), volume: 0.8, rain, rain_on: false, siren, siren_on: false, traffic_on: false, heart_on: false, muted: false, music_volume: 0.6, music }
+    }
+
+    /// How many music tracks were found (for the settings screen).
+    pub fn music_tracks(&self) -> usize {
+        self.music.iter().map(|l| l.tracks.len()).sum()
+    }
+
+    /// Crossfade to the `want` layer (None for silence). Call every frame.
+    pub fn music(&mut self, want: Option<&str>, dt: f32) {
+        let master = if self.muted { 0.0 } else { self.music_volume * self.volume };
+        for l in self.music.iter_mut() {
+            if l.tracks.is_empty() {
+                continue;
+            }
+            let target = if Some(l.name) == want { 1.0 } else { 0.0 };
+            // Fade in over 1.5 s, out over 2.5 s.
+            let rate = if target > l.vol { dt / 1.5 } else { dt / 2.5 };
+            l.vol = if target > l.vol { (l.vol + rate).min(target) } else { (l.vol - rate).max(target) };
+            match l.playing {
+                None if target > 0.0 => {
+                    let i = self.rng.int(0, l.tracks.len() as i32) as usize;
+                    play_sound(&l.tracks[i], PlaySoundParams { looped: true, volume: l.vol * master });
+                    l.playing = Some(i);
+                }
+                Some(i) if l.vol <= 0.0 => {
+                    stop_sound(&l.tracks[i]);
+                    l.playing = None;
+                }
+                Some(i) => set_sound_volume(&l.tracks[i], l.vol * master),
+                None => {}
+            }
+        }
     }
 
     fn play_bank(&mut self, ev: &'static str, vol: f32, gap: f64) {
@@ -227,6 +377,34 @@ impl Audio {
             Cue::Absorb(_) => self.play_bank("absorb", 1.0, 0.5),
             Cue::Reveal(_) => self.play_bank("reveal", 0.7, 0.4),
             Cue::Ui => self.play_bank("ui_click", 0.5, 0.04),
+            Cue::Net(p) => {
+                self.play_bank("net", at(p) * 0.8, 0.1);
+            }
+            Cue::NetTear(p) => {
+                self.play_bank("tear", at(p), 0.2);
+                self.play_bank("swing", at(p) * 0.6, 0.05);
+            }
+            Cue::Servo(p) => {
+                self.play_bank("servo", at(p) * 0.5, 0.25);
+                self.play_bank("impact_heavy", at(p) * 0.25, 0.2);
+            }
+            Cue::StyleUp(r) => self.play_bank(if r >= 5 { "rank_hi" } else if r >= 3 { "rank_mid" } else { "rank_lo" }, 0.55, 0.15),
+            Cue::StyleDown => self.play_bank("rank_down", 0.45, 0.5),
+        }
+    }
+
+    /// The heartbeat under everything while you starve.
+    pub fn heart(&mut self, on: bool) {
+        let want = on && !self.muted;
+        if want != self.heart_on {
+            if let Some(s) = self.synth.get("heart") {
+                if want {
+                    play_sound(s, PlaySoundParams { looped: true, volume: 0.5 * self.volume });
+                } else {
+                    stop_sound(s);
+                }
+            }
+            self.heart_on = want;
         }
     }
 
@@ -276,5 +454,6 @@ impl Audio {
 
     pub fn stop_beds(&mut self) {
         self.beds(0.0, false, false);
+        self.heart(false);
     }
 }

@@ -536,30 +536,33 @@
   "title": "DIRECTOR HALE",
   "district": "civic",
   "hour": 3.0,
-  "brief": "Ines Hale is in the DEP tower with what's left of DECON. Bring it down around her.",
+  "brief": "Ines Hale is on the roof of the DEP Tower, in DECON's prototype suit. Go up through it.",
   "lines": [
-   "The DEP tower. Hale's office is near the top. The Prime is on his way.",
-   "Kill her guards. Bring down two buildings. Leave her nowhere to stand."
+   "The DEP Tower. Eight floors of DECON between you and the roof.",
+   "Hale is up there in the prototype. She's been waiting for you a long time.",
+   "Climb it: jump up through the floors, or go up the outside and come in through the glass. Then gut her."
   ],
   "goals": [
    {
     "type": "kill_forces",
-    "n": 30
+    "n": 16
    },
    {
-    "type": "topple",
-    "n": 2
+    "type": "defeat",
+    "kind": "hale"
    }
   ],
   "souls": 180,
   "done_lines": [
-   "She died in the rubble holding the hand in resin. I'm told she was smiling.",
+   "She died holding the hand in resin. I'm told she was smiling.",
    "Now the Prime."
   ],
   "after": "convergence",
   "memory": "hale",
   "hunters": 3,
-  "start_stars": 2
+  "start_stars": 0,
+  "rival": "hale",
+  "tower": true
  },
  {
   "id": "the_prime",

@@ -12,7 +12,7 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 ## Commands
 - Tests: `cargo test --release` (`tests/sim.rs`, headless).
 - Shots (no window): `target/release/infringe --shot <name> --ticks N --out build/shots/x.png --scale 2`, or `tools/shot <name> <ticks>`. Scenarios (`src/shots.rs`): street, night, walk, sprint, punch, smash, collapse, gore, slam, harvest, fly, dive, police, army, car, hunters, rival_<paragon|bulwark|blitz|lumen|prime>, ship. Env: HOUR, RAIN, SEED, DISTRICT, AT, DISGUISE=1, WIDTH, HUNTERS.
-- Window captures (HUD and menus, real window): `infringe --capture <ship|evolve|directives|play|style|rival|debrief|mutate> <frames> out.png`. Captures use a throwaway profile and never save.
+- Window captures (HUD and menus, real window): `infringe --capture <ship|evolve|directives|play|style|rival|debrief|mutate> <frames> out.png`. Shot `tower` (with DISTRICT=civic) puts you on the DEP Tower roof with Hale. Captures use a throwaway profile and never save.
 - Play: `cargo run --release`. `INFRINGE_MUTE=1` skips sound.
 - `cargo test` builds only the test binary: run `cargo build --release` before shots.
 
@@ -41,6 +41,11 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 - Style: set `people.method` before any harm you cause so kills get the right `How`.
 - Hunters (DECON, not the DEP): `Role::Netter`, `Role::Sonic`, and `RKind::Warden` (gutted for biomass, never absorbed as a power). `GameCfg.hunters` 0-3; directives default by act.
 - Campaign: 21 story directives and 8 repeatable side jobs (`side: true`) in `data/directives.json`. The Deep unlocks after `the_party` or the ending.
+- Every directive has three challenges (`Directive::challenges_met`: par time, S style, never below half vitae); profile keeps bits in `challenges`. Dying on a directive offers R to retry.
+- `tower: true` on a directive stages the DEP Tower (`Game::stage_tower`): guards on each floor, the `rival` (Hale) dormant on the roof until you get close.
+- First-time tips: `Game::tip(bit, text)`, bits in `game::tip`, saved in `Profile::tips`.
+- The Deep's rule-changers (`deep::RULES`) set `game::Rules`; one is always offered while any are left.
+- Music is never synthesised: OGG/WAV files in `assets/music/<ship|explore|chase|boss>/`, read from disk at start and crossfaded by intensity (`Audio::music`).
 
 ## Content rules (from the owner)
 - No child characters. No sexual content. No real brands or real people. No animal cruelty.
