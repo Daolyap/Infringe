@@ -1,104 +1,119 @@
-//! What carries between sessions: souls, corruption, the story so far,
-//! skills, settings. A JSON file next to the game (`infringe_profile.json`).
+//! What persists between descents: souls, the skill tree, absorbed powers, directives done,
+//! story beats and memories seen, settings.
 
+use super::player::Mods;
+use super::rival::RKind;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+pub struct Skill {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub desc: &'static str,
+    pub tiers: u8,
+}
+
+pub const SKILLS: &[Skill] = &[
+    Skill { id: "chitin", name: "Chitin Weave", desc: "+25% health per tier.", tiers: 3 },
+    Skill { id: "mass", name: "Dense Fibre", desc: "+18% power to every blow per tier.", tiers: 3 },
+    Skill { id: "shell", name: "Carapace", desc: "Take 15% less damage per tier.", tiers: 3 },
+    Skill { id: "mend", name: "Mending", desc: "Heal 50% faster out of combat per tier.", tiers: 2 },
+    Skill { id: "stride", name: "Long Stride", desc: "Run, sprint and fly 10% faster per tier.", tiers: 2 },
+    Skill { id: "coil", name: "Coiled", desc: "Wind up the smash 40% faster per tier.", tiers: 2 },
+    Skill { id: "glut", name: "Glut", desc: "Harvesting heals 60% more per tier.", tiers: 2 },
+    Skill { id: "resonance", name: "Resonance", desc: "Powers recharge 40% faster per tier.", tiers: 2 },
+    Skill { id: "parasite", name: "Parasite", desc: "Once per descent, when you die, your mind jumps into the nearest human and the ship rebuilds you.", tiers: 1 },
+];
+
+pub fn skill_cost(tier: u8) -> u32 {
+    match tier {
+        0 => 25,
+        1 => 60,
+        _ => 120,
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
-#[serde(default)]
 pub struct Settings {
-    pub volume: f32,
     pub shake: f32,
+    pub volume: f32,
     pub fullscreen: bool,
-    /// Every power open; the skill tree only upgrades (the owner's freedom).
-    pub sandbox: bool,
-    /// How dark night gets in the street (0.3..1).
-    pub night: f32,
 }
 
 impl Default for Settings {
-    fn default() -> Settings {
-        Settings { volume: 0.8, shake: 1.0, fullscreen: false, sandbox: true, night: 0.75 }
+    fn default() -> Self {
+        Settings { shake: 1.0, volume: 0.8, fullscreen: false }
     }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
-#[serde(default)]
+pub struct Totals {
+    pub kills: u64,
+    pub harvested: u64,
+    pub toppled: u64,
+    pub deaths: u64,
+    pub descents: u64,
+    pub cells: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct Profile {
-    pub version: u32,
     pub souls: u32,
-    /// Souls spent on the skill tree.
-    pub spent: u32,
-    pub corruption: f32,
-    pub kills: u32,
-    pub innocents: u32,
-    pub harvested: u32,
-    pub spared: u32,
-    pub specimens: u32,
-    pub beats: Vec<String>,
-    pub intro_seen: bool,
-    pub skills: BTreeMap<String, u32>,
-    /// Rival kinds absorbed and how many times beaten (tiers).
-    pub absorbed: Vec<String>,
-    pub rivals_beaten: BTreeMap<String, u32>,
-    pub best: BTreeMap<String, u32>,
-    pub settings: Settings,
-    /// Days played (a new street each day).
-    pub sessions: u32,
-    /// The street's clock when you last left it (it runs on between visits).
-    pub hour: Option<f32>,
-    /// Lost peers' memories recovered (data/memories.json ids).
+    pub skills: BTreeMap<String, u8>,
+    pub absorbed: Vec<RKind>,
+    pub done: BTreeMap<String, String>,
     pub memories: Vec<String>,
-    /// The living the beam took, waiting in the lab.
-    pub subjects: Vec<Subject>,
-}
-
-/// Someone in the lab: how they looked (the lab draws them on the slab).
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(default)]
-pub struct Subject {
-    pub skin: [u8; 3],
-    pub hair: [u8; 3],
-    pub top: [u8; 3],
-    pub legs: [u8; 3],
-    pub bald: bool,
-}
-
-pub fn path() -> std::path::PathBuf {
-    let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_else(|| ".".into());
-    dir.join("infringe_profile.json")
+    pub totals: Totals,
+    pub settings: Settings,
+    pub seen_intro: bool,
+    pub ended: bool,
+    pub greeted: u32,
 }
 
 impl Profile {
-    pub fn load() -> Profile {
-        std::fs::read_to_string(path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_else(|| Profile { version: 1, ..Default::default() })
+    pub fn tier(&self, id: &str) -> u8 {
+        *self.skills.get(id).unwrap_or(&0)
     }
 
-    pub fn save(&self) {
-        if let Ok(s) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(path(), s);
+    pub fn mods(&self) -> Mods {
+        let t = |id: &str| self.tier(id) as f32;
+        Mods {
+            hp: 1.0 + 0.25 * t("chitin"),
+            power: 1.0 + 0.18 * t("mass"),
+            speed: 1.0 + 0.10 * t("stride"),
+            regen: 1.0 + 0.5 * t("mend"),
+            charge: 1.0 + 0.4 * t("coil"),
+            harvest: 1.0 + 0.6 * t("glut"),
+            armour: 1.0 / (1.0 - 0.15 * t("shell")),
+            energy_regen: 1.0 + 0.4 * t("resonance"),
+            parasite: t("parasite") > 0.0,
         }
     }
 
-    pub fn souls_left(&self) -> u32 {
-        self.souls.saturating_sub(self.spent)
+    pub fn has(&self, k: RKind) -> bool {
+        self.absorbed.contains(&k)
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+    fn path() -> std::path::PathBuf {
+        let base = std::env::var("APPDATA").or_else(|_| std::env::var("XDG_DATA_HOME")).or_else(|_| std::env::var("HOME").map(|h| format!("{}/.local/share", h))).unwrap_or_else(|_| ".".into());
+        std::path::Path::new(&base).join("Infringe").join("profile.json")
+    }
 
-    #[test]
-    fn round_trips_and_tolerates_missing_fields() {
-        let mut p = Profile::default();
-        p.souls = 7;
-        p.beats.push("first_harvest".into());
-        let s = serde_json::to_string(&p).unwrap();
-        let q: Profile = serde_json::from_str(&s).unwrap();
-        assert_eq!(q.souls, 7);
-        let old: Profile = serde_json::from_str("{\"souls\": 3}").unwrap();
-        assert_eq!(old.souls, 3);
-        assert_eq!(old.settings.volume, 0.8);
+    pub fn load() -> Profile {
+        let p = Self::path();
+        std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    }
+
+    pub fn save(&self) {
+        let p = Self::path();
+        if let Some(dir) = p.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(s) = serde_json::to_string_pretty(self) {
+            let tmp = p.with_extension("tmp");
+            if std::fs::write(&tmp, s).is_ok() {
+                let _ = std::fs::rename(&tmp, &p);
+            }
+        }
     }
 }

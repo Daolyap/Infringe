@@ -17,12 +17,14 @@ One generated street with 4-6 cutaway buildings, people inside and out, and the 
 ## The port of the 3D game (done, 2026-12-08)
 Everything the 3D Infringe had that fits a side-on street, in seven steps: (1) combat feel: health, dodge, leap, grab/throw/rip, harvest, hitstop, slow motion; (2) police, alert, witnesses, dispatch, cars, fires, helicopter, army; (3) the organ/visor HUD, the handler, pause menu, profile; (4) powers 2-0 and time bend; (5) rivals, clash QTEs, absorbing; (6) the ship hub, directives, skill tree (with Sound Barrier), story beats, souls, the debrief; (7) the hour and rain, street events, sound, build 2. Gemini's proposal branch was reviewed: its systems were kept (dirty rects, chemistry, crippling, organs, cover), its story changes were dropped (the owner's call). Handover: `docs/handovers/build-2.md`.
 
+## The rewrite (2026-12-09)
+The owner deleted the game code and asked for a clean-slate rewrite: "the feel was bad". It was rebuilt from nothing in one pass: still Rust and macroquad, but rapier2d and rayon are dropped, and every frame is drawn on the CPU so shots and the game are the same pixels. Feel decisions: walking never breaks anything (only sprint, boost and dash ram); coyote time and jump buffering; graded hitstop, trauma shake, zoom punches and slow motion on finishers; supes telegraph every move and you answer with QTEs. Handover: `docs/handovers/rewrite.md`.
+
 ## Next (the owner's sessions decide)
-1. Feel and balance from the owner's build-2 session (fall damage, Sound Barrier speed, event frequency, how dark night is).
-2. Street lamps and lit shop signs (night has light only from rooms, fire and cars now).
-3. More street variety: a seed per day already; districts, a park, the coast from the 3D town plan.
-4. Sound review page with candidates (the owner is picky about sound).
-5. Rivals and the story arc carried further (the tally, the broadcasts) as the owner plays them.
+1. Feel from the owner's first session on the rewrite: run speed, punch weight, shake strength, how often units and supes arrive.
+2. More district variety and side streets; a longer town.
+3. Sound: more picks (laser and clap are synthesised for now).
+4. A store build (icon, installer, Steam page): ask first.
 
 ## Sources
 - Noita tech: https://gdcvault.com/play/1025695/Exploring-the-Tech-and-Design , https://80.lv/articles/noita-a-game-based-on-falling-sand-simulation/ , https://gamedeveloper.com/design/video-understanding-the-remarkable-tech-and-design-of-i-noita-i- , https://benlau6.github.io/notes/noita

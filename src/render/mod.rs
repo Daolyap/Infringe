@@ -1,0 +1,817 @@
+//! Turns a `Game` into pixels: sky, skyline, the cells and back walls, building fronts,
+//! figures and vehicles, particles, effects, then light (ambient by hour plus a blurred light
+//! map), rain, and an outline round you and the supes so you read at night.
+
+pub mod draw;
+pub mod figs;
+pub mod ship;
+
+use crate::rng::hash2;
+use crate::sim::game::{BeamOwner, Fx, Game, ProjK};
+use crate::sim::gen::Style;
+use crate::sim::mat::*;
+use crate::sim::player::Held;
+use crate::sim::vehicles::VKind;
+use crate::sim::world::{PK, F_LIT, F_OPEN};
+use crate::{VIEW_H, VIEW_W};
+use draw::*;
+use macroquad::math::{vec2, Vec2};
+
+/// Interior back-wall colours by palette index.
+const BG: [u32; 18] = [
+    0x000000, 0x6a5a4a, 0x5a6a5a, 0x7a6a5a, 0x4a5a6a, 0x6a4a4a, 0x8a7a64, 0x5a4a5a, 0x6a6a5a, 0x4a4a4a, 0x7a5a44, 0x5a6a7a, 0x6a5a6a, 0x707060, 0x5a5040, 0x3a3e40, 0x2a1e18, 0x5a5448,
+];
+
+pub struct Look {
+    pub night: f32,
+    pub dusk: f32,
+    pub ambient: f32,
+}
+
+pub fn look(hour: f32) -> Look {
+    // 0 at noon, 1 at midnight.
+    let d = ((hour - 12.0).abs() / 12.0).clamp(0.0, 1.0);
+    let night = ((d - 0.5) / 0.25).clamp(0.0, 1.0);
+    let dusk = (1.0 - ((d - 0.55).abs() / 0.12)).clamp(0.0, 1.0);
+    let ambient = 1.0 - night * 0.6 - dusk * 0.12;
+    Look { night, dusk, ambient }
+}
+
+pub fn origin(g: &Game, shake: Vec2) -> (i32, i32) {
+    let z = g.cam;
+    ((z.x - VIEW_W as f32 * 0.5 + shake.x).round() as i32, (z.y - VIEW_H as f32 * 0.5 + shake.y).round() as i32)
+}
+
+fn sky(c: &mut Canvas, l: &Look, t: f32, cam_x: f32) {
+    let day_top = 0x3a74b8;
+    let day_low = 0x9cc4e4;
+    let dusk_top = 0x2a2a5a;
+    let dusk_low = 0xe88a50;
+    let night_top = 0x05060e;
+    let night_low = 0x141a30;
+    for y in 0..c.h {
+        let k = y as f32 / c.h as f32;
+        let day = mix(day_top, day_low, k);
+        let dusk = mix(dusk_top, dusk_low, k * k);
+        let night = mix(night_top, night_low, k);
+        let col = mix(mix(day, dusk, l.dusk), night, l.night);
+        for x in 0..c.w {
+            c.px[(y * c.w + x) as usize] = col;
+        }
+    }
+    if l.night > 0.3 {
+        for i in 0..160 {
+            let h = hash2(i, 7, 99);
+            let x = ((h % 2000) as f32 - cam_x * 0.02).rem_euclid(c.w as f32) as i32;
+            let y = ((h / 2000) % (c.h as u32 / 2)) as i32;
+            let tw = ((t * 2.0 + i as f32).sin() * 0.3 + 0.7) * l.night;
+            c.blend(x, y, 0xffffff, tw * 0.8);
+        }
+        // Moon.
+        let (mx, my) = (c.w - 120, 50);
+        for dy in -10..=10 {
+            for dx in -10..=10 {
+                if dx * dx + dy * dy <= 100 {
+                    c.blend(mx + dx, my + dy, 0xe8e8d8, l.night);
+                }
+            }
+        }
+    }
+}
+
+fn skyline(c: &mut Canvas, l: &Look, cam_x: f32, ground_screen: i32) {
+    // Two layers of far-off town, darker and slower in the distance.
+    for (layer, (par, col_day, col_night, hmin, hmax)) in [(0.15, 0x7890a8, 0x0c1020, 40, 120), (0.35, 0x5a6e84, 0x10141e, 30, 90)].iter().enumerate() {
+        let col = mix(mix(*col_day, 0x6a4a5a, l.dusk * 0.6), *col_night, l.night);
+        let off = cam_x * par;
+        for x in 0..c.w {
+            let wx = x as f32 + off;
+            let block = (wx / 26.0).floor() as i32;
+            let h = hash2(block, layer as i32, 5);
+            let bh = *hmin + (h % (*hmax - *hmin) as u32) as i32;
+            let top = ground_screen - 30 - bh - layer as i32 * 10;
+            for y in top.max(0)..c.h.min(ground_screen + 40) {
+                let i = (y * c.w + x) as usize;
+                c.px[i] = col;
+            }
+            // Lit windows at night.
+            if l.night > 0.2 {
+                let lx = (wx as i32).rem_euclid(26);
+                for wy in (top + 4..ground_screen - 30).step_by(7) {
+                    if lx % 6 == 2 && hash2(block * 31 + lx, wy, 3) % 5 == 0 && wy >= 0 && wy < c.h {
+                        let i = (wy * c.w + x) as usize;
+                        c.px[i] = mix(col, 0xe8c070, l.night * 0.7);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn cell_color(g: &Game, x: i32, y: i32, l: &Look, t: f32) -> Option<(u32, bool)> {
+    let w = &g.world;
+    if !w.inb(x, y) {
+        return None;
+    }
+    let i = w.idx(x, y);
+    let m = w.mat[i];
+    let st = w.stain[i];
+    if m == AIR {
+        let b = w.bg[i];
+        if b == 0 {
+            return None;
+        }
+        let mut col = BG[b as usize % BG.len()];
+        // Wallpaper: faint stripes and a skirting board.
+        let stripe = if b < 15 && (x + (b as i32) * 3) % 7 == 0 { 0.92 } else { 1.0 };
+        col = mul(col, stripe * 0.62);
+        if w.flags[i] & F_LIT != 0 && b < 16 {
+            col = mix(col, mul(0xe8c890, 0.75), 0.35 * l.night + 0.1);
+        }
+        if st > 0 {
+            col = mix(col, 0x5a0408, (st as f32 / 255.0) * 0.9);
+        }
+        return Some((col, false));
+    }
+    let k = kind(m);
+    let mut col = rgb_of(shade_color(m, w.shade[i]));
+    let mut glow = mat(m).glow;
+    match m {
+        FIRE => {
+            let life = w.shade[i] as f32 / 180.0;
+            let fl = ((t * 30.0 + x as f32 * 0.7 + y as f32 * 1.3).sin() * 0.5 + 0.5) * 0.4;
+            col = mix(0xff3010, 0xffe070, (life * 0.8 + fl).min(1.0));
+            glow = true;
+        }
+        SMOKE => {
+            let a = (w.shade[i] as f32 / 200.0).min(0.85);
+            return Some((mix(0x000000, col, 1.0), false)).map(|(c, g)| (c | ((a * 255.0) as u32) << 24, g));
+        }
+        GLASS => {
+            let b = w.bg[i];
+            let behind = if b == 0 { 0x8ab0c8 } else { mul(BG[b as usize % BG.len()], 0.7) };
+            col = mix(behind, 0xa8d8f0, 0.45);
+            if (x + y) % 9 == 0 {
+                col = mix(col, 0xffffff, 0.4);
+            }
+        }
+        WATER => {
+            let wave = ((t * 2.0 + x as f32 * 0.08).sin() * 0.5 + 0.5) * 0.15;
+            col = mix(col, 0x7ab0d0, wave + if y < g.world.ground_y && w.get(x, y - 1) == AIR { 0.4 } else { 0.0 });
+        }
+        SCREEN => {
+            let flick = (hash2(x / 4, y / 3, (t * 3.0) as u32) % 40) as f32 / 255.0;
+            col = mix(0x305878, 0x80c0f0, flick * 3.0);
+            glow = true;
+        }
+        LAMP => {
+            glow = l.night > 0.15 || l.dusk > 0.3;
+            if !glow {
+                col = 0xb8b0a0;
+            }
+        }
+        SIGN => {
+            glow = l.night > 0.15 || l.dusk > 0.2;
+        }
+        _ => {}
+    }
+    if st > 0 && k != Kind::Liquid {
+        let a = (st as f32 / 255.0) * 0.85;
+        let blood = if st > 180 { 0x4a0206 } else { 0x7a0a10 };
+        col = mix(col, blood, a);
+    }
+    Some((col, glow))
+}
+
+#[inline]
+fn rgb_of(c: [u8; 3]) -> u32 {
+    draw::rgb(c[0], c[1], c[2])
+}
+
+/// How shut a building's front is (1 shut, 0 open), from where you are.
+fn facade_shut(g: &Game, b: &crate::sim::world::Building) -> f32 {
+    let p = g.player.m.pos;
+    let inside_x = p.x > b.x0 as f32 - 10.0 && p.x < b.x1 as f32 + 10.0;
+    let up = p.y < b.ground as f32 - 6.0 && p.y > b.top as f32 - 20.0;
+    let d = if p.x < b.x0 as f32 { b.x0 as f32 - p.x } else if p.x > b.x1 as f32 { p.x - b.x1 as f32 } else { 0.0 };
+    if inside_x && up {
+        0.0
+    } else if up && d < 60.0 {
+        d / 60.0
+    } else {
+        1.0
+    }
+}
+
+fn facade_px(b: &crate::sim::world::Building, x: i32, y: i32, interior: u32, lit: bool, l: &Look) -> (u32, bool) {
+    let style = Style::from_u8(b.style);
+    let lx = x - b.x0;
+    let w = b.x1 - b.x0 + 1;
+    let fy = b.ground - y; // height above the street
+    let sh = b.storey_h;
+    let storey = fy / sh;
+    let sy = fy % sh; // height within storey, from its floor
+    let face = draw::rgb(b.face[0], b.face[1], b.face[2]);
+    // Wall texture.
+    let wall = match style {
+        Style::Terrace | Style::Shop | Style::Pub => {
+            let course = y.div_euclid(4);
+            let off = if course % 2 == 0 { 0 } else { 4 };
+            if y.rem_euclid(4) == 0 || (x + off).rem_euclid(8) == 0 {
+                mul(face, 0.7)
+            } else {
+                mul(face, 0.92 + (hash2(x.div_euclid(8), course, b.seed) % 16) as f32 / 100.0)
+            }
+        }
+        Style::Office | Style::Dep | Style::Tower => {
+            if lx % 24 == 0 || sy == 0 || sy == 1 {
+                mul(face, 0.82)
+            } else {
+                face
+            }
+        }
+        Style::Warehouse => {
+            if lx % 4 < 2 {
+                mul(face, 0.85)
+            } else {
+                face
+            }
+        }
+        Style::Church => {
+            if y.rem_euclid(10) == 0 || (x + (y / 10) * 7).rem_euclid(14) == 0 {
+                mul(face, 0.75)
+            } else {
+                face
+            }
+        }
+    };
+    // Pilasters at the ends.
+    if lx < 4 || lx >= w - 4 {
+        return (mul(face, 0.7), false);
+    }
+    let window = |col: u32| -> (u32, bool) {
+        let glass = if lit { mix(mul(interior, 1.3), 0xffd890, 0.25 * l.night) } else { mix(mul(interior, 0.55), 0x7898b0, 0.35) };
+        let shine = if (lx + fy) % 11 == 0 { 0.3 } else { 0.0 };
+        let _ = col;
+        (mix(glass, 0xffffff, shine * (1.0 - l.night)), lit && l.night > 0.2)
+    };
+    match style {
+        Style::Shop | Style::Pub if storey == 0 => {
+            // Shopfront: fascia sign, a big window, a door.
+            if sy >= sh - 10 {
+                let sign = if style == Style::Pub { 0x1a2a1a } else { mix(face, 0x2a3a6a, 0.6) };
+                return (sign, false);
+            }
+            let door = lx > w - 26 && lx < w - 10;
+            if door {
+                if sy < 32 {
+                    return (if lx == w - 25 || lx == w - 11 { 0x2a1a10 } else { mix(interior, 0x40302a, 0.6) }, false);
+                }
+                return (wall, false);
+            }
+            if lx > 8 && lx < w - 30 && sy > 4 && sy < sh - 12 {
+                if (lx - 8) % 30 == 0 {
+                    return (0x2a2a2a, false);
+                }
+                return window(interior);
+            }
+            if sy <= 4 {
+                return (mul(face, 0.6), false);
+            }
+            (wall, false)
+        }
+        Style::Warehouse => {
+            // Roller doors.
+            if storey == 0 && sy < 60 && (lx % 90) > 20 && (lx % 90) < 70 {
+                return (if sy % 4 == 0 { 0x4a5a60 } else { 0x6a7a80 }, false);
+            }
+            if sy > 70 && sy < 80 && lx % 30 > 6 && lx % 30 < 24 {
+                return window(interior);
+            }
+            (wall, false)
+        }
+        Style::Church => {
+            if sy > 30 && sy < 100 && (lx % 40) > 14 && (lx % 40) < 26 {
+                // Pointed windows of coloured glass.
+                let top = 100 - ((lx % 40) - 20).abs() * 2;
+                if sy < top {
+                    let pal = [0xc03030, 0x3050c0, 0xd0b030, 0x30a050];
+                    let c = pal[((sy / 8 + lx / 5) % 4) as usize];
+                    return (mix(c, 0xffffff, if lit { 0.3 } else { 0.0 }), l.night > 0.2);
+                }
+            }
+            if storey == 0 && sy < 40 && (lx - w / 2).abs() < 10 {
+                return (0x3a2414, false);
+            }
+            (wall, false)
+        }
+        _ => {
+            // Rows of windows with sills.
+            let (ww, gap) = match style {
+                Style::Office | Style::Dep => (18, 6),
+                Style::Tower => (12, 12),
+                _ => (12, 16),
+            };
+            let period = ww + gap;
+            let col_i = (lx - 8).rem_euclid(period);
+            let in_win_x = lx >= 8 && col_i < ww && lx < w - 8;
+            let (wy0, wy1) = match style {
+                Style::Office | Style::Dep => (8, sh - 6),
+                _ => (12, sh - 10),
+            };
+            if storey == 0 && matches!(style, Style::Terrace | Style::Tower | Style::Office | Style::Dep) {
+                let door = (lx - w / 2).abs() < 7;
+                if door && sy < 34 {
+                    return (if style == Style::Terrace { 0x2a3a5a } else { mix(interior, 0x303840, 0.5) }, false);
+                }
+            }
+            if in_win_x && sy >= wy0 && sy < wy1 {
+                if col_i == ww / 2 && matches!(style, Style::Terrace) {
+                    return (0xe8e0d0, false);
+                }
+                return window(interior);
+            }
+            if in_win_x && sy == wy0 - 1 {
+                return (mul(face, 1.25), false);
+            }
+            (wall, false)
+        }
+    }
+}
+
+pub struct Frame {
+    pub c: Canvas,
+    light: Vec<f32>,
+    light2: Vec<f32>,
+    lw: i32,
+    lh: i32,
+}
+
+impl Frame {
+    pub fn new() -> Frame {
+        let lw = VIEW_W / 4 + 2;
+        let lh = VIEW_H / 4 + 2;
+        Frame { c: Canvas::new(VIEW_W, VIEW_H), light: vec![0.0; (lw * lh * 3) as usize], light2: vec![0.0; (lw * lh * 3) as usize], lw, lh }
+    }
+
+    pub fn rgba(&self, out: &mut [u8]) {
+        for (i, p) in self.c.px.iter().enumerate() {
+            out[i * 4] = (p >> 16) as u8;
+            out[i * 4 + 1] = (p >> 8) as u8;
+            out[i * 4 + 2] = *p as u8;
+            out[i * 4 + 3] = 255;
+        }
+    }
+
+    fn add_light(&mut self, sx: f32, sy: f32, col: u32, k: f32, r: f32) {
+        let (cr, cg, cb) = ch(col);
+        let lx = sx / 4.0;
+        let ly = sy / 4.0;
+        let rr = r / 4.0;
+        let ri = rr.ceil() as i32;
+        for dy in -ri..=ri {
+            for dx in -ri..=ri {
+                let x = lx as i32 + dx;
+                let y = ly as i32 + dy;
+                if x < 0 || y < 0 || x >= self.lw || y >= self.lh {
+                    continue;
+                }
+                let d = ((x as f32 - lx).powi(2) + (y as f32 - ly).powi(2)).sqrt() / rr.max(0.5);
+                if d >= 1.0 {
+                    continue;
+                }
+                let f = (1.0 - d).powi(2) * k / (255.0 * 255.0);
+                let i = ((y * self.lw + x) * 3) as usize;
+                self.light[i] += cr * f;
+                self.light[i + 1] += cg * f;
+                self.light[i + 2] += cb * f;
+            }
+        }
+    }
+
+    pub fn render(&mut self, g: &Game, shake: Vec2, t: f32) {
+        let (ox, oy) = origin(g, shake);
+        let l = look(g.hour);
+        {
+            let c = &mut self.c;
+            c.ox = ox;
+            c.oy = oy;
+            c.sil.iter_mut().for_each(|s| *s = 0);
+            c.emit.iter_mut().for_each(|s| *s = 0);
+            c.sil_on = 0;
+        }
+        self.light.iter_mut().for_each(|v| *v = 0.0);
+        sky(&mut self.c, &l, t, g.cam.x);
+        let ground_screen = g.world.ground_y - oy;
+        skyline(&mut self.c, &l, g.cam.x, ground_screen);
+        // Is a pixel still sky (for lighting)?
+        let mut is_sky = vec![true; (VIEW_W * VIEW_H) as usize];
+        // Cells.
+        for sy in 0..VIEW_H {
+            for sx in 0..VIEW_W {
+                let (x, y) = (sx + ox, sy + oy);
+                if let Some((col, glow)) = cell_color(g, x, y, &l, t) {
+                    let i = (sy * VIEW_W + sx) as usize;
+                    let a = col >> 24;
+                    if a > 0 {
+                        self.c.px[i] = mix(self.c.px[i], col & 0xffffff, a as f32 / 255.0);
+                    } else {
+                        self.c.px[i] = col;
+                        is_sky[i] = false;
+                    }
+                    if glow {
+                        self.c.emit[i] = 255;
+                    }
+                }
+            }
+        }
+        // Falling pieces.
+        for p in g.world.pieces.iter() {
+            if (p.x - g.cam.x).abs() > p.radius + VIEW_W as f32 {
+                continue;
+            }
+            for cell in p.cells.iter() {
+                let (wx, wy) = p.to_world(cell);
+                let mut col = rgb_of(shade_color(cell.mat, cell.shade));
+                if cell.stain > 0 {
+                    col = mix(col, 0x5a0408, cell.stain as f32 / 300.0);
+                }
+                for (dx, dy) in [(0.0, 0.0), (0.5, 0.0), (0.0, 0.5)] {
+                    let sx = (wx + dx).floor() as i32 - ox;
+                    let sy = (wy + dy).floor() as i32 - oy;
+                    if sx >= 0 && sy >= 0 && sx < VIEW_W && sy < VIEW_H {
+                        let i = (sy * VIEW_W + sx) as usize;
+                        self.c.px[i] = col;
+                        is_sky[i] = false;
+                    }
+                }
+            }
+        }
+        // People behind shut fronts (seen through the windows).
+        let shut: Vec<f32> = g.world.buildings.iter().map(|b| facade_shut(g, b)).collect();
+        let inside = |x: f32, y: f32| -> Option<usize> {
+            g.world.buildings.iter().position(|b| x >= b.x0 as f32 && x <= b.x1 as f32 && y < b.ground as f32 - 2.0 && y > (b.ground - b.storeys as i32 * b.storey_h) as f32)
+        };
+        let in_view = |x: f32| (x - g.cam.x).abs() < VIEW_W as f32 * 0.6 + 40.0;
+        for p in g.people.list.iter() {
+            if p.gone || !in_view(p.body.p[3].x) {
+                continue;
+            }
+            let c = p.body.center();
+            if p.indoors && !p.ragdoll && inside(c.x, c.y + 6.0).map(|b| shut[b] > 0.5).unwrap_or(false) {
+                figs::person(&mut self.c, p, t);
+            }
+        }
+        // Building fronts.
+        for (bi, b) in g.world.buildings.iter().enumerate() {
+            let k = shut[bi];
+            if k <= 0.01 || b.x1 < ox || b.x0 > ox + VIEW_W {
+                continue;
+            }
+            let body_top = b.ground - b.storeys as i32 * b.storey_h;
+            for y in body_top.max(oy)..b.ground.min(oy + VIEW_H) {
+                for x in b.x0.max(ox)..=b.x1.min(ox + VIEW_W - 1) {
+                    let i = g.world.idx(x, y);
+                    if g.world.flags[i] & F_OPEN != 0 {
+                        continue;
+                    }
+                    let m = g.world.mat[i];
+                    let km = kind(m);
+                    // Only where there's still building: the back wall, furniture or structure.
+                    let has = g.world.bg[i] != 0 && g.world.bg[i] < 16 || km == Kind::Solid && m != GLASS || km == Kind::Prop;
+                    if !has || km == Kind::Fire || m == SMOKE {
+                        continue;
+                    }
+                    let si = ((y - oy) * VIEW_W + (x - ox)) as usize;
+                    let interior = self.c.px[si];
+                    let lit = g.world.flags[i] & F_LIT != 0;
+                    let (col, glow) = facade_px(b, x, y, interior, lit, &l);
+                    self.c.px[si] = mix(interior, col, k);
+                    is_sky[si] = false;
+                    if glow {
+                        self.c.emit[si] = 200;
+                    }
+                }
+            }
+            // Name over the door.
+            if !b.name.is_empty() && k > 0.5 && !b.toppled {
+                let s = &b.name;
+                let style = Style::from_u8(b.style);
+                let (tx, ty) = match style {
+                    Style::Shop | Style::Pub => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - b.storey_h + 3),
+                    Style::Dep => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, body_top + 6),
+                    Style::Church => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - 52),
+                    _ => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - 44),
+                };
+                let col = if style == Style::Pub { 0xe8c870 } else { 0xf0f0e8 };
+                let mid = ((tx + tx + Canvas::text_w(s, 1)) / 2, ty + 2);
+                if g.world.inb(mid.0, mid.1) && g.world.bg[g.world.idx(mid.0, mid.1)] == 0 && kind(g.world.get(mid.0, mid.1)) != Kind::Solid {
+                    continue;
+                }
+                self.c.text(tx - ox, ty - oy, s, col, 1, false);
+                if l.night > 0.2 {
+                    self.add_light((tx - ox + Canvas::text_w(s, 1) / 2) as f32, (ty - oy) as f32, col, 120.0, 30.0);
+                }
+            }
+        }
+        // Vehicles.
+        for v in g.vehicles.list.iter() {
+            if !in_view(v.pos.x) {
+                continue;
+            }
+            figs::vehicle(&mut self.c, v, t);
+            let s = self.c.to_screen(v.center());
+            if !v.exploded && l.night > 0.1 && v.kind != VKind::Heli {
+                self.add_light(s.x + v.facing * (v.w * 0.5 + 20.0), s.y, 0xfff0c0, 200.0 * l.night, 46.0);
+            }
+            if v.siren {
+                let on = (t * 8.0) as i32 % 2 == 0;
+                self.add_light(s.x, s.y - v.h, if on { 0x3060ff } else { 0xff2020 }, 260.0, 60.0);
+            }
+            if v.fire > 0.0 {
+                self.add_light(s.x, s.y - 6.0, 0xff8030, 300.0, 70.0);
+            }
+            if v.kind == VKind::Heli && !v.exploded && l.night > 0.2 {
+                // Searchlight down at you.
+                let from = v.center() + vec2(0.0, 8.0);
+                let to = g.player.chest();
+                let d = (to - from).normalize_or(vec2(0.0, 1.0));
+                for k in 0..40 {
+                    let p = from + d * (k as f32 * 8.0);
+                    let sp = self.c.to_screen(p);
+                    self.add_light(sp.x, sp.y, 0xf0f0ff, 40.0, 10.0 + k as f32 * 0.6);
+                }
+            }
+        }
+        // Outdoor people and the dead.
+        for p in g.people.list.iter() {
+            if p.gone || !in_view(p.body.p[3].x) {
+                continue;
+            }
+            let c = p.body.center();
+            let behind = p.indoors && !p.ragdoll && inside(c.x, c.y + 6.0).map(|b| shut[b] > 0.5).unwrap_or(false);
+            if !behind {
+                figs::person(&mut self.c, p, t);
+            }
+        }
+        // Supes.
+        for r in g.rivals.iter() {
+            if r.gone {
+                continue;
+            }
+            figs::rival(&mut self.c, r, t);
+            if r.kind == crate::sim::rival::RKind::Lumen {
+                let s = self.c.to_screen(r.chest());
+                self.add_light(s.x, s.y, 0x60e8ff, 220.0, 50.0);
+            }
+        }
+        // You.
+        let held_car = matches!(g.player.held, Held::Car(_));
+        figs::player(&mut self.c, &g.player, t, held_car);
+        let eye = self.c.to_screen(g.player.head());
+        self.add_light(eye.x, eye.y, 0x40e0c8, if g.player.disguised { 40.0 } else { 110.0 }, 24.0);
+        // Held car drawn over you.
+        if let Held::Car(vi) = g.player.held {
+            if let Some(v) = g.vehicles.list.get(vi) {
+                figs::vehicle(&mut self.c, v, t);
+            }
+        }
+        // Particles.
+        for p in g.world.parts.iter() {
+            let sx = p.x.floor() as i32 - ox;
+            let sy = p.y.floor() as i32 - oy;
+            if sx < -4 || sy < -4 || sx >= VIEW_W + 4 || sy >= VIEW_H + 4 {
+                continue;
+            }
+            match p.kind {
+                PK::Smoke | PK::Dust => {
+                    let a = (p.life * 0.5).min(0.5);
+                    let s = p.size as i32;
+                    self.c.rect_a(sx - s / 2, sy - s / 2, s, s, p.col, a);
+                }
+                PK::Spark | PK::Ember => {
+                    self.c.glow(sx, sy, p.col, 1.0);
+                    if p.kind == PK::Ember {
+                        self.add_light(sx as f32, sy as f32, 0xff8030, 40.0, 8.0);
+                    }
+                }
+                _ => {
+                    let s = p.size as i32;
+                    if s <= 1 {
+                        self.c.put(sx, sy, p.col);
+                    } else {
+                        self.c.rect(sx, sy, s, s, p.col);
+                    }
+                    if p.kind == PK::Glass {
+                        self.c.mark_emit(sx, sy);
+                    }
+                }
+            }
+        }
+        // Projectiles.
+        for pr in g.proj.iter() {
+            let a = pr.pos - pr.vel.normalize_or_zero() * match pr.kind {
+                ProjK::Bullet { .. } => 14.0,
+                _ => 4.0,
+            };
+            match pr.kind {
+                ProjK::Bullet { .. } => self.c.glow_line(a, pr.pos, 0xffe8a0, 0.0),
+                ProjK::Rocket => {
+                    self.c.capsule(a, pr.pos, 1.5, 1.5, 0x4a5236, None);
+                    let s = self.c.to_screen(a);
+                    self.c.glow(s.x as i32, s.y as i32, 0xffa040, 1.0);
+                    self.add_light(s.x, s.y, 0xff9040, 200.0, 30.0);
+                }
+                ProjK::Bolt => {
+                    self.c.glow_line(a, pr.pos, 0x80f0ff, 1.5);
+                    let s = self.c.to_screen(pr.pos);
+                    self.add_light(s.x, s.y, 0x60e8ff, 220.0, 30.0);
+                }
+            }
+        }
+        // Beams.
+        for b in g.beams.iter() {
+            let col = if b.owner == BeamOwner::Player { 0x50f0d8 } else { 0xb0f4ff };
+            self.c.glow_line(b.from, b.end, col, 1.6);
+            self.c.glow_line(b.from, b.end, 0xffffff, 0.3);
+            let n = 10;
+            for k in 0..=n {
+                let p = b.from + (b.end - b.from) * (k as f32 / n as f32);
+                let s = self.c.to_screen(p);
+                self.add_light(s.x, s.y, col, 160.0, 28.0);
+            }
+        }
+        // Effects.
+        for f in g.fx.iter() {
+            match f {
+                Fx::Ring { at, r, t: ft, col, .. } => {
+                    let s = self.c.to_screen(*at);
+                    let n = (*r * 6.3) as i32 + 8;
+                    let a = (ft / 0.35).min(1.0) * 0.8;
+                    for k in 0..n {
+                        let ang = k as f32 / n as f32 * 6.283;
+                        self.c.blend((s.x + ang.cos() * r) as i32, (s.y + ang.sin() * r * 0.45) as i32, *col, a);
+                    }
+                }
+                Fx::Flash { at, r, t: ft } => {
+                    let s = self.c.to_screen(*at);
+                    self.add_light(s.x, s.y, 0xffe0a0, 900.0 * ft.min(0.15) / 0.15, r * 3.0);
+                    let ri = (*r * 0.4) as i32;
+                    for dy in -ri..=ri {
+                        for dx in -ri..=ri {
+                            if dx * dx + dy * dy <= ri * ri {
+                                self.c.glow(s.x as i32 + dx, s.y as i32 + dy, 0xfff0c0, 0.7);
+                            }
+                        }
+                    }
+                }
+                Fx::Tracer { a, b, col, .. } => self.c.glow_line(*a, *b, *col, 0.0),
+                Fx::Text { .. } => {}
+            }
+        }
+        // Relic.
+        if let Some((p, _)) = g.relic {
+            let s = self.c.to_screen(p);
+            let k = (t * 4.0).sin() * 0.5 + 0.5;
+            self.c.rect(s.x as i32 - 3, s.y as i32 - 6, 6, 6, 0x303038);
+            self.c.glow(s.x as i32, s.y as i32 - 3, 0x40e0c8, 0.6 + k * 0.4);
+            self.add_light(s.x, s.y - 3.0, 0x40e0c8, 200.0 + 100.0 * k, 40.0);
+        }
+
+        // ---- light
+        if l.ambient < 0.98 || g.flash > 0.0 {
+            // Glowing cells and lit windows feed the light map.
+            for ly in 0..self.lh {
+                for lx in 0..self.lw {
+                    let sx = lx * 4 + 2;
+                    let sy = ly * 4 + 2;
+                    if sx >= VIEW_W || sy >= VIEW_H {
+                        continue;
+                    }
+                    let i = (sy * VIEW_W + sx) as usize;
+                    if self.c.emit[i] > 0 {
+                        let (r, gg, b) = ch(self.c.px[i]);
+                        let li = ((ly * self.lw + lx) * 3) as usize;
+                        let k = 0.22;
+                        self.light[li] += r / 255.0 * k;
+                        self.light[li + 1] += gg / 255.0 * k;
+                        self.light[li + 2] += b / 255.0 * k;
+                    }
+                }
+            }
+            for lp in g.lamps.iter() {
+                let s = self.c.to_screen(*lp);
+                if s.x > -60.0 && s.x < VIEW_W as f32 + 60.0 {
+                    self.add_light(s.x, s.y + 10.0, 0xffd8a0, 560.0 * (l.night + l.dusk * 0.5), 64.0);
+                }
+            }
+            // Fire cells (sampled sparsely).
+            // Blur twice.
+            for _ in 0..2 {
+                let (lw, lh) = (self.lw, self.lh);
+                for y in 0..lh {
+                    for x in 0..lw {
+                        for ch in 0..3 {
+                            let mut s = 0.0;
+                            let mut n = 0.0;
+                            for (dx, dy) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
+                                let (xx, yy) = (x + dx, y + dy);
+                                if xx >= 0 && yy >= 0 && xx < lw && yy < lh {
+                                    s += self.light[((yy * lw + xx) * 3 + ch) as usize];
+                                    n += 1.0;
+                                }
+                            }
+                            self.light2[((y * lw + x) * 3 + ch) as usize] = s / n;
+                        }
+                    }
+                }
+                std::mem::swap(&mut self.light, &mut self.light2);
+            }
+            let amb = l.ambient;
+            let night_tint = (0.80, 0.86, 1.08);
+            for sy in 0..VIEW_H {
+                for sx in 0..VIEW_W {
+                    let i = (sy * VIEW_W + sx) as usize;
+                    if is_sky[i] || self.c.emit[i] > 0 {
+                        continue;
+                    }
+                    // Bilinear sample of the light map.
+                    let fx = sx as f32 / 4.0;
+                    let fy = sy as f32 / 4.0;
+                    let x0 = fx as i32;
+                    let y0 = fy as i32;
+                    let tx = fx - x0 as f32;
+                    let ty = fy - y0 as f32;
+                    let mut lr = [0.0f32; 3];
+                    for (dx, dy, w) in [(0, 0, (1.0 - tx) * (1.0 - ty)), (1, 0, tx * (1.0 - ty)), (0, 1, (1.0 - tx) * ty), (1, 1, tx * ty)] {
+                        let xx = (x0 + dx).min(self.lw - 1);
+                        let yy = (y0 + dy).min(self.lh - 1);
+                        let li = ((yy * self.lw + xx) * 3) as usize;
+                        lr[0] += self.light[li] * w;
+                        lr[1] += self.light[li + 1] * w;
+                        lr[2] += self.light[li + 2] * w;
+                    }
+                    for v in lr.iter_mut() {
+                        *v = *v * 1.3 / (1.0 + *v);
+                    }
+                    let (r, gg, b) = ch(self.c.px[i]);
+                    let tn = 1.0 - l.night * 0.4;
+                    let ar = amb * (night_tint.0 + (1.0 - night_tint.0) * tn);
+                    let ag = amb * (night_tint.1 + (1.0 - night_tint.1) * tn);
+                    let ab = amb * (night_tint.2 + (1.0 - night_tint.2) * tn);
+                    self.c.px[i] = pack(r * (ar + lr[0]), gg * (ag + lr[1]), b * (ab + lr[2]));
+                }
+            }
+        }
+        // Rain.
+        if g.rain > 0.0 {
+            let n = (g.rain * 260.0) as i32;
+            for k in 0..n {
+                let h = hash2(k, 3, 7);
+                let speed = 600.0;
+                let x = ((h % 997) as f32 * 0.643 + t * 60.0 + ox as f32 * 0.0).rem_euclid(VIEW_W as f32) as i32;
+                let y = (((h / 997) % 1000) as f32 + t * speed).rem_euclid(VIEW_H as f32 + 20.0) as i32 - 10;
+                for d in 0..5 {
+                    self.c.blend(x - d / 3, y + d, 0xb0c0d8, 0.35);
+                }
+            }
+        }
+        // Outline and rim round you and the supes.
+        let w = VIEW_W;
+        for y in 1..VIEW_H - 1 {
+            for x in 1..w - 1 {
+                let i = (y * w + x) as usize;
+                if self.c.sil[i] != 0 {
+                    // Rim on the top edge.
+                    if self.c.sil[i - w as usize] == 0 {
+                        self.c.px[i] = add(self.c.px[i], if self.c.sil[i] == 1 { 0x4a7080 } else { 0x606060 }, 0.8);
+                    }
+                    continue;
+                }
+                let n = self.c.sil[i - 1] | self.c.sil[i + 1] | self.c.sil[i - w as usize] | self.c.sil[i + w as usize];
+                if n != 0 {
+                    self.c.px[i] = mix(self.c.px[i], 0x06070a, 0.85);
+                }
+            }
+        }
+        // World text (score pops, labels).
+        for f in g.fx.iter() {
+            if let Fx::Text { at, s, t: ft, col } = f {
+                let sp = self.c.to_screen(*at);
+                let wpx = Canvas::text_w(s, 1);
+                let c = if *ft < 0.3 { mix(0x000000, *col, ft / 0.3) } else { *col };
+                self.c.text(sp.x as i32 - wpx / 2, sp.y as i32, s, c, 1, true);
+            }
+        }
+        // Flash.
+        if g.flash > 0.0 {
+            for p in self.c.px.iter_mut() {
+                *p = mix(*p, 0xffffff, g.flash * 0.5);
+            }
+        }
+        if g.player.disguised {
+            // Nothing.
+        }
+        let _ = Kind::Gas;
+    }
+}

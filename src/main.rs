@@ -1,19 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use infringe::shots;
-
-fn arg(args: &[String], key: &str) -> Option<String> {
-    args.iter().position(|a| a == key).and_then(|i| args.get(i + 1).cloned())
-}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if let Some(name) = arg(&args, "--shot") {
-        let ticks = arg(&args, "--ticks").and_then(|v| v.parse().ok()).unwrap_or(0);
-        let out = arg(&args, "--out").unwrap_or_else(|| format!("{name}.png"));
-        let scale = arg(&args, "--scale").and_then(|v| v.parse().ok()).unwrap_or(2);
-        let seed = arg(&args, "--seed").and_then(|v| v.parse().ok()).unwrap_or(1);
-        shots::run(&name, ticks, &out, scale, seed);
+    let arg = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
+    if let Some(name) = arg("--shot") {
+        let ticks = arg("--ticks").and_then(|s| s.parse().ok()).unwrap_or(60);
+        let out = arg("--out").unwrap_or_else(|| format!("build/shots/{}.png", name));
+        let scale = arg("--scale").and_then(|s| s.parse().ok()).unwrap_or(2);
+        infringe::shots::run(&name, ticks, &out, scale);
         return;
     }
-    macroquad::Window::from_config(infringe::app::conf(), infringe::app::run());
+    macroquad::Window::from_config(infringe::app::conf(), infringe::app::main());
 }

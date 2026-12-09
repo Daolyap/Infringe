@@ -1,32 +1,46 @@
-//! The simulation: no windowing, rendering or audio, so it runs headless in tests.
-pub mod material;
-pub mod rng;
+pub mod mat;
 pub mod world;
-pub mod worldgen;
-pub mod player;
+pub mod gen;
+pub mod body;
 pub mod people;
-pub mod game;
-pub mod bodies;
-pub mod police;
+pub mod mover;
+pub mod player;
 pub mod vehicles;
-pub mod wanted;
-pub mod response;
-pub mod handler;
-pub mod profile;
-pub mod powers;
+pub mod heat;
 pub mod rival;
-pub mod clash;
-pub mod skills;
-pub mod assignment;
-pub mod sky;
-pub mod events;
-pub mod life;
-pub mod news;
-pub mod train;
-pub mod heavy;
-pub mod mains;
-pub mod experiment;
-pub mod relics;
-pub mod combo;
-pub mod persist;
-pub mod disguise;
+pub mod game;
+pub mod directive;
+pub mod profile;
+
+use macroquad::math::Vec2;
+
+/// Something the window should hear (or show). Positions are world cells.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Cue {
+    Punch(Vec2),
+    PunchHeavy(Vec2),
+    Whoosh(Vec2),
+    Smash(Vec2, f32),
+    Glass(Vec2),
+    Bone(Vec2),
+    Sever(Vec2),
+    Splat(Vec2),
+    Scream(Vec2, bool),
+    Pain(Vec2, bool),
+    Death(Vec2, bool),
+    Pistol(Vec2),
+    Rifle(Vec2),
+    Explosion(Vec2, f32),
+    Rumble(Vec2, f32),
+    Slam(Vec2),
+    CarHit(Vec2),
+    Laser(Vec2),
+    Sonic(Vec2),
+    Land(Vec2, f32),
+    QteBeep,
+    QteGood,
+    QteBad,
+    Absorb(Vec2),
+    Reveal(Vec2),
+    Ui,
+}

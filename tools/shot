@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Render a scenario headless to PNG: tools/shot <name> <ticks> <out.png> [scale]
-# Scenarios: street, wide, blast, punch, fly, slam, gore, collapse, fire (src/shots.rs).
+# Scenarios: street, night, punch, smash, collapse, gore, slam, fly, police, army, car, rival_*, ship (src/shots.rs).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build --release -q

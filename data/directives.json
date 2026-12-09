@@ -1,0 +1,192 @@
+[
+  {
+    "id": "landfall",
+    "act": 1,
+    "title": "LANDFALL",
+    "district": "high",
+    "hour": 18.5,
+    "brief": "Go down as one of them. Then stop pretending.",
+    "lines": [
+      "You're down. You're wearing their shape. Nobody's looking.",
+      "When you're ready, drop it: press H, or just do something no human could.",
+      "Take three of them apart with your hands. Grab with the right button, then E."
+    ],
+    "goals": [{ "type": "harvest", "n": 3 }],
+    "souls": 30,
+    "done_lines": ["Three. Your body remembers how. Come home when you like: hold R."],
+    "memory": "first"
+  },
+  {
+    "id": "yield",
+    "act": 1,
+    "title": "FEAR IS PART OF THE YIELD",
+    "district": "estate",
+    "hour": 21.0,
+    "brief": "Bring their buildings down.",
+    "lines": [
+      "They feel safe behind walls. Teach them otherwise.",
+      "Cut a building off at the ground, and the rest of it falls. Hold the left button to wind up a smash."
+    ],
+    "goals": [{ "type": "topple", "n": 2 }],
+    "after": "landfall",
+    "souls": 45,
+    "done_lines": ["Listen to them. That sound is the yield."],
+    "rain": 0.5
+  },
+  {
+    "id": "golden_boy",
+    "act": 1,
+    "title": "THE GOLDEN BOY",
+    "district": "high",
+    "hour": 16.0,
+    "brief": "Make enough noise and the Paragon comes. Break him. Take what's in him.",
+    "lines": [
+      "The Department for Exceptional Persons has a favourite. He flies. He smiles for cameras.",
+      "When he grabs you, fight out of it: hammer the left button.",
+      "When he's on his knees, press E."
+    ],
+    "goals": [{ "type": "absorb", "kind": "paragon" }],
+    "after": "yield",
+    "rival": "paragon",
+    "rival_at": 14.0,
+    "souls": 80,
+    "done_lines": ["There it is. The thing they grew in him. It's yours.", "Press F to clap. Watch what their glass does."],
+    "memory": "the_hand"
+  },
+  {
+    "id": "enforcers",
+    "act": 2,
+    "title": "ENFORCERS",
+    "district": "civic",
+    "hour": 13.0,
+    "brief": "Let them send everything. Hold four stars.",
+    "lines": [
+      "They'll send the constabulary, then the armed units, then the army.",
+      "Stay in it. Hold four stars for forty seconds."
+    ],
+    "goals": [{ "type": "survive", "stars": 4, "secs": 40 }, { "type": "kill_forces", "n": 12 }],
+    "after": "golden_boy",
+    "souls": 70,
+    "done_lines": ["Their army. Their best answer. Remember how little it was."]
+  },
+  {
+    "id": "iron_hide",
+    "act": 2,
+    "title": "IRON HIDE",
+    "district": "docks",
+    "hour": 6.0,
+    "brief": "Bulwark guards the docks. Nothing breaks his skin; stagger him first.",
+    "lines": [
+      "Bulwark. Blows ring off him unless he's off balance.",
+      "Bait his ground pound, or slam him into a wall, then hit him while he reels.",
+      "If he gets his arms round you, hammer the left button."
+    ],
+    "goals": [{ "type": "absorb", "kind": "bulwark" }],
+    "after": "enforcers",
+    "rival": "bulwark",
+    "rival_at": 10.0,
+    "souls": 90,
+    "done_lines": ["Now the ground answers to you as well. Quake is yours."]
+  },
+  {
+    "id": "recovery",
+    "act": 2,
+    "title": "RECOVERY",
+    "district": "docks",
+    "hour": 23.0,
+    "brief": "DECON is moving a peer's remains by road. Stop the convoy. Take them back.",
+    "lines": [
+      "The Directorate of Extraterrestrial Containment. They took our peers apart.",
+      "Three black vans. The last one carries what's left of one of us."
+    ],
+    "goals": [{ "type": "convoy", "n": 3 }],
+    "after": "iron_hide",
+    "souls": 80,
+    "done_lines": ["Hold them. Feel what they felt."],
+    "memory": "convoy",
+    "rain": 0.8
+  },
+  {
+    "id": "blur",
+    "act": 2,
+    "title": "BLUR",
+    "district": "estate",
+    "hour": 15.0,
+    "brief": "Blitz runs the estate. You can't outrun him. Read him.",
+    "lines": [
+      "He's faster than you. Don't chase him.",
+      "When he rushes, the world will slow. Press the way he's coming from: A or D."
+    ],
+    "goals": [{ "type": "absorb", "kind": "blitz" }],
+    "after": "recovery",
+    "rival": "blitz",
+    "rival_at": 8.0,
+    "souls": 90,
+    "done_lines": ["Their time is slower than yours now. Time Bend is yours."]
+  },
+  {
+    "id": "spotlight",
+    "act": 2,
+    "title": "SPOTLIGHT",
+    "district": "seafront",
+    "hour": 20.0,
+    "brief": "Lumen is filming on the Front. Close the distance. Go through the light.",
+    "lines": [
+      "Lumen. She cuts with light and she keeps her distance.",
+      "When she sweeps the beam, press SHIFT and go through it."
+    ],
+    "goals": [{ "type": "absorb", "kind": "lumen" }],
+    "after": "blur",
+    "rival": "lumen",
+    "rival_at": 8.0,
+    "souls": 100,
+    "done_lines": ["Hold F to lance. Cut their town into pieces."],
+    "memory": "lumen"
+  },
+  {
+    "id": "the_prime",
+    "act": 3,
+    "title": "THE PRIME",
+    "district": "civic",
+    "hour": 19.0,
+    "brief": "The strongest of them is waiting at the DEP Tower. End this.",
+    "lines": [
+      "Every supe in Peyleofshire was a rehearsal for this one.",
+      "Break the Prime and the town is ours. Then you'll understand everything."
+    ],
+    "goals": [{ "type": "absorb", "kind": "prime" }],
+    "after": "spotlight",
+    "requires_absorbed": ["paragon", "bulwark", "blitz", "lumen"],
+    "rival": "prime",
+    "rival_at": 6.0,
+    "souls": 200,
+    "finale": true,
+    "done_lines": ["It's done. Come home. There's something you need to know."]
+  },
+  {
+    "id": "cull",
+    "act": 1,
+    "title": "CULL",
+    "district": "high",
+    "hour": 22.5,
+    "brief": "No quota. Just numbers.",
+    "lines": ["Fifty of them. However you like."],
+    "goals": [{ "type": "kill", "n": 50 }],
+    "after": "landfall",
+    "souls": 50,
+    "done_lines": ["Fifty. The town will be counting too."]
+  },
+  {
+    "id": "scrapyard",
+    "act": 2,
+    "title": "SCRAPYARD",
+    "district": "docks",
+    "hour": 11.0,
+    "brief": "Their machines. Wreck them.",
+    "lines": ["Cars, vans, the helicopter if it comes. Throw them at each other."],
+    "goals": [{ "type": "cars", "n": 15 }],
+    "after": "golden_boy",
+    "souls": 60,
+    "done_lines": ["Metal is just slower meat."]
+  }
+]

@@ -1,1286 +1,1903 @@
-//! One running game: the world, you and the people, stepped together. The
-//! player's blows land on the grid and on bodies; deaths and blows panic
-//! whoever is near.
+//! One descent: the street, you, its people, the response, the supes, and the feedback that makes
+//! each blow land (hitstop, trauma, slow motion), all in one fixed step.
 
-use super::bodies::Bodies;
-use rapier2d::prelude::RigidBodyHandle;
-use super::people::{Happened, People, State};
-use super::player::{Event, Input, Player, H, W};
-use super::rng::Rng;
-use super::world::{World, DT as DT_};
-use super::worldgen::{street, Street, Style, STOREY};
+use super::body::*;
+use super::directive::*;
+use super::gen::{self, District, Town};
+use super::heat::Heat;
+use super::mat::*;
+use super::people::*;
+use super::player::*;
+use super::rival::*;
+use super::vehicles::*;
+use super::world::*;
+use super::Cue;
+use crate::rng::Rng;
+use crate::DT;
+use macroquad::math::{vec2, Vec2};
 
-pub struct Game {
-    /// Wearing your human form (you arrive in it; H toggles), and the
-    /// shimmer left from the last change.
-    pub disguised: bool,
-    pub shimmer_t: f32,
-    /// Wreckage someone has watched you cause, not yet phoned in (cells).
-    pub seen_damage: f32,
-    /// The landmark you last passed (its name shows once as you reach it).
-    pub at_mark: Option<usize>,
-    /// The human you look like (a puppet that walks where you walk).
-    pub mask: super::people::Person,
-    /// Cells run since the last heavy footfall (sprint scuffs).
-    pub stride: f32,
-    pub world: World,
-    pub street: Street,
-    pub player: Player,
-    pub people: People,
-    pub bodies: Bodies,
-    pub kills: u32,
-    /// What's in your grip.
-    pub held: Held,
-    /// Souls taken (the UI says souls; code used to say essence).
-    pub souls: u32,
-    /// The rampage meter.
-    pub combo: super::combo::Combo,
-    /// Seconds E has been held on the one you hold.
-    pub harvest_t: f32,
-    /// Freeze-frames to show (seconds of real time; the front-end eats them).
-    pub hitstop: f32,
-    /// A white flash (0..1) and a punch-in zoom (0..1) on huge hits; the
-    /// window decays them.
-    pub flash: f32,
-    pub zoom: f32,
-    /// Sim seconds of slow motion left after the last enemy falls.
-    pub finisher: f32,
-    /// Sim seconds of slow time after reading Blitz.
-    pub read_t: f32,
-    fight_n: u32,
-    fight_kills: u32,
-    /// Things that happened this tick, for sound and the HUD.
-    pub cues: Vec<Cue>,
-    pub wanted: super::wanted::Wanted,
-    pub vehicles: super::vehicles::Vehicles,
-    pub tracers: Vec<super::response::Tracer>,
-    pub(crate) down_t: f32,
-    pub(crate) dispatch_t: f32,
-    pub explosions: u32,
-    pub police_vehicles: u32,
-    pub handler: super::handler::Handler,
-    pub powers: super::powers::Powers,
-    pub rival: Option<super::rival::Rival>,
-    /// A second rival at the top alert (rival.rs keeps the nearest in `rival`).
-    pub ally: Option<super::rival::Rival>,
-    /// Peyleofshire Tonight (news.rs).
-    pub news: super::news::News,
-    /// The lost peer's remains hidden in this street, the memories found so
-    /// far (all visits), and the one playing now.
-    pub relic: Option<super::relics::Relic>,
-    pub memories: Vec<String>,
-    pub memory: Option<super::relics::Playing>,
-    /// Rival kinds absorbed (each comes back a tier higher).
-    pub rivals_beaten: Vec<String>,
-    pub(crate) rival_timer: f32,
-    pub(crate) ally_timer: f32,
-    /// Seconds you've been knocked flying (walls you go through hurt).
-    pub(crate) knock_t: f32,
-    pub clash: Option<super::clash::Clash>,
-    pub(crate) clash_done: bool,
-    pub(crate) last_use: bool,
-    /// The car in your hands, a swing under way (seconds left, which side)
-    /// and who it has already hit.
-    pub carried_car: Option<super::vehicles::Vehicle>,
-    /// The train on the viaduct, the wait for the next, derailments so far.
-    pub train: Option<super::train::Train>,
-    pub train_t: f32,
-    pub derails: u32,
-    pub swing_t: f32,
-    pub swing_dir: f32,
-    pub(crate) swing_hit: Vec<u32>,
-    /// The skill tree's effect on the numbers; time bend open.
-    pub mods: super::skills::Mods,
-    pub bend_open: bool,
-    /// The directive you came down for, if any.
-    pub assignment: Option<super::assignment::Run>,
-    /// The gang shoots at you (the Takedown directive).
-    pub gang_hostile: bool,
-    /// Tallies this street (for the profile): souls harvested, specimens taken.
-    pub harvested: u32,
-    pub specimens: u32,
-    /// The living taken this visit (to the lab).
-    pub subjects: Vec<super::profile::Subject>,
-    /// The hour and the weather; street events.
-    pub sky: super::sky::Sky,
-    pub events: super::events::Director,
-    last_terrified: u32,
-    /// The district you're in (its name shows when you cross into it).
-    pub zone: Option<usize>,
-    last_police_vehicles: u32,
-    property_t: f32,
-    last_stars: u32,
-    last_grab: bool,
-    last_punch: bool,
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ProjK {
+    Bullet { dmg: f32 },
+    Rocket,
+    Bolt,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Proj {
+    pub pos: Vec2,
+    pub vel: Vec2,
+    pub kind: ProjK,
+    pub life: f32,
+}
+
+#[derive(Clone, Debug)]
+pub enum Fx {
+    Ring { at: Vec2, r: f32, max: f32, t: f32, col: u32 },
+    Text { at: Vec2, s: String, t: f32, col: u32 },
+    Flash { at: Vec2, r: f32, t: f32 },
+    Tracer { a: Vec2, b: Vec2, t: f32, col: u32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Held {
-    None,
-    Person(u32),
-    Piece(RigidBodyHandle),
-    /// A car or bus (`Game::carried_car`), overhead.
-    Car,
+pub enum BeamOwner {
+    Rival(usize),
+    Player,
 }
 
-/// Something worth a sound or a flash (the front-end turns these into feedback).
-#[derive(Clone, Debug, PartialEq)]
-pub enum Cue {
-    Hit { x: f32, y: f32, heavy: bool },
-    Burst { x: f32, y: f32 },
-    Sever { x: f32, y: f32 },
-    Death { x: f32, y: f32 },
-    Throw,
-    Grab,
-    Rip { x: f32, y: f32 },
-    Smash { x: f32, y: f32 },
-    Harvest { x: f32, y: f32 },
-    Hurt,
-    Evade,
-    Crash { x: f32, y: f32, big: bool },
-    Shot { x: f32, y: f32, rifle: bool },
-    CarHit { x: f32, y: f32 },
-    Explosion { x: f32, y: f32 },
-    Recalled,
-    Bend,
-    Freeze { x: f32, y: f32 },
-    Thrall { x: f32, y: f32 },
-    Zap,
-    RivalArrives,
-    Tell { x: f32, y: f32 },
-    Open { x: f32, y: f32 },
-    Roar { x: f32, y: f32 },
-    Grabbed,
-    Absorb { x: f32, y: f32 },
-    Prompt,
-    QteOk,
-    QteFail,
-    /// A mugging stopped.
-    Saved { x: f32, y: f32 },
-    /// A pane went (how many cells of glass).
-    Glass { x: f32, y: f32, n: u32 },
-    /// A body slammed into a wall that held.
-    Slam { x: f32, y: f32, speed: f32 },
-    /// The last enemy fell (slow motion).
-    Finisher,
-    /// A driver leaned on the horn.
-    Horn { x: f32, y: f32 },
-    /// Peyleofshire Tonight breaks a story.
-    News,
+#[derive(Clone, Copy, Debug)]
+pub struct Beam {
+    pub from: Vec2,
+    pub ang: f32,
+    pub a1: f32,
+    pub t: f32,
+    pub dur: f32,
+    pub owner: BeamOwner,
+    pub dodged: bool,
+    pub hit_player: bool,
+    pub end: Vec2,
 }
 
-pub const HAND_REACH: f32 = 26.0;
-pub const HARVEST_S: f32 = 1.2;
+#[derive(Clone, Copy, Debug)]
+pub struct Wave {
+    pub x: f32,
+    pub y: f32,
+    pub dir: f32,
+    pub t: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum End {
+    Recall,
+    Death,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct RunStats {
+    pub civ_kills: u32,
+    pub force_kills: u32,
+    pub harvested: u32,
+    pub toppled: u32,
+    pub cars: u32,
+    pub absorbed: Vec<RKind>,
+    pub souls: u32,
+    pub time: f32,
+    pub best_combo: u32,
+    pub convoy: u32,
+    pub relic: bool,
+}
+
+impl RunStats {
+    pub fn score(&self, cells: u64, max_stars: u8) -> u32 {
+        self.civ_kills * 10 + self.force_kills * 30 + self.harvested * 40 + self.toppled * 500 + self.cars * 60 + (cells / 80) as u32 + self.absorbed.len() as u32 * 2500 + max_stars as u32 * 350 + self.best_combo * 40
+    }
+}
+
+pub fn rank(score: u32) -> &'static str {
+    match score {
+        s if s >= 9000 => "S",
+        s if s >= 5000 => "A",
+        s if s >= 2500 => "B",
+        s if s >= 1000 => "C",
+        _ => "D",
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Line {
+    pub who: String,
+    pub text: String,
+    pub t: f32,
+}
+
+pub struct GameCfg {
+    pub seed: u64,
+    pub width: i32,
+    pub district: District,
+    pub hour: f32,
+    pub directive: Option<Directive>,
+    pub mods: Mods,
+    pub powers: Vec<RKind>,
+    pub disguised: bool,
+    pub events: bool,
+}
+
+impl Default for GameCfg {
+    fn default() -> Self {
+        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true }
+    }
+}
+
+pub struct Game {
+    pub world: World,
+    pub people: People,
+    pub player: Player,
+    pub vehicles: Vehicles,
+    pub rivals: Vec<Rival>,
+    pub heat: Heat,
+    pub proj: Vec<Proj>,
+    pub fx: Vec<Fx>,
+    pub beams: Vec<Beam>,
+    pub waves: Vec<Wave>,
+    pub cues: Vec<Cue>,
+    pub rng: Rng,
+    pub tick: u64,
+    pub hour: f32,
+    pub rain: f32,
+    pub district: District,
+    pub lamps: Vec<Vec2>,
+    pub landmarks: Vec<(f32, String)>,
+    pub road: (f32, f32),
+    pub qte: Option<Qte>,
+    pub slowmo: f32,
+    pub slow_k: f32,
+    pub hitstop: f32,
+    pub trauma: f32,
+    pub flash: f32,
+    pub zoom: f32,
+    pub stats: RunStats,
+    pub dir: Option<DirState>,
+    pub lines: Vec<Line>,
+    pub banner: Option<(String, String, f32)>,
+    pub news: Vec<String>,
+    pub cam: Vec2,
+    pub end: Option<End>,
+    pub end_t: f32,
+    pub powers: Vec<RKind>,
+    pub power_sel: usize,
+    pub time_bend: f32,
+    pub lancing: bool,
+    pub combo: u32,
+    pub combo_t: f32,
+    pub relic: Option<(Vec2, Vec2)>,
+    pub at_mark: Option<(String, f32)>,
+    pub events: bool,
+    pub violence_t: f32,
+    pub broken_recent: f32,
+    pub new_absorbed: Vec<RKind>,
+    pub parasite_t: f32,
+    pub reveal_t: f32,
+    news_done: Vec<&'static str>,
+    strikes: Vec<Strike>,
+    pev: Vec<PEvent>,
+    vev: Vec<VEvent>,
+    rout: Vec<ROut>,
+    imps: Vec<Impact>,
+    hold_x: f32,
+}
 
 impl Game {
-    pub fn new(seed: u64, w: usize, h: usize) -> Game {
-        let (world, street) = street(seed, w, h);
-        let player = Player::new(street.start.0, street.start.1);
-        let mut mask = super::people::Person::new(street.start.0, street.start.1, &mut Rng::new(seed ^ 0x4D41_534B), 0);
-        // Drawn with a thrall's teal eye: your tell (it never steps as a person).
-        mask.thrall = 1.0;
-        let bodies = Bodies::new(&world, street.ground);
-        let mut g = Game {
-            world,
-            street,
-            player,
-            people: People::new(seed),
-            bodies,
-            kills: 0,
-            held: Held::None,
-            souls: 0,
-            combo: Default::default(),
-            harvest_t: 0.0,
-            hitstop: 0.0,
-            flash: 0.0,
-            zoom: 0.0,
-            finisher: 0.0,
-            read_t: 0.0,
-            fight_n: 0,
-            fight_kills: 0,
-            cues: Vec::new(),
-            wanted: Default::default(),
-            vehicles: super::vehicles::Vehicles::new(seed),
-            tracers: Vec::new(),
-            down_t: 0.0,
-            dispatch_t: 0.0,
-            explosions: 0,
-            police_vehicles: 0,
-            handler: super::handler::Handler::new(seed),
-            powers: super::powers::Powers::new(seed),
-            rival: None,
-            ally: None,
-            news: super::news::News::new(seed),
-            relic: None,
-            memories: Vec::new(),
-            memory: None,
-            rivals_beaten: Vec::new(),
-            rival_timer: 0.0,
-            ally_timer: 0.0,
-            knock_t: 0.0,
-            clash: None,
-            clash_done: false,
-            last_use: false,
-            carried_car: None,
-            train: None,
-            train_t: 12.0,
-            derails: 0,
-            swing_t: 0.0,
-            swing_dir: 1.0,
-            swing_hit: Vec::new(),
-            mods: Default::default(),
-            bend_open: true,
-            assignment: None,
-            gang_hostile: false,
-            harvested: 0,
-            specimens: 0,
-            subjects: Vec::new(),
-            last_terrified: 0,
-            last_police_vehicles: 0,
-            zone: None,
-            sky: super::sky::Sky::new(seed, 16.0),
-            events: super::events::Director::new(seed),
-            property_t: 0.0,
-            stride: 0.0,
-            disguised: true,
-            shimmer_t: 0.0,
-            seen_damage: 0.0,
-            at_mark: None,
-            mask,
-            last_stars: 0,
-            last_grab: false,
-            last_punch: false,
-        };
-        g.populate(seed);
-        g.quiet_start();
-        g.place_relic(seed);
-        g
-    }
-
-    fn populate(&mut self, seed: u64) {
-        let mut rng = Rng::new(seed ^ 0x9E0E);
-        let ground = self.street.ground as f32 - 0.001;
-        // The pavement.
-        let n = self.world.w / 160;
-        for _ in 0..n {
-            let x = rng.range(200.0, self.street.land_end as f32 - 40.0);
-            // Not in the pond.
-            if self.world.get(x as i32, self.street.ground).kind() != super::material::Kind::Solid {
+    pub fn new(cfg: GameCfg) -> Game {
+        let Town { world, spawns, lamps, player_spawn, district, landmarks, road } = gen::town(cfg.seed, cfg.width, cfg.district, cfg.hour);
+        let mut people = People::new(cfg.seed);
+        let mut rng = Rng::new(cfg.seed ^ 0x6A3E);
+        for s in spawns.iter() {
+            // A quiet place to land.
+            if !s.indoors && (s.x - player_spawn.x).abs() < 170.0 {
                 continue;
             }
-            self.people.spawn(x, ground);
-        }
-        // Each storey of each building.
-        for b in self.street.buildings.clone() {
-            for s in 0..b.storeys {
-                let k = match b.style {
-                    Style::Pub if s == 0 => 4,
-                    Style::Office => 2,
-                    _ => 1,
-                } + rng.below(2);
-                for _ in 0..k {
-                    let x = rng.range(b.x0 as f32 + 24.0, b.x1 as f32 - 24.0);
-                    // The floor: first solid cell down from the storey's ceiling.
-                    let mut y = self.street.ground - (s + 1) * STOREY + 12;
-                    while y < self.street.ground && !self.world.get(x as i32, y).props().kind.eq(&super::material::Kind::Solid) {
-                        y += 1;
-                    }
-                    let fy = y as f32 - 0.001;
-                    // Not inside furniture: clear above head height.
-                    let clear = (8..44).all(|d| self.world.get(x as i32, y - d) == super::material::Mat::Air);
-                    if clear {
-                        self.people.spawn(x, fy);
-                    }
-                }
+            let role = if s.believer { Role::Believer } else { Role::Civ };
+            let i = people.spawn(role, s.x, s.y);
+            let p = &mut people.list[i];
+            p.indoors = s.indoors;
+            if s.indoors {
+                p.xmin = s.xmin;
+                p.xmax = s.xmax;
+            } else {
+                p.xmin = 30.0;
+                p.xmax = road.1 - 30.0;
             }
         }
-    }
-
-    /// Clear everything above the street between x0 and x1 (tests want open ground).
-    
-
-#[cfg(test)]
-    pub(crate) fn clear_lot(&mut self, x0: i32, x1: i32) {
-        for y in 0..self.street.ground {
-            for x in x0.max(0)..x1.min(self.world.w as i32) {
-                if self.world.get(x, y) != super::material::Mat::Air {
-                    self.world.set(x, y, super::material::Mat::Air);
-                }
-                let i = self.world.idx(x as usize, y as usize);
-                self.world.flags[i] = 0;
-                self.world.bg[i] = super::worldgen::bg::SKY;
+        let rain = cfg.directive.as_ref().map(|d| d.rain).unwrap_or(0.0);
+        let mut player = Player::new(player_spawn, cfg.mods);
+        player.disguised = cfg.disguised;
+        let mut g = Game {
+            world,
+            people,
+            player,
+            vehicles: Vehicles::new(cfg.seed),
+            rivals: Vec::new(),
+            heat: Heat::default(),
+            proj: Vec::new(),
+            fx: Vec::new(),
+            beams: Vec::new(),
+            waves: Vec::new(),
+            cues: Vec::new(),
+            rng: rng.fork(),
+            tick: 0,
+            hour: cfg.hour,
+            rain,
+            district,
+            lamps,
+            landmarks,
+            road,
+            qte: None,
+            slowmo: 0.0,
+            slow_k: 1.0,
+            hitstop: 0.0,
+            trauma: 0.0,
+            flash: 0.0,
+            zoom: 0.0,
+            stats: RunStats::default(),
+            dir: cfg.directive.map(DirState::new),
+            lines: Vec::new(),
+            banner: None,
+            news: Vec::new(),
+            cam: player_spawn - vec2(0.0, 80.0),
+            end: None,
+            end_t: 0.0,
+            powers: cfg.powers,
+            power_sel: 0,
+            time_bend: 0.0,
+            lancing: false,
+            combo: 0,
+            combo_t: 0.0,
+            relic: None,
+            at_mark: None,
+            events: cfg.events,
+            violence_t: 0.0,
+            broken_recent: 0.0,
+            new_absorbed: Vec::new(),
+            parasite_t: 0.0,
+            reveal_t: 0.0,
+            news_done: Vec::new(),
+            strikes: Vec::new(),
+            pev: Vec::new(),
+            vev: Vec::new(),
+            rout: Vec::new(),
+            imps: Vec::new(),
+            hold_x: 0.0,
+        };
+        // Parked cars along the road.
+        let mut x = 500.0;
+        while x < g.road.1 - 200.0 {
+            if rng.chance(0.35) {
+                let i = g.vehicles.spawn(VKind::Car, x, gen::GROUND_Y as f32, if rng.chance(0.5) { 1.0 } else { -1.0 });
+                g.vehicles.list[i].state = VState::Stop;
+                g.vehicles.list[i].cruise = 0.0;
+                g.vehicles.list[i].vel = Vec2::ZERO;
+            }
+            x += rng.range(160.0, 420.0);
+        }
+        if let Some(d) = &g.dir {
+            let title = d.def.title.clone();
+            let brief = d.def.brief.clone();
+            g.banner = Some((title, brief, 4.5));
+            for l in d.def.lines.clone() {
+                g.say("J-RV7XBH", &l);
             }
         }
-        self.street.buildings.retain(|b| b.x1 <= x0 || b.x0 >= x1);
-        self.people.list.retain(|p| p.x < x0 as f32 || p.x > x1 as f32);
-    }
-
-    /// Tell the directive something happened.
-    pub fn act(&mut self, a: &str) {
-        if let Some(r) = self.assignment.as_mut() {
-            r.act(a);
-        }
-        let place = self.zone.and_then(|i| self.street.zones.get(i)).map(|z| z.kind.name()).unwrap_or("Peyleofshire");
-        let stage = super::handler::stage(self.wanted.corruption);
-        self.news.tally(a, place, stage);
-    }
-
-    /// The skill tree (and absorbed rivals) applied to you and your powers.
-    pub fn apply_skills(&mut self, levels: &std::collections::BTreeMap<String, u32>, sandbox: bool) {
-        let m = super::skills::mods(levels);
-        let (open, bend) = super::skills::open_powers(levels, sandbox);
-        let base = super::player::Tuning::default();
-        let t = &mut self.player.t;
-        t.punch_j = base.punch_j * m.punch;
-        t.haymaker_j = base.haymaker_j * m.punch;
-        t.fly_top = base.fly_top * m.fly;
-        t.boost_top = base.boost_top * m.fly * if m.sonic { 1.25 } else { 1.0 };
-        t.sonic = m.sonic;
-        t.regen = base.regen * m.regen;
-        t.regen_delay = base.regen_delay / m.regen;
-        t.iframe_s = base.iframe_s * m.dodge;
-        t.dodge_cd_s = base.dodge_cd_s / m.dodge;
-        let carrion = self.rivals_beaten.iter().filter(|k| k.as_str() == "carrion").count() as f32;
-        let paragon = self.rivals_beaten.iter().filter(|k| k.as_str() == "paragon").count() as i32;
-        self.player.max_health = 100.0 * m.health + 25.0 * carrion;
-        self.player.health = self.player.health.min(self.player.max_health).max(if self.player.health <= 0.0 { 0.0 } else { 1.0 });
-        self.player.damage_k = 0.8f32.powi(paragon).max(0.4);
-        let bulwark = self.rivals_beaten.iter().filter(|k| k.as_str() == "bulwark").count() as i32;
-        self.player.poise = 0.6f32.powi(bulwark).max(0.25);
-        let blitz = self.rivals_beaten.iter().filter(|k| k.as_str() == "blitz").count() as i32;
-        t_iframe(&mut self.player.t, blitz);
-        self.powers.open = open;
-        self.bend_open = bend;
-        self.mods = m;
-    }
-
-    /// Come down for a directive: the clock, the alert, its targets.
-    pub fn start_assignment(&mut self, def: super::assignment::Def) {
-        let seed = self.world.tick ^ self.people.next_id as u64;
-        let mut run = super::assignment::Run::new(def, seed);
-        let heat = run.def.heat_start();
-        if heat > 0 {
-            self.wanted.stars = heat.min(5);
-            self.wanted.last_known = Some(self.player.chest());
-        }
-        let ground = self.street.ground as f32 - 0.01;
-        let mut rng = Rng::new(seed ^ 0xA55);
-        match run.def.kind() {
-            "targets" => {
-                // An armed gang holds the street ahead.
-                let x0 = self.player.x + 300.0;
-                for k in 0..run.target {
-                    let x = (x0 + k as f32 * 46.0 + rng.range(0.0, 20.0)).min(self.street.land_end as f32 - 40.0);
-                    let id = self.people.spawn(x, ground);
-                    if let Some(p) = self.people.list.iter_mut().find(|p| p.id == id) {
-                        p.dress(super::people::Role::Gang);
-                        p.walk_speed = 0.0;
-                    }
-                    run.marked.push(id);
-                }
-            }
-            "specimen" => {
-                // A civilian far off, marked.
-                let you = self.player.x;
-                let mut best: Option<(u32, f32)> = None;
-                for p in &self.people.list {
-                    let d = (p.x - you).abs();
-                    // Out in the open, where the beam can reach them.
-                    let indoors = self.street.buildings.iter().any(|b| p.x > b.x0 as f32 - 30.0 && p.x < b.x1 as f32 + 30.0);
-                    if p.alive && !indoors && p.role == super::people::Role::Civilian && (p.y - ground).abs() < 4.0 && d > 300.0 && best.map(|b| d < b.1).unwrap_or(true) {
-                        best = Some((p.id, d));
-                    }
-                }
-                let id = match best {
-                    Some((id, _)) => id,
-                    None => self.people.spawn((you + 400.0).min(self.street.land_end as f32 - 40.0), ground),
-                };
-                run.marked.push(id);
-            }
-            "rival" => {
-                self.assignment = Some(run);
-                self.spawn_rival(None);
-                return;
-            }
-            _ => {}
-        }
-        self.assignment = Some(run);
-    }
-
-    pub fn down_age(&self) -> f32 {
-        self.down_t
-    }
-
-    /// Where held things are carried: over your head for lumps, out in front for people.
-    pub fn hand(&self) -> (f32, f32) {
-        let (cx, cy) = self.player.chest();
-        if let Some(p) = self.swing_point() {
-            return p;
-        }
-        match self.held {
-            Held::Piece(_) => (cx, cy - 34.0),
-            Held::Car => (cx, cy - 22.0),
-            // People are hoisted by the chest, feet off the ground.
-            _ => (cx + self.player.aim.0 * 14.0, cy + self.player.aim.1 * 10.0 - 14.0),
-        }
-    }
-
-    fn grab_or_throw(&mut self, inp: &Input) {
-        let grab_pressed = inp.grab && !self.last_grab;
-        let punch_pressed = inp.punch && !self.last_punch;
-        self.last_grab = inp.grab;
-        self.last_punch = inp.punch;
-        if self.held != Held::None && (grab_pressed || punch_pressed) {
-            // Throw (or swing) where you're aiming now.
-            let al = (inp.aim.0 * inp.aim.0 + inp.aim.1 * inp.aim.1).sqrt();
-            if al > 0.01 {
-                self.player.aim = (inp.aim.0 / al, inp.aim.1 / al);
-            }
-            // A lump or a car: LMB swings it, RMB throws it. People: either throws.
-            if punch_pressed && matches!(self.held, Held::Piece(_) | Held::Car) {
-                if self.swing_t <= 0.0 {
-                    let al = inp.aim.0.abs();
-                    self.swing_dir = if al > 0.01 { inp.aim.0.signum() } else { self.player.facing };
-                    self.swing_t = super::heavy::SWING_S;
-                    self.swing_hit.clear();
-                    self.cues.push(Cue::Throw);
-                }
-                return;
-            }
-            self.throw();
-            return;
-        }
-        if !grab_pressed || self.player.down {
-            return;
-        }
-        let (cx, cy) = self.player.chest();
-        let al = (inp.aim.0 * inp.aim.0 + inp.aim.1 * inp.aim.1).sqrt();
-        let aim = if al > 0.01 { (inp.aim.0 / al, inp.aim.1 / al) } else { self.player.aim };
-        self.player.aim = aim;
-        let (hx, hy) = (cx + aim.0 * HAND_REACH * 0.6, cy + aim.1 * HAND_REACH * 0.6);
-        // The nearest person (alive or dead) within reach of the hand.
-        let mut best: Option<(u32, f32)> = None;
-        for p in &self.people.list {
-            for q in p.pts.iter().take(12) {
-                let d = ((q.x - hx).powi(2) + (q.y - hy).powi(2)).sqrt();
-                if d < HAND_REACH && best.map(|b| d < b.1).unwrap_or(true) {
-                    best = Some((p.id, d));
-                }
-            }
-        }
-        if let Some((id, _)) = best {
-            if let Some(p) = self.people.list.iter_mut().find(|p| p.id == id) {
-                p.go_limp();
-                p.held = true;
-                p.fleeing = 0.0;
-                self.held = Held::Person(id);
-                self.cues.push(Cue::Grab);
-                self.alarm(cx, cy, 300.0);
-            }
-            return;
-        }
-        // Nobody: a car or a bus, if one's under your hand.
-        for k in [0.6f32, 1.0, 1.4] {
-            if self.lift_car(cx + aim.0 * HAND_REACH * k, cy + aim.1 * HAND_REACH * k) {
-                return;
-            }
-        }
-        // Else tear a chunk out of whatever's in front of you.
-        let (rx, ry) = (cx + aim.0 * HAND_REACH, cy + aim.1 * HAND_REACH);
-        for k in [1.0f32, 0.7, 1.3] {
-            let (x, y) = (cx + aim.0 * HAND_REACH * k, cy + aim.1 * HAND_REACH * k);
-            if let Some(h) = self.bodies.rip(&mut self.world, x, y, super::heavy::CHUNK_R) {
-                self.bodies.set_held(h, true);
-                self.held = Held::Piece(h);
-                self.cues.push(Cue::Rip { x: rx, y: ry });
-                self.world.blood_spray(x, y, 0.0, 0.0, 0, 0.0);
-                return;
-            }
-        }
-    }
-
-    pub(crate) fn throw(&mut self) {
-        let aim = self.player.aim;
-        let (pvx, pvy) = (self.player.vx, self.player.vy);
-        match self.held {
-            Held::Person(id) => {
-                if let Some(p) = self.people.list.iter_mut().find(|p| p.id == id) {
-                    p.held = false;
-                    p.thrown_t = 2.5;
-                    let tk = 950.0 * self.mods.throw;
-                    let (vx, vy) = (aim.0 * tk + pvx * 0.6, aim.1 * tk + pvy * 0.6 - 60.0);
-                    for (i, q) in p.pts.iter_mut().enumerate() {
-                        // A little spin: the head leads.
-                        let s = if i == 0 { 1.15 } else { 1.0 };
-                        q.px = q.x - vx * s * super::world::DT;
-                        q.py = q.y - vy * s * super::world::DT;
-                    }
-                }
-            }
-            Held::Piece(h) => {
-                let tk = 800.0 * self.mods.throw;
-                let (vx, vy) = (aim.0 * tk + pvx * 0.6, aim.1 * tk + pvy * 0.6 - 40.0);
-                self.bodies.throw(h, vx, vy, aim.0 * 4.0);
-                self.swing_t = 0.0;
-            }
-            Held::Car => {
-                // A hatchback flies further than a bus.
-                let size = self.carried_car.as_ref().map(|c| (110.0 / c.len).sqrt().clamp(0.55, 1.1)).unwrap_or(1.0);
-                let tk = 760.0 * size * self.mods.throw;
-                let (vx, vy) = (aim.0 * tk + pvx * 0.6, aim.1 * tk + pvy * 0.6 - 60.0);
-                if let Some(c) = self.carried_car.take() {
-                    self.vehicles.flying.push(super::vehicles::Flying { car: c, vx, vy, hit: Vec::new() });
-                }
-                self.swing_t = 0.0;
-            }
-            Held::None => return,
-        }
-        self.held = Held::None;
-        self.harvest_t = 0.0;
-        self.cues.push(Cue::Throw);
-    }
-
-    /// Keep the held thing in your hand; harvest with E.
-    fn carry(&mut self, inp: &Input) {
-        let (hx, hy) = self.hand();
-        let (pvx, pvy) = (self.player.vx, self.player.vy);
-        match self.held {
-            Held::Person(id) => {
-                let Some(p) = self.people.list.iter_mut().find(|p| p.id == id) else {
-                    self.held = Held::None;
-                    return;
-                };
-                // Hold them by the chest (or whatever is left).
-                let pin = if !p.gone[2] { super::people::CHEST } else { super::people::PELVIS };
-                let q = &mut p.pts[pin];
-                q.x = hx;
-                q.y = hy;
-                q.px = hx - pvx * super::world::DT;
-                q.py = hy - pvy * super::world::DT;
-                p.asleep = false;
-                // Harvest: hold E on the living.
-                if inp.use_ && p.alive {
-                    self.harvest_t += super::world::DT;
-                    if self.harvest_t >= HARVEST_S {
-                        self.harvest_t = 0.0;
-                        let mut rng = self.people.rng.clone();
-                        People::burst(p, &mut self.world, 0, (0.0, -200.0), &mut rng);
-                        p.alive = false;
-                        self.people.rng = rng;
-                        self.souls += 1 + self.mods.harvest_extra;
-                        self.harvested += 1;
-                        self.wanted.harvested();
-                        self.kills += 1;
-                        self.cues.push(Cue::Harvest { x: hx, y: hy });
-                        // A wisp of the soul streams into you.
-                        let (cx, cy) = self.player.chest();
-                        for k in 0..40 {
-                            let t = k as f32 / 40.0;
-                            let s = self.world.rand_shade();
-                            self.world.spawn(hx + (cx - hx) * t * 0.3, hy - 10.0, (cx - hx) * 2.0, (cy - hy) * 2.0 - 60.0, super::material::Mat::Soul, s);
-                        }
-                        self.hitstop = self.hitstop.max(0.12);
-                        self.alarm(hx, hy, 500.0);
-                    }
-                } else {
-                    self.harvest_t = 0.0;
-                }
-            }
-            Held::Piece(h) => {
-                if !self.bodies.exists(h) {
-                    self.held = Held::None;
-                    self.swing_t = 0.0;
-                    return;
-                }
-                self.bodies.place(h, hx, hy, pvx, pvy);
-                self.swing_step();
-            }
-            Held::Car => {
-                let Some(c) = self.carried_car.as_mut() else {
-                    self.held = Held::None;
-                    return;
-                };
-                // Held up by its underside, over your head (mid-swing, by its middle).
-                c.x = hx;
-                c.y = if self.swing_t > 0.0 { hy + c.height * 0.5 } else { hy };
-                c.speed = 0.0;
-                self.swing_step();
-            }
-            Held::None => self.harvest_t = 0.0,
-        }
-    }
-
-    pub fn step(&mut self, inp: &Input) {
-        self.cues.clear();
-        // Time bend: you get several turns to the world's one.
-        let turns = if self.powers.bend { super::powers::BEND_K } else { 1 };
-        for k in 0..turns {
-            // A key press counts once.
-            let i = if k == 0 { *inp } else { Input { power: 0, bend: false, disguise: false, ..*inp } };
-            self.you_step(&i);
-        }
-        self.world_step();
-    }
-
-    /// Your part of a tick: move, strike, grab, use the power in hand.
-    fn you_step(&mut self, inp: &Input) {
-        if inp.disguise {
-            self.toggle_disguise();
-        }
-        // A takedown in progress takes over your verbs.
-        if self.clash_step(inp) {
-            self.reveal();
-            self.last_use = inp.use_;
-            let events = std::mem::take(&mut self.player.events);
-            for e in &events {
-                if let Event::Hurt(_) = e {
-                    self.cues.push(Cue::Hurt);
-                }
-            }
-            return;
-        }
-        self.rival_you_step(inp);
-        self.relic_step(inp.use_);
-        self.last_use = inp.use_;
-        let strength = self.powers.current == super::powers::Power::Strength;
-        if strength {
-            self.grab_or_throw(inp);
-        } else if self.held != Held::None {
-            self.throw();
-        }
-        // While holding something LMB throws, it doesn't punch; other powers use LMB.
-        let pinp = if self.held != Held::None || !strength { Input { punch: false, ..*inp } } else { *inp };
-        self.player.step(&mut self.world, &pinp);
-        self.footfalls();
-        self.carry(inp);
-        self.power_step(inp);
-        if self.player.down {
-            self.release_power();
-        }
-        let events = std::mem::take(&mut self.player.events);
-        if self.disguised {
-            // Anything no human could do drops the disguise.
-            let p = &self.player;
-            let superhuman = events.iter().any(|e| matches!(e, Event::Punch { .. } | Event::Ram { .. } | Event::Slam { .. } | Event::SonicBoom { .. } | Event::Fly(true) | Event::Leap(_)))
-                || p.flying
-                || self.held != Held::None
-                || (inp.punch && !strength)
-                || (inp.boost && p.on_ground && p.vx.abs() > p.t.walk * 1.3);
-            if superhuman {
-                self.reveal();
-            }
-        }
-        let aim = self.player.aim;
-        for e in &events {
-            // Whatever broke may have cut something off.
-            match *e {
-                Event::Punch { x, y, broke, .. } | Event::Ram { x, y, broke } | Event::Slam { x, y, broke, .. } if broke > 0 => {
-                    self.bodies.check(x as i32 - 60, y as i32 - 60, x as i32 + 60, y as i32 + 60);
-                    self.property_seen(x, y, broke);
-                    if broke > 40 && self.property_t <= 0.0 {
-                        self.property_t = 0.5;
-                        self.act("property");
-                    }
-                }
-                _ => {}
-            }
-            match *e {
-                Event::Punch { x, y, energy, .. } => {
-                    if let Some(r) = &self.rival {
-                        let (rx, ry) = r.chest();
-                        if (rx - x).abs() < 20.0 && (ry - y).abs() < 30.0 {
-                            self.rival_take(energy, aim.0.signum());
-                        }
-                    }
-                    self.hit_vehicle(x, y, 6.0, energy, (aim.0 * 700.0, aim.1 * 700.0 - 150.0));
-                    let heavy = energy > 1000.0;
-                    let r = if heavy { 20.0 } else { 11.0 };
-                    let push = if heavy { 900.0 } else { 420.0 };
-                    let touched = self.people.hit(&mut self.world, x, y, r, energy, (aim.0 * push, aim.1 * push - 60.0));
-                    if touched > 0 && energy >= 1800.0 {
-                        self.impact(((energy - 1200.0) / 4000.0).clamp(0.3, 1.0));
-                    }
-                    // A haymaker carries on through whoever is behind.
-                    if heavy {
-                        for (d, k) in [(22.0, 0.55), (44.0, 0.3)] {
-                            self.people.hit(&mut self.world, x + aim.0 * d, y + aim.1 * d, r, energy * k, (aim.0 * push * k, aim.1 * push * k - 60.0));
-                        }
-                    }
-                    self.alarm(x, y, if heavy { 420.0 } else { 220.0 });
-                }
-                Event::Ram { x, y, .. } => {
-                    let v = (self.player.vx, self.player.vy);
-                    // Knocked through a wall: it hurts.
-                    if self.knock_t > 0.0 {
-                        self.player.take_damage(3.0);
-                        self.cues.push(Cue::Crash { x, y, big: true });
-                    }
-                    if let Some(r) = &self.rival {
-                        let (rx, ry) = r.chest();
-                        if (rx - x).abs() < 26.0 && (ry - y).abs() < 30.0 && self.knock_t <= 0.0 {
-                            self.rival_take(900.0, v.0.signum());
-                        }
-                    }
-                    self.hit_vehicle(x, y, 10.0, 1200.0, (v.0, v.1 - 100.0));
-                    self.people.hit(&mut self.world, x, y, 26.0, 900.0, (v.0 * 0.8, v.1 * 0.8 - 80.0));
-                    self.alarm(x, y, 400.0);
-                }
-                Event::Slam { x, y, speed, .. } => {
-                    let k = (speed / 900.0).clamp(0.4, 2.5);
-                    if speed > 1000.0 {
-                        self.impact((k - 1.0).clamp(0.3, 0.8));
-                    }
-                    if let Some(r) = &self.rival {
-                        if (r.body.x - x).abs() < 70.0 * k && (r.body.y - y).abs() < 60.0 {
-                            self.rival_take(1400.0 * k, (r.body.x - x).signum());
-                        }
-                    }
-                    let near: Vec<u32> = self.vehicles.cars.iter().filter(|c| (c.x - x).abs() < c.len * 0.5 + 40.0 * k).map(|c| c.id).collect();
-                    for id in near {
-                        let dir = self.vehicles.cars.iter().find(|c| c.id == id).map(|c| (c.x - x).signum()).unwrap_or(1.0);
-                        self.wreck_car(id, (dir * 500.0 * k, -600.0 * k), 1500.0 * k);
-                    }
-                    let r = (30.0 + 40.0 * k) * self.mods.slam;
-                    for p in 0..2 {
-                        let side = if p == 0 { -1.0 } else { 1.0 };
-                        self.people.hit(&mut self.world, x + side * r * 0.35, y - 8.0, r * 0.7, 700.0 * k, (side * 500.0 * k, -500.0 * k));
-                    }
-                    self.alarm(x, y, 600.0);
-                }
-                Event::SonicBoom { x, y } => {
-                    // Sound-barrier shockwave: shatters nearby windows (energy 14 > Glass 6, < Plaster 18) and knocks crowds flat without killing.
-                    let broke = self.world.damage(x, y, 135.0, 14.0, (self.player.vx * 0.35, -90.0));
-                    if broke > 0 {
-                        self.bodies.check(x as i32 - 140, y as i32 - 140, x as i32 + 140, y as i32 + 140);
-                    }
-                    let old = self.people.blame;
-                    self.people.blame = false;
-                    self.people.hit(&mut self.world, x, y, 95.0, 95.0, (self.player.vx * 0.35, -180.0));
-                    self.people.blame = old;
-                    self.alarm(x, y, 650.0);
-                    self.cues.push(Cue::Crash { x, y, big: false });
-                }
-                Event::Hurt(_) => self.cues.push(Cue::Hurt),
-                Event::Evaded => self.cues.push(Cue::Evade),
-                Event::Fly(_) | Event::Dodge | Event::Leap(_) => {}
-            }
-            if let Event::Punch { x, y, energy, broke } = *e {
-                self.cues.push(Cue::Hit { x, y, heavy: energy > 1000.0 });
-                // Graded: a jab that lands gets a frame or two, a haymaker
-                // through a wall up to a tenth of a second; air gets nothing.
-                if broke > 0 {
-                    self.hitstop = self.hitstop.max(((energy - 400.0) / 9000.0).clamp(0.016, 0.1));
-                }
-            }
-            if let Event::Slam { x, y, .. } = *e {
-                self.cues.push(Cue::Crash { x, y, big: true });
-                let sp = if let Event::Slam { speed, .. } = *e { speed } else { 0.0 };
-                self.hitstop = self.hitstop.max((0.03 + sp / 25_000.0).min(0.12));
-            }
-        }
-        self.player.events = events;
-        // Running or flying into someone at speed knocks them flying.
-        let (pvx, pvy) = (self.player.vx, self.player.vy);
-        let sp = (pvx * pvx + pvy * pvy).sqrt();
-        if sp > 260.0 {
-            let (px, py) = (self.player.x, self.player.y);
-            let mut hits = Vec::new();
-            for p in &self.people.list {
-                let (cx, cy) = p.centre();
-                if (cx - px).abs() < W as f32 && cy > py - H as f32 - 4.0 && cy < py + 4.0 && p.state == State::Up {
-                    hits.push((cx, cy));
-                }
-            }
-            for (cx, cy) in hits {
-                self.people.hit(&mut self.world, cx, cy, 14.0, sp * 1.4, (pvx * 1.1, pvy * 1.1 - 120.0));
-            }
-        }
-    }
-
-    /// The world's part of a tick.
-    fn world_step(&mut self) {
-        self.sky.step(DT_);
-        let z = self.street.zones.iter().position(|z| self.player.x >= z.x0 as f32 && self.player.x < z.x1 as f32);
-        if z != self.zone {
-            if let (Some(_), Some(i)) = (self.zone, z) {
-                self.wanted.notes.push(self.street.zones[i].kind.name().into());
-            }
-            self.zone = z;
-        }
-        let m = self.street.landmarks.iter().position(|m| (m.x as f32 - self.player.x).abs() < 160.0);
-        if m.is_some() && m != self.at_mark {
-            self.wanted.notes.push(self.street.landmarks[m.unwrap()].name.into());
-        }
-        if m.is_some() {
-            self.at_mark = m;
-        }
-        self.world.rain = self.sky.rain;
-        self.events_step();
-        self.life_step();
-        self.notice_step();
-        self.mains_step();
-        self.flying_step();
-        self.train_step();
-        let before = self.news.latest().map(|s| s.headline.clone());
-        self.news.step(DT_);
-        if self.news.latest().map(|s| s.headline.clone()) != before {
-            self.cues.push(Cue::News);
-        }
-        self.knock_t = (self.knock_t - DT_).max(0.0);
-        self.rival_step();
-        self.afflictions();
-        self.bend_step();
-        self.people.step(&mut self.world, self.player.chest());
-        self.bodies.step(&mut self.world);
-        self.people.log_deaths();
-        for c in self.bodies.crashes.clone() {
-            self.people.hit(&mut self.world, c.x, c.y, c.radius * 1.2, c.energy * 1.5, (c.vx * 0.4, c.vy * 0.3 - 120.0));
-            self.alarm(c.x, c.y, 500.0);
-        }
-        // Falling pieces crush whoever they pass through.
-        if !self.bodies.pieces.is_empty() {
-            let mut hits = Vec::new();
-            for p in &self.people.list {
-                for &pt in &[super::people::HEAD, super::people::CHEST, super::people::PELVIS] {
-                    let q = p.pts[pt];
-                    if let Some((vx, vy)) = self.bodies.velocity_at(&self.world, q.x, q.y) {
-                        let sp = (vx * vx + vy * vy).sqrt();
-                        if sp > 120.0 {
-                            hits.push((q.x, q.y, sp, vx, vy));
-                            break;
-                        }
-                    }
-                }
-            }
-            for (x, y, sp, vx, vy) in hits {
-                self.people.hit(&mut self.world, x, y, 10.0, sp * sp * 0.012, (vx, vy));
-            }
-        }
-        for h in std::mem::take(&mut self.people.log) {
-            match h {
-                Happened::Died { id, x, y, role, blamed } => {
-                    if blamed {
-                        self.act(match role {
-                            super::people::Role::Civilian => "innocent_kill",
-                            super::people::Role::Gang => "guilty_kill",
-                            _ => "police_kill",
-                        });
-                    }
-                    // The marked specimen dying any way but the beam.
-                    if let Some(a) = self.assignment.as_mut() {
-                        if a.def.kind() == "specimen" && a.marked.contains(&id) {
-                            a.finish(super::assignment::Outcome::Failed, "THE SPECIMEN DIED".into());
-                        }
-                    }
-                    if blamed {
-                        let c = self.wanted.corruption;
-                        if role.innocent() {
-                            if !self.handler.said_first_kill {
-                                self.handler.said_first_kill = self.handler.react("first_innocent_kill", c, 0.0, 1.0);
-                            } else {
-                                self.handler.react("innocent_kill", c, 14.0, 0.45);
-                            }
-                        } else {
-                            self.handler.react("police_kill", c, 18.0, 0.5);
-                        }
-                    }
-                    self.kills += 1;
-                    self.alarm(x, y, 500.0);
-                    // The faithful go without a sound.
-                    let glad = self.people.get(id).map(|p| p.believer).unwrap_or(false);
-                    if glad {
-                        if blamed {
-                            self.handler.react("believer_kill", self.wanted.corruption, 20.0, 0.6);
-                        }
-                    } else {
-                        self.cues.push(Cue::Death { x, y });
-                    }
-                    self.witness(&h);
-                    // Fighters nearby lose their nerve.
-                    for p in self.people.list.iter_mut() {
-                        if p.role.fights() && (p.x - x).abs() < 300.0 {
-                            p.morale -= if matches!(p.role, super::people::Role::Army) { 0.08 } else { 0.18 };
-                        }
-                    }
-                }
-                Happened::Knocked { id } => {
-                    // Laying hands on an officer: they all know now.
-                    if let Some(p) = self.people.get(id) {
-                        if p.role.fights() && p.blamed && self.wanted.stars == 0 {
-                            let at = self.player.chest();
-                            self.wanted.spotted(at);
-                        }
-                    }
-                }
-                Happened::Burst { id, .. } => {
-                    if let Some(p) = self.people.get(id) {
-                        let (x, y) = p.centre();
-                        self.cues.push(Cue::Burst { x, y });
-                        self.hitstop = self.hitstop.max(0.06);
-                    }
-                }
-                Happened::Severed { id, .. } => {
-                    if let Some(p) = self.people.get(id) {
-                        let (x, y) = p.centre();
-                        if p.blamed {
-                            if let Some(a) = self.assignment.as_mut() {
-                                a.act("mutilate");
-                            }
-                        }
-                        self.cues.push(Cue::Sever { x, y });
-                    }
-                }
-            }
-        }
-        self.response_step();
-        // The handler remarks on the alert and on buildings coming down.
-        let st = self.wanted.stars;
-        if st != self.last_stars {
-            if st >= 5 && self.last_stars < 5 {
-                self.handler.react("heat_5", self.wanted.corruption, 30.0, 1.0);
-            } else if st >= 3 && self.last_stars < 3 {
-                self.handler.react("heat_3", self.wanted.corruption, 30.0, 1.0);
-            }
-            self.last_stars = st;
-        }
-        if self.bodies.pieces.iter().any(|p| p.age < 0.02 && p.size > 60.0) {
-            self.handler.react("collapse", self.wanted.corruption, 25.0, 0.8);
-            self.act("collapse");
-        }
-        // Tallies the directive counts.
-        let t = self.people.terrified;
-        for _ in self.last_terrified..t {
-            self.act("terrify");
-        }
-        self.last_terrified = t;
-        for _ in self.last_police_vehicles..self.police_vehicles {
-            self.act("vehicle_kill");
-        }
-        self.last_police_vehicles = self.police_vehicles;
-        self.property_t -= DT_;
-        if let Some(a) = self.assignment.as_mut() {
-            a.step(DT_);
-        }
-        // The gang wakes when you come near or hurt one.
-        if !self.gang_hostile && self.assignment.as_ref().map(|a| a.def.kind() == "targets").unwrap_or(false) {
-            let you = self.player.x;
-            if self.people.list.iter().any(|p| p.role == super::people::Role::Gang && ((p.x - you).abs() < 260.0 || !p.alive || p.state != State::Up)) {
-                self.gang_hostile = true;
-                self.wanted.notes.push("THEY'VE SEEN YOU".into());
-            }
-        }
-        self.handler.step(super::world::DT);
-        self.world.step();
-        for (x, y, n) in std::mem::take(&mut self.world.glass) {
-            self.cues.push(Cue::Glass { x, y, n });
-        }
-        for (x, y, speed) in std::mem::take(&mut self.world.slams) {
-            self.cues.push(Cue::Slam { x, y, speed });
-        }
-        self.finisher_step();
-        self.combo_step();
-    }
-
-    /// A huge hit: flash and punch in (k 0..1).
-    pub(crate) fn impact(&mut self, k: f32) {
-        self.flash = self.flash.max(k);
-        self.zoom = self.zoom.max(k);
-    }
-
-    /// The last one standing falls: the world slows for a breath.
-    fn finisher_step(&mut self) {
-        self.finisher = (self.finisher - super::world::DT).max(0.0);
-        let (px, py) = (self.player.x, self.player.y);
-        let mut n = self.people.list.iter().filter(|p| p.alive && matches!(p.role, super::people::Role::Police | super::people::Role::Swat | super::people::Role::Army) && (p.x - px).abs() < 700.0 && (p.y - py).abs() < 400.0).count() as u32;
-        n += self.rival.iter().chain(self.ally.iter()).filter(|r| r.alive()).count() as u32;
-        if self.fight_n > 0 && n == 0 && self.kills > self.fight_kills {
-            self.finisher = FINISHER_S;
-            self.impact(0.5);
-            self.cues.push(Cue::Finisher);
-        }
-        self.fight_n = n;
-        self.fight_kills = self.kills;
-    }
-}
-
-/// Blitz absorbed: dodges last longer and come back sooner.
-fn t_iframe(t: &mut super::player::Tuning, blitz: i32) {
-    t.iframe_s *= 1.5f32.powi(blitz);
-    t.dodge_cd_s *= 0.7f32.powi(blitz);
-}
-
-/// Sim seconds of the finisher's slow motion (at FINISHER_K speed).
-pub const FINISHER_S: f32 = 0.35;
-pub const FINISHER_K: f32 = 0.25;
-
-impl Game {
-    /// Sprinting on the ground leaves scuffed footprints (cosmetic:
-    /// nothing breaks, no one is blamed).
-    fn footfalls(&mut self) {
-        let p = &self.player;
-        if !p.on_ground || p.flying || p.vx.abs() < p.t.ram_min * 0.9 {
-            self.stride = 0.0;
-            return;
-        }
-        self.stride += p.vx.abs() * DT_;
-        if self.stride < 15.0 {
-            return;
-        }
-        self.stride = 0.0;
-        let (x, y) = (p.x as i32 + p.facing as i32 * 3, p.y as i32 + 1);
-        for dx in -3..=3 {
-            let by = 22 - (dx as i32).abs() as u8 * 4;
-            self.world.scuff(x + dx, y, by);
-            self.world.scuff(x + dx, y + 1, by / 2);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use super::super::player::Player;
-
-    #[test]
-    fn a_street_has_people_standing_in_it() {
-        let mut g = Game::new(1, 2400, 800);
-        let n = g.people.list.len();
-        assert!(n > 15, "people ({n})");
-        for _ in 0..120 {
-            g.step(&Input::default());
-        }
-        let up = g.people.list.iter().filter(|p| p.state == State::Up).count();
-        assert!(up as f32 > n as f32 * 0.9, "they stay on their feet ({up} of {n})");
-    }
-
-    /// You standing on the pavement left of the first building, nobody about.
-    fn quiet() -> Game {
-        let mut g = Game::new(1, 2400, 800);
-        g.people.list.clear();
-        // A building with a solid brick side (no shop door).
-        let b = g.street.buildings.iter().find(|b| matches!(b.style, Style::Terrace | Style::Tenement)).unwrap().clone();
-        g.player = Player::new(b.x0 as f32 - 60.0, g.street.ground as f32 - 0.01);
-        g.clear_lot(b.x0 - 130, b.x0);
-        for _ in 0..10 {
-            g.step(&Input::default());
-        }
+        g.update_camera(1.0);
         g
     }
 
-    fn press(g: &mut Game, inp: Input, n: usize) {
-        for _ in 0..n {
-            g.step(&inp);
-        }
+    pub fn say(&mut self, who: &str, text: &str) {
+        let t = 2.2 + text.len() as f32 * 0.045;
+        self.lines.push(Line { who: who.into(), text: text.into(), t });
     }
 
-    #[test]
-    fn grab_someone_and_throw_them_into_a_wall() {
-        let mut g = quiet();
-        let (px, py) = (g.player.x, g.player.y);
-        let id = g.people.spawn(px - 14.0, py);
-        g.people.list[0].walk_speed = 0.0;
-        press(&mut g, Input::default(), 5);
-        // Face them, grab.
-        let aim = Input { aim: (-1.0, 0.1), ..Default::default() };
-        press(&mut g, Input { grab: true, ..aim }, 1);
-        assert_eq!(g.held, Held::Person(id), "in your grip");
-        press(&mut g, aim, 10);
-        // Turn to the building and throw.
-        // Above the door: the wall between the windows.
-        let at_wall = Input { aim: (1.0, -0.45), ..Default::default() };
-        press(&mut g, at_wall, 5);
-        let brick = g.world.count(super::super::material::Mat::Brick) + g.world.count(super::super::material::Mat::Concrete);
-        press(&mut g, Input { punch: true, ..at_wall }, 1);
-        assert_eq!(g.held, Held::None);
-        for k in 0..90 {
-            g.step(&at_wall);
-            if std::env::var("DBG").is_ok() && k % 3 == 0 {
-                let p = g.people.get(id).unwrap();
-                let q = p.pts[2];
-                println!("{k} chest {:.0},{:.0} v {:.0},{:.0} thrown {:.2} imp {} player x {:.0}", q.x, q.y, (q.x - q.px) * 60.0, (q.y - q.py) * 60.0, p.thrown_t, p.impacts, g.player.x);
+    pub fn shake(&mut self, k: f32) {
+        self.trauma = (self.trauma + k).min(1.0);
+    }
+
+    pub fn stop(&mut self, s: f32) {
+        self.hitstop = self.hitstop.max(s);
+    }
+
+    fn text(&mut self, at: Vec2, s: &str, col: u32) {
+        self.fx.push(Fx::Text { at, s: s.into(), t: 1.2, col });
+    }
+
+    pub fn ground(&self) -> f32 {
+        self.world.ground_y as f32
+    }
+
+    // ------------------------------------------------------------------ step
+
+    pub fn step(&mut self, inp: &Input) {
+        self.tick += 1;
+        // Feedback decays in real time.
+        self.trauma = (self.trauma - DT * 1.6).max(0.0);
+        self.flash = (self.flash - DT * 4.0).max(0.0);
+        self.zoom *= 1.0 - DT * 6.0;
+        for l in self.lines.iter_mut().take(1) {
+            l.t -= DT;
+        }
+        self.lines.retain(|l| l.t > 0.0);
+        if let Some(b) = &mut self.banner {
+            b.2 -= DT;
+            if b.2 <= 0.0 {
+                self.banner = None;
             }
         }
-        let p = g.people.get(id).unwrap();
-        let now = g.world.count(super::super::material::Mat::Brick) + g.world.count(super::super::material::Mat::Concrete);
-        assert!(p.impacts > 0, "they hit the wall");
-        assert!(now < brick, "the wall broke ({} cells)", brick - now);
-        assert!(!p.alive, "and so did they");
-    }
+        if self.hitstop > 0.0 {
+            self.hitstop -= DT;
+            return;
+        }
+        // Time: QTEs and finishers slow the world; Time Bend slows it but not you.
+        let mut world_k = 1.0;
+        if self.slowmo > 0.0 {
+            self.slowmo -= DT;
+            world_k = self.slow_k;
+        }
+        if self.time_bend > 0.0 {
+            self.time_bend -= DT;
+            world_k = world_k.min(0.3);
+        }
+        if let Some(_) = self.qte {
+            world_k = 0.08;
+            self.step_qte(inp);
+        }
+        let wdt = DT * world_k;
+        let pdt = if self.time_bend > 0.0 && self.qte.is_none() { DT } else { wdt };
+        self.stats.time += DT;
 
-    #[test]
-    fn rip_a_lump_out_and_throw_it() {
-        let mut g = quiet();
-        // Walk up to the wall.
-        // Stand by the wall and reach up past the door frame.
-        let b = g.street.buildings.iter().find(|b| matches!(b.style, Style::Terrace | Style::Tenement)).unwrap().clone();
-        g.player.x = b.x0 as f32 - 12.0;
-        press(&mut g, Input::default(), 5);
-        press(&mut g, Input { grab: true, aim: (1.0, -1.1), ..Default::default() }, 1);
-        assert!(matches!(g.held, Held::Piece(_)), "a lump came away ({:?})", g.held);
-        press(&mut g, Input { aim: (-1.0, -0.2), ..Default::default() }, 20);
-        // RMB throws a lump (LMB swings it).
-        press(&mut g, Input { grab: true, aim: (-1.0, -0.2), ..Default::default() }, 1);
-        assert_eq!(g.held, Held::None);
-        let mut moved = 0.0f32;
-        for _ in 0..20 {
-            g.step(&Input::default());
-            for p in &g.bodies.pieces {
-                moved = moved.max(g.bodies.pw.bodies[p.h].linvel().length());
+        // Ending.
+        if !self.player.alive() {
+            self.end_t += DT;
+            if self.end_t > 0.4 && self.player.mods.parasite && !self.player.parasite_used {
+                self.parasite();
+            } else if self.end_t > 2.6 && self.end.is_none() {
+                self.end = Some(End::Death);
             }
         }
-        assert!(moved > 10.0, "it flew ({moved} m/s)");
+
+        self.input_actions(inp);
+        // You.
+        let mut cues = std::mem::take(&mut self.cues);
+        let mut strikes = std::mem::take(&mut self.strikes);
+        strikes.clear();
+        let busy_qte = self.qte.is_some() && matches!(self.player.state, PState::Clash);
+        if !busy_qte {
+            self.player.step(&mut self.world, inp, pdt, &mut strikes, &mut cues);
+        }
+        self.cues = cues;
+        // Anything superhuman gives you away.
+        if self.player.disguised && (!strikes.is_empty() || self.player.flying || self.player.dash_t > 0.0 || self.player.grab_req || self.player.busy() && !matches!(self.player.state, PState::Stun { .. })) {
+            self.reveal();
+        }
+        for s in strikes.iter() {
+            self.resolve(*s);
+        }
+        self.strikes = strikes;
+        self.held_requests();
+        self.step_held(pdt);
+
+        // The street.
+        let ctx = Ctx {
+            player: self.player.chest(),
+            player_vel: self.player.m.vel,
+            monster: !self.player.disguised && self.player.alive(),
+            target: self.heat.last_known,
+            cam_x: self.cam.x,
+            dt: wdt,
+            hold_fire: self.qte.is_some(),
+        };
+        let mut pev = std::mem::take(&mut self.pev);
+        pev.clear();
+        let mut cues = std::mem::take(&mut self.cues);
+        self.people.step(&mut self.world, &ctx, &mut cues, &mut pev);
+        self.cues = cues;
+        for e in pev.iter() {
+            self.on_people(*e);
+        }
+        self.pev = pev;
+
+        let panic = self.heat.stars > 0 || self.violence_t > 0.0;
+        if self.events {
+            self.vehicles.traffic(self.cam.x, self.road, self.ground(), !panic, wdt);
+        }
+        let mut vev = std::mem::take(&mut self.vev);
+        vev.clear();
+        let gy = self.ground();
+        let pc = self.player.chest();
+        self.vehicles.step(&mut self.world, self.cam.x, gy, pc, panic, wdt, &mut vev);
+        for e in vev.iter() {
+            self.on_vehicle(*e);
+        }
+        self.vev = vev;
+        self.car_hits(wdt);
+
+        self.step_rivals(wdt);
+        self.step_proj(wdt);
+        self.step_beams(wdt);
+        self.step_waves(wdt);
+
+        // The world itself (cells move on the fixed step only when time runs).
+        if world_k >= 0.99 || self.tick % ((1.0 / world_k).round().max(1.0) as u64) == 0 {
+            self.world.step();
+        } else {
+            // Pieces and particles still drift in slow motion.
+        }
+        let evs = std::mem::take(&mut self.world.events);
+        for e in evs {
+            self.on_world(e);
+        }
+
+        if self.events {
+            self.heat.step(wdt, self.player.disguised);
+            self.dispatch(wdt);
+        }
+        self.violence_t = (self.violence_t - wdt).max(0.0);
+        self.broken_recent = (self.broken_recent - wdt * 120.0).max(0.0);
+        self.combo_t -= wdt;
+        if self.combo_t <= 0.0 {
+            self.combo = 0;
+        }
+        self.reveal_t = (self.reveal_t - DT).max(0.0);
+        self.step_relic(wdt);
+        self.step_directive(wdt);
+        self.step_fx(DT);
+        self.landmark_banner();
+        self.update_camera(DT);
+        if self.tick % 600 == 0 && self.player.held == Held::None {
+            self.vehicles.prune();
+        }
     }
 
-    #[test]
-    fn hold_e_on_someone_to_harvest_their_soul() {
-        let mut g = quiet();
-        let (px, py) = (g.player.x, g.player.y);
-        let id = g.people.spawn(px + 14.0, py);
-        g.people.list[0].walk_speed = 0.0;
-        press(&mut g, Input::default(), 3);
-        let aim = Input { aim: (1.0, 0.1), ..Default::default() };
-        press(&mut g, Input { grab: true, ..aim }, 1);
-        press(&mut g, aim, 2);
-        press(&mut g, Input { use_: true, ..aim }, (HARVEST_S * 60.0) as usize + 5);
-        assert_eq!(g.souls, 1, "a soul taken");
-        let p = g.people.get(id).unwrap();
-        assert!(!p.alive && p.gone[0]);
-    }
-
-    #[test]
-    fn a_dodge_slips_damage() {
-        let mut g = quiet();
-        press(&mut g, Input { dodge: true, ..Default::default() }, 1);
-        let h = g.player.health;
-        g.player.take_damage(30.0);
-        assert_eq!(g.player.health, h, "i-frames");
-        press(&mut g, Input::default(), 40);
-        g.player.take_damage(30.0);
-        assert!(g.player.health < h, "after it, it lands");
-    }
-
-    #[test]
-    fn a_charged_leap_goes_far() {
-        let mut g = quiet();
-        // An open stretch of pavement.
-        let gy = g.street.ground;
-        for y in 0..gy {
-            for x in 0..1400 {
-                g.world.set(x, y, super::super::material::Mat::Air);
+    fn input_actions(&mut self, inp: &Input) {
+        if !self.player.alive() {
+            return;
+        }
+        if inp.disguise_p {
+            if self.player.disguised {
+                self.reveal();
+            } else if self.watched() {
+                let at = self.player.head() - vec2(0.0, 10.0);
+                self.text(at, "SEEN", 0xff5050);
+            } else if self.player.held == Held::None && !self.player.flying {
+                self.player.disguised = true;
+                let at = self.player.head() - vec2(0.0, 10.0);
+                self.text(at, "DISGUISED", 0x60e0d0);
+                self.cues.push(Cue::Reveal(self.player.chest()));
             }
         }
-        g.player = Player::new(100.0, gy as f32 - 0.01);
-        press(&mut g, Input::default(), 10);
-        let x0 = g.player.x;
-        press(&mut g, Input { down: true, aim: (1.0, -0.5), ..Default::default() }, 60);
-        assert!(g.player.leap > 0.9);
-        press(&mut g, Input { down: true, jump: true, aim: (1.0, -0.5), ..Default::default() }, 1);
-        let mut top = g.player.y;
-        for _ in 0..40 {
-            g.step(&Input { aim: (1.0, -0.5), ..Default::default() });
-            top = top.min(g.player.y);
-        }
-        assert!(g.player.x - x0 > 150.0, "far ({})", g.player.x - x0);
-        assert!(g.street.ground as f32 - top > 100.0, "and high ({})", g.street.ground as f32 - top);
-    }
-
-    #[test]
-    fn the_last_officer_falls_in_slow_motion() {
-        let mut g = Game::new(5, 2400, 800);
-        g.people.list.clear();
-        g.vehicles.cars.clear();
-        g.vehicles.traffic = 0;
-        g.events.enabled = false;
-        let (x, y) = g.street.start;
-        g.player = Player::new(x, y);
-        let id = g.people.spawn(x + 60.0, y);
-        g.people.list.iter_mut().find(|p| p.id == id).unwrap().dress(super::super::people::Role::Police);
-        g.step(&Input::default());
-        assert_eq!(g.finisher, 0.0);
-        assert_eq!(g.slow_k(), 1.0);
-        let c = g.people.get(id).unwrap().pts[super::super::people::CHEST];
-        g.people.hit(&mut g.world, c.x, c.y, 20.0, 9000.0, (600.0, -100.0));
-        g.kills += 1;
-        g.step(&Input::default());
-        assert!(g.finisher > 0.0, "the world slows");
-        assert!(g.slow_k() < 0.5);
-        assert!(g.flash > 0.0);
-        for _ in 0..60 {
-            g.step(&Input::default());
-        }
-        assert_eq!(g.slow_k(), 1.0, "and comes back");
-    }
-
-    #[test]
-    fn traffic_passes_walkers_and_stops_for_those_in_the_road() {
-        let mut g = Game::new(5, 2400, 800);
-        g.people.list.clear();
-        g.vehicles.cars.clear();
-        g.vehicles.traffic = 0;
-        g.events.enabled = false;
-        g.clear_lot(0, 2400);
-        let (x, y) = g.street.start;
-        g.player = Player::new(x, y - 300.0);
-        g.player.flying = true;
-        let ground = g.street.ground as f32;
-        let walker = g.people.spawn(x + 400.0, ground - 0.01);
-        let runner = g.people.spawn(x + 900.0, ground - 0.01);
-        g.vehicles.spawn(super::super::vehicles::VKind::Saloon, x + 100.0, ground, 1.0);
-        let mut horn = false;
-        for _ in 0..900 {
-            if let Some(p) = g.people.list.iter_mut().find(|p| p.id == walker) {
-                p.walk_speed = 0.0;
+        if let Some(s) = inp.select {
+            if s < self.powers.len() {
+                self.power_sel = s;
             }
-            if let Some(p) = g.people.list.iter_mut().find(|p| p.id == runner) {
-                p.walk_speed = 0.0;
-                p.fleeing = 5.0;
-                p.flee_from = p.x - 10.0;
-                p.x = x + 900.0;
-            }
-            g.player.vy = 0.0;
-            g.player.y = y - 300.0;
-            g.step(&Input::default());
-            horn |= g.cues.iter().any(|c| matches!(c, Cue::Horn { .. }));
         }
-        assert!(g.people.get(walker).map(|p| p.alive && p.state == super::super::people::State::Up).unwrap_or(false), "the walker on the pavement is passed");
-        assert!(g.people.get(runner).map(|p| p.alive).unwrap_or(false), "the one in the road is braked for");
-        assert!(horn, "with the horn");
-        assert_eq!(g.kills, 0);
-    }
-
-    #[test]
-    fn walking_and_jumping_from_spawn_harms_no_one_and_breaks_nothing() {
-        // The owner's first play: hold right from spawn, hop now and then.
-        for seed in [1u64, 2, 3] {
-            let mut g = Game::new(seed, 3200, 900);
-            let before = g.world.mat.clone();
-            let alive = g.people.alive_count();
-            for t in 0..360 {
-                g.step(&Input { move_x: 1.0, jump: t % 70 == 0, aim: (1.0, 0.0), ..Default::default() });
+        // Absorb a broken supe.
+        if inp.use_p && self.player.held == Held::None && !self.player.busy() {
+            let c = self.player.chest();
+            if let Some(ri) = self.rivals.iter().position(|r| r.state == RState::Broken && (r.chest() - c).length() < 48.0) {
+                self.absorb(ri);
+                return;
             }
-            let changed = g.world.mat.iter().zip(before.iter()).filter(|(a, b)| a != b).count();
-            assert!(g.people.list.iter().filter(|p| !p.alive && p.blamed).count() == 0, "seed {seed}: nobody dies by your hand");
-            assert!(g.wanted.calls.is_empty() && g.wanted.stars == 0, "seed {seed}: nobody calls it in");
-            let _ = (alive, changed);
+        }
+        // Powers.
+        self.lancing = false;
+        if !self.powers.is_empty() && !self.player.disguised && self.qte.is_none() && !self.player.busy() {
+            let k = self.powers[self.power_sel.min(self.powers.len() - 1)];
+            match k {
+                RKind::Lumen if inp.power_h && self.player.energy > 2.0 => {
+                    self.lancing = true;
+                    self.player.energy -= DT * 38.0;
+                    self.lance();
+                }
+                _ if inp.power_p => self.use_power(k),
+                _ => {}
+            }
+        }
+        if self.lancing && self.player.disguised {
+            self.reveal();
         }
     }
 
-    #[test]
-    fn a_sprint_leaves_footprints_that_change_no_material() {
-        let mut g = Game::new(1, 3200, 900);
-        g.people.list.clear();
-        let (x, y) = (g.player.x as i32, g.player.y as i32 + 1);
-        let before = g.world.mat.clone();
-        let shade: u32 = (x - 4..x + 140).map(|cx| g.world.shade[g.world.idx(cx as usize, y as usize)] as u32).sum();
+    pub fn watched(&self) -> bool {
+        let c = self.player.chest();
+        if self.rivals.iter().any(|r| r.fighting()) || self.vehicles.list.iter().any(|v| v.kind == VKind::Heli && !v.exploded) {
+            return true;
+        }
+        self.people.list.iter().any(|p| {
+            if !p.standing() {
+                return false;
+            }
+            let d = (p.chest() - c).length();
+            let r = if p.role.is_force() { 360.0 } else { 200.0 };
+            d < r && (p.role.is_force() || matches!(p.act, Act::Stare | Act::Film | Act::Call) || d < 90.0) && self.world.line_of_sight(p.chest() - vec2(0.0, 8.0), c)
+        })
+    }
+
+    pub fn reveal(&mut self) {
+        if !self.player.disguised {
+            return;
+        }
+        self.player.disguised = false;
+        self.reveal_t = 0.6;
+        let c = self.player.chest();
+        self.cues.push(Cue::Reveal(c));
+        self.fx.push(Fx::Ring { at: c, r: 4.0, max: 50.0, t: 0.35, col: 0x40e0c8 });
+        self.people.alarm(&self.world, c, 220.0, 0.9);
+    }
+
+    fn parasite(&mut self) {
+        self.player.parasite_used = true;
+        // The nearest human seizes; you stand back up out of them.
+        let c = self.player.chest();
+        if let Some((i, _)) = self.people.list.iter().enumerate().filter(|(_, p)| p.alive && !p.gone).map(|(i, p)| (i, (p.chest() - c).length())).min_by(|a, b| a.1.partial_cmp(&b.1).unwrap()) {
+            let at = self.people.list[i].chest();
+            let mut cues = std::mem::take(&mut self.cues);
+            self.people.hurt(i, at, vec2(0.0, -400.0), 999.0, &mut self.world, &mut cues, true);
+            self.cues = cues;
+            self.player.m.pos = vec2(at.x, self.people.list[i].body.p[LFOOT].y.min(self.ground()));
+        }
+        self.player.hp = self.player.max_hp * 0.4;
+        self.player.state = PState::Free;
+        self.player.iframes = 2.0;
+        self.end_t = 0.0;
+        self.banner = Some(("PARASITE".into(), "The ship rebuilds you from what's left.".into(), 2.5));
+        self.flash = 1.0;
+    }
+
+    // ------------------------------------------------------------- strikes
+
+    fn resolve(&mut self, s: Strike) {
+        let mut hit_any = false;
+        let mut broken = 0;
+        if s.cell_r > 0.0 {
+            broken = self.world.blast(s.at.x, s.at.y, s.cell_r, s.cell_p, s.dir * (s.cell_p * 0.9).min(500.0));
+            if broken > 0 {
+                self.broken_recent += broken as f32;
+                self.cues.push(Cue::Smash(s.at, (broken as f32 / 120.0).min(1.0)));
+            }
+        }
+        let mut cues = std::mem::take(&mut self.cues);
+        let n = self.people.list.len();
+        let mut killed = 0;
+        for i in 0..n {
+            let p = &self.people.list[i];
+            if p.gone || p.held {
+                continue;
+            }
+            let near = p.body.p[p.body.nearest(s.at)];
+            let d = (near - s.at).length();
+            if d > s.r {
+                continue;
+            }
+            let fall = if s.radial { (1.0 - d / s.r).max(0.15) } else { 1.0 };
+            let dir = if s.radial { (near - s.at).normalize_or(vec2(0.0, -1.0)) } else { s.dir };
+            let imp = dir * s.imp * fall + vec2(0.0, -s.lift * fall);
+            let dmg = s.dmg * fall;
+            if dmg <= 0.0 && s.imp <= 0.0 {
+                continue;
+            }
+            let (k, _) = self.people.hurt(i, near, imp, dmg, &mut self.world, &mut cues, true);
+            if k {
+                killed += 1;
+            }
+            hit_any = true;
+            // Single-target blows stop at the first body.
+            if matches!(s.kind, SK::Jab | SK::Cross) {
+                break;
+            }
+        }
+        self.cues = cues;
+        for v in self.vehicles.list.iter_mut() {
+            if v.gone || v.state == VState::Held {
+                continue;
+            }
+            let hit = if s.radial { (v.center() - s.at).length() < s.r * 0.8 } else { v.contains(s.at, s.r * 0.4) };
+            if hit {
+                let dir = if s.radial { (v.center() - s.at).normalize_or(vec2(0.0, -1.0)) } else { s.dir };
+                v.hurt(s.dmg * 1.6 + s.imp * 0.02, dir * s.imp * 0.9 + vec2(0.0, -s.lift), true);
+                self.cues.push(Cue::CarHit(s.at));
+                hit_any = true;
+            }
+        }
+        for r in self.rivals.iter_mut() {
+            if r.gone || matches!(r.state, RState::Absorbed | RState::Dead) {
+                continue;
+            }
+            let d = (r.chest() - s.at).length();
+            if d < s.r + 10.0 {
+                let fall = if s.radial { (1.0 - d / (s.r + 10.0)).max(0.2) } else { 1.0 };
+                let dir = if s.radial { (r.chest() - s.at).normalize_or(vec2(0.0, -1.0)) } else { s.dir };
+                let soaked = r.soak() < 0.5;
+                let broke = r.hurt(s.dmg * fall, dir * s.imp * fall + vec2(0.0, -s.lift * fall));
+                hit_any = true;
+                if soaked {
+                    self.fx.push(Fx::Text { at: r.head() - vec2(0.0, 8.0), s: "BLOCKED".into(), t: 0.6, col: 0xa0a0a8 });
+                }
+                if broke {
+                    self.slowmo = 0.9;
+                    self.slow_k = 0.2;
+                    self.banner = Some((format!("{} IS BROKEN", r.kind.name()), "Get to them. Press E to absorb.".into(), 3.0));
+                }
+            }
+        }
+        if hit_any || broken > 30 {
+            let (stop, tr) = match s.kind {
+                SK::Jab => (0.03, 0.07),
+                SK::Cross => (0.04, 0.1),
+                SK::Hay => (0.075, 0.24),
+                SK::Smash => (0.11, 0.5),
+                SK::Slam => (0.09, 0.6),
+                SK::Stomp => (0.04, 0.2),
+                SK::Land => (0.05, 0.35),
+                SK::Ram => (0.0, 0.08),
+            };
+            if hit_any {
+                self.stop(stop);
+                self.cues.push(if matches!(s.kind, SK::Jab | SK::Cross) { Cue::Punch(s.at) } else { Cue::PunchHeavy(s.at) });
+            }
+            self.shake(tr * if hit_any { 1.0 } else { 0.5 });
+            if matches!(s.kind, SK::Smash | SK::Slam) {
+                self.zoom = 0.06;
+            }
+        }
+        if matches!(s.kind, SK::Slam | SK::Land | SK::Stomp) {
+            self.fx.push(Fx::Ring { at: s.at, r: 6.0, max: s.r, t: 0.35, col: 0xd8d0c0 });
+            self.cues.push(Cue::Slam(s.at));
+            // Dust skirt.
+            for _ in 0..(s.r / 3.0) as usize {
+                let d = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+                self.world.parts_push(Particle { x: s.at.x, y: s.at.y - 2.0, vx: d * self.rng.range(80.0, 400.0), vy: -self.rng.range(10.0, 90.0), col: 0x9a948a, kind: PK::Dust, mat: AIR, life: 0.8 + self.rng.f(), size: 2 });
+            }
+        }
+        if killed > 0 || hit_any {
+            self.violence_t = 3.0;
+            if !self.player.disguised {
+                self.incident(s.at, if killed > 0 { 1.6 } else { 0.9 });
+            }
+        }
+        if self.broken_recent > 220.0 {
+            self.broken_recent = 0.0;
+            self.incident(s.at, 0.8);
+        }
+    }
+
+    /// Something violent happened at `at`: those who see it are frightened, and the forces that
+    /// see it report it on the spot.
+    fn incident(&mut self, at: Vec2, sev: f32) {
+        self.people.alarm(&self.world, at, 200.0 + sev * 80.0, sev);
+        if self.heat.unseen < 1.0 {
+            self.heat.add(sev * 4.0, self.player.chest());
+        }
+    }
+
+    // ------------------------------------------------------------- grabbing
+
+    fn held_requests(&mut self) {
+        if self.player.grab_req {
+            self.player.grab_req = false;
+            let hand = self.player.hand();
+            let c = self.player.chest();
+            // People first.
+            let mut best: Option<(usize, f32)> = None;
+            for (i, p) in self.people.list.iter().enumerate() {
+                if p.gone || p.held {
+                    continue;
+                }
+                let at = if p.ragdoll { p.body.p[CHEST] } else { p.chest() };
+                let d = (at - hand).length().min((at - c).length() + 6.0);
+                if d < 30.0 {
+                    let score = d - if p.alive { 8.0 } else { 0.0 };
+                    if best.map(|b| score < b.1).unwrap_or(true) {
+                        best = Some((i, score));
+                    }
+                }
+            }
+            if let Some((i, _)) = best {
+                let p = &mut self.people.list[i];
+                p.held = true;
+                p.ragdoll = true;
+                p.body.asleep = false;
+                p.by_player = true;
+                self.player.held = Held::Person(i);
+                if p.alive {
+                    self.cues.push(Cue::Scream(p.chest(), p.female));
+                }
+                self.incident(c, 1.0);
+            } else if let Some(vi) = self.vehicles.list.iter().position(|v| !v.gone && v.kind != VKind::Heli && v.contains(hand, 10.0)) {
+                let v = &mut self.vehicles.list[vi];
+                v.state = VState::Held;
+                v.vel = Vec2::ZERO;
+                v.av = 0.0;
+                v.ang = 0.0;
+                v.by_player = true;
+                v.siren = false;
+                self.player.held = Held::Car(vi);
+                self.cues.push(Cue::CarHit(hand));
+                self.shake(0.15);
+                self.incident(c, 1.0);
+            } else {
+                self.cues.push(Cue::Whoosh(hand));
+            }
+        }
+        if self.player.throw_req {
+            self.player.throw_req = false;
+            let aim = self.player.aim;
+            let pv = self.player.m.vel;
+            match self.player.held {
+                Held::Person(i) => {
+                    let p = &mut self.people.list[i];
+                    p.held = false;
+                    p.thrown = 1.4;
+                    let v = aim * 1150.0 * self.player.mods.power.sqrt() + pv * 0.5 + vec2(0.0, -80.0);
+                    for k in 0..p.body.p.len() {
+                        p.body.o[k] = p.body.p[k] - v * DT;
+                    }
+                    p.down_t = 0.0;
+                    self.cues.push(Cue::Whoosh(self.player.hand()));
+                    if p.alive {
+                        self.cues.push(Cue::Scream(p.chest(), p.female));
+                    }
+                }
+                Held::Car(vi) => {
+                    if let Some(v) = self.vehicles.list.get_mut(vi) {
+                        v.state = VState::Loose;
+                        v.vel = aim * 950.0 + pv * 0.4 + vec2(0.0, -60.0);
+                        v.av = self.player.facing * 2.5;
+                        v.by_player = true;
+                    }
+                    self.cues.push(Cue::Whoosh(self.player.hand()));
+                    self.shake(0.12);
+                }
+                Held::None => {}
+            }
+            self.player.held = Held::None;
+            self.player.punch_buf = 0.0;
+        }
+        if self.player.harvest_req {
+            self.player.harvest_req = false;
+            if let Held::Person(i) = self.player.held {
+                self.harvest(i);
+            }
+        }
+        if self.player.slam_held_req {
+            self.player.slam_held_req = false;
+            match self.player.held {
+                Held::Person(i) => {
+                    // Overhead and down into the ground.
+                    let f = self.player.facing;
+                    let at = self.player.m.pos + vec2(f * 14.0, -2.0);
+                    {
+                        let p = &mut self.people.list[i];
+                        p.held = false;
+                        for k in 0..p.body.p.len() {
+                            p.body.p[k] = at + (p.body.p[k] - p.body.p[CHEST]) * 0.6;
+                            p.body.o[k] = p.body.p[k] - vec2(0.0, 900.0) * DT;
+                        }
+                    }
+                    let mut cues = std::mem::take(&mut self.cues);
+                    self.people.hurt(i, at, vec2(f * 200.0, 1400.0), 400.0 * self.player.mods.power, &mut self.world, &mut cues, true);
+                    self.cues = cues;
+                    self.world.blast(at.x, at.y + 2.0, 9.0, 170.0 * self.player.mods.power, vec2(0.0, 300.0));
+                    self.world.splat(at, 14.0, 200);
+                    self.cues.push(Cue::Slam(at));
+                    self.stop(0.12);
+                    self.shake(0.6);
+                    self.zoom = 0.05;
+                    self.player.land_k = 0.8;
+                    self.fx.push(Fx::Ring { at, r: 4.0, max: 70.0, t: 0.3, col: 0xb02020 });
+                    self.player.held = Held::None;
+                    self.incident(at, 2.0);
+                }
+                Held::Car(vi) => {
+                    let f = self.player.facing;
+                    let at = self.player.m.pos + vec2(f * 36.0, 0.0);
+                    if let Some(v) = self.vehicles.list.get_mut(vi) {
+                        v.pos = at;
+                        v.state = VState::Loose;
+                        v.vel = vec2(0.0, 600.0);
+                        v.hurt(200.0, vec2(0.0, 0.0), true);
+                    }
+                    self.player.held = Held::None;
+                    let s = Strike { at, dir: vec2(0.0, 1.0), r: 90.0, cell_r: 16.0, cell_p: 240.0, dmg: 60.0, imp: 900.0, lift: 500.0, kind: SK::Slam, radial: true };
+                    self.resolve(s);
+                }
+                Held::None => {}
+            }
+        }
+    }
+
+    fn harvest(&mut self, i: usize) {
+        self.player.state = PState::Harvest { t: 0.45 };
+        let p = &mut self.people.list[i];
+        p.held = false;
+        let was_alive = p.alive;
+        let c = p.body.p[CHEST];
+        let f = self.player.facing;
+        let mut cues = std::mem::take(&mut self.cues);
+        // Tear it apart: arms, legs, head.
+        for b in [7usize, 9, 3, 5, 0] {
+            if self.rng.chance(0.85) {
+                let at = self.people.list[i].body.p[BONES[b].1];
+                self.people.hurt(i, at, vec2(f * 300.0 + self.rng.sym() * 300.0, -300.0), 70.0, &mut self.world, &mut cues, true);
+                let p = &mut self.people.list[i];
+                if p.body.sever(b) {
+                    let (_, ch) = p.body.ends[b];
+                    let v = vec2(self.rng.sym() * 500.0, -300.0 - self.rng.f() * 300.0);
+                    p.body.o[ch] = p.body.p[ch] - v * DT;
+                }
+            }
+        }
+        self.cues = cues;
+        let p = &mut self.people.list[i];
+        p.alive = false;
+        p.hp = -1.0;
+        p.bleed = 8.0;
+        self.world.spray_blood(c, vec2(0.0, -1.0), 70, 320.0);
+        self.world.splat(c, 12.0, 180);
+        self.player.hp = (self.player.hp + 26.0 * self.player.mods.harvest).min(self.player.max_hp);
+        self.player.energy = (self.player.energy + 15.0).min(100.0);
+        self.player.held = Held::None;
+        if was_alive {
+            self.stats.harvested += 1;
+            self.stats.souls += 3;
+            self.text(c - vec2(0.0, 16.0), "+3 SOULS", 0x60e0d0);
+        }
+        self.cues.push(Cue::Splat(c));
+        self.stop(0.08);
+        self.shake(0.3);
+        self.incident(c, 2.0);
+    }
+
+    fn step_held(&mut self, dt: f32) {
+        match self.player.held {
+            Held::Person(i) => {
+                let hand = self.player.chest() + vec2(self.player.facing * 11.0, -4.0) + self.player.aim * 4.0;
+                let mut imps = std::mem::take(&mut self.imps);
+                imps.clear();
+                let p = &mut self.people.list[i];
+                if p.gone {
+                    self.player.held = Held::None;
+                } else {
+                    p.body.step(&self.world, G_BODY, dt, Some((NECK, hand)), &mut imps);
+                    // Struggle.
+                    if p.alive && self.rng.chance(0.1) {
+                        let k = self.rng.int(LKNEE as i32, NP as i32) as usize;
+                        let v = vec2(self.rng.sym() * 200.0, self.rng.sym() * 200.0);
+                        p.body.o[k] = p.body.p[k] - v * DT;
+                    }
+                }
+                self.imps = imps;
+            }
+            Held::Car(vi) => {
+                let top = self.player.m.pos - vec2(0.0, PH as f32 + 2.0);
+                if let Some(v) = self.vehicles.list.get_mut(vi) {
+                    if v.gone {
+                        self.player.held = Held::None;
+                    } else {
+                        v.pos = top;
+                        v.ang = self.player.m.vel.x * -0.0004;
+                    }
+                }
+                self.hold_x = top.x;
+            }
+            Held::None => {}
+        }
+    }
+
+    // --------------------------------------------------------------- powers
+
+    fn use_power(&mut self, k: RKind) {
+        let cost = match k {
+            RKind::Paragon => 30.0,
+            RKind::Bulwark => 35.0,
+            RKind::Blitz => 45.0,
+            RKind::Prime => 60.0,
+            RKind::Lumen => 0.0,
+        };
+        if self.player.energy < cost {
+            let at = self.player.head() - vec2(0.0, 10.0);
+            self.text(at, "SPENT", 0x808080);
+            return;
+        }
+        self.player.energy -= cost;
+        self.reveal();
+        let c = self.player.chest();
+        let pw = self.player.mods.power;
+        match k {
+            RKind::Paragon | RKind::Prime => {
+                // Sonic clap: everything within reach goes over, every window shatters.
+                self.cues.push(Cue::Sonic(c));
+                self.fx.push(Fx::Ring { at: c, r: 6.0, max: 280.0, t: 0.45, col: 0xe8f0ff });
+                self.flash = 0.5;
+                let r = 260;
+                let (cx, cy) = (c.x as i32, c.y as i32);
+                for y in (cy - r).max(0)..(cy + r).min(self.world.h) {
+                    for x in (cx - r).max(0)..(cx + r).min(self.world.w) {
+                        if self.world.mat[self.world.idx(x, y)] == GLASS && ((x - cx) * (x - cx) + (y - cy) * (y - cy)) < r * r {
+                            self.world.blast(x as f32, y as f32, 1.0, 50.0, (vec2(x as f32, y as f32) - c).normalize_or_zero() * 400.0);
+                        }
+                    }
+                }
+                self.resolve(Strike { at: c, dir: vec2(0.0, -1.0), r: 240.0, cell_r: 26.0, cell_p: 230.0 * pw, dmg: 45.0 * pw, imp: 1500.0, lift: 300.0, kind: SK::Slam, radial: true });
+                self.shake(0.5);
+                if k == RKind::Prime {
+                    self.time_bend = 3.0;
+                }
+            }
+            RKind::Bulwark => {
+                // Quake: two fault lines run out along the ground.
+                let y = self.player.m.pos.y;
+                for d in [-1.0, 1.0] {
+                    self.waves.push(Wave { x: self.player.m.pos.x, y, dir: d, t: 0.0 });
+                }
+                self.cues.push(Cue::Rumble(c, 1.0));
+                self.shake(0.5);
+                self.resolve(Strike { at: self.player.m.pos, dir: vec2(0.0, 1.0), r: 60.0, cell_r: 14.0, cell_p: 220.0 * pw, dmg: 30.0, imp: 800.0, lift: 600.0, kind: SK::Slam, radial: true });
+            }
+            RKind::Blitz => {
+                self.time_bend = 5.0;
+                self.cues.push(Cue::Sonic(c));
+                self.fx.push(Fx::Ring { at: c, r: 300.0, max: 4.0, t: 0.4, col: 0xf0e040 });
+            }
+            RKind::Lumen => {}
+        }
+    }
+
+    fn lance(&mut self) {
+        let from = self.player.head() + vec2(self.player.facing * 3.0, 0.0);
+        let dir = (self.player.aim_pt - from).normalize_or(vec2(self.player.facing, 0.0));
+        self.reveal();
+        let (end, _) = self.cut_ray(from, dir, 520.0, 3.5, 420.0 * self.player.mods.power, true);
+        self.beams.retain(|b| b.owner != BeamOwner::Player);
+        self.beams.push(Beam { from, ang: dir.y.atan2(dir.x), a1: 0.0, t: 0.0, dur: DT * 2.0, owner: BeamOwner::Player, dodged: true, hit_player: true, end });
+        if self.tick % 6 == 0 {
+            self.cues.push(Cue::Laser(from));
+        }
+        self.shake(0.03);
+        self.violence_t = 3.0;
+    }
+
+    /// Burn along a ray: cuts cells, sets fire, cuts people. Returns where it stopped.
+    fn cut_ray(&mut self, from: Vec2, dir: Vec2, len: f32, r: f32, power: f32, by_player: bool) -> (Vec2, bool) {
+        let mut p = from;
+        let mut cues = std::mem::take(&mut self.cues);
+        let mut steps = 0;
+        let mut end = from + dir * len;
+        let mut stopped = false;
+        while (p - from).length() < len {
+            p += dir * 3.0;
+            steps += 1;
+            let m = self.world.get(p.x as i32, p.y as i32);
+            if kind(m) == Kind::Solid || kind(m) == Kind::Prop || kind(m) == Kind::Powder {
+                self.world.blast(p.x, p.y, r, power, dir * 100.0);
+                if self.rng.chance(0.12) {
+                    self.world.ignite(p.x as i32, p.y as i32, 2);
+                }
+                if mat(m).tough > power {
+                    end = p;
+                    stopped = true;
+                    break;
+                }
+            }
+            if steps % 2 == 0 {
+                for i in 0..self.people.list.len() {
+                    let q = &self.people.list[i];
+                    if q.gone || q.held {
+                        continue;
+                    }
+                    let near = q.body.p[q.body.nearest(p)];
+                    if (near - p).length() < 5.0 {
+                        self.people.hurt(i, near, dir * 200.0, 50.0, &mut self.world, &mut cues, by_player);
+                        self.people.list[i].burning = 2.0;
+                    }
+                }
+            }
+        }
+        self.cues = cues;
+        if by_player {
+            for r in self.rivals.iter_mut() {
+                if r.fighting() && super::body::seg_dist(r.chest(), from, end) < 10.0 {
+                    r.hurt(DT * 140.0 * self.player.mods.power, dir * 40.0);
+                }
+            }
+        }
+        (end, stopped)
+    }
+
+    fn step_waves(&mut self, dt: f32) {
+        let mut ws = std::mem::take(&mut self.waves);
+        for w in ws.iter_mut() {
+            let before = w.x;
+            w.t += dt;
+            w.x += w.dir * 620.0 * dt;
+            // Find the surface under the front.
+            let mut y = w.y as i32 - 30;
+            while y < self.world.h - 4 && !self.world.walk_blocked(w.x as i32, y) {
+                y += 1;
+            }
+            w.y = y as f32;
+            if (w.x / 12.0) as i32 != (before / 12.0) as i32 {
+                let s = Strike { at: vec2(w.x, w.y), dir: vec2(w.dir, -1.0).normalize(), r: 26.0, cell_r: 9.0, cell_p: 190.0 * self.player.mods.power, dmg: 22.0, imp: 700.0, lift: 650.0, kind: SK::Stomp, radial: true };
+                self.resolve(s);
+            }
+        }
+        ws.retain(|w| w.t < 0.42);
+        self.waves = ws;
+    }
+
+    // ------------------------------------------------------------- absorb
+
+    fn absorb(&mut self, ri: usize) {
+        let k = self.rivals[ri].kind;
+        self.rivals[ri].state = RState::Absorbed;
+        self.player.state = PState::Absorb { t: 1.5 };
+        self.player.iframes = 2.0;
+        self.slowmo = 1.5;
+        self.slow_k = 0.25;
+        self.zoom = 0.12;
+        self.cues.push(Cue::Absorb(self.rivals[ri].chest()));
+        let at = self.rivals[ri].chest();
+        let (_, _, skin) = k.colors();
+        self.world.gibs(at, vec2(0.0, -200.0), 40, skin);
+        self.world.spray_blood(at, vec2(0.0, -1.0), 120, 380.0);
+        self.world.splat(at, 16.0, 220);
+        self.rivals[ri].gone = true;
+        self.fx.push(Fx::Ring { at, r: 4.0, max: 120.0, t: 0.8, col: 0x40e0c8 });
+        self.flash = 0.8;
+        self.shake(0.8);
+        self.player.hp = self.player.max_hp;
+        self.player.energy = 100.0;
+        self.stats.absorbed.push(k);
+        self.stats.souls += 50;
+        if !self.powers.contains(&k) && k != RKind::Prime {
+            self.powers.push(k);
+            self.power_sel = self.powers.len() - 1;
+            self.new_absorbed.push(k);
+            self.banner = Some((format!("ABSORBED: {}", k.name()), format!("New power: {} (F, or 1-4 to choose)", k.power()), 4.0));
+        } else {
+            self.banner = Some((format!("ABSORBED: {}", k.name()), "+50 souls".into(), 3.0));
+        }
+        self.news_once("absorb", "SUPE FEARED DEAD: DEP 'NOT CONFIRMING' GRUESOME FOOTAGE");
+        self.heat.points *= 0.6;
+    }
+
+    // ----------------------------------------------------------- the street
+
+    fn on_people(&mut self, e: PEvent) {
+        match e {
+            PEvent::Shot { from, dir, weapon } => {
+                let (vel, kind, cue) = match weapon {
+                    Weapon::Pistol => (1500.0, ProjK::Bullet { dmg: 3.0 }, Cue::Pistol(from)),
+                    Weapon::Rifle => (1800.0, ProjK::Bullet { dmg: 3.5 }, Cue::Rifle(from)),
+                    Weapon::Rocket => (420.0, ProjK::Rocket, Cue::Explosion(from, 0.2)),
+                };
+                self.proj.push(Proj { pos: from, vel: dir * vel, kind, life: 2.5 });
+                self.fx.push(Fx::Flash { at: from, r: 6.0, t: 0.05 });
+                self.cues.push(cue);
+            }
+            PEvent::Called { at, sev } => {
+                self.heat.add(10.0 + sev * 14.0, if self.player.disguised { at } else { self.player.chest() });
+                self.news_once("call", "RESIDENTS REPORT 'SOMETHING' IN THE STREET");
+            }
+            PEvent::Killed { role, by_player, at } => {
+                if by_player {
+                    if role.is_force() {
+                        self.stats.force_kills += 1;
+                        if self.heat.unseen < 2.0 {
+                            self.heat.add(14.0, self.player.chest());
+                        }
+                        self.news_once("force", "OFFICER DOWN: CONSTABULARY 'OUTMATCHED'");
+                    } else {
+                        self.stats.civ_kills += 1;
+                        self.news_once("civ", "PEYLEOFSHIRE IN SHOCK AFTER HIGH STREET HORROR");
+                    }
+                    self.stats.souls += 1;
+                    self.combo += 1;
+                    self.combo_t = 2.5;
+                    self.stats.best_combo = self.stats.best_combo.max(self.combo);
+                    if self.combo >= 3 {
+                        let s = format!("x{}", self.combo);
+                        self.text(at - vec2(0.0, 18.0), &s, 0xff4040);
+                    }
+                    self.incident(at, 1.5);
+                    // The last one near you slows the world for a breath.
+                    let c = self.player.chest();
+                    let left = self.people.list.iter().filter(|p| p.standing() && p.role.is_force() && (p.chest() - c).length() < 300.0).count();
+                    if role.is_force() && left == 0 && self.heat.stars >= 2 {
+                        self.slowmo = 0.7;
+                        self.slow_k = 0.3;
+                    }
+                }
+            }
+            PEvent::Spotted { at } => {
+                self.heat.seen(at);
+                if self.violence_t > 0.0 {
+                    self.heat.add(6.0 * DT * 60.0 / 60.0, at);
+                }
+            }
+        }
+    }
+
+    fn on_vehicle(&mut self, e: VEvent) {
+        match e {
+            VEvent::Explode { at, by_player, kind, relic } => {
+                self.explode(at, 28.0, 240.0, by_player);
+                self.world.ignite(at.x as i32, at.y as i32, 6);
+                if by_player {
+                    self.stats.cars += 1;
+                    self.stats.souls += 1;
+                }
+                if kind == VKind::Decon {
+                    self.stats.convoy += 1;
+                }
+                if relic {
+                    self.relic = Some((at, vec2(0.0, -300.0)));
+                    self.banner = Some(("THE RELIC".into(), "Your peer's remains. Take them.".into(), 3.0));
+                }
+                if kind == VKind::Heli {
+                    self.news_once("heli", "POLICE HELICOPTER DOWN OVER PEYLEOFSHIRE");
+                }
+            }
+            VEvent::Crash { at, speed, by_player } => {
+                let s = Strike { at, dir: vec2(0.0, 1.0), r: 34.0, cell_r: 0.0, cell_p: 0.0, dmg: speed * 0.12, imp: speed * 0.8, lift: 200.0, kind: SK::Ram, radial: true };
+                let mut cues = std::mem::take(&mut self.cues);
+                for i in 0..self.people.list.len() {
+                    let p = &self.people.list[i];
+                    if p.gone || p.held {
+                        continue;
+                    }
+                    let d = (p.chest() - at).length();
+                    if d < s.r {
+                        let dir = (p.chest() - at).normalize_or(vec2(0.0, -1.0));
+                        self.people.hurt(i, p.chest(), dir * s.imp, s.dmg, &mut self.world, &mut cues, by_player);
+                    }
+                }
+                cues.push(Cue::CarHit(at));
+                self.cues = cues;
+                self.shake(0.25);
+            }
+            VEvent::Unload { at, kind } => {
+                let (n, roles): (usize, &[Role]) = match kind {
+                    VKind::Police => (2, &[Role::Police]),
+                    VKind::Armed => (4, &[Role::Armed]),
+                    _ => (6, &[Role::Soldier, Role::Soldier, Role::Rocket]),
+                };
+                for k in 0..n {
+                    let role = roles[k % roles.len()];
+                    let i = self.people.spawn(role, at.x + (k as f32 - n as f32 * 0.5) * 10.0, at.y);
+                    let p = &mut self.people.list[i];
+                    p.act = Act::Pursue;
+                    p.xmin = 0.0;
+                    p.xmax = self.world.w as f32;
+                    p.ammo = if role == Role::Police { 8 } else if role == Role::Rocket { 1 } else { 24 };
+                }
+            }
+            VEvent::HeliShot { from, dir } => {
+                self.proj.push(Proj { pos: from, vel: dir * 1800.0, kind: ProjK::Bullet { dmg: 4.0 }, life: 1.5 });
+                self.cues.push(Cue::Rifle(from));
+                self.fx.push(Fx::Flash { at: from, r: 5.0, t: 0.04 });
+            }
+        }
+    }
+
+    /// Loose vehicles hit people and you.
+    fn car_hits(&mut self, _dt: f32) {
+        let mut cues = std::mem::take(&mut self.cues);
+        for vi in 0..self.vehicles.list.len() {
+            let v = &self.vehicles.list[vi];
+            if v.state != VState::Loose || v.vel.length() < 250.0 {
+                continue;
+            }
+            let (c, vel, by) = (v.center(), v.vel, v.by_player);
+            let pad = 4.0;
+            for i in 0..self.people.list.len() {
+                let p = &self.people.list[i];
+                if p.gone || p.held {
+                    continue;
+                }
+                if self.vehicles.list[vi].contains(p.chest(), pad) {
+                    self.people.hurt(i, p.chest(), vel * 0.9, vel.length() * 0.12, &mut self.world, &mut cues, by);
+                    cues.push(Cue::CarHit(c));
+                }
+            }
+            if !by && self.vehicles.list[vi].contains(self.player.chest(), pad) {
+                self.player.hurt(vel.length() * 0.03, vel * 0.7);
+            }
+            for r in self.rivals.iter_mut() {
+                if r.fighting() && self.vehicles.list[vi].contains(r.chest(), pad + 4.0) {
+                    r.hurt(vel.length() * 0.15, vel * 1.2);
+                    let v = &mut self.vehicles.list[vi];
+                    v.vel *= 0.3;
+                    v.hp -= 80.0;
+                    cues.push(Cue::CarHit(c));
+                }
+            }
+        }
+        // Traffic runs people down (and stops for you only if you're disguised).
+        for vi in 0..self.vehicles.list.len() {
+            let v = &self.vehicles.list[vi];
+            if v.state != VState::Drive || v.vel.x.abs() < 120.0 {
+                continue;
+            }
+            let front = v.pos + vec2(v.facing * v.w * 0.5, -6.0);
+            let pc = self.player.m.pos - vec2(0.0, 6.0);
+            if (front - pc).length() < 10.0 && !self.player.disguised && self.player.alive() {
+                // You stop the car dead.
+                let sp = v.vel.x;
+                let v = &mut self.vehicles.list[vi];
+                v.hurt(sp.abs() * 0.8, vec2(-sp * 1.2, -300.0), true);
+                cues.push(Cue::CarHit(front));
+                self.trauma = (self.trauma + 0.3).min(1.0);
+            }
+        }
+        self.cues = cues;
+    }
+
+    pub fn explode(&mut self, at: Vec2, r: f32, power: f32, by_player: bool) {
+        self.world.blast(at.x, at.y, r, power, Vec2::ZERO);
+        self.world.scorch(at, r + 8.0);
+        self.world.ignite(at.x as i32, at.y as i32, (r * 0.3) as i32);
         for _ in 0..30 {
-            g.step(&Input { move_x: 1.0, boost: true, aim: (1.0, 0.0), ..Default::default() });
+            let a = Vec2::from_angle(self.rng.f() * 6.28);
+            self.world.parts_push(Particle { x: at.x, y: at.y, vx: a.x * self.rng.range(40.0, 200.0), vy: a.y * self.rng.range(40.0, 200.0) - 60.0, col: if self.rng.chance(0.4) { 0xffa030 } else { 0x2c2828 }, kind: PK::Smoke, mat: AIR, life: 0.6 + self.rng.f() * 1.6, size: 3 });
         }
-        let after: u32 = (x - 4..x + 140).map(|cx| g.world.shade[g.world.idx(cx as usize, y as usize)] as u32).sum();
-        assert!(after < shade, "footprints darken the road ({shade} -> {after})");
-        let _ = before;
-        // The scuff never changes a material (a sprint breaks only what it hits).
-        let m = g.world.get(x + 20, y);
-        g.world.scuff(x + 20, y, 200);
-        assert_eq!(g.world.get(x + 20, y), m);
+        let mut cues = std::mem::take(&mut self.cues);
+        let rr = r * 3.0;
+        for i in 0..self.people.list.len() {
+            let p = &self.people.list[i];
+            if p.gone || p.held {
+                continue;
+            }
+            let c = p.body.center();
+            let d = (c - at).length();
+            if d < rr {
+                let k = 1.0 - d / rr;
+                let dir = (c - at).normalize_or(vec2(0.0, -1.0));
+                self.people.hurt(i, c, dir * 1400.0 * k + vec2(0.0, -400.0 * k), 160.0 * k, &mut self.world, &mut cues, by_player);
+                self.people.list[i].burning = if k > 0.5 { 3.0 } else { 0.0 };
+            }
+        }
+        cues.push(Cue::Explosion(at, r / 30.0));
+        self.cues = cues;
+        let d = (self.player.chest() - at).length();
+        if d < rr && !by_player {
+            let k = 1.0 - d / rr;
+            let dir = (self.player.chest() - at).normalize_or(vec2(0.0, -1.0));
+            self.player.hurt(30.0 * k, dir * 1000.0 * k + vec2(0.0, -300.0 * k));
+        }
+        for r in self.rivals.iter_mut() {
+            let d = (r.chest() - at).length();
+            if d < rr && r.fighting() {
+                let k = 1.0 - d / rr;
+                r.hurt(60.0 * k, (r.chest() - at).normalize_or_zero() * 900.0 * k);
+            }
+        }
+        for v in self.vehicles.list.iter_mut() {
+            let d = (v.center() - at).length();
+            if d < rr && d > 2.0 && v.state != VState::Held {
+                let k = 1.0 - d / rr;
+                v.hurt(120.0 * k, (v.center() - at).normalize_or_zero() * 700.0 * k + vec2(0.0, -300.0 * k), by_player);
+            }
+        }
+        self.fx.push(Fx::Flash { at, r: r * 2.0, t: 0.15 });
+        self.fx.push(Fx::Ring { at, r: 4.0, max: rr, t: 0.3, col: 0xffc060 });
+        let dp = (self.cam - at).length();
+        self.shake((0.7 - dp / 900.0).max(0.1));
+    }
+
+    fn on_world(&mut self, e: WEvent) {
+        match e {
+            WEvent::Crash { x, y, speed, mass } => {
+                let at = vec2(x, y);
+                let r = (mass.sqrt() * 0.8).clamp(12.0, 90.0);
+                let dmg = (speed * mass.sqrt() * 0.01).min(300.0);
+                if speed > 140.0 {
+                    let mut cues = std::mem::take(&mut self.cues);
+                    for i in 0..self.people.list.len() {
+                        let p = &self.people.list[i];
+                        if p.gone || p.held {
+                            continue;
+                        }
+                        let c = p.body.center();
+                        if (c - at).length() < r {
+                            self.people.hurt(i, c, vec2(0.0, speed * 0.8), dmg, &mut self.world, &mut cues, true);
+                        }
+                    }
+                    self.cues = cues;
+                    if (self.player.chest() - at).length() < r * 0.7 {
+                        self.player.hurt(dmg * 0.1, vec2(0.0, 300.0));
+                    }
+                    let k = (mass / 3000.0).min(1.0);
+                    self.cues.push(Cue::Rumble(at, k));
+                    let dp = (self.cam - at).length();
+                    self.shake((k * 0.7 - dp / 1500.0).max(0.05));
+                    self.people.alarm(&self.world, at, 400.0, 1.5);
+                }
+            }
+            WEvent::Glass { x, y } => self.cues.push(Cue::Glass(vec2(x, y))),
+            WEvent::Broke { .. } => {}
+            WEvent::Toppled { b } => {
+                let bd = &self.world.buildings[b];
+                let at = vec2((bd.x0 + bd.x1) as f32 * 0.5, bd.ground as f32 - 60.0);
+                self.stats.toppled += 1;
+                self.stats.souls += 5;
+                let name = if bd.name.is_empty() { "A HOME".to_string() } else { bd.name.clone() };
+                self.text(at - vec2(0.0, 40.0), &format!("{} TOPPLED", name), 0xffc060);
+                self.incident(at, 2.5);
+                if !self.player.disguised {
+                    self.heat.add(20.0, self.player.chest());
+                }
+                self.news_once("topple", "BUILDING COLLAPSE: 'NO GAS LEAK', SAY ENGINEERS");
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- response
+
+    fn dispatch(&mut self, dt: f32) {
+        self.heat.dispatch_t -= dt;
+        self.heat.rival_t -= dt;
+        let lk = match self.heat.last_known {
+            Some(l) => l,
+            None => return,
+        };
+        let (wp, wa, ws, wr) = self.heat.wanted_units();
+        let want = wp + wa + ws + wr;
+        if want == 0 {
+            return;
+        }
+        let near = |p: &Person| p.standing() && p.role.is_force() && (p.x - lk.x).abs() < 1400.0;
+        let have = self.people.list.iter().filter(|p| near(p)).count();
+        let enroute = self.vehicles.list.iter().filter(|v| matches!(v.kind, VKind::Police | VKind::Armed | VKind::Truck) && !v.unloaded && !v.exploded).count();
+        if self.heat.dispatch_t <= 0.0 && have + enroute * 3 < want {
+            self.heat.dispatch_t = 3.5;
+            let kind = if self.heat.stars >= 4 && ws > 0 && self.rng.chance(0.6) {
+                VKind::Truck
+            } else if self.heat.stars >= 3 && wa > 0 && self.rng.chance(0.7) {
+                VKind::Armed
+            } else {
+                VKind::Police
+            };
+            let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+            let x = (self.cam.x + side * 620.0).clamp(self.road.0 + 30.0, self.road.1 - 30.0);
+            let facing = (lk.x - x).signum();
+            let i = self.vehicles.spawn(kind, x, self.ground(), facing);
+            self.vehicles.list[i].goal = lk.x - facing * 150.0;
+            if !self.news_done.contains(&"police") {
+                self.news_once("police", "POLICE CORDON IN TOWN CENTRE");
+            }
+        }
+        if self.heat.stars >= 3 && !self.vehicles.list.iter().any(|v| v.kind == VKind::Heli && !v.exploded) && self.heat.heli_t <= 0.0 {
+            let i = self.vehicles.spawn(VKind::Heli, self.cam.x - 600.0, 60.0, 1.0);
+            self.vehicles.list[i].state = VState::Drive;
+            self.heat.heli_t = 30.0;
+        }
+        self.heat.heli_t -= dt;
+        // Five stars and nobody's sent a supe yet: the DEP does.
+        let free_roam = self.dir.as_ref().map(|d| d.def.rival.is_none()).unwrap_or(true);
+        if self.heat.stars >= 5 && free_roam && self.heat.rival_t <= 0.0 && !self.rivals.iter().any(|r| r.fighting()) {
+            self.heat.rival_t = 120.0;
+            let pool = [RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen];
+            let k = *self.rng.pick(&pool);
+            self.spawn_rival(k);
+        }
+    }
+
+    pub fn spawn_rival(&mut self, k: RKind) {
+        let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+        let at = vec2((self.player.m.pos.x + side * 220.0).clamp(60.0, self.world.w as f32 - 60.0), self.ground());
+        let idx = self.rivals.len();
+        self.rivals.push(Rival::new(k, at, idx));
+        self.banner = Some((k.name().into(), k.tagline().into(), 3.5));
+        self.news_once("supe", "DEP DEPLOYS EXCEPTIONAL PERSON: 'SITUATION CONTAINED'");
+    }
+
+    fn step_rivals(&mut self, dt: f32) {
+        let target = self.player.chest();
+        let tv = self.player.m.vel;
+        let down = !self.player.alive() || matches!(self.player.state, PState::Knocked { .. } | PState::Absorb { .. });
+        let mut rout = std::mem::take(&mut self.rout);
+        let mut cues = std::mem::take(&mut self.cues);
+        for ri in 0..self.rivals.len() {
+            if self.rivals[ri].gone {
+                continue;
+            }
+            rout.clear();
+            let r = &mut self.rivals[ri];
+            let busy = self.qte.map(|q| q.rival == ri).unwrap_or(false);
+            if busy && !matches!(self.qte.map(|q| q.what), Some(QteWhat::Rush) | Some(QteWhat::Laser)) {
+                continue;
+            }
+            r.step(&mut self.world, target, tv, down, dt, &mut self.rng, &mut rout, &mut cues);
+            if r.state == RState::Dead && !r.gone {
+                r.gone = true;
+                let at = r.chest();
+                let (_, _, skin) = r.kind.colors();
+                self.world.gibs(at, vec2(0.0, -300.0), 40, skin);
+                self.world.spray_blood(at, vec2(0.0, -1.0), 100, 380.0);
+                self.stats.souls += 20;
+                cues.push(Cue::Splat(at));
+            }
+            for o in rout.iter() {
+                match *o {
+                    ROut::Hit { dmg, knock, at } => {
+                        if self.player.hurt(dmg, knock) {
+                            cues.push(Cue::PunchHeavy(at));
+                            self.trauma = (self.trauma + 0.25 + knock.length() / 4000.0).min(1.0);
+                            self.hitstop = self.hitstop.max(0.05);
+                            self.world.spray_blood(at, knock.normalize_or_zero(), 6, 150.0);
+                        }
+                    }
+                    ROut::Qte(q) => {
+                        if self.qte.is_none() && self.player.alive() {
+                            self.qte = Some(q);
+                            cues.push(Cue::QteBeep);
+                            if matches!(q.what, QteWhat::Grapple | QteWhat::Hug) {
+                                self.player.state = PState::Clash;
+                                self.player.drop_held();
+                            }
+                        }
+                    }
+                    ROut::Bolt { from, dir } => {
+                        self.proj.push(Proj { pos: from, vel: dir * 620.0, kind: ProjK::Bolt, life: 2.0 });
+                        cues.push(Cue::Laser(from));
+                    }
+                    ROut::Laser { from, a0, a1, dur } => {
+                        self.beams.push(Beam { from, ang: a0, a1, t: 0.0, dur, owner: BeamOwner::Rival(ri), dodged: false, hit_player: false, end: from });
+                        cues.push(Cue::Laser(from));
+                    }
+                    ROut::Shock { at, r } => {
+                        self.fx.push(Fx::Ring { at, r: 4.0, max: r, t: 0.35, col: 0xd8d0c0 });
+                        cues.push(Cue::Slam(at));
+                        self.world.blast(at.x, at.y + 2.0, 12.0, 170.0, vec2(0.0, 200.0));
+                        let pd = (self.player.m.pos - at).length();
+                        if pd < r && self.player.m.on_ground {
+                            let k = 1.0 - pd / r;
+                            let dir = (self.player.chest() - at).normalize_or(vec2(0.0, -1.0));
+                            self.player.hurt(20.0 * k, vec2(dir.x * 500.0, -520.0) * k.max(0.5));
+                        }
+                        self.trauma = (self.trauma + 0.4).min(1.0);
+                    }
+                    ROut::Say(s) => {
+                        let name = self.rivals[ri].kind.name().to_string();
+                        self.lines.insert(0, Line { who: name, text: s.into(), t: 3.0 });
+                    }
+                }
+            }
+        }
+        self.cues = cues;
+        self.rout = rout;
+    }
+
+    fn step_qte(&mut self, inp: &Input) {
+        let Some(mut q) = self.qte else { return };
+        q.t -= DT;
+        q.shown += DT;
+        let mut result = None;
+        match &mut q.kind {
+            rival::QteKind::Mash { need, got } => {
+                if inp.punch_p || inp.jump_p || inp.use_p {
+                    *got += 1;
+                    self.cues.push(Cue::QteBeep);
+                    self.trauma = (self.trauma + 0.06).min(1.0);
+                    if *got >= *need {
+                        result = Some(true);
+                    }
+                }
+            }
+            rival::QteKind::Press { key } => {
+                let pressed = |k: QKey| match k {
+                    QKey::Punch => inp.punch_p,
+                    QKey::Jump => inp.jump_p,
+                    QKey::Dash => inp.dash_p,
+                    QKey::Left => inp.left && (inp.dash_p || inp.punch_p || true),
+                    QKey::Right => inp.right && (inp.dash_p || inp.punch_p || true),
+                };
+                if q.shown > 0.08 {
+                    if pressed(*key) {
+                        result = Some(true);
+                    } else {
+                        let wrong = [QKey::Punch, QKey::Jump, QKey::Dash, QKey::Left, QKey::Right].iter().any(|k| *k != *key && match k {
+                            QKey::Left | QKey::Right => false,
+                            _ => pressed(*k),
+                        });
+                        let wrong_dir = matches!(key, QKey::Left | QKey::Right) && ((*key == QKey::Left && inp.right) || (*key == QKey::Right && inp.left));
+                        if wrong || wrong_dir {
+                            result = Some(false);
+                        }
+                    }
+                }
+            }
+        }
+        if result.is_none() && q.t <= 0.0 {
+            result = Some(false);
+        }
+        match result {
+            Some(ok) => {
+                self.qte = None;
+                self.apply_qte(q, ok);
+            }
+            None => self.qte = Some(q),
+        }
+    }
+
+    fn apply_qte(&mut self, q: Qte, ok: bool) {
+        let ri = q.rival;
+        if ri >= self.rivals.len() {
+            return;
+        }
+        self.cues.push(if ok { Cue::QteGood } else { Cue::QteBad });
+        let f = self.player.facing;
+        let pw = self.player.mods.power;
+        if matches!(self.player.state, PState::Clash) {
+            self.player.state = PState::Free;
+        }
+        let rc = self.rivals[ri].chest();
+        match (q.what, ok) {
+            (QteWhat::Grapple, true) => {
+                // Headbutt, then drive them into the ground.
+                let r = &mut self.rivals[ri];
+                r.hurt(140.0 * pw, vec2(f * 300.0, 1400.0));
+                r.state = RState::Knocked { t: 1.2 };
+                r.m.vel = vec2(f * 200.0, 1300.0);
+                self.world.spray_blood(rc, vec2(0.0, -1.0), 20, 200.0);
+                self.banner = Some(("COUNTERED".into(), String::new(), 0.8));
+                self.stop(0.14);
+                self.shake(0.7);
+                self.zoom = 0.1;
+                self.cues.push(Cue::PunchHeavy(rc));
+            }
+            (QteWhat::Grapple, false) => {
+                self.player.hurt(30.0, vec2(-f * 1100.0, -500.0));
+                self.stop(0.08);
+                self.shake(0.6);
+            }
+            (QteWhat::Hug, true) => {
+                let r = &mut self.rivals[ri];
+                r.stagger = 3.5;
+                r.hurt(170.0 * pw, vec2(f * 1200.0, -300.0));
+                self.world.spray_blood(rc, vec2(f, -0.5), 40, 260.0);
+                self.banner = Some(("TORN FREE".into(), "He's open: hit him now.".into(), 1.2));
+                self.stop(0.12);
+                self.shake(0.6);
+                self.cues.push(Cue::Bone(rc));
+            }
+            (QteWhat::Hug, false) => {
+                self.player.hurt(45.0, vec2(-f * 900.0, -400.0));
+                self.cues.push(Cue::Bone(self.player.chest()));
+                self.stop(0.1);
+                self.shake(0.7);
+            }
+            (QteWhat::Rush, true) => {
+                let dir = (rc - self.player.chest()).normalize_or(vec2(f, 0.0));
+                let r = &mut self.rivals[ri];
+                r.hurt(95.0 * pw, dir * 1500.0 + vec2(0.0, -200.0));
+                r.state = RState::Knocked { t: 0.8 };
+                self.stop(0.1);
+                self.shake(0.5);
+                self.cues.push(Cue::PunchHeavy(rc));
+                self.text(rc - vec2(0.0, 20.0), "READ IT", 0xf0e040);
+            }
+            (QteWhat::Rush, false) => {
+                let dir = (self.player.chest() - rc).normalize_or(vec2(-f, 0.0));
+                self.player.hurt(14.0, dir * 520.0);
+                self.cues.push(Cue::PunchHeavy(self.player.chest()));
+            }
+            (QteWhat::Laser, true) => {
+                // Through the beam and into her face.
+                for b in self.beams.iter_mut() {
+                    if b.owner == BeamOwner::Rival(ri) {
+                        b.dodged = true;
+                    }
+                }
+                let side = (self.player.m.pos.x - self.rivals[ri].m.pos.x).signum();
+                self.player.m.pos = self.rivals[ri].m.pos + vec2(side * 18.0, 0.0);
+                if let Some(p) = self.player.m.free_spot(&self.world) {
+                    self.player.m.pos = p;
+                }
+                self.player.iframes = 0.6;
+                let r = &mut self.rivals[ri];
+                r.hurt(90.0 * pw, vec2(-side * 800.0, -300.0));
+                r.state = RState::Recover { t: 1.6 };
+                self.stop(0.1);
+                self.shake(0.5);
+                self.text(rc - vec2(0.0, 20.0), "THROUGH", 0x40d8f0);
+            }
+            (QteWhat::Laser, false) => {}
+            (QteWhat::Absorb, _) => {}
+        }
+    }
+
+    fn step_beams(&mut self, dt: f32) {
+        let mut bs = std::mem::take(&mut self.beams);
+        for b in bs.iter_mut() {
+            b.t += dt;
+            if let BeamOwner::Rival(ri) = b.owner {
+                if let Some(r) = self.rivals.get(ri) {
+                    if !r.fighting() {
+                        b.t = b.dur;
+                        continue;
+                    }
+                    b.from = r.head();
+                }
+                let k = (b.t / b.dur).min(1.0);
+                let a0 = b.ang;
+                let ang = a0 + (b.a1 - a0) * k;
+                let dir = Vec2::from_angle(ang);
+                let (end, _) = self.cut_ray(b.from, dir, 600.0, 3.0, 260.0, false);
+                b.end = end;
+                // The player, unless dodged.
+                if !b.dodged && !b.hit_player && self.qte.map(|q| q.what != QteWhat::Laser).unwrap_or(true) {
+                    let pc = self.player.chest();
+                    if super::body::seg_dist(pc, b.from, end) < 9.0 {
+                        b.hit_player = true;
+                        if self.player.hurt(38.0, dir * 700.0) {
+                            self.world.spray_blood(pc, dir, 12, 200.0);
+                            self.shake(0.5);
+                        }
+                    }
+                }
+                if self.tick % 5 == 0 {
+                    self.cues.push(Cue::Laser(b.from));
+                }
+            }
+        }
+        bs.retain(|b| b.t < b.dur);
+        self.beams = bs;
+    }
+
+    fn step_proj(&mut self, dt: f32) {
+        let mut ps = std::mem::take(&mut self.proj);
+        let mut cues = std::mem::take(&mut self.cues);
+        let mut booms: Vec<(Vec2, f32, f32)> = Vec::new();
+        for p in ps.iter_mut() {
+            p.life -= dt;
+            if matches!(p.kind, ProjK::Rocket) {
+                p.vel.y += 60.0 * dt;
+                self.world.parts_push(Particle { x: p.pos.x, y: p.pos.y, vx: -p.vel.x * 0.1, vy: -p.vel.y * 0.1, col: 0x8a8480, kind: PK::Smoke, mat: AIR, life: 0.6, size: 2 });
+            }
+            let a = p.pos;
+            let b = p.pos + p.vel * dt;
+            let n = ((b - a).length() / 2.0).ceil().max(1.0) as i32;
+            let st = (b - a) / n as f32;
+            let mut q = a;
+            let mut done = false;
+            for _ in 0..n {
+                q += st;
+                // You.
+                let pm = self.player.m.pos;
+                if self.player.alive() && (q.x - pm.x).abs() < HW as f32 + 1.0 && q.y < pm.y && q.y > pm.y - PH as f32 {
+                    match p.kind {
+                        ProjK::Bullet { dmg } => {
+                            if self.player.hurt(dmg, p.vel.normalize_or_zero() * 40.0) {
+                                self.world.parts_push(Particle { x: q.x, y: q.y, vx: -p.vel.x * 0.05, vy: -80.0, col: 0xffe080, kind: PK::Spark, mat: AIR, life: 0.2, size: 1 });
+                            }
+                        }
+                        ProjK::Rocket => booms.push((q, 24.0, 260.0)),
+                        ProjK::Bolt => {
+                            if self.player.hurt(10.0, p.vel.normalize_or_zero() * 300.0) {
+                                booms.push((q, 8.0, 120.0));
+                            }
+                        }
+                    }
+                    done = true;
+                    break;
+                }
+                // People.
+                let mut hit_person = false;
+                for i in 0..self.people.list.len() {
+                    let pe = &self.people.list[i];
+                    if pe.gone || pe.held || (pe.role.is_force() && matches!(p.kind, ProjK::Bullet { .. }) && p.life > 2.3) {
+                        continue;
+                    }
+                    if (pe.chest().x - q.x).abs() > 6.0 {
+                        continue;
+                    }
+                    let near = pe.body.p[pe.body.nearest(q)];
+                    if (near - q).length() < 3.5 {
+                        match p.kind {
+                            ProjK::Bullet { .. } => {
+                                self.people.hurt(i, near, p.vel.normalize_or_zero() * 120.0, 18.0, &mut self.world, &mut cues, false);
+                            }
+                            _ => booms.push((q, 20.0, 220.0)),
+                        }
+                        hit_person = true;
+                        break;
+                    }
+                }
+                if hit_person {
+                    done = true;
+                    break;
+                }
+                let m = self.world.get(q.x as i32, q.y as i32);
+                if kind(m) == Kind::Solid || kind(m) == Kind::Prop {
+                    match p.kind {
+                        ProjK::Bullet { .. } => {
+                            self.world.blast(q.x, q.y, 1.5, 30.0, p.vel * 0.1);
+                            self.world.parts_push(Particle { x: q.x, y: q.y, vx: -p.vel.x * 0.05 + self.rng.sym() * 60.0, vy: -self.rng.f() * 120.0, col: 0xffe8a0, kind: PK::Spark, mat: AIR, life: 0.15, size: 1 });
+                        }
+                        ProjK::Rocket => booms.push((q, 24.0, 260.0)),
+                        ProjK::Bolt => booms.push((q, 9.0, 150.0)),
+                    }
+                    done = true;
+                    break;
+                }
+            }
+            p.pos = q;
+            if !done {
+                p.pos = b;
+            }
+            if done || p.life <= 0.0 {
+                p.life = -1.0;
+            }
+        }
+        ps.retain(|p| p.life > 0.0);
+        self.proj = ps;
+        self.cues = cues;
+        for (at, r, pw) in booms {
+            self.explode(at, r, pw, false);
+        }
+    }
+
+    fn step_relic(&mut self, dt: f32) {
+        if let Some((mut p, mut v)) = self.relic {
+            v.y += 900.0 * dt;
+            let np = p + v * dt;
+            if self.world.walk_blocked(np.x as i32, np.y as i32) {
+                v = Vec2::ZERO;
+            } else {
+                p = np;
+            }
+            if (self.player.chest() - p).length() < 24.0 {
+                self.relic = None;
+                self.stats.relic = true;
+                self.banner = Some(("RECOVERED".into(), "A peer's remains. Their memory is yours now.".into(), 3.5));
+                self.cues.push(Cue::Absorb(p));
+                self.flash = 0.5;
+                return;
+            }
+            self.relic = Some((p, v));
+        }
+    }
+
+    // ------------------------------------------------------------ directive
+
+    fn step_directive(&mut self, dt: f32) {
+        let Some(mut d) = self.dir.take() else { return };
+        // Rival on cue.
+        if let Some(k) = d.def.rival.as_deref().and_then(RKind::from_str) {
+            if !d.rival_spawned && self.stats.time > d.def.rival_at {
+                d.rival_spawned = true;
+                self.spawn_rival(k);
+            }
+        }
+        // The convoy.
+        for g in d.def.goals.clone().iter() {
+            if let Goal::Convoy { n } = g {
+                if !d.convoy_spawned && self.stats.time > 4.0 {
+                    d.convoy_spawned = true;
+                    let start = (self.player.m.pos.x - 700.0).max(40.0);
+                    for k in 0..*n {
+                        let i = self.vehicles.spawn(VKind::Decon, start - k as f32 * 110.0, self.ground(), 1.0);
+                        let v = &mut self.vehicles.list[i];
+                        v.cruise = 110.0;
+                        v.siren = false;
+                        if k == n - 1 {
+                            v.relic = true;
+                        }
+                    }
+                    self.say("J-RV7XBH", "There. The black vans. They carry what they took from us.");
+                }
+            }
+        }
+        for (gi, g) in d.def.goals.iter().enumerate() {
+            let v = match g {
+                Goal::Harvest { .. } => self.stats.harvested as f32,
+                Goal::Kill { .. } => (self.stats.civ_kills + self.stats.force_kills) as f32,
+                Goal::KillForces { .. } => self.stats.force_kills as f32,
+                Goal::Topple { .. } => self.stats.toppled as f32,
+                Goal::Stars { .. } => self.heat.max_stars as f32,
+                Goal::Survive { stars, .. } => {
+                    if self.heat.stars >= *stars {
+                        d.progress[gi] + dt
+                    } else {
+                        d.progress[gi]
+                    }
+                }
+                Goal::Absorb { kind } => {
+                    let k = RKind::from_str(kind);
+                    if k.map(|k| self.stats.absorbed.contains(&k)).unwrap_or(false) {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
+                Goal::Convoy { .. } => self.stats.convoy as f32 + if self.stats.relic { 0.0 } else { -0.001 },
+                Goal::Cars { .. } => self.stats.cars as f32,
+            };
+            d.progress[gi] = v.min(g.target());
+        }
+        let all = d.def.goals.iter().enumerate().all(|(i, g)| d.progress[i] >= g.target() - 0.0001 && (!matches!(g, Goal::Convoy { .. }) || self.stats.relic));
+        if all && !d.done {
+            d.done = true;
+            self.banner = Some(("DIRECTIVE COMPLETE".into(), "Hold R to recall, or stay and play.".into(), 5.0));
+            for l in d.def.done_lines.clone() {
+                self.say("J-RV7XBH", &l);
+            }
+            self.cues.push(Cue::QteGood);
+        }
+        self.dir = Some(d);
+    }
+
+    fn news_once(&mut self, key: &'static str, s: &str) {
+        if self.news_done.contains(&key) {
+            return;
+        }
+        self.news_done.push(key);
+        self.news.push(s.to_string());
+    }
+
+    fn landmark_banner(&mut self) {
+        let x = self.player.m.pos.x;
+        if let Some((lx, name)) = self.landmarks.iter().find(|(lx, _)| (lx - x).abs() < 90.0) {
+            if self.at_mark.as_ref().map(|m| m.0 != *name).unwrap_or(true) {
+                self.at_mark = Some((name.clone(), 3.0));
+                let _ = lx;
+            }
+        }
+        if let Some(m) = &mut self.at_mark {
+            m.1 -= DT;
+            if m.1 < -20.0 {
+                self.at_mark = None;
+            }
+        }
+    }
+
+    fn step_fx(&mut self, dt: f32) {
+        for f in self.fx.iter_mut() {
+            match f {
+                Fx::Ring { t, r, max, .. } => {
+                    *r += (*max - *r) * (dt * 9.0).min(1.0);
+                    *t -= dt;
+                }
+                Fx::Text { t, at, .. } => {
+                    *t -= dt;
+                    at.y -= dt * 18.0;
+                }
+                Fx::Flash { t, .. } | Fx::Tracer { t, .. } => *t -= dt,
+            }
+        }
+        self.fx.retain(|f| match f {
+            Fx::Ring { t, .. } | Fx::Text { t, .. } | Fx::Flash { t, .. } | Fx::Tracer { t, .. } => *t > 0.0,
+        });
+    }
+
+    pub fn update_camera(&mut self, dt: f32) {
+        let p = self.player.m.pos;
+        let vw = crate::VIEW_W as f32;
+        let vh = crate::VIEW_H as f32;
+        let lead = vec2(self.player.m.vel.x * 0.22 + self.player.aim.x * 30.0, self.player.m.vel.y * 0.08);
+        let mut tgt = vec2(p.x, p.y - 70.0) + lead;
+        // On the street, keep the ground low in frame.
+        let g = self.ground();
+        tgt.y = tgt.y.min(g + 40.0 - vh * 0.5);
+        let k = if dt >= 1.0 { 1.0 } else { (dt * 7.0).min(1.0) };
+        let ky = if dt >= 1.0 { 1.0 } else { (dt * 4.5).min(1.0) };
+        self.cam.x += (tgt.x - self.cam.x) * k;
+        self.cam.y += (tgt.y - self.cam.y) * ky;
+        self.cam.x = self.cam.x.clamp(vw * 0.5, self.world.w as f32 - vw * 0.5);
+        self.cam.y = self.cam.y.clamp(vh * 0.5 - 40.0, self.world.h as f32 - vh * 0.5);
+    }
+
+    pub fn current_power(&self) -> Option<RKind> {
+        self.powers.get(self.power_sel).copied()
     }
 }
+
+use super::rival;

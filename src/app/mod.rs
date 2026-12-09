@@ -1,0 +1,944 @@
+//! The window: title, the ship (directives, the skill tree, the archive, settings), the descent,
+//! the debrief and the ending. The sim runs at a fixed 60 Hz under whatever the display does.
+
+pub mod audio;
+pub mod hud;
+pub mod ui;
+mod sfx_list;
+
+use crate::render::{ship, Frame};
+use crate::sim::directive::{self, Directive, Story};
+use crate::sim::game::{rank, End, Game, GameCfg};
+use crate::sim::gen::District;
+use crate::sim::player::Input;
+use crate::sim::profile::{skill_cost, Profile, SKILLS};
+use crate::sim::rival::RKind;
+use crate::{DT, VIEW_H, VIEW_W};
+use audio::Audio;
+use hud::HudState;
+use macroquad::prelude::*;
+use ui::*;
+
+pub fn conf() -> Conf {
+    Conf { window_title: "Infringe".into(), window_width: 1280, window_height: 720, window_resizable: true, high_dpi: false, sample_count: 1, ..Default::default() }
+}
+
+#[derive(Default, Clone, Copy)]
+struct Latch {
+    jump: bool,
+    dash: bool,
+    punch: bool,
+    grab: bool,
+    slam: bool,
+    power: bool,
+    use_: bool,
+    disguise: bool,
+    select: Option<usize>,
+}
+
+struct Play {
+    g: Game,
+    acc: f32,
+    latch: Latch,
+    paused: bool,
+    pause_menu: Menu,
+    settings: bool,
+    hud: HudState,
+    recall: f32,
+    #[allow(dead_code)]
+    dir_id: Option<String>,
+    t: f32,
+    leaving: f32,
+}
+
+struct Debrief {
+    lines: Vec<(String, String)>,
+    rank: String,
+    souls: u32,
+    headline: String,
+    handler: String,
+    t: f32,
+    ending: bool,
+    memory: Option<String>,
+}
+
+#[derive(PartialEq, Clone, Copy)]
+enum ShipView {
+    Main,
+    Directives,
+    Free,
+    Evolve,
+    Archive,
+    Settings,
+}
+
+enum Scene {
+    Title,
+    Intro { i: usize, t: f32 },
+    Ship,
+    Play(Box<Play>),
+    Debrief(Debrief),
+    Ending { i: usize, t: f32 },
+    Memory { id: String, i: usize, t: f32 },
+}
+
+struct App {
+    profile: Profile,
+    story: Story,
+    dirs: Vec<Directive>,
+    ui: Ui,
+    audio: Option<Audio>,
+    frame: Frame,
+    img: Image,
+    tex: Texture2D,
+    t: f32,
+    scene: Scene,
+    view: ShipView,
+    menu: Menu,
+    sub: Menu,
+    ship_line: Option<(String, f32)>,
+    free_district: usize,
+    free_hour: usize,
+    seed: u64,
+}
+
+fn typed(s: &str, t: f32) -> String {
+    let n = (t * 45.0) as usize;
+    s.chars().take(n).collect()
+}
+
+impl App {
+    fn available(&self, d: &Directive) -> bool {
+        let after_ok = d.after.as_ref().map(|a| self.profile.done.contains_key(a)).unwrap_or(true);
+        let req_ok = d.requires_absorbed.iter().all(|k| RKind::from_str(k).map(|k| self.profile.has(k)).unwrap_or(true));
+        after_ok && req_ok
+    }
+
+    fn powers(&self) -> Vec<RKind> {
+        [RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen].into_iter().filter(|k| self.profile.has(*k)).collect()
+    }
+
+    fn descend(&mut self, dir: Option<Directive>, district: District, hour: f32) {
+        self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407 ^ (get_time() * 1000.0) as u64);
+        let cfg = GameCfg {
+            seed: self.seed,
+            width: 7680,
+            district,
+            hour,
+            directive: dir.clone(),
+            mods: self.profile.mods(),
+            powers: self.powers(),
+            disguised: true,
+            events: true,
+        };
+        let g = Game::new(cfg);
+        self.profile.totals.descents += 1;
+        self.scene = Scene::Play(Box::new(Play {
+            g,
+            acc: 0.0,
+            latch: Latch::default(),
+            paused: false,
+            pause_menu: Menu::new(),
+            settings: false,
+            hud: HudState { recall: 0.0, news_x: screen_width() },
+            recall: 0.0,
+            dir_id: dir.map(|d| d.id),
+            t: 0.0,
+            leaving: 0.0,
+        }));
+        show_mouse(false);
+    }
+
+    fn finish(&mut self, play: &Play) {
+        let g = &play.g;
+        let died = g.end == Some(End::Death);
+        let st = &g.stats;
+        let score = st.score(g.world.broken_total, g.heat.max_stars);
+        let rk = rank(score).to_string();
+        let mut souls = st.souls;
+        let mut done = false;
+        let mut memory = None;
+        let mut ending = false;
+        if let Some(d) = &g.dir {
+            if d.done {
+                done = true;
+                souls += d.def.souls;
+                let best = self.profile.done.get(&d.def.id).cloned().unwrap_or_else(|| "E".into());
+                if rk.as_str() < best.as_str() || !self.profile.done.contains_key(&d.def.id) {
+                    self.profile.done.insert(d.def.id.clone(), rk.clone());
+                }
+                if let Some(m) = &d.def.memory {
+                    if !self.profile.memories.contains(m) {
+                        self.profile.memories.push(m.clone());
+                        memory = Some(m.clone());
+                    }
+                }
+                if d.def.finale && !self.profile.ended {
+                    self.profile.ended = true;
+                    ending = true;
+                }
+            }
+        }
+        if died {
+            souls /= 2;
+            self.profile.totals.deaths += 1;
+        }
+        for k in st.absorbed.iter() {
+            if !self.profile.absorbed.contains(k) && *k != RKind::Prime {
+                self.profile.absorbed.push(*k);
+            }
+        }
+        self.profile.souls += souls;
+        self.profile.totals.kills += (st.civ_kills + st.force_kills) as u64;
+        self.profile.totals.harvested += st.harvested as u64;
+        self.profile.totals.toppled += st.toppled as u64;
+        self.profile.totals.cells += g.world.broken_total;
+        self.profile.save();
+        let mut lines = vec![
+            ("Lives ended".to_string(), format!("{}", st.civ_kills + st.force_kills)),
+            ("  of them armed".to_string(), format!("{}", st.force_kills)),
+            ("Harvested".to_string(), format!("{}", st.harvested)),
+            ("Buildings brought down".to_string(), format!("{}", st.toppled)),
+            ("Vehicles wrecked".to_string(), format!("{}", st.cars)),
+            ("Highest wanted".to_string(), format!("{} / 5", g.heat.max_stars)),
+            ("Longest streak".to_string(), format!("{}", st.best_combo)),
+            ("Time down there".to_string(), format!("{}:{:02}", st.time as i32 / 60, st.time as i32 % 60)),
+        ];
+        for k in st.absorbed.iter() {
+            lines.push((format!("Absorbed {}", k.name()), "+".into()));
+        }
+        if let Some(d) = &g.dir {
+            lines.insert(0, (d.def.title.clone(), if done { "COMPLETE".into() } else { "UNFINISHED".into() }));
+        }
+        let mut r = crate::rng::Rng::new(self.seed ^ 7);
+        let handler = if died {
+            r.pick(&self.story.death).clone()
+        } else if done {
+            g.dir.as_ref().and_then(|d| d.def.done_lines.first().cloned()).unwrap_or_else(|| r.pick(&self.story.recall).clone())
+        } else {
+            r.pick(&self.story.recall).clone()
+        };
+        let headline = g.news.last().cloned().unwrap_or_else(|| r.pick(&self.story.news).1.clone());
+        self.scene = Scene::Debrief(Debrief { lines, rank: rk, souls, headline, handler, t: 0.0, ending, memory });
+        show_mouse(true);
+        if let Some(a) = &mut self.audio {
+            a.stop_beds();
+        }
+    }
+
+    fn present(&mut self, zoom: f32, shake_px: Vec2) {
+        self.frame.rgba(self.img.bytes.as_mut_slice());
+        self.tex.update(&self.img);
+        let sw = screen_width();
+        let sh = screen_height();
+        let scale = (sw / VIEW_W as f32).min(sh / VIEW_H as f32) * (1.0 + zoom);
+        let w = VIEW_W as f32 * scale;
+        let h = VIEW_H as f32 * scale;
+        let _ = shake_px;
+        draw_texture_ex(&self.tex, (sw - w) * 0.5, (sh - h) * 0.5, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+    }
+
+    fn screen_to_world(&self, g: &Game, m: Vec2, zoom: f32) -> Vec2 {
+        let sw = screen_width();
+        let sh = screen_height();
+        let scale = (sw / VIEW_W as f32).min(sh / VIEW_H as f32) * (1.0 + zoom);
+        let ox = (sw - VIEW_W as f32 * scale) * 0.5;
+        let oy = (sh - VIEW_H as f32 * scale) * 0.5;
+        let (wx, wy) = crate::render::origin(g, Vec2::ZERO);
+        vec2(wx as f32 + (m.x - ox) / scale, wy as f32 + (m.y - oy) / scale)
+    }
+
+    fn settings_items(&self) -> Vec<(String, bool)> {
+        vec![
+            (format!("Screen shake: {:.0}%", self.profile.settings.shake * 100.0), true),
+            (format!("Volume: {:.0}%", self.profile.settings.volume * 100.0), true),
+            (format!("Fullscreen: {}", if self.profile.settings.fullscreen { "on" } else { "off" }), true),
+            ("Back".into(), true),
+        ]
+    }
+
+    /// Returns true when Back is chosen.
+    fn settings_choose(&mut self, i: usize) -> bool {
+        match i {
+            0 => {
+                self.profile.settings.shake = ((self.profile.settings.shake * 4.0).round() as i32 + 1).rem_euclid(5) as f32 / 4.0;
+            }
+            1 => {
+                self.profile.settings.volume = ((self.profile.settings.volume * 10.0).round() as i32 + 1).rem_euclid(11) as f32 / 10.0;
+                if let Some(a) = &mut self.audio {
+                    a.volume = self.profile.settings.volume;
+                }
+            }
+            2 => {
+                self.profile.settings.fullscreen = !self.profile.settings.fullscreen;
+                set_fullscreen(self.profile.settings.fullscreen);
+            }
+            _ => {
+                self.profile.save();
+                return true;
+            }
+        }
+        self.profile.save();
+        false
+    }
+}
+
+fn gather(latch: &mut Latch) {
+    latch.jump |= is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::W) && false;
+    latch.dash |= is_key_pressed(KeyCode::LeftShift) || is_key_pressed(KeyCode::RightShift);
+    latch.punch |= is_mouse_button_pressed(MouseButton::Left);
+    latch.grab |= is_mouse_button_pressed(MouseButton::Right);
+    latch.slam |= is_key_pressed(KeyCode::Q);
+    latch.power |= is_key_pressed(KeyCode::F);
+    latch.use_ |= is_key_pressed(KeyCode::E);
+    latch.disguise |= is_key_pressed(KeyCode::H);
+    for (k, i) in [(KeyCode::Key1, 0), (KeyCode::Key2, 1), (KeyCode::Key3, 2), (KeyCode::Key4, 3)] {
+        if is_key_pressed(k) {
+            latch.select = Some(i);
+        }
+    }
+}
+
+fn input_now(latch: &Latch, aim: Vec2) -> Input {
+    Input {
+        left: is_key_down(KeyCode::A) || is_key_down(KeyCode::Left),
+        right: is_key_down(KeyCode::D) || is_key_down(KeyCode::Right),
+        up: is_key_down(KeyCode::W) || is_key_down(KeyCode::Up),
+        down: is_key_down(KeyCode::S) || is_key_down(KeyCode::Down),
+        jump_p: latch.jump,
+        jump_h: is_key_down(KeyCode::Space),
+        dash_p: latch.dash,
+        dash_h: is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift),
+        punch_p: latch.punch,
+        punch_h: is_mouse_button_down(MouseButton::Left),
+        grab_p: latch.grab,
+        slam_p: latch.slam,
+        power_p: latch.power,
+        power_h: is_key_down(KeyCode::F),
+        use_p: latch.use_,
+        disguise_p: latch.disguise,
+        select: latch.select,
+        aim,
+    }
+}
+
+pub async fn main() {
+    let profile = Profile::load();
+    let mut app = App {
+        story: directive::story(),
+        dirs: directive::directives(),
+        ui: Ui::new(),
+        audio: None,
+        frame: Frame::new(),
+        img: Image::gen_image_color(VIEW_W as u16, VIEW_H as u16, BLACK),
+        tex: Texture2D::from_rgba8(VIEW_W as u16, VIEW_H as u16, &vec![0u8; (VIEW_W * VIEW_H * 4) as usize]),
+        t: 0.0,
+        scene: Scene::Title,
+        view: ShipView::Main,
+        menu: Menu::new(),
+        sub: Menu::new(),
+        ship_line: None,
+        free_district: 0,
+        free_hour: 1,
+        seed: (get_time() * 1e6) as u64 ^ 0x1F2E,
+        profile,
+    };
+    app.tex.set_filter(FilterMode::Nearest);
+    if app.profile.settings.fullscreen {
+        set_fullscreen(true);
+    }
+    // Sound loads behind the title.
+    if std::env::var("INFRINGE_MUTE").is_err() {
+        let mut a = Audio::load().await;
+        a.volume = app.profile.settings.volume;
+        app.audio = Some(a);
+    }
+    // --capture <ship|play|rival|debrief|title> <frames> <out.png>: draw a scene and save the screen.
+    let args: Vec<String> = std::env::args().collect();
+    let cap = args.iter().position(|a| a == "--capture").map(|i| {
+        (args.get(i + 1).cloned().unwrap_or_default(), args.get(i + 2).and_then(|s| s.parse::<u32>().ok()).unwrap_or(60), args.get(i + 3).cloned().unwrap_or_else(|| "build/capture.png".into()))
+    });
+    let mut frames = 0u32;
+    if let Some((name, _, _)) = &cap {
+        app.profile = Profile { souls: 140, ..Default::default() };
+        app.profile.seen_intro = true;
+        if let Some(a) = &mut app.audio {
+            a.muted = true;
+        }
+        match name.as_str() {
+            "ship" => app.scene = Scene::Ship,
+            "evolve" => {
+                app.scene = Scene::Ship;
+                app.view = ShipView::Evolve;
+            }
+            "directives" => {
+                app.scene = Scene::Ship;
+                app.view = ShipView::Directives;
+            }
+            "play" | "rival" | "debrief" => {
+                let d = app.dirs.first().cloned();
+                app.descend(d, District::High, 17.5);
+                if let Scene::Play(p) = &mut app.scene {
+                    if name == "rival" {
+                        p.g.spawn_rival(RKind::Paragon);
+                    }
+                    if name == "debrief" {
+                        p.g.end = Some(End::Recall);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    loop {
+        let dt = if cap.is_some() { DT } else { get_frame_time().min(0.1) };
+        app.t += dt;
+        app.ui.begin(app.t);
+        clear_background(BLACK);
+        let scene = std::mem::replace(&mut app.scene, Scene::Title);
+        app.scene = match scene {
+            Scene::Title => title(&mut app),
+            Scene::Intro { i, t } => intro(&mut app, i, t + dt),
+            Scene::Ship => ship_scene(&mut app, dt),
+            Scene::Play(p) => play(&mut app, p, dt),
+            Scene::Debrief(d) => debrief(&mut app, d, dt),
+            Scene::Ending { i, t } => ending(&mut app, i, t + dt),
+            Scene::Memory { id, i, t } => memory(&mut app, id, i, t + dt),
+        };
+        if let Some((_, n, out)) = &cap {
+            frames += 1;
+            if frames >= *n {
+                let img = get_screen_data();
+                let (w, h) = (img.width as u32, img.height as u32);
+                let mut png = image::RgbaImage::new(w, h);
+                for y in 0..h {
+                    for x in 0..w {
+                        let i = (((h - 1 - y) * w + x) * 4) as usize;
+                        png.put_pixel(x, y, image::Rgba([img.bytes[i], img.bytes[i + 1], img.bytes[i + 2], 255]));
+                    }
+                }
+                let _ = png.save(out);
+                break;
+            }
+        }
+        next_frame().await;
+    }
+}
+
+fn title(app: &mut App) -> Scene {
+    ship::ship(&mut app.frame.c, app.t, 2, 0.0);
+    app.present(0.0, Vec2::ZERO);
+    let sw = screen_width();
+    let sh = screen_height();
+    let s = app.ui.s;
+    draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.45));
+    let k = (app.t * 1.3).sin() * 0.5 + 0.5;
+    app.ui.center("INFRINGE", sw * 0.5, sh * 0.42, 120.0, Color::new(0.9, 0.88, 0.82, 1.0), &app.ui.bold);
+    app.ui.center("PEYLEOFSHIRE IS SOFT", sw * 0.5, sh * 0.42 + 44.0 * s, 24.0, TEAL, &app.ui.semi);
+    app.ui.center("press any key", sw * 0.5, sh * 0.78, 22.0, Color::new(0.8, 0.8, 0.8, 0.4 + 0.6 * k), &app.ui.med);
+    app.ui.text("A game about overwhelming power. Contains graphic violence and gore.", 20.0 * s, sh - 20.0 * s, 15.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
+    if get_last_key_pressed().is_some() || is_mouse_button_pressed(MouseButton::Left) {
+        if let Some(a) = &mut app.audio {
+            a.cue(crate::sim::Cue::Ui, Vec2::ZERO);
+        }
+        if !app.profile.seen_intro {
+            return Scene::Intro { i: 0, t: 0.0 };
+        }
+        greet(app);
+        return Scene::Ship;
+    }
+    Scene::Title
+}
+
+fn greet(app: &mut App) {
+    let i = app.profile.greeted as usize % app.story.greetings.len();
+    app.profile.greeted += 1;
+    app.ship_line = Some((app.story.greetings[i].clone(), 0.0));
+}
+
+fn intro(app: &mut App, i: usize, t: f32) -> Scene {
+    ship::ship(&mut app.frame.c, app.t, 0, (t * 3.0).sin().abs() * 0.4);
+    app.present(0.0, Vec2::ZERO);
+    let sw = screen_width();
+    let sh = screen_height();
+    let s = app.ui.s;
+    draw_rectangle(0.0, sh * 0.68, sw, sh * 0.32, Color::new(0.0, 0.0, 0.0, 0.7));
+    let line = &app.story.intro[i];
+    let shown = typed(line, t);
+    app.ui.center("J-RV7XBH", sw * 0.5, sh * 0.74, 18.0, TEAL, &app.ui.semi);
+    for (k, l) in app.ui.wrap(&shown, sw * 0.7, 26.0, &app.ui.med).iter().enumerate() {
+        app.ui.center(l, sw * 0.5, sh * 0.74 + (32.0 + k as f32 * 30.0) * s, 26.0, BONE, &app.ui.med);
+    }
+    app.ui.text("click / space", sw - 140.0 * s, sh - 20.0 * s, 15.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
+    if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) {
+        if shown.len() < line.len() {
+            return Scene::Intro { i, t: 100.0 };
+        }
+        if i + 1 < app.story.intro.len() {
+            return Scene::Intro { i: i + 1, t: 0.0 };
+        }
+        app.profile.seen_intro = true;
+        app.profile.save();
+        return Scene::Ship;
+    }
+    if is_key_pressed(KeyCode::Escape) {
+        app.profile.seen_intro = true;
+        app.profile.save();
+        return Scene::Ship;
+    }
+    Scene::Intro { i, t }
+}
+
+fn ship_scene(app: &mut App, dt: f32) -> Scene {
+    let beat = app.ship_line.as_ref().map(|(_, t)| if *t < 3.0 { (t * 9.0).sin().abs() * 0.5 } else { 0.0 }).unwrap_or(0.0);
+    let specimens = (app.profile.totals.harvested as usize / 3).min(6);
+    ship::ship(&mut app.frame.c, app.t, specimens, beat);
+    app.present(0.0, Vec2::ZERO);
+    show_mouse(true);
+    let sw = screen_width();
+    let sh = screen_height();
+    let s = app.ui.s;
+    let x = 50.0 * s;
+    // Souls.
+    let souls = format!("{} SOULS", app.profile.souls);
+    let w = app.ui.measure(&souls, 26.0, &app.ui.bold);
+    app.ui.shadow_text(&souls, sw - w - 30.0 * s, 44.0 * s, 26.0, TEAL, &app.ui.bold);
+    // The handler's line.
+    if let Some((line, t)) = &mut app.ship_line {
+        *t += dt;
+        let shown = typed(line, *t);
+        app.ui.center("J-RV7XBH", sw * 0.5, sh - 92.0 * s, 16.0, TEAL, &app.ui.semi);
+        for (k, l) in app.ui.wrap(&shown, sw * 0.6, 22.0, &app.ui.med).iter().enumerate() {
+            app.ui.center(l, sw * 0.5, sh - 64.0 * s + k as f32 * 24.0 * s, 22.0, BONE, &app.ui.med);
+        }
+    }
+    let back = is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right);
+    match app.view {
+        ShipView::Main => {
+            app.ui.panel(x - 24.0 * s, 70.0 * s, 300.0 * s, 330.0 * s);
+            app.ui.shadow_text("THE TABLE", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
+            let items: Vec<(String, bool)> = vec![
+                ("DIRECTIVES".into(), true),
+                ("FREE DESCENT".into(), true),
+                ("EVOLVE".into(), true),
+                ("ARCHIVE".into(), true),
+                ("SETTINGS".into(), true),
+                ("LEAVE".into(), true),
+            ];
+            app.menu.nav(items.len());
+            if let Some(i) = app.menu.draw(&app.ui, &items, x, 150.0 * s, 34.0, 42.0) {
+                if let Some(a) = &mut app.audio {
+                    a.cue(crate::sim::Cue::Ui, Vec2::ZERO);
+                }
+                app.sub = Menu::new();
+                match i {
+                    0 => app.view = ShipView::Directives,
+                    1 => app.view = ShipView::Free,
+                    2 => app.view = ShipView::Evolve,
+                    3 => app.view = ShipView::Archive,
+                    4 => app.view = ShipView::Settings,
+                    _ => {
+                        app.profile.save();
+                        std::process::exit(0);
+                    }
+                }
+            }
+        }
+        ShipView::Directives => {
+            let list: Vec<Directive> = app.dirs.iter().filter(|d| app.available(d)).cloned().collect();
+            app.ui.panel(x - 24.0 * s, 70.0 * s, sw - 2.0 * x + 24.0 * s, sh - 200.0 * s);
+            app.ui.shadow_text("DIRECTIVES", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
+            let items: Vec<(String, bool)> = list
+                .iter()
+                .map(|d| {
+                    let rk = app.profile.done.get(&d.id).map(|r| format!("  [{}]", r)).unwrap_or_default();
+                    (format!("{}  {}{}", ["I", "II", "III"][(d.act as usize).saturating_sub(1).min(2)], d.title, rk), true)
+                })
+                .chain(std::iter::once(("BACK".into(), true)))
+                .collect();
+            app.sub.nav(items.len());
+            let chosen = app.sub.draw(&app.ui, &items, x, 150.0 * s, 26.0, 34.0);
+            // Details.
+            if let Some(d) = list.get(app.sub.sel) {
+                let dx = sw * 0.5;
+                let mut y = 150.0 * s;
+                app.ui.shadow_text(&d.title, dx, y, 30.0, BONE, &app.ui.bold);
+                y += 30.0 * s;
+                app.ui.shadow_text(District::from_str(&d.district).name(), dx, y, 18.0, TEAL, &app.ui.semi);
+                y += 30.0 * s;
+                for l in app.ui.wrap(&d.brief, sw * 0.4, 20.0, &app.ui.med) {
+                    app.ui.shadow_text(&l, dx, y, 20.0, BONE, &app.ui.med);
+                    y += 24.0 * s;
+                }
+                y += 10.0 * s;
+                for g in d.goals.iter() {
+                    app.ui.shadow_text(&format!("— {}", g.label()), dx, y, 18.0, Color::new(0.8, 0.8, 0.8, 1.0), &app.ui.med);
+                    y += 22.0 * s;
+                }
+                y += 10.0 * s;
+                app.ui.shadow_text(&format!("+{} souls on completion", d.souls), dx, y, 16.0, TEAL, &app.ui.med);
+            }
+            if let Some(i) = chosen {
+                if i < list.len() {
+                    let d = list[i].clone();
+                    let district = District::from_str(&d.district);
+                    let hour = d.hour;
+                    app.descend(Some(d), district, hour);
+                    return std::mem::replace(&mut app.scene, Scene::Ship);
+                }
+                app.view = ShipView::Main;
+            }
+            if back {
+                app.view = ShipView::Main;
+            }
+        }
+        ShipView::Free => {
+            app.ui.panel(x - 24.0 * s, 70.0 * s, 420.0 * s, 300.0 * s);
+            app.ui.shadow_text("FREE DESCENT", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
+            let districts = [District::High, District::Estate, District::Docks, District::Seafront, District::Civic];
+            let hours = [("Morning", 9.0), ("Dusk", 18.5), ("Night", 23.0)];
+            let items = vec![
+                (format!("Where: {}", districts[app.free_district].name()), true),
+                (format!("When: {}", hours[app.free_hour].0), true),
+                ("DESCEND".into(), true),
+                ("BACK".into(), true),
+            ];
+            app.sub.nav(items.len());
+            if let Some(i) = app.sub.draw(&app.ui, &items, x, 150.0 * s, 26.0, 36.0) {
+                match i {
+                    0 => app.free_district = (app.free_district + 1) % districts.len(),
+                    1 => app.free_hour = (app.free_hour + 1) % hours.len(),
+                    2 => {
+                        app.descend(None, districts[app.free_district], hours[app.free_hour].1);
+                        return std::mem::replace(&mut app.scene, Scene::Ship);
+                    }
+                    _ => app.view = ShipView::Main,
+                }
+            }
+            app.ui.shadow_text("No directive. At five stars the DEP sends a supe.", x, 330.0 * s, 16.0, Color::new(0.7, 0.7, 0.7, 1.0), &app.ui.med);
+            if back {
+                app.view = ShipView::Main;
+            }
+        }
+        ShipView::Evolve => {
+            app.ui.panel(x - 24.0 * s, 70.0 * s, sw - 2.0 * x + 24.0 * s, sh - 200.0 * s);
+            app.ui.shadow_text("EVOLVE — spend souls", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
+            let items: Vec<(String, bool)> = SKILLS
+                .iter()
+                .map(|sk| {
+                    let tier = app.profile.tier(sk.id);
+                    let maxed = tier >= sk.tiers;
+                    let pips = format!("{}/{}", tier, sk.tiers);
+                    let cost = if maxed { "MAX".to_string() } else { format!("{}", skill_cost(tier)) };
+                    (format!("{}  {}  {}", sk.name, pips, cost), !maxed && app.profile.souls >= skill_cost(tier))
+                })
+                .chain(std::iter::once(("BACK".into(), true)))
+                .collect();
+            app.sub.nav(items.len());
+            let chosen = app.sub.draw(&app.ui, &items, x, 150.0 * s, 24.0, 32.0);
+            if let Some(sk) = SKILLS.get(app.sub.sel) {
+                for (k, l) in app.ui.wrap(sk.desc, sw * 0.35, 20.0, &app.ui.med).iter().enumerate() {
+                    app.ui.shadow_text(l, sw * 0.55, 160.0 * s + k as f32 * 24.0 * s, 20.0, BONE, &app.ui.med);
+                }
+            }
+            if let Some(i) = chosen {
+                if i < SKILLS.len() {
+                    let sk = &SKILLS[i];
+                    let tier = app.profile.tier(sk.id);
+                    let cost = skill_cost(tier);
+                    if app.profile.souls >= cost && tier < sk.tiers {
+                        app.profile.souls -= cost;
+                        app.profile.skills.insert(sk.id.to_string(), tier + 1);
+                        app.profile.save();
+                        if let Some(a) = &mut app.audio {
+                            a.cue(crate::sim::Cue::Absorb(Vec2::ZERO), Vec2::ZERO);
+                        }
+                    }
+                } else {
+                    app.view = ShipView::Main;
+                }
+            }
+            if back {
+                app.view = ShipView::Main;
+            }
+        }
+        ShipView::Archive => {
+            app.ui.panel(x - 24.0 * s, 70.0 * s, sw - 2.0 * x + 24.0 * s, sh - 200.0 * s);
+            app.ui.shadow_text("ARCHIVE", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
+            let mems: Vec<_> = app.story.memories.iter().filter(|m| app.profile.memories.contains(&m.id)).cloned().collect();
+            let items: Vec<(String, bool)> = mems.iter().map(|m| (m.title.clone(), true)).chain(std::iter::once(("BACK".into(), true))).collect();
+            app.sub.nav(items.len());
+            let chosen = app.sub.draw(&app.ui, &items, x, 150.0 * s, 24.0, 32.0);
+            let mut y = 150.0 * s;
+            let dx = sw * 0.5;
+            let tot = &app.profile.totals;
+            for (k, v) in [
+                ("Descents", tot.descents.to_string()),
+                ("Lives ended", tot.kills.to_string()),
+                ("Harvested", tot.harvested.to_string()),
+                ("Buildings brought down", tot.toppled.to_string()),
+                ("Deaths (planned)", tot.deaths.to_string()),
+            ] {
+                app.ui.shadow_text(k, dx, y, 20.0, Color::new(0.75, 0.75, 0.75, 1.0), &app.ui.med);
+                app.ui.shadow_text(&v, dx + 260.0 * s, y, 20.0, BONE, &app.ui.bold);
+                y += 26.0 * s;
+            }
+            y += 14.0 * s;
+            app.ui.shadow_text("Absorbed", dx, y, 20.0, TEAL, &app.ui.semi);
+            y += 26.0 * s;
+            for k in RKind::ALL.iter() {
+                let has = app.profile.has(*k) || (*k == RKind::Prime && app.profile.ended);
+                let label = if has { format!("{} — {}", k.name(), k.power()) } else { "???".into() };
+                app.ui.shadow_text(&label, dx, y, 18.0, if has { BONE } else { Color::new(0.4, 0.4, 0.4, 1.0) }, &app.ui.med);
+                y += 22.0 * s;
+            }
+            if let Some(i) = chosen {
+                if i < mems.len() {
+                    return Scene::Memory { id: mems[i].id.clone(), i: 0, t: 0.0 };
+                }
+                app.view = ShipView::Main;
+            }
+            if back {
+                app.view = ShipView::Main;
+            }
+        }
+        ShipView::Settings => {
+            app.ui.panel(x - 24.0 * s, 70.0 * s, 420.0 * s, 260.0 * s);
+            app.ui.shadow_text("SETTINGS", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
+            let items = app.settings_items();
+            app.sub.nav(items.len());
+            if let Some(i) = app.sub.draw(&app.ui, &items, x, 150.0 * s, 26.0, 36.0) {
+                if app.settings_choose(i) {
+                    app.view = ShipView::Main;
+                }
+            }
+            if back {
+                app.view = ShipView::Main;
+            }
+        }
+    }
+    if app.view == ShipView::Main {
+        app.ui.text("WASD move · SPACE jump (again in the air to fly) · SHIFT dash/sprint/boost · LMB punch (hold: smash) · RMB grab · Q slam · F power · H disguise", 20.0 * s, sh - 16.0 * s, 14.0, Color::new(0.55, 0.55, 0.55, 1.0), &app.ui.med);
+    }
+    Scene::Ship
+}
+
+fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
+    let mouse = vec2(mouse_position().0, mouse_position().1);
+    p.t += dt;
+    if is_key_pressed(KeyCode::Escape) {
+        p.paused = !p.paused;
+        p.settings = false;
+        p.pause_menu = Menu::new();
+        show_mouse(p.paused);
+    }
+    let zoom = p.g.zoom;
+    if !p.paused {
+        gather(&mut p.latch);
+        let aim = app.screen_to_world(&p.g, mouse, zoom);
+        p.acc += dt;
+        let mut steps = 0;
+        while p.acc >= DT && steps < 5 {
+            let inp = input_now(&p.latch, aim);
+            p.latch = Latch::default();
+            p.g.step(&inp);
+            p.acc -= DT;
+            steps += 1;
+        }
+        if steps == 5 {
+            p.acc = 0.0;
+        }
+        // Recall.
+        if is_key_down(KeyCode::R) && p.g.player.alive() {
+            p.recall += dt;
+            if p.recall >= 1.0 && p.g.end.is_none() {
+                p.g.end = Some(End::Recall);
+            }
+        } else {
+            p.recall = 0.0;
+        }
+        p.hud.recall = p.recall;
+        // Sound.
+        if let Some(a) = &mut app.audio {
+            let listener = p.g.cam;
+            for c in p.g.cues.drain(..) {
+                a.cue(c, listener);
+            }
+            let siren = p.g.vehicles.list.iter().any(|v| v.siren && (v.pos.x - listener.x).abs() < 900.0);
+            a.beds(p.g.rain, siren, p.g.heat.stars == 0);
+        } else {
+            p.g.cues.clear();
+        }
+    }
+    // Draw.
+    let tr = p.g.trauma * p.g.trauma * app.profile.settings.shake;
+    let tt = p.t;
+    let shake = vec2(((tt * 61.0).sin() + (tt * 37.0).sin() * 0.6) * tr * 9.0, ((tt * 53.0).cos() + (tt * 29.0).sin() * 0.5) * tr * 7.0);
+    app.frame.render(&p.g, shake, p.t);
+    app.present(p.g.zoom, shake);
+    hud::draw(&app.ui, &p.g, &mut p.hud, mouse, p.t, dt);
+    if p.paused {
+        let sw = screen_width();
+        let sh = screen_height();
+        let s = app.ui.s;
+        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.55));
+        let x = sw * 0.5 - 150.0 * s;
+        app.ui.panel(x - 30.0 * s, sh * 0.3 - 50.0 * s, 360.0 * s, 280.0 * s);
+        if p.settings {
+            let items = app.settings_items();
+            p.pause_menu.nav(items.len());
+            if let Some(i) = p.pause_menu.draw(&app.ui, &items, x, sh * 0.3, 26.0, 38.0) {
+                if app.settings_choose(i) {
+                    p.settings = false;
+                    p.pause_menu = Menu::new();
+                }
+            }
+        } else {
+            let items: Vec<(String, bool)> = vec![("RESUME".into(), true), ("SETTINGS".into(), true), ("RECALL TO THE SHIP".into(), true), ("QUIT GAME".into(), true)];
+            p.pause_menu.nav(items.len());
+            if let Some(i) = p.pause_menu.draw(&app.ui, &items, x, sh * 0.3, 30.0, 44.0) {
+                match i {
+                    0 => {
+                        p.paused = false;
+                        show_mouse(false);
+                    }
+                    1 => {
+                        p.settings = true;
+                        p.pause_menu = Menu::new();
+                    }
+                    2 => {
+                        p.paused = false;
+                        p.g.end = Some(End::Recall);
+                    }
+                    _ => {
+                        app.profile.save();
+                        std::process::exit(0);
+                    }
+                }
+            }
+        }
+    }
+    if p.g.end.is_some() {
+        p.leaving += dt;
+        let sw = screen_width();
+        let sh = screen_height();
+        // The beam takes you.
+        let k = (p.leaving / 0.6).min(1.0);
+        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.6, 1.0, 0.95, k * 0.9));
+        if p.leaving > 0.6 {
+            app.finish(&p);
+            return std::mem::replace(&mut app.scene, Scene::Ship);
+        }
+    }
+    Scene::Play(p)
+}
+
+fn debrief(app: &mut App, mut d: Debrief, dt: f32) -> Scene {
+    d.t += dt;
+    ship::ship(&mut app.frame.c, app.t, 3, 0.0);
+    app.present(0.0, Vec2::ZERO);
+    let sw = screen_width();
+    let sh = screen_height();
+    let s = app.ui.s;
+    draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.6));
+    app.ui.panel(sw * 0.12, sh * 0.08, sw * 0.76, sh * 0.8);
+    app.ui.shadow_text("DEBRIEF", sw * 0.15, sh * 0.08 + 44.0 * s, 34.0, TEAL, &app.ui.bold);
+    // The headline.
+    draw_rectangle(sw * 0.15, sh * 0.08 + 60.0 * s, sw * 0.7, 30.0 * s, Color::new(0.7, 0.05, 0.08, 1.0));
+    app.ui.text("PEYLEOFSHIRE TONIGHT", sw * 0.15 + 8.0 * s, sh * 0.08 + 81.0 * s, 17.0, WHITE, &app.ui.bold);
+    app.ui.text(&d.headline, sw * 0.15 + 190.0 * s, sh * 0.08 + 81.0 * s, 17.0, WHITE, &app.ui.semi);
+    let mut y = sh * 0.08 + 130.0 * s;
+    for (i, (k, v)) in d.lines.iter().enumerate() {
+        if d.t < 0.2 + i as f32 * 0.12 {
+            break;
+        }
+        app.ui.shadow_text(k, sw * 0.16, y, 22.0, Color::new(0.8, 0.8, 0.8, 1.0), &app.ui.med);
+        app.ui.shadow_text(v, sw * 0.5, y, 22.0, BONE, &app.ui.bold);
+        y += 28.0 * s;
+    }
+    if d.t > 1.4 {
+        let grow = ((d.t - 1.4) / 0.2).min(1.0);
+        app.ui.center(&d.rank, sw * 0.72, sh * 0.5, 160.0 * (2.0 - grow), Color::new(0.95, 0.85, 0.5, grow), &app.ui.bold);
+        app.ui.center(&format!("+{} souls", d.souls), sw * 0.72, sh * 0.5 + 50.0 * s, 26.0, TEAL, &app.ui.bold);
+    }
+    let shown = typed(&d.handler, (d.t - 1.0).max(0.0));
+    app.ui.center(&shown, sw * 0.5, sh * 0.82, 22.0, BONE, &app.ui.med);
+    app.ui.center("continue", sw * 0.5, sh * 0.86, 16.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
+    if d.t > 1.0 && (is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) || is_key_pressed(KeyCode::Escape)) {
+        if d.ending {
+            return Scene::Ending { i: 0, t: 0.0 };
+        }
+        if let Some(m) = d.memory.take() {
+            return Scene::Memory { id: m, i: 0, t: 0.0 };
+        }
+        greet(app);
+        app.view = ShipView::Main;
+        return Scene::Ship;
+    }
+    Scene::Debrief(d)
+}
+
+fn memory(app: &mut App, id: String, i: usize, t: f32) -> Scene {
+    let sw = screen_width();
+    let sh = screen_height();
+    let s = app.ui.s;
+    clear_background(Color::new(0.01, 0.02, 0.02, 1.0));
+    let Some(m) = app.story.memories.iter().find(|m| m.id == id).cloned() else { return Scene::Ship };
+    app.ui.center(&m.title, sw * 0.5, sh * 0.3, 34.0, TEAL, &app.ui.bold);
+    let line = &m.text[i.min(m.text.len() - 1)];
+    let shown = typed(line, t);
+    for (k, l) in app.ui.wrap(&shown, sw * 0.6, 24.0, &app.ui.med).iter().enumerate() {
+        app.ui.center(l, sw * 0.5, sh * 0.45 + k as f32 * 30.0 * s, 24.0, BONE, &app.ui.med);
+    }
+    if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) {
+        if shown.len() < line.len() {
+            return Scene::Memory { id, i, t: 100.0 };
+        }
+        if i + 1 < m.text.len() {
+            return Scene::Memory { id, i: i + 1, t: 0.0 };
+        }
+        greet(app);
+        return Scene::Ship;
+    }
+    if is_key_pressed(KeyCode::Escape) {
+        return Scene::Ship;
+    }
+    Scene::Memory { id, i, t }
+}
+
+fn ending(app: &mut App, i: usize, t: f32) -> Scene {
+    let sw = screen_width();
+    let sh = screen_height();
+    let s = app.ui.s;
+    clear_background(BLACK);
+    // Earth, far off.
+    let (cx, cy) = (sw * 0.5, sh * 1.3);
+    draw_circle(cx, cy, sh * 0.75, Color::new(0.06, 0.12, 0.2, 1.0));
+    draw_circle(cx, cy, sh * 0.74, Color::new(0.1, 0.22, 0.32, 1.0));
+    for k in 0..40 {
+        let a = k as f32 * 2.4 + app.t * 0.02;
+        draw_circle(cx + a.cos() * sh * 0.6, cy + a.sin() * sh * 0.5, 3.0 * s, Color::new(0.9, 0.5, 0.2, 0.25));
+    }
+    if i < app.story.ending.len() {
+        let line = &app.story.ending[i];
+        let shown = typed(line, t);
+        app.ui.center("J-RV7XBH", sw * 0.5, sh * 0.34, 18.0, TEAL, &app.ui.semi);
+        for (k, l) in app.ui.wrap(&shown, sw * 0.6, 26.0, &app.ui.med).iter().enumerate() {
+            app.ui.center(l, sw * 0.5, sh * 0.4 + k as f32 * 32.0 * s, 26.0, BONE, &app.ui.med);
+        }
+        if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) {
+            if shown.len() < line.len() {
+                return Scene::Ending { i, t: 100.0 };
+            }
+            return Scene::Ending { i: i + 1, t: 0.0 };
+        }
+    } else {
+        app.ui.center("INFRINGE", sw * 0.5, sh * 0.4, 80.0, BONE, &app.ui.bold);
+        app.ui.center("Thank you for playing. The town is still yours.", sw * 0.5, sh * 0.4 + 40.0 * s, 22.0, TEAL, &app.ui.med);
+        if t > 1.5 && (get_last_key_pressed().is_some() || is_mouse_button_pressed(MouseButton::Left)) {
+            greet(app);
+            return Scene::Ship;
+        }
+    }
+    Scene::Ending { i, t }
+}

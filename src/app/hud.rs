@@ -1,0 +1,283 @@
+//! The visor: a living HUD. Health is an organ that pulses faster as it empties; wanted stars
+//! are eyes that open; prompts are glyphs that grow in.
+
+use super::ui::*;
+use crate::sim::game::Game;
+use crate::sim::player::{Held, PState};
+use crate::sim::rival::{QteKind, QteWhat, RState};
+use macroquad::prelude::*;
+
+fn organ_bar(ui: &Ui, x: f32, y: f32, w: f32, h: f32, k: f32, col: Color, t: f32, beat: f32) {
+    let s = ui.s;
+    draw_rectangle(x - 2.0 * s, y - 2.0 * s, w + 4.0 * s, h + 4.0 * s, Color::new(0.0, 0.0, 0.0, 0.6));
+    draw_rectangle(x, y, w, h, Color::new(col.r * 0.2, col.g * 0.2, col.b * 0.2, 0.9));
+    // Fill made of cells that swell with the pulse.
+    let n = 28;
+    let cw = w / n as f32;
+    for i in 0..n {
+        let f = (i as f32 + 0.5) / n as f32;
+        if f > k {
+            break;
+        }
+        let swell = ((t * beat * 6.0 - i as f32 * 0.35).sin() * 0.5 + 0.5) * 0.25;
+        let hh = h * (0.75 + swell);
+        draw_rectangle(x + i as f32 * cw + 0.5 * s, y + (h - hh) * 0.5, cw - 1.0 * s, hh, col);
+    }
+    draw_rectangle_lines(x, y, w, h, 1.5 * s, Color::new(col.r, col.g, col.b, 0.6));
+}
+
+fn eye(ui: &Ui, cx: f32, cy: f32, r: f32, open: f32, col: Color) {
+    let s = ui.s;
+    let h = r * 0.55 * open.max(0.08);
+    // Almond.
+    let steps = 16;
+    for i in 0..steps {
+        let a0 = i as f32 / steps as f32 * std::f32::consts::PI;
+        let a1 = (i + 1) as f32 / steps as f32 * std::f32::consts::PI;
+        let (x0, x1) = (cx - a0.cos() * r, cx - a1.cos() * r);
+        draw_line(x0, cy - a0.sin() * h, x1, cy - a1.sin() * h, 2.0 * s, col);
+        draw_line(x0, cy + a0.sin() * h, x1, cy + a1.sin() * h, 2.0 * s, col);
+    }
+    if open > 0.2 {
+        draw_circle(cx, cy, h * 0.7, col);
+        draw_circle(cx, cy, h * 0.3, BLACK);
+    }
+}
+
+pub struct HudState {
+    pub recall: f32,
+    pub news_x: f32,
+}
+
+pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) {
+    let s = ui.s;
+    let sw = screen_width();
+    let sh = screen_height();
+    let p = &g.player;
+    // Low health vignette.
+    let hk = (p.hp / p.max_hp).clamp(0.0, 1.0);
+    if hk < 0.35 && p.alive() {
+        let a = (0.35 - hk) / 0.35 * (0.4 + 0.2 * (t * 6.0).sin());
+        for i in 0..12 {
+            let f = i as f32 / 12.0;
+            let th = 40.0 * s * (1.0 - f);
+            let c = Color::new(0.5, 0.0, 0.02, a * (1.0 - f) * 0.5);
+            draw_rectangle(0.0, 0.0, sw, th, c);
+            draw_rectangle(0.0, sh - th, sw, th, c);
+            draw_rectangle(0.0, 0.0, th, sh, c);
+            draw_rectangle(sw - th, 0.0, th, sh, c);
+        }
+    }
+    if p.hit_flash > 0.0 {
+        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.6, 0.0, 0.0, p.hit_flash * 1.2));
+    }
+    // Health and energy.
+    let x = 24.0 * s;
+    let y = 22.0 * s;
+    let beat = 1.0 + (1.0 - hk) * 2.0;
+    ui.shadow_text("VITAE", x, y + 10.0 * s, 16.0, Color::new(0.85, 0.3, 0.3, 1.0), &ui.semi);
+    organ_bar(ui, x + 52.0 * s, y, 260.0 * s, 14.0 * s, hk, Color::new(0.78, 0.12, 0.16, 1.0), t, beat);
+    ui.shadow_text("FORCE", x, y + 30.0 * s, 16.0, TEAL, &ui.semi);
+    organ_bar(ui, x + 52.0 * s, y + 21.0 * s, 200.0 * s, 9.0 * s, p.energy / 100.0, TEAL, t, 0.6);
+    // Powers.
+    let mut px = x + 52.0 * s;
+    for (i, k) in g.powers.iter().enumerate() {
+        let on = i == g.power_sel;
+        let label = format!("{} {}", i + 1, k.power());
+        let col = if on { TEAL } else { Color::new(0.6, 0.6, 0.62, 1.0) };
+        let w = ui.shadow_text(&label, px, y + 52.0 * s, if on { 18.0 } else { 15.0 }, col, &ui.semi);
+        if on {
+            draw_line(px, y + 56.0 * s, px + w, y + 56.0 * s, 2.0 * s, TEAL);
+        }
+        px += w + 16.0 * s;
+    }
+    if !g.powers.is_empty() {
+        ui.shadow_text("F", px, y + 52.0 * s, 15.0, Color::new(0.6, 0.6, 0.62, 1.0), &ui.med);
+    }
+    if g.time_bend > 0.0 {
+        draw_rectangle_lines(4.0, 4.0, sw - 8.0, sh - 8.0, 3.0 * s, Color::new(0.95, 0.9, 0.3, 0.35));
+    }
+    // Wanted: five eyes.
+    let ex = sw - 34.0 * s;
+    for i in 0..5 {
+        let lit = (i as u8) < g.heat.stars;
+        let blink = g.heat.searching && lit && ((t * 3.0) as i32 % 2 == 0);
+        let col = if lit {
+            if blink { Color::new(0.6, 0.2, 0.2, 1.0) } else { Color::new(0.95, 0.25, 0.2, 1.0) }
+        } else {
+            Color::new(0.35, 0.35, 0.38, 0.7)
+        };
+        eye(ui, ex - i as f32 * 34.0 * s, 32.0 * s, 13.0 * s, if lit { 1.0 } else { 0.1 }, col);
+    }
+    // Directive.
+    let mut dy = 64.0 * s;
+    if let Some(d) = &g.dir {
+        let rx = sw - 24.0 * s;
+        let title = &d.def.title;
+        let w = ui.measure(title, 20.0, &ui.bold);
+        ui.shadow_text(title, rx - w, dy, 20.0, if d.done { TEAL } else { BONE }, &ui.bold);
+        dy += 22.0 * s;
+        for (gi, goal) in d.def.goals.iter().enumerate() {
+            let prog = d.progress[gi];
+            let tgt = goal.target();
+            let done = prog >= tgt - 0.0001;
+            let line = format!("{}  {:.0}/{:.0}", goal.label(), prog.floor().min(tgt), tgt);
+            let w = ui.measure(&line, 16.0, &ui.med);
+            ui.shadow_text(&line, rx - w, dy, 16.0, if done { TEAL } else { Color::new(0.8, 0.8, 0.8, 1.0) }, &ui.med);
+            dy += 19.0 * s;
+        }
+    }
+    // Rival health.
+    for r in g.rivals.iter().filter(|r| !r.gone && !matches!(r.state, RState::Absorbed | RState::Dead)) {
+        let w = 420.0 * s;
+        let bx = sw * 0.5 - w * 0.5;
+        let by = 92.0 * s;
+        let name = r.kind.name();
+        ui.center(name, sw * 0.5, by - 8.0 * s, 22.0, Color::new(1.0, 0.85, 0.5, 1.0), &ui.bold);
+        draw_rectangle(bx, by, w, 8.0 * s, Color::new(0.1, 0.1, 0.1, 0.8));
+        draw_rectangle(bx, by, w * (r.hp / r.max_hp).max(0.0), 8.0 * s, Color::new(0.95, 0.75, 0.3, 1.0));
+        if r.stagger > 0.0 {
+            ui.center("STAGGERED", sw * 0.5, by + 26.0 * s, 16.0, TEAL, &ui.semi);
+        }
+        if r.state == RState::Broken {
+            ui.center("BROKEN — get close and press E to ABSORB", sw * 0.5, by + 26.0 * s, 18.0, TEAL, &ui.bold);
+        }
+        break;
+    }
+    // Banner.
+    if let Some((a, b, bt)) = &g.banner {
+        let alpha = (bt / 0.4).min(1.0);
+        let grow = 1.0 + (1.0 - ((3.0 - bt).min(0.25) / 0.25)).max(0.0) * 0.15;
+        ui.center(a, sw * 0.5, sh * 0.22, 46.0 * grow, Color::new(BONE.r, BONE.g, BONE.b, alpha), &ui.bold);
+        if !b.is_empty() {
+            ui.center(b, sw * 0.5, sh * 0.22 + 32.0 * s, 20.0, Color::new(TEAL.r, TEAL.g, TEAL.b, alpha), &ui.semi);
+        }
+    }
+    // Landmark.
+    if let Some((name, lt)) = &g.at_mark {
+        if *lt > 0.0 {
+            let a = (lt / 0.5).min(1.0);
+            ui.center(name, sw * 0.5, 40.0 * s, 22.0, Color::new(0.9, 0.85, 0.7, a), &ui.semi);
+        }
+    }
+    // Subtitles.
+    if let Some(l) = g.lines.first() {
+        let w = 760.0 * s;
+        let lines = ui.wrap(&l.text, w, 22.0, &ui.med);
+        let base = sh - 60.0 * s - lines.len() as f32 * 24.0 * s;
+        let who_col = if l.who.starts_with("J-") { TEAL } else { Color::new(1.0, 0.8, 0.5, 1.0) };
+        ui.center(&l.who, sw * 0.5, base - 4.0 * s, 15.0, who_col, &ui.semi);
+        for (i, line) in lines.iter().enumerate() {
+            ui.center(line, sw * 0.5, base + 22.0 * s + i as f32 * 24.0 * s, 22.0, BONE, &ui.med);
+        }
+    }
+    // News ticker.
+    if !g.news.is_empty() {
+        let by = sh - 26.0 * s;
+        draw_rectangle(0.0, by, sw, 26.0 * s, Color::new(0.08, 0.0, 0.0, 0.85));
+        draw_rectangle(0.0, by, 210.0 * s, 26.0 * s, Color::new(0.75, 0.05, 0.08, 1.0));
+        let text = g.news.iter().rev().cloned().collect::<Vec<_>>().join("   ///   ");
+        let w = ui.measure(&text, 17.0, &ui.semi);
+        hs.news_x -= dt * 70.0 * s;
+        if hs.news_x < -w {
+            hs.news_x = sw;
+        }
+        ui.text(&text, 220.0 * s + hs.news_x.max(-w), by + 19.0 * s, 17.0, WHITE, &ui.semi);
+        draw_rectangle(0.0, by, 210.0 * s, 26.0 * s, Color::new(0.75, 0.05, 0.08, 1.0));
+        ui.text("PEYLEOFSHIRE TONIGHT", 10.0 * s, by + 19.0 * s, 17.0, WHITE, &ui.bold);
+    }
+    // Context hints.
+    let hint = if p.disguised {
+        "DISGUISED — H to drop it"
+    } else if matches!(p.held, Held::Person(_)) {
+        "LMB throw   E harvest   Q slam"
+    } else if matches!(p.held, Held::Car(_)) {
+        "LMB throw   Q smash down"
+    } else if g.dir.as_ref().map(|d| d.done).unwrap_or(false) {
+        "Hold R to recall"
+    } else {
+        ""
+    };
+    if !hint.is_empty() {
+        ui.shadow_text(hint, 24.0 * s, sh - 40.0 * s, 17.0, Color::new(0.75, 0.9, 0.88, 0.9), &ui.semi);
+    }
+    // Kill streak.
+    if g.combo >= 2 {
+        let k = (g.combo_t / 2.5).clamp(0.0, 1.0);
+        let label = format!("{}", g.combo);
+        let sz = 40.0 + (g.combo as f32).min(20.0) * 1.5;
+        let w = ui.measure(&label, sz, &ui.bold);
+        ui.shadow_text(&label, sw - 40.0 * s - w, sh * 0.5, sz, Color::new(1.0, 0.25, 0.2, k), &ui.bold);
+        let word = match g.combo {
+            2..=3 => "CARNAGE",
+            4..=6 => "MASSACRE",
+            7..=11 => "ATROCITY",
+            _ => "EXTINCTION",
+        };
+        let w2 = ui.measure(word, 16.0, &ui.semi);
+        ui.shadow_text(word, sw - 40.0 * s - w2, sh * 0.5 + 18.0 * s, 16.0, Color::new(1.0, 0.6, 0.5, k), &ui.semi);
+    }
+    // QTE.
+    if let Some(q) = &g.qte {
+        let cx = sw * 0.5;
+        let cy = sh * 0.5 - 40.0 * s;
+        let grow = (q.shown / 0.12).min(1.0);
+        let r = 46.0 * s * (0.6 + 0.4 * grow);
+        let k = (q.t / q.total).clamp(0.0, 1.0);
+        draw_circle(cx, cy, r + 6.0 * s, Color::new(0.0, 0.0, 0.0, 0.6));
+        // Timer ring.
+        let segs = 48;
+        for i in 0..((segs as f32 * k) as i32) {
+            let a0 = -std::f32::consts::FRAC_PI_2 + i as f32 / segs as f32 * std::f32::consts::TAU;
+            let a1 = a0 + std::f32::consts::TAU / segs as f32;
+            draw_line(cx + a0.cos() * r, cy + a0.sin() * r, cx + a1.cos() * r, cy + a1.sin() * r, 5.0 * s, if k < 0.3 { BLOOD } else { TEAL });
+        }
+        let (label, sub) = match q.kind {
+            QteKind::Mash { need, got } => {
+                let bar_w = 220.0 * s;
+                draw_rectangle(cx - bar_w * 0.5, cy + r + 18.0 * s, bar_w, 10.0 * s, Color::new(0.1, 0.1, 0.1, 0.8));
+                draw_rectangle(cx - bar_w * 0.5, cy + r + 18.0 * s, bar_w * got as f32 / need as f32, 10.0 * s, TEAL);
+                ("LMB".to_string(), "MASH")
+            }
+            QteKind::Press { key } => (key.label().to_string(), "NOW"),
+        };
+        let shake = if matches!(q.kind, QteKind::Mash { .. }) { ((t * 50.0).sin() * 2.0 * s, (t * 43.0).cos() * 2.0 * s) } else { (0.0, 0.0) };
+        ui.center(&label, cx + shake.0, cy + 12.0 * s + shake.1, 40.0, WHITE, &ui.bold);
+        let what = match q.what {
+            QteWhat::Grapple => "BREAK THE GRAPPLE",
+            QteWhat::Hug => "TEAR FREE",
+            QteWhat::Rush => "READ THE RUSH",
+            QteWhat::Laser => "THROUGH THE LIGHT",
+            QteWhat::Absorb => "",
+        };
+        ui.center(what, cx, cy - r - 14.0 * s, 22.0, BONE, &ui.bold);
+        ui.center(sub, cx, cy + r + 50.0 * s, 16.0, TEAL, &ui.semi);
+    }
+    // Recall ring.
+    if hs.recall > 0.0 {
+        let k = (hs.recall / 1.0).min(1.0);
+        let (cx, cy) = (sw * 0.5, sh * 0.62);
+        for i in 0..((40.0 * k) as i32) {
+            let a0 = -std::f32::consts::FRAC_PI_2 + i as f32 / 40.0 * std::f32::consts::TAU;
+            let a1 = a0 + std::f32::consts::TAU / 40.0;
+            draw_line(cx + a0.cos() * 30.0 * s, cy + a0.sin() * 30.0 * s, cx + a1.cos() * 30.0 * s, cy + a1.sin() * 30.0 * s, 4.0 * s, TEAL);
+        }
+        ui.center("RECALL", cx, cy + 6.0 * s, 16.0, TEAL, &ui.semi);
+    }
+    // Death.
+    if let PState::Dead { t: dt2 } = p.state {
+        let a = (dt2 / 1.2).min(0.85);
+        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.1, 0.0, 0.0, a * 0.6));
+        ui.center("THE SHIP PULLS YOU BACK", sw * 0.5, sh * 0.45, 38.0, Color::new(0.9, 0.2, 0.2, a), &ui.bold);
+    }
+    // Reticle.
+    if p.alive() {
+        let r = 7.0 * s;
+        let c = Color::new(TEAL.r, TEAL.g, TEAL.b, 0.9);
+        let charge = if let PState::Charge { t } = p.state { (t / 0.8).min(1.0) } else { 0.0 };
+        draw_circle_lines(mouse.x, mouse.y, r + charge * 8.0 * s, 1.5 * s, c);
+        draw_line(mouse.x - r - 5.0 * s, mouse.y, mouse.x - r + 1.0 * s, mouse.y, 1.5 * s, c);
+        draw_line(mouse.x + r - 1.0 * s, mouse.y, mouse.x + r + 5.0 * s, mouse.y, 1.5 * s, c);
+        draw_circle(mouse.x, mouse.y, 1.5 * s, c);
+    }
+}

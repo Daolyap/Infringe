@@ -1,36 +1,31 @@
-//! The pixel world: a grid of cells (one cell = 4 cm), updated by falling-sand
-//! rules in 64x64 chunks that sleep when nothing in them moves, plus free
-//! particles (debris, blood, shards) that fly ballistically and settle back
-//! into the grid where they land.
-//!
-//! Grid y grows downward. Fixed step 1/60 s.
+//! The cell grid: materials, the back wall, blood stains, falling powder and liquid, fire and smoke,
+//! debris particles, blasts, and structures that lose their support and come down as pieces.
 
-use super::material::{Kind, Mat};
-use super::rng::Rng;
+use super::mat::*;
+use crate::rng::{hash2, Rng};
+use macroquad::math::{vec2, Vec2};
 
-pub const CHUNK: usize = 64;
-/// Cells per metre (a cell is 4 cm).
-pub const CELLS_PER_M: f32 = 25.0;
-/// Gravity in cells/s^2 (9.81 m/s^2).
-pub const GRAVITY: f32 = 9.81 * CELLS_PER_M;
-pub const DT: f32 = 1.0 / 60.0;
-/// Live particle cap: past it debris drops straight into the grid.
-pub const MAX_PARTICLES: usize = 40_000;
-/// Ticks a chunk stays awake after something in it changed.
-const KEEP: u8 = 3;
+pub const CH: i32 = 64;
+pub const G_DEBRIS: f32 = 900.0;
+pub const G_PIECE: f32 = 1000.0;
+pub const MAX_PARTS: usize = 14000;
 
-pub const F_BURN: u8 = 1;
-/// Fire climbs floor to floor: each tick a burning cell may heat what burns
-/// just above a ceiling or slab within this many cells.
-pub const CLIMB_PER_TICK: f32 = 0.01;
-pub const CLIMB_REACH: i32 = 16;
-/// Cell belongs to a rigid body stamped into the grid this tick.
-pub const F_BODY: u8 = 2;
-/// Furniture: people walk in front of it (bodies and debris still hit it).
-pub const F_PROP: u8 = 4;
-/// Inside a building (stairs, partitions, columns): solid, but hidden with
-/// the rooms behind a shut front wall.
-pub const F_INNER: u8 = 8;
+/// The facade over this cell has been blown open (you can see in).
+pub const F_OPEN: u8 = 1;
+/// The room here is lit at night.
+pub const F_LIT: u8 = 2;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PK {
+    Debris,
+    Blood,
+    Gib,
+    Spark,
+    Smoke,
+    Glass,
+    Ember,
+    Dust,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Particle {
@@ -38,650 +33,483 @@ pub struct Particle {
     pub y: f32,
     pub vx: f32,
     pub vy: f32,
-    pub mat: Mat,
+    pub col: u32,
+    pub kind: PK,
+    pub mat: u8,
+    pub life: f32,
+    pub size: u8,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct PCell {
+    pub dx: i16,
+    pub dy: i16,
+    pub mat: u8,
     pub shade: u8,
     pub stain: u8,
-    /// Seconds in flight; very old ones settle wherever they are.
+}
+
+/// A loose piece of structure falling as one.
+pub struct Piece {
+    pub cells: Vec<PCell>,
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub ang: f32,
+    pub av: f32,
+    pub samples: Vec<u32>,
+    pub mass: f32,
     pub age: f32,
+    pub radius: f32,
+}
+
+impl Piece {
+    #[inline]
+    pub fn to_world(&self, c: &PCell) -> (f32, f32) {
+        let (s, co) = self.ang.sin_cos();
+        let dx = c.dx as f32;
+        let dy = c.dy as f32;
+        (self.x + dx * co - dy * s, self.y + dx * s + dy * co)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Building {
+    pub x0: i32,
+    pub x1: i32,
+    pub top: i32,
+    pub ground: i32,
+    pub style: u8,
+    pub storeys: u8,
+    pub storey_h: i32,
+    pub cells0: u32,
+    pub cells: u32,
+    pub toppled: bool,
+    pub dirty: bool,
+    pub name: String,
+    pub seed: u32,
+    /// Facade colour.
+    pub face: [u8; 3],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum WEvent {
+    /// A falling piece hit something.
+    Crash { x: f32, y: f32, speed: f32, mass: f32 },
+    Glass { x: f32, y: f32 },
+    /// Cells broken by a blast.
+    Broke { x: f32, y: f32, n: u32 },
+    Toppled { b: usize },
 }
 
 pub struct World {
-    pub w: usize,
-    pub h: usize,
+    pub w: i32,
+    pub h: i32,
+    pub ground_y: i32,
     pub mat: Vec<u8>,
     pub shade: Vec<u8>,
-    pub flags: Vec<u8>,
-    /// Remaining life for gases, burn left for burning solids.
-    pub life: Vec<u8>,
-    /// Blood soaked in (0..255).
     pub stain: Vec<u8>,
-    /// The layer behind (interior walls, wallpaper, windows): see `Bg`.
     pub bg: Vec<u8>,
-    stamp: Vec<u8>,
-    pub cw: usize,
-    pub ch: usize,
-    keep: Vec<u8>,
-    active: Vec<bool>,
-    /// Per-chunk local dirty bounding box (x0, y0, x1, y1) inside 0..CHUNK.
-    rect: Vec<(u8, u8, u8, u8)>,
-    /// Chunks whose cells changed since the rigid-body terrain was rebuilt.
-    pub dirty: Vec<bool>,
-    pub tick: u64,
+    pub flags: Vec<u8>,
+    upd: Vec<u8>,
+    pub cw: i32,
+    pub chh: i32,
+    awake: Vec<u8>,
+    pub parts: Vec<Particle>,
+    pub pieces: Vec<Piece>,
+    pub buildings: Vec<Building>,
+    pub events: Vec<WEvent>,
     pub rng: Rng,
-    pub particles: Vec<Particle>,
-    /// Rain now (0..1, set by the game from the sky): fire in the open goes out.
-    pub rain: f32,
-    /// Panes broken since the game last looked (where, how many cells): for sound.
-    pub glass: Vec<(f32, f32, u32)>,
-    /// Bodies slammed into walls that held (x, y, speed): game.rs drains it.
-    pub slams: Vec<(f32, f32, f32)>,
+    pub tick: u32,
+    stamp: Vec<u32>,
+    gen: u32,
+    checks: Vec<(i32, i32, i32, i32)>,
+    /// The push of the last blast, given to pieces it cuts loose.
+    last_push: Vec2,
+    /// Cells broken this run (for the score).
+    pub broken_total: u64,
 }
 
 impl World {
-    pub fn new(w: usize, h: usize, seed: u64) -> World {
-        let n = w * h;
-        let cw = w.div_ceil(CHUNK);
-        let ch = h.div_ceil(CHUNK);
+    pub fn new(w: i32, h: i32, ground_y: i32, seed: u64) -> World {
+        let n = (w * h) as usize;
+        let cw = (w + CH - 1) / CH;
+        let chh = (h + CH - 1) / CH;
         World {
             w,
             h,
-            mat: vec![0; n],
+            ground_y,
+            mat: vec![AIR; n],
             shade: vec![128; n],
-            flags: vec![0; n],
-            life: vec![0; n],
             stain: vec![0; n],
             bg: vec![0; n],
-            stamp: vec![0; n],
+            flags: vec![0; n],
+            upd: vec![0; n],
             cw,
-            ch,
-            keep: vec![KEEP; cw * ch],
-            dirty: vec![true; cw * ch],
-            active: vec![true; cw * ch],
-            rect: vec![(0, 0, (CHUNK - 1) as u8, (CHUNK - 1) as u8); cw * ch],
-            tick: 0,
-            rng: Rng::new(seed),
-            particles: Vec::new(),
-            rain: 0.0,
-            glass: Vec::new(),
-            slams: Vec::new(),
+            chh,
+            awake: vec![0; (cw * chh) as usize],
+            parts: Vec::with_capacity(MAX_PARTS),
+            pieces: Vec::new(),
+            buildings: Vec::new(),
+            events: Vec::new(),
+            rng: Rng::new(seed ^ 0x5157),
+            tick: 1,
+            stamp: vec![0; n],
+            gen: 0,
+            checks: Vec::new(),
+            last_push: Vec2::ZERO,
+            broken_total: 0,
         }
     }
 
     #[inline]
-    pub fn idx(&self, x: usize, y: usize) -> usize {
-        y * self.w + x
+    pub fn inb(&self, x: i32, y: i32) -> bool {
+        x >= 0 && y >= 0 && x < self.w && y < self.h
     }
     #[inline]
-    pub fn inside(&self, x: i32, y: i32) -> bool {
-        x >= 0 && y >= 0 && (x as usize) < self.w && (y as usize) < self.h
+    pub fn idx(&self, x: i32, y: i32) -> usize {
+        (y * self.w + x) as usize
     }
     #[inline]
-    pub fn get(&self, x: i32, y: i32) -> Mat {
-        if !self.inside(x, y) {
-            return Mat::Bedrock;
-        }
-        Mat::from_u8(self.mat[y as usize * self.w + x as usize])
-    }
-
-    /// Put a cell (fresh shade, no stain) and wake its neighbourhood.
-    pub fn set(&mut self, x: i32, y: i32, m: Mat) {
-        if !self.inside(x, y) {
-            return;
-        }
-        let i = self.idx(x as usize, y as usize);
-        self.mat[i] = m as u8;
-        self.shade[i] = self.rand_shade();
-        self.flags[i] = 0;
-        self.stain[i] = 0;
-        self.life[i] = match m {
-            Mat::Fire => 30 + self.rng.below(40) as u8,
-            Mat::Smoke => 90 + self.rng.below(120) as u8,
-            Mat::Toxin => 160 + self.rng.below(90) as u8,
-            Mat::Dust => 0,
-            _ => 0,
-        };
-        self.wake(x as usize, y as usize);
-    }
-
-    /// A cell's shade: 128 is the material's colour, the usual spread is
-    /// 100..156; patterns (mortar, grain) use the extremes.
-    #[inline]
-    pub fn rand_shade(&mut self) -> u8 {
-        100 + self.rng.below(57) as u8
-    }
-
-    /// Put a cell with a chosen shade (patterns from worldgen).
-    pub fn set_shade(&mut self, x: i32, y: i32, m: Mat, shade: u8) {
-        if !self.inside(x, y) {
-            return;
-        }
-        self.set(x, y, m);
-        let i = self.idx(x as usize, y as usize);
-        self.shade[i] = shade;
-    }
-
-    /// Darken a solid cell where something heavy trod (a sprint's footfall):
-    /// nothing breaks, the ground just shows the weight.
-    pub fn scuff(&mut self, x: i32, y: i32, by: u8) {
-        if !self.inside(x, y) || self.get(x, y).kind() != Kind::Solid {
-            return;
-        }
-        let i = self.idx(x as usize, y as usize);
-        self.shade[i] = self.shade[i].saturating_sub(by).max(70);
-        self.wake_only(x as usize, y as usize);
-    }
-
-    /// Everything changed (a street laid back down): every chunk awake and
-    /// the rigid-body terrain rebuilt.
-    pub fn wake_all(&mut self) {
-        for c in 0..self.cw * self.ch {
-            self.dirty[c] = true;
-            self.keep[c] = KEEP;
-            self.rect[c] = (0, 0, (CHUNK - 1) as u8, (CHUNK - 1) as u8);
-        }
-    }
-
-    pub fn wake(&mut self, x: usize, y: usize) {
-        self.dirty[(y / CHUNK) * self.cw + x / CHUNK] = true;
-        self.wake_only(x, y);
-    }
-
-    #[inline]
-    fn expand_chunk_rect(&mut self, c: usize, x0: usize, y0: usize, x1: usize, y1: usize) {
-        let r = &mut self.rect[c];
-        let (ax0, ay0, ax1, ay1) = (x0 as u8, y0 as u8, x1.min(CHUNK - 1) as u8, y1.min(CHUNK - 1) as u8);
-        if r.0 > r.2 {
-            *r = (ax0, ay0, ax1, ay1);
+    pub fn get(&self, x: i32, y: i32) -> u8 {
+        if self.inb(x, y) {
+            self.mat[self.idx(x, y)]
+        } else if y >= self.h {
+            BEDROCK
         } else {
-            r.0 = r.0.min(ax0);
-            r.1 = r.1.min(ay0);
-            r.2 = r.2.max(ax1);
-            r.3 = r.3.max(ay1);
+            AIR
         }
     }
-
-    /// Wake without marking the terrain dirty (rigid bodies stamping themselves).
-    pub fn wake_only(&mut self, x: usize, y: usize) {
-        let cx = x / CHUNK;
-        let cy = y / CHUNK;
-        if cx >= self.cw || cy >= self.ch {
-            return;
-        }
-        let lx = x % CHUNK;
-        let ly = y % CHUNK;
-        let c = cy * self.cw + cx;
-        self.keep[c] = KEEP;
-        self.expand_chunk_rect(c, lx.saturating_sub(2), ly.saturating_sub(2), lx + 2, ly + 2);
-        if lx <= 1 && cx > 0 {
-            let left = cy * self.cw + cx - 1;
-            self.keep[left] = KEEP;
-            self.expand_chunk_rect(left, CHUNK - 3, ly.saturating_sub(2), CHUNK - 1, ly + 2);
-        }
-        if lx >= CHUNK - 2 && cx + 1 < self.cw {
-            let right = cy * self.cw + cx + 1;
-            self.keep[right] = KEEP;
-            self.expand_chunk_rect(right, 0, ly.saturating_sub(2), 2, ly + 2);
-        }
-        if ly <= 1 && cy > 0 {
-            let up = (cy - 1) * self.cw + cx;
-            self.keep[up] = KEEP;
-            self.expand_chunk_rect(up, lx.saturating_sub(2), CHUNK - 3, lx + 2, CHUNK - 1);
-        }
-        if ly >= CHUNK - 2 && cy + 1 < self.ch {
-            let down = (cy + 1) * self.cw + cx;
-            self.keep[down] = KEEP;
-            self.expand_chunk_rect(down, lx.saturating_sub(2), 0, lx + 2, 2);
-        }
-    }
-
-    /// Wake everything in a rectangle (after building, blasting, removing a body).
-    pub fn wake_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
-        let cx0 = (x0.max(0) as usize / CHUNK).min(self.cw - 1);
-        let cx1 = (x1.max(0) as usize / CHUNK).min(self.cw - 1);
-        let cy0 = (y0.max(0) as usize / CHUNK).min(self.ch - 1);
-        let cy1 = (y1.max(0) as usize / CHUNK).min(self.ch - 1);
-        for cy in cy0..=cy1 {
-            for cx in cx0..=cx1 {
-                let c = cy * self.cw + cx;
-                self.keep[c] = KEEP;
-                self.rect[c] = (0, 0, (CHUNK - 1) as u8, (CHUNK - 1) as u8);
-            }
-        }
-    }
-
-    pub fn active_chunks(&self) -> usize {
-        self.active.iter().filter(|a| **a).count()
-    }
-
     #[inline]
-    fn swap(&mut self, i: usize, j: usize) {
-        self.mat.swap(i, j);
-        self.shade.swap(i, j);
-        self.flags.swap(i, j);
-        self.life.swap(i, j);
-        self.stain.swap(i, j);
-        let s = self.tick as u8;
-        self.stamp[i] = s;
-        self.stamp[j] = s;
-        let (w, _) = (self.w, 0);
-        self.wake(i % w, i / w);
-        self.wake(j % w, j / w);
-    }
-
-    /// Can a cell of `m` move into a cell of `d`?
-    #[inline]
-    fn can_enter(m: Mat, d: Mat) -> bool {
-        if d == Mat::Air {
+    pub fn walk_blocked(&self, x: i32, y: i32) -> bool {
+        if x < 0 || x >= self.w {
             return true;
         }
-        let dk = d.kind();
-        match m.kind() {
-            Kind::Powder | Kind::Liquid => {
-                matches!(dk, Kind::Gas) || (dk == Kind::Liquid && d.props().density < m.props().density)
+        blocks_walk(self.get(x, y))
+    }
+    #[inline]
+    pub fn body_blocked(&self, x: i32, y: i32) -> bool {
+        if x < 0 || x >= self.w || y >= self.h {
+            return true;
+        }
+        blocks_body(self.get(x, y))
+    }
+
+    /// Place a cell with a fresh random shade.
+    pub fn set(&mut self, x: i32, y: i32, m: u8) {
+        if !self.inb(x, y) {
+            return;
+        }
+        let i = self.idx(x, y);
+        self.mat[i] = m;
+        self.shade[i] = 100 + (hash2(x, y, self.tick.wrapping_add(m as u32)) % 57) as u8;
+        if m == AIR {
+            self.stain[i] = self.stain[i].min(if self.bg[i] != 0 { 255 } else { 0 });
+        }
+        self.wake(x, y);
+    }
+
+    pub fn set_shade(&mut self, x: i32, y: i32, m: u8, shade: u8) {
+        if !self.inb(x, y) {
+            return;
+        }
+        let i = self.idx(x, y);
+        self.mat[i] = m;
+        self.shade[i] = shade;
+        self.wake(x, y);
+    }
+
+    pub fn wake(&mut self, x: i32, y: i32) {
+        let cx = (x / CH).clamp(0, self.cw - 1);
+        let cy = (y / CH).clamp(0, self.chh - 1);
+        self.awake[(cy * self.cw + cx) as usize] = 3;
+        let lx = x % CH;
+        let ly = y % CH;
+        if lx == 0 && cx > 0 {
+            self.awake[(cy * self.cw + cx - 1) as usize] = 3;
+        }
+        if lx == CH - 1 && cx < self.cw - 1 {
+            self.awake[(cy * self.cw + cx + 1) as usize] = 3;
+        }
+        if ly == 0 && cy > 0 {
+            self.awake[((cy - 1) * self.cw + cx) as usize] = 3;
+        }
+        if ly == CH - 1 && cy < self.chh - 1 {
+            self.awake[((cy + 1) * self.cw + cx) as usize] = 3;
+        }
+    }
+
+    pub fn wake_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
+        let cx0 = (x0 / CH).clamp(0, self.cw - 1);
+        let cx1 = (x1 / CH).clamp(0, self.cw - 1);
+        let cy0 = (y0 / CH).clamp(0, self.chh - 1);
+        let cy1 = (y1 / CH).clamp(0, self.chh - 1);
+        for cy in cy0..=cy1 {
+            for cx in cx0..=cx1 {
+                self.awake[(cy * self.cw + cx) as usize] = 3;
             }
-            Kind::Gas => dk == Kind::Gas && d.props().density > m.props().density,
+        }
+    }
+
+    pub fn awake_chunks(&self) -> usize {
+        self.awake.iter().filter(|a| **a > 0).count()
+    }
+
+    /// First cell at or below `y` that blocks walkers, within `maxd`.
+    pub fn surface_below(&self, x: i32, y: i32, maxd: i32) -> Option<i32> {
+        for d in 0..maxd {
+            if self.walk_blocked(x, y + d) {
+                return Some(y + d);
+            }
+        }
+        None
+    }
+
+    /// March from a to b; the first blocking cell (solid) is returned.
+    pub fn raycast(&self, a: Vec2, b: Vec2, see_through_glass: bool) -> Option<Vec2> {
+        let d = b - a;
+        let n = d.length().ceil().max(1.0) as i32;
+        let st = d / n as f32;
+        let mut p = a;
+        for _ in 0..n {
+            p += st;
+            let m = self.get(p.x as i32, p.y as i32);
+            if kind(m) == Kind::Solid && !(see_through_glass && m == GLASS) {
+                return Some(p);
+            }
+        }
+        None
+    }
+
+    pub fn line_of_sight(&self, a: Vec2, b: Vec2) -> bool {
+        self.raycast(a, b, true).is_none()
+    }
+
+    // ------------------------------------------------------------------ cells
+
+    #[inline]
+    fn swap(&mut self, a: usize, b: usize) {
+        self.mat.swap(a, b);
+        self.shade.swap(a, b);
+        self.stain.swap(a, b);
+    }
+
+    #[inline]
+    fn movable_into(mover: u8, target: u8) -> bool {
+        if target == AIR {
+            return true;
+        }
+        let km = kind(mover);
+        let kt = kind(target);
+        match kt {
+            Kind::Gas => km != Kind::Gas,
+            Kind::Liquid => km == Kind::Powder,
             _ => false,
         }
     }
 
-    #[inline]
-    fn try_move(&mut self, x: i32, y: i32, nx: i32, ny: i32) -> bool {
-        if !self.inside(nx, ny) {
-            return false;
-        }
-        let i = self.idx(x as usize, y as usize);
-        let j = self.idx(nx as usize, ny as usize);
-        if self.flags[j] & F_BODY != 0 {
-            return false;
-        }
-        let m = Mat::from_u8(self.mat[i]);
-        let d = Mat::from_u8(self.mat[j]);
-        if Self::can_enter(m, d) {
-            self.swap(i, j);
-            true
-        } else {
-            false
-        }
-    }
-
-    /// One fixed step: cells, then particles.
     pub fn step(&mut self) {
         self.tick = self.tick.wrapping_add(1);
-        for c in 0..self.keep.len() {
-            self.active[c] = self.keep[c] > 0;
-            if !self.active[c] {
-                self.rect[c] = (CHUNK as u8, CHUNK as u8, 0, 0);
-            }
-            self.keep[c] = self.keep[c].saturating_sub(1);
-        }
-        let left_first = self.tick & 1 == 0;
-        let s = self.tick as u8;
-        for y in (0..self.h).rev() {
-            let cy = y / CHUNK;
-            let ly = (y % CHUNK) as u8;
-            for k in 0..self.cw {
-                let cx = if left_first { k } else { self.cw - 1 - k };
-                let ci = cy * self.cw + cx;
-                if !self.active[ci] {
+        let t = (self.tick % 255 + 1) as u8;
+        let flip = self.tick & 1 == 0;
+        let w = self.w;
+        let h = self.h;
+        for cy in (0..self.chh).rev() {
+            for cxi in 0..self.cw {
+                let cx = if flip { cxi } else { self.cw - 1 - cxi };
+                let ci = (cy * self.cw + cx) as usize;
+                if self.awake[ci] == 0 {
                     continue;
                 }
-                let (rx0, ry0, rx1, ry1) = self.rect[ci];
-                if rx0 > rx1 || ly < ry0 || ly > ry1 {
-                    continue;
-                }
-                let x0 = cx * CHUNK + rx0 as usize;
-                let x1 = (cx * CHUNK + rx1 as usize + 1).min(self.w);
-                if x0 >= x1 {
-                    continue;
-                }
-                for t in 0..(x1 - x0) {
-                    let x = if left_first { x0 + t } else { x1 - 1 - t };
-                    let i = y * self.w + x;
-                    let m = self.mat[i];
-                    if m == 0 || self.stamp[i] == s {
-                        continue;
-                    }
-                    let mat = Mat::from_u8(m);
-                    if self.flags[i] & F_BURN != 0 {
-                        self.burn(x as i32, y as i32, i);
-                        continue;
-                    }
-                    match mat.kind() {
-                        Kind::Powder => self.powder(x as i32, y as i32, mat),
-                        Kind::Liquid => self.liquid(x as i32, y as i32, mat),
-                        Kind::Gas => self.gas(x as i32, y as i32, mat, i),
-                        _ => {}
+                self.awake[ci] -= 1;
+                let x0 = cx * CH;
+                let y0 = cy * CH;
+                let y1 = (y0 + CH).min(h);
+                for y in (y0..y1).rev() {
+                    for i in 0..CH {
+                        let x = if flip { x0 + i } else { x0 + CH - 1 - i };
+                        if x >= w {
+                            continue;
+                        }
+                        let id = (y * w + x) as usize;
+                        let m = self.mat[id];
+                        if m == AIR || self.upd[id] == t {
+                            continue;
+                        }
+                        match kind(m) {
+                            Kind::Powder => self.step_powder(x, y, id, m, t),
+                            Kind::Liquid => self.step_liquid(x, y, id, m, t),
+                            Kind::Gas => self.step_gas(x, y, id, t),
+                            Kind::Fire => self.step_fire(x, y, id, t),
+                            _ => {}
+                        }
                     }
                 }
             }
         }
-        self.step_particles();
-    }
-
-    fn powder(&mut self, x: i32, y: i32, mat: Mat) {
-        if self.try_move(x, y, x, y + 1) {
-            return;
-        }
-        // Rubble piles steeply (it doesn't always slide), dust and sand less so.
-        let slide = match mat {
-            Mat::BrickRubble | Mat::ConcreteRubble | Mat::Metal => 0.35,
-            Mat::Flesh | Mat::Bone => 0.25,
-            _ => 0.8,
-        };
-        if !self.rng.chance(slide) {
-            return;
-        }
-        let d = if self.rng.coin() { 1 } else { -1 };
-        if self.try_move(x, y, x + d, y + 1) {
-            return;
-        }
-        if self.try_move(x, y, x - d, y + 1) {
-            return;
-        }
-        // Wet gore slumps: flesh oozes sideways off the top of a heap, so a
-        // burst leaves a low, spread mess rather than a cone.
-        if matches!(mat, Mat::Flesh | Mat::Bone) {
-            let on_heap = !matches!(self.get(x, y + 1).kind(), Kind::Solid);
-            let free = |w: &World, dx: i32| matches!(w.get(x + dx, y).kind(), Kind::Empty | Kind::Gas) && !matches!(w.get(x + dx, y + 1).kind(), Kind::Empty | Kind::Gas);
-            if on_heap && (free(self, d) || free(self, -d)) {
-                let dd = if free(self, d) { d } else { -d };
-                if !self.rng.chance(0.5) || !self.try_move(x, y, x + dd, y) {
-                    // Not this tick: stay awake so the heap keeps settling.
-                    self.keep_awake(x, y);
-                }
-            }
+        self.step_parts();
+        self.step_pieces();
+        self.run_checks();
+        if self.tick % 30 == 0 {
+            self.count_buildings();
         }
     }
 
-    fn liquid(&mut self, x: i32, y: i32, mat: Mat) {
-        // Emergent chemistry: water quenches fire and burning structure into rising steam.
-        if mat == Mat::Water {
-            for (dx, dy) in [(0, 1), (0, -1), (-1, 0), (1, 0)] {
-                let (nx, ny) = (x + dx, y + dy);
-                if !self.inside(nx, ny) {
-                    continue;
-                }
-                let j = self.idx(nx as usize, ny as usize);
-                let nm = Mat::from_u8(self.mat[j]);
-                if nm == Mat::Fire || self.flags[j] & F_BURN != 0 {
-                    if nm == Mat::Fire {
-                        self.mat[j] = 0;
-                        self.life[j] = 0;
-                    } else {
-                        self.flags[j] &= !F_BURN;
-                        self.life[j] = 0;
-                    }
-                    self.wake(nx as usize, ny as usize);
-                    let i = self.idx(x as usize, y as usize);
-                    self.mat[i] = Mat::Smoke as u8;
-                    self.shade[i] = 220;
-                    self.life[i] = 75 + self.rng.below(45) as u8;
-                    self.wake(x as usize, y as usize);
-                    return;
-                }
-            }
-        }
-        if mat == Mat::Blood && self.soak(x, y) {
-            return;
-        }
-        if self.try_move(x, y, x, y + 1) {
-            // Running down a wall leaves wet crimson streaks behind.
-            if mat == Mat::Blood && self.rng.chance(0.35) {
-                for dx in [-1, 1] {
-                    let nx = x + dx;
-                    if self.inside(nx, y) && self.get(nx, y).props().absorbs {
-                        let j = self.idx(nx as usize, y as usize);
-                        self.stain[j] = self.stain[j].saturating_add(22);
-                    }
-                }
-            }
-            return;
-        }
-        let d = if self.rng.coin() { 1 } else { -1 };
-        if self.try_move(x, y, x + d, y + 1) || self.try_move(x, y, x - d, y + 1) {
-            return;
-        }
-        // Spread sideways: displace air and gases cleanly so blood settles into flat pools rather than mounds.
-        let reach = match mat {
-            Mat::Blood => 24,
-            Mat::Bile => 8,
-            _ => 32,
-        };
-        // Look both ways along the surface for the lowest place it can reach
-        // and drop straight there: heaps run out flat in a few seconds
-        // instead of creeping a cell at a time.
-        let open = |w: &World, x: i32, y: i32| w.inside(x, y) && matches!(w.get(x, y).kind(), Kind::Empty | Kind::Gas);
-        let scan = |w: &World, dir: i32| -> Option<(i32, i32, i32)> {
-            let mut best: Option<(i32, i32, i32)> = None;
-            let mut cx = x;
-            for k in 1..=reach {
-                if !open(w, cx + dir, y) {
-                    break;
-                }
-                cx += dir;
-                let mut ly = y;
-                while ly - y < 24 && open(w, cx, ly + 1) {
-                    ly += 1;
-                }
-                let gain = ly - y;
-                if gain > 0 && best.map(|b| gain > b.2).unwrap_or(true) {
-                    best = Some((cx, ly, gain));
-                }
-                let _ = k;
-            }
-            best
-        };
-        let pick = match (scan(self, d), scan(self, -d)) {
-            (Some(p), Some(q)) => Some(if q.2 > p.2 { q } else { p }),
-            (p, q) => p.or(q),
-        };
-        if let Some((tx, ty, _)) = pick {
-            let i = self.idx(x as usize, y as usize);
-            let j = self.idx(tx as usize, ty as usize);
-            if self.flags[j] & F_BODY == 0 {
-                self.swap(i, j);
-            }
-        }
-    }
-
-    /// Blood resting on something absorbent soaks into it (a stain that
-    /// stays) now and then.
-    fn soak(&mut self, x: i32, y: i32) -> bool {
-        let below = self.get(x, y + 1);
-        if below.kind() == Kind::Liquid || below == Mat::Air {
+    fn try_move(&mut self, x: i32, y: i32, id: usize, nx: i32, ny: i32, m: u8, t: u8) -> bool {
+        if !self.inb(nx, ny) {
             return false;
         }
-        // Into gore and grit it soaks fast; into stone and tarmac slowly.
-        let k = if below.kind() == Kind::Powder { 0.05 } else { 0.004 };
-        if !self.rng.chance(k) {
-            // Still wake so the slow soak keeps going.
-            self.keep_awake(x, y);
-            return false;
-        }
-        // Soak into the cell below, or a side wall.
-        for (dx, dy) in [(0, 1), (-1, 0), (1, 0), (0, -1)] {
-            let (nx, ny) = (x + dx, y + dy);
-            let m = self.get(nx, ny);
-            if self.inside(nx, ny) && m.props().absorbs {
-                let j = self.idx(nx as usize, ny as usize);
-                self.stain[j] = self.stain[j].saturating_add(70);
-                let i = self.idx(x as usize, y as usize);
-                // A pool only soaks so far: well-stained ground keeps its pool.
-                if self.stain[j] < 250 {
-                    self.mat[i] = 0;
-                    self.wake(x as usize, y as usize);
-                    return true;
-                }
-            }
+        let j = self.idx(nx, ny);
+        if Self::movable_into(m, self.mat[j]) {
+            self.swap(id, j);
+            self.upd[j] = t;
+            self.upd[id] = t;
+            self.wake(x, y);
+            self.wake(nx, ny);
+            return true;
         }
         false
     }
 
-    fn keep_awake(&mut self, x: i32, y: i32) {
-        let (ux, uy) = (x as usize, y as usize);
-        let c = (uy / CHUNK) * self.cw + ux / CHUNK;
-        self.keep[c] = self.keep[c].max(1);
-        let (lx, ly) = (ux % CHUNK, uy % CHUNK);
-        self.expand_chunk_rect(c, lx.saturating_sub(2), ly.saturating_sub(2), lx + 2, ly + 2);
-    }
-
-    fn gas(&mut self, x: i32, y: i32, mat: Mat, i: usize) {
-        let l = self.life[i];
-        if l == 0 {
-            self.mat[i] = if mat == Mat::Fire && self.rng.chance(0.3) { Mat::Smoke as u8 } else { 0 };
-            self.life[i] = if self.mat[i] != 0 { 60 + self.rng.below(80) as u8 } else { 0 };
-            self.wake(x as usize, y as usize);
+    fn step_powder(&mut self, x: i32, y: i32, id: usize, m: u8, t: u8) {
+        if self.try_move(x, y, id, x, y + 1, m, t) {
             return;
         }
-        // Toxin lingers (a quarter of the ticks age it) and creeps along low.
-        if mat != Mat::Toxin || self.rng.chance(0.25) {
-            self.life[i] = l - 1;
-        }
-        self.keep_awake(x, y);
-        if mat == Mat::Toxin {
-            if self.rng.chance(0.6) {
+        let d = if self.rng.chance(0.5) { 1 } else { -1 };
+        // Only slide when there's room beside as well (a steeper, more solid pile).
+        for dd in [d, -d] {
+            if self.get(x + dd, y) == AIR && self.try_move(x, y, id, x + dd, y + 1, m, t) {
                 return;
             }
-            let (dx, dy) = [(1, 0), (-1, 0), (1, 1), (-1, 1), (0, 1), (0, -1), (1, -1), (-1, -1)][self.rng.below(8) as usize];
-            self.try_move(x, y, x + dx, y + dy);
+        }
+    }
+
+    fn step_liquid(&mut self, x: i32, y: i32, id: usize, m: u8, t: u8) {
+        if self.try_move(x, y, id, x, y + 1, m, t) {
             return;
         }
-        if mat == Mat::Fire {
-            // Rain puts out fire in the open (under the sky, not indoors).
-            if self.rain > 0.0 && self.bg[i] == crate::sim::worldgen::bg::SKY && self.rng.chance(self.rain * 0.08) {
-                self.mat[i] = Mat::Smoke as u8;
-                self.shade[i] = 220;
-                self.life[i] = 40;
-                self.wake(x as usize, y as usize);
+        let d = if self.rng.chance(0.5) { 1 } else { -1 };
+        for dd in [d, -d] {
+            if self.try_move(x, y, id, x + dd, y + 1, m, t) {
                 return;
             }
-            self.ignite_around(x, y, 1.0);
         }
-        // Rise with a wobble.
-        let r = self.rng.below(10);
-        let (dx, dy) = match r {
-            0..=4 => (0, -1),
-            5 | 6 => (-1, -1),
-            7 | 8 => (1, -1),
-            _ => (if self.rng.coin() { 1 } else { -1 }, 0),
-        };
-        if mat == Mat::Smoke && self.rng.chance(0.5) {
-            return; // smoke drifts slower
-        }
-        if !self.try_move(x, y, x + dx, y + dy) {
-            let d = if self.rng.coin() { 1 } else { -1 };
-            self.try_move(x, y, x + d, y);
-        }
-    }
-
-    fn ignite_around(&mut self, x: i32, y: i32, k: f32) {
-        for (dx, dy) in [(0, 1), (-1, 0), (1, 0), (0, -1)] {
-            let (nx, ny) = (x + dx, y + dy);
-            if !self.inside(nx, ny) {
-                continue;
-            }
-            let m = self.get(nx, ny);
-            // Ice and frost melt near open flame.
-            if matches!(m, Mat::Ice | Mat::IceShards) && self.rng.chance(0.22 * k) {
-                self.set(nx, ny, Mat::Water);
-                continue;
-            }
-            // Miasma toxin clouds deflagrate into rolling flame when sparked.
-            if m == Mat::Toxin && self.rng.chance(0.75 * k) {
-                self.flash_toxin(nx, ny);
-                continue;
-            }
-            let f = m.props().flammable;
-            if f > 0.0 && self.rng.chance(f * k) {
-                let j = self.idx(nx as usize, ny as usize);
-                if self.flags[j] & F_BURN == 0 {
-                    self.flags[j] |= F_BURN;
-                    self.life[j] = 120 + self.rng.below(120) as u8;
-                    self.wake(nx as usize, ny as usize);
-                }
-            }
-        }
-    }
-
-    /// A burning cell: throws flames into the air around it, spreads, and
-    /// burns down to ash.
-    fn burn(&mut self, x: i32, y: i32, i: usize) {
-        self.keep_awake(x, y);
-        let l = self.life[i];
-        if l == 0 {
-            let m = Mat::from_u8(self.mat[i]);
-            self.flags[i] = 0;
-            self.mat[i] = if m.kind() == Kind::Solid && self.rng.chance(0.5) { Mat::Ash as u8 } else { 0 };
-            self.wake(x as usize, y as usize);
-            return;
-        }
-        self.life[i] = l - 1;
-        // Charring darkens it.
-        if self.rng.chance(0.05) {
-            self.shade[i] = self.shade[i].saturating_sub(6);
-        }
-        if self.rng.chance(0.3) {
-            let (dx, dy) = [(0, -1), (-1, 0), (1, 0), (0, -1), (0, 1)][self.rng.below(5) as usize];
-            if self.get(x + dx, y + dy) == Mat::Air && self.inside(x + dx, y + dy) {
-                self.set(x + dx, y + dy, Mat::Fire);
-            }
-        }
-        self.ignite_around(x, y, 0.5);
-        // Heat climbs: through a ceiling or a slab, what burns above catches.
-        if self.rng.chance(CLIMB_PER_TICK) {
-            let mut through = false;
-            for d in 1..=CLIMB_REACH {
-                let (cx, cy) = (x + self.rng.below(5) as i32 - 2, y - d);
-                if !self.inside(cx, cy) {
-                    break;
-                }
-                let m = self.get(cx, cy);
-                if m.props().flammable > 0.0 {
-                    if through {
-                        let j = self.idx(cx as usize, cy as usize);
-                        if self.flags[j] & F_BURN == 0 {
-                            self.flags[j] |= F_BURN;
-                            self.life[j] = 120 + self.rng.below(120) as u8;
-                            self.wake(cx as usize, cy as usize);
+        // Spread sideways only while stacked, so a thin film settles and its chunk sleeps.
+        let stacked = kind(self.get(x, y - 1)) == Kind::Liquid;
+        if stacked {
+            for dd in [d, -d] {
+                let mut moved = false;
+                for s in (1..=3).rev() {
+                    let mut clear = true;
+                    for k in 1..=s {
+                        if self.get(x + dd * k, y) != AIR {
+                            clear = false;
+                            break;
                         }
+                    }
+                    if clear && self.try_move(x, y, id, x + dd * s, y, m, t) {
+                        moved = true;
                         break;
                     }
-                } else if m.kind() == Kind::Solid {
-                    through = true;
-                } else if through {
-                    break;
+                }
+                if moved {
+                    return;
                 }
             }
         }
-        // Burning powder still falls.
-        if Mat::from_u8(self.mat[i]).kind() == Kind::Powder {
-            self.try_move(x, y, x, y + 1);
+        // Blood soaks slowly into what it sits on.
+        if m == BLOOD && self.rng.chance(0.002) {
+            if self.inb(x, y + 1) {
+                let j = self.idx(x, y + 1);
+                self.stain[j] = self.stain[j].saturating_add(90);
+            }
+            self.mat[id] = AIR;
+            self.stain[id] = 0;
+            self.wake(x, y);
         }
     }
 
-    /// A spark in miasma: the whole connected cloud (gaps of a couple of
-    /// cells bridged) goes up at once, a flash through the gas.
-    fn flash_toxin(&mut self, x: i32, y: i32) {
-        let mut queue = vec![(x, y)];
-        let mut n = 0;
-        while let Some((cx, cy)) = queue.pop() {
-            for dy in -2..=2 {
-                for dx in -2..=2 {
-                    let (nx, ny) = (cx + dx, cy + dy);
-                    if dx * dx + dy * dy > 5 || self.get(nx, ny) != Mat::Toxin {
-                        continue;
-                    }
-                    let j = self.idx(nx as usize, ny as usize);
-                    self.mat[j] = Mat::Fire as u8;
-                    self.shade[j] = 180;
-                    self.life[j] = 36 + self.rng.below(28) as u8;
-                    self.wake(nx as usize, ny as usize);
-                    n += 1;
-                    if n < 400 {
-                        queue.push((nx, ny));
+    fn step_gas(&mut self, x: i32, y: i32, id: usize, t: u8) {
+        let life = self.shade[id];
+        if life <= 2 {
+            self.mat[id] = AIR;
+            self.wake(x, y);
+            return;
+        }
+        self.shade[id] = life - 2;
+        self.wake(x, y);
+        let dx = self.rng.int(-1, 2);
+        if self.get(x + dx, y - 1) == AIR {
+            if self.inb(x + dx, y - 1) {
+                let j = self.idx(x + dx, y - 1);
+                self.swap(id, j);
+                self.upd[j] = t;
+            }
+        } else if self.get(x + dx, y) == AIR && self.inb(x + dx, y) {
+            let j = self.idx(x + dx, y);
+            self.swap(id, j);
+            self.upd[j] = t;
+        } else if y == 0 {
+            self.mat[id] = AIR;
+        }
+    }
+
+    fn step_fire(&mut self, x: i32, y: i32, id: usize, t: u8) {
+        self.upd[id] = t;
+        self.wake(x, y);
+        let mut fuel = false;
+        for (dx, dy) in [(0, -1), (1, 0), (-1, 0), (0, 1), (1, -1), (-1, -1)] {
+            let n = self.get(x + dx, y + dy);
+            let b = mat(n).burn;
+            if b > 0 {
+                fuel = true;
+                if self.rng.f() * 255.0 < b as f32 * 0.35 {
+                    let (nx, ny) = (x + dx, y + dy);
+                    if self.inb(nx, ny) {
+                        let j = self.idx(nx, ny);
+                        self.mat[j] = FIRE;
+                        self.shade[j] = 90 + self.rng.int(0, 90) as u8;
+                        self.upd[j] = t;
+                        self.wake(nx, ny);
                     }
                 }
+            } else if n == WATER {
+                self.mat[id] = SMOKE;
+                self.shade[id] = 60;
+                return;
             }
+        }
+        let life = self.shade[id];
+        let burn = if fuel { 1 } else { 4 };
+        if life <= burn {
+            if self.rng.chance(0.15) {
+                self.mat[id] = ASH;
+                self.shade[id] = 110 + self.rng.int(0, 30) as u8;
+            } else {
+                self.mat[id] = AIR;
+            }
+            return;
+        }
+        self.shade[id] = life - burn;
+        if self.get(x, y - 1) == AIR && self.rng.chance(0.06) {
+            let j = self.idx(x, y - 1);
+            self.mat[j] = SMOKE;
+            self.shade[j] = 80 + self.rng.int(0, 80) as u8;
+            self.upd[j] = t;
+        }
+        if self.rng.chance(0.01) {
+            { let pp = Particle {
+                x: x as f32,
+                y: y as f32,
+                vx: self.rng.sym() * 20.0,
+                vy: -60.0 - self.rng.f() * 60.0,
+                col: 0xffb040,
+                kind: PK::Ember,
+                mat: 0,
+                life: 0.6 + self.rng.f(),
+                size: 1,
+            }; self.parts_push(pp); };
         }
     }
 
@@ -691,709 +519,743 @@ impl World {
                 if dx * dx + dy * dy > r * r {
                     continue;
                 }
-                let (nx, ny) = (x + dx, y + dy);
-                if !self.inside(nx, ny) {
+                let (px, py) = (x + dx, y + dy);
+                let m = self.get(px, py);
+                if (m == AIR && self.rng.chance(0.35)) || (mat(m).burn > 0 && self.rng.chance(0.6)) {
+                    if self.inb(px, py) {
+                        let i = self.idx(px, py);
+                        self.mat[i] = FIRE;
+                        self.shade[i] = 60 + self.rng.int(0, 120) as u8;
+                        self.wake(px, py);
+                    }
+                }
+            }
+        }
+    }
+
+    // -------------------------------------------------------------- particles
+
+    pub fn parts_push(&mut self, p: Particle) {
+        if self.parts.len() < MAX_PARTS {
+            self.parts.push(p);
+        } else {
+            let i = self.rng.int(0, MAX_PARTS as i32) as usize;
+            self.parts[i] = p;
+        }
+    }
+
+    /// Blood spray: `n` drops from `at` along `dir` with a size gradient.
+    pub fn spray_blood(&mut self, at: Vec2, dir: Vec2, n: usize, speed: f32) {
+        for _ in 0..n {
+            let s = speed * (0.3 + self.rng.f() * 0.9);
+            let a = self.rng.sym() * 0.6;
+            let d = Vec2::from_angle(a).rotate(dir.normalize_or(vec2(0.0, -1.0)));
+            let big = self.rng.chance(0.2);
+            let shade = self.rng.int(0, 40) as u32;
+            let col = ((110 + shade) << 16) | ((4 + shade / 6) << 8) | (8 + shade / 5);
+            { let pp = Particle {
+                x: at.x + self.rng.sym() * 2.0,
+                y: at.y + self.rng.sym() * 2.0,
+                vx: d.x * s,
+                vy: d.y * s,
+                col,
+                kind: PK::Blood,
+                mat: BLOOD,
+                life: 4.0,
+                size: if big { 2 } else { 1 },
+            }; self.parts_push(pp); };
+        }
+    }
+
+    pub fn gibs(&mut self, at: Vec2, vel: Vec2, n: usize, skin: u32) {
+        for i in 0..n {
+            let col = if i % 3 == 0 { skin } else if i % 3 == 1 { 0x8a1a22 } else { 0xb84850 };
+            { let pp = Particle {
+                x: at.x + self.rng.sym() * 4.0,
+                y: at.y + self.rng.sym() * 6.0,
+                vx: vel.x * 0.5 + self.rng.sym() * 260.0,
+                vy: vel.y * 0.5 - self.rng.f() * 260.0,
+                col,
+                kind: PK::Gib,
+                mat: GORE,
+                life: 6.0,
+                size: if self.rng.chance(0.35) { 3 } else { 2 },
+            }; self.parts_push(pp); };
+        }
+    }
+
+    /// Stain everything around `at` with blood (walls, floors, the back wall).
+    pub fn splat(&mut self, at: Vec2, r: f32, amount: u8) {
+        let ri = r.ceil() as i32;
+        let (cx, cy) = (at.x as i32, at.y as i32);
+        for dy in -ri..=ri {
+            for dx in -ri..=ri {
+                let d2 = (dx * dx + dy * dy) as f32;
+                if d2 > r * r {
                     continue;
                 }
-                let m = self.get(nx, ny);
-                if m == Mat::Air {
-                    if self.rng.chance(0.3) {
-                        self.set(nx, ny, Mat::Fire);
-                    }
-                } else if m == Mat::Toxin {
-                    self.flash_toxin(nx, ny);
-                } else if matches!(m, Mat::Ice | Mat::IceShards) {
-                    self.set(nx, ny, Mat::Water);
-                } else if m.props().flammable > 0.0 {
-                    let j = self.idx(nx as usize, ny as usize);
-                    self.flags[j] |= F_BURN;
-                    self.life[j] = 120 + self.rng.below(120) as u8;
-                    self.wake(nx as usize, ny as usize);
+                let (x, y) = (cx + dx, cy + dy);
+                if !self.inb(x, y) {
+                    continue;
                 }
+                let i = self.idx(x, y);
+                if self.mat[i] == AIR && self.bg[i] == 0 {
+                    continue;
+                }
+                if hash2(x, y, self.tick) % 5 == 0 {
+                    continue;
+                }
+                let k = 1.0 - d2.sqrt() / r;
+                self.stain[i] = self.stain[i].saturating_add((amount as f32 * (0.4 + k)) as u8);
             }
         }
+        self.wake(cx, cy);
     }
 
-    // --- particles --------------------------------------------------------
-
-    pub fn spawn(&mut self, x: f32, y: f32, vx: f32, vy: f32, mat: Mat, shade: u8) {
-        self.spawn_stained(x, y, vx, vy, mat, shade, 0)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub fn spawn_stained(&mut self, x: f32, y: f32, vx: f32, vy: f32, mat: Mat, shade: u8, stain: u8) {
-        if self.particles.len() >= MAX_PARTICLES {
-            // Over the cap: drop it into the grid where it is.
-            self.settle(x as i32, y as i32, mat, shade, stain);
-            return;
-        }
-        self.particles.push(Particle { x, y, vx, vy, mat, shade, stain, age: 0.0 });
-    }
-
-    /// The nearest free cell at or above (x, y): where something landing on
-    /// a crowded spot ends up.
-    fn free_near(&self, x: i32, y: i32) -> Option<(i32, i32)> {
-        for k in 0..12 {
-            for dx in [0, -1, 1] {
-                let (nx, ny) = (x + dx, y - k);
-                if self.inside(nx, ny) {
-                    let m = self.get(nx, ny);
-                    if m == Mat::Air || m.kind() == Kind::Gas {
-                        return Some((nx, ny));
-                    }
-                }
-            }
-        }
-        None
-    }
-
-    /// Settle loose material at or near (x, y).
-    fn settle(&mut self, x: i32, y: i32, mat: Mat, shade: u8, stain: u8) {
-        if let Some((fx, fy)) = self.free_near(x, y) {
-            self.place(fx, fy, mat, shade, stain);
-        }
-    }
-
-    fn place(&mut self, x: i32, y: i32, mat: Mat, shade: u8, stain: u8) {
-        let i = self.idx(x as usize, y as usize);
-        self.mat[i] = mat as u8;
-        self.shade[i] = shade;
-        self.stain[i] = stain;
-        self.flags[i] = 0;
-        self.life[i] = if mat == Mat::Fire { 20 } else { 0 };
-        self.wake(x as usize, y as usize);
-    }
-
-    fn step_particles(&mut self) {
-        let mut ps = std::mem::take(&mut self.particles);
+    fn step_parts(&mut self) {
+        let dt = crate::DT;
         let mut i = 0;
-        while i < ps.len() {
-            if self.step_particle(&mut ps[i]) {
-                i += 1;
-            } else {
-                ps.swap_remove(i);
-            }
-        }
-        // Anything spawned while stepping (none yet) joins the list.
-        ps.append(&mut self.particles);
-        self.particles = ps;
-    }
-
-    /// Returns false when the particle is gone (settled or out of the world).
-    fn step_particle(&mut self, p: &mut Particle) -> bool {
-        p.age += DT;
-        let gas = p.mat.kind() == Kind::Gas;
-        if gas {
-            p.vy -= GRAVITY * 0.05 * DT;
-            p.vx *= 0.96;
-            p.vy *= 0.96;
-        } else {
-            p.vy += GRAVITY * DT;
-            // Air drag: light stuff slows (mist, dust), heavy keeps going.
-            let drag = match p.mat {
-                Mat::Dust | Mat::Ash => 0.97,
-                Mat::Blood => 0.995,
-                _ => 0.999,
-            };
-            p.vx *= drag;
-            p.vy *= drag;
-        }
-        let dx = p.vx * DT;
-        let dy = p.vy * DT;
-        let steps = dx.abs().max(dy.abs()).ceil().max(1.0) as i32;
-        let sx = dx / steps as f32;
-        let sy = dy / steps as f32;
-        let (mut px, mut py) = (p.x, p.y);
-        for _ in 0..steps {
-            let nx = px + sx;
-            let ny = py + sy;
-            let (cx, cy) = (nx.floor() as i32, ny.floor() as i32);
-            if !self.inside(cx, cy) {
-                return false;
-            }
-            let here = self.get(cx, cy);
-            let blocked = !(here == Mat::Air || here.kind() == Kind::Gas);
-            if blocked {
-                return self.land(p, px, py, cx, cy, here, sx, sy);
-            }
-            px = nx;
-            py = ny;
-        }
-        p.x = px;
-        p.y = py;
-        if gas && p.age > 1.5 {
-            return false;
-        }
-        if p.age > 8.0 {
-            // Stuck somewhere odd: settle where it is.
-            let (cx, cy) = (p.x as i32, p.y as i32);
-            self.settle(cx, cy, p.mat, p.shade, p.stain);
-            return false;
-        }
-        true
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn land(&mut self, p: &mut Particle, px: f32, py: f32, hx: i32, hy: i32, hit: Mat, sx: f32, sy: f32) -> bool {
-        let speed = (p.vx * p.vx + p.vy * p.vy).sqrt();
-        let (lx, ly) = (px.floor() as i32, py.floor() as i32);
-        // Blood splashes: stains what it hits, part of it stays as a drop.
-        if p.mat == Mat::Blood {
-            if self.inside(hx, hy) && hit.props().absorbs {
-                let j = self.idx(hx as usize, hy as usize);
-                self.stain[j] = self.stain[j].saturating_add(60);
-                if hit.kind() == Kind::Solid {
-                    // Spatter on a wall: the stain is the mark; a drop only now and then.
-                    if self.rng.chance(0.75) && hy < ly + 1 && sy.abs() < sx.abs() {
-                        return false;
+        while i < self.parts.len() {
+            let mut p = self.parts[i];
+            p.life -= dt;
+            let mut dead = p.life <= 0.0;
+            if !dead {
+                match p.kind {
+                    PK::Smoke | PK::Dust => {
+                        p.vy -= 20.0 * dt;
+                        p.vx *= 0.98;
+                        p.vy *= 0.98;
+                        p.x += p.vx * dt;
+                        p.y += p.vy * dt;
+                    }
+                    PK::Ember | PK::Spark => {
+                        p.vy += if p.kind == PK::Ember { -10.0 } else { G_DEBRIS * 0.6 } * dt;
+                        let nx = p.x + p.vx * dt;
+                        let ny = p.y + p.vy * dt;
+                        if self.body_blocked(nx as i32, ny as i32) {
+                            if p.kind == PK::Ember && self.rng.chance(0.1) {
+                                let m = self.get(nx as i32, ny as i32);
+                                if mat(m).burn > 0 {
+                                    self.ignite(nx as i32, ny as i32, 1);
+                                }
+                            }
+                            dead = true;
+                        }
+                        p.x = nx;
+                        p.y = ny;
+                    }
+                    _ => {
+                        p.vy += G_DEBRIS * dt;
+                        p.vx *= 0.995;
+                        let sp = (p.vx * p.vx + p.vy * p.vy).sqrt() * dt;
+                        let steps = sp.ceil().max(1.0) as i32;
+                        let (sx, sy) = (p.vx * dt / steps as f32, p.vy * dt / steps as f32);
+                        for _ in 0..steps {
+                            let nx = p.x + sx;
+                            let ny = p.y + sy;
+                            let (ix, iy) = (nx as i32, ny as i32);
+                            if iy >= self.h || ix < 0 || ix >= self.w {
+                                dead = true;
+                                break;
+                            }
+                            let m = self.get(ix, iy);
+                            if blocks_body(m) || kind(m) == Kind::Liquid {
+                                dead = self.land_particle(&mut p, ix, iy, m);
+                                break;
+                            }
+                            p.x = nx;
+                            p.y = ny;
+                        }
+                        if p.y < -200.0 {
+                            dead = true;
+                        }
                     }
                 }
             }
-            self.settle(lx, ly, Mat::Blood, p.shade, 0);
-            return false;
-        }
-        // Hard bits bounce once or twice before they rest.
-        let bouncy = matches!(p.mat, Mat::Shards | Mat::Metal | Mat::BrickRubble | Mat::ConcreteRubble | Mat::Bone | Mat::WoodChips);
-        if bouncy && speed > 70.0 && p.age < 3.0 {
-            let side_hit = sx.abs() > sy.abs();
-            if side_hit {
-                p.vx = -p.vx * 0.3;
-                p.vy *= 0.6;
+            if dead {
+                self.parts.swap_remove(i);
             } else {
-                p.vy = -p.vy * 0.25;
-                p.vx *= 0.6;
+                self.parts[i] = p;
+                i += 1;
             }
-            p.x = px;
-            p.y = py;
-            // Flesh and blood stain what they hit.
-            return true;
         }
-        if matches!(p.mat, Mat::Flesh) && self.inside(hx, hy) && hit.props().absorbs {
-            let j = self.idx(hx as usize, hy as usize);
-            self.stain[j] = self.stain[j].saturating_add(40);
+    }
+
+    /// A particle hit `m` at (ix, iy). Returns true if it's used up.
+    fn land_particle(&mut self, p: &mut Particle, ix: i32, iy: i32, m: u8) -> bool {
+        let (px, py) = (p.x as i32, p.y as i32);
+        match p.kind {
+            PK::Blood => {
+                if kind(m) == Kind::Liquid {
+                    return true;
+                }
+                let i = self.idx(ix, iy);
+                self.stain[i] = self.stain[i].saturating_add(70 + 30 * p.size);
+                if p.size > 1 && self.inb(px, py) && self.get(px, py) == AIR && self.rng.chance(0.35) {
+                    self.set(px, py, BLOOD);
+                }
+                // Splash a little onto the back wall too.
+                if self.inb(px, py) {
+                    let j = self.idx(px, py);
+                    if self.bg[j] != 0 {
+                        self.stain[j] = self.stain[j].saturating_add(50);
+                    }
+                }
+                true
+            }
+            PK::Gib => {
+                let speed = (p.vx * p.vx + p.vy * p.vy).sqrt();
+                self.splat(vec2(p.x, p.y), 1.5 + p.size as f32 * 0.6, 120);
+                if speed > 240.0 && self.rng.chance(0.5) {
+                    // Bounce wetly.
+                    if self.body_blocked(ix, py) {
+                        p.vx = -p.vx * 0.3;
+                    } else {
+                        p.vy = -p.vy * 0.25;
+                        p.vx *= 0.6;
+                    }
+                    return false;
+                }
+                self.settle_cell(px, py, GORE, 4);
+                true
+            }
+            PK::Glass => {
+                if self.rng.chance(0.4) {
+                    p.vy = -p.vy * 0.3;
+                    p.vx *= 0.5;
+                    return false;
+                }
+                true
+            }
+            _ => {
+                if p.mat != AIR && kind(m) != Kind::Liquid && self.rng.chance(0.55) {
+                    self.settle_cell(px, py, p.mat, 6);
+                }
+                true
+            }
         }
-        if p.mat.kind() != Kind::Gas {
-            self.settle(lx, ly, p.mat, p.shade, p.stain);
+    }
+
+    /// Put a cell at the nearest free spot at or above (x, y); otherwise it's lost.
+    pub fn settle_cell(&mut self, x: i32, y: i32, m: u8, up: i32) -> bool {
+        for d in 0..up {
+            let yy = y - d;
+            if self.inb(x, yy) && matches!(kind(self.get(x, yy)), Kind::Empty | Kind::Gas) {
+                self.set(x, yy, m);
+                return true;
+            }
         }
         false
     }
 
-    // --- damage -----------------------------------------------------------
+    // ----------------------------------------------------------------- damage
 
-    /// A blow or blast centred at (cx, cy): every cell within `radius` gets
-    /// `energy` falling off linearly with distance; cells that get more than
-    /// their toughness break loose as debris particles, thrown outward and
-    /// along `push` (cells/s at the centre). Returns how many broke.
-    pub fn damage(&mut self, cx: f32, cy: f32, radius: f32, energy: f32, push: (f32, f32)) -> usize {
-        let r = radius.ceil() as i32;
+    /// Break everything in a circle whose toughness the power beats. Returns cells broken.
+    pub fn blast(&mut self, cx: f32, cy: f32, r: f32, power: f32, push: Vec2) -> u32 {
+        let ri = r.ceil() as i32;
         let (ix, iy) = (cx as i32, cy as i32);
-        let mut broke = 0;
-        let mut spawned = 0usize;
-        let mut glass_hit = 0u32;
-        // A huge blast doesn't need every cell as a particle.
-        let area = (radius * radius * 3.14).max(1.0);
-        let keep = (2500.0 / area).clamp(0.12, 1.0);
-        for dy in -r..=r {
-            for dx in -r..=r {
+        let area = (3.14 * r * r).max(1.0);
+        let p_part = (500.0 / area).min(1.0);
+        let mut broken = 0u32;
+        let mut glass = 0u32;
+        for dy in -ri..=ri {
+            for dx in -ri..=ri {
+                let d2 = (dx * dx + dy * dy) as f32;
+                if d2 > r * r {
+                    continue;
+                }
                 let (x, y) = (ix + dx, iy + dy);
-                if !self.inside(x, y) {
+                if !self.inb(x, y) {
                     continue;
                 }
-                let d = ((dx * dx + dy * dy) as f32).sqrt();
-                if d > radius {
+                let i = self.idx(x, y);
+                let m = self.mat[i];
+                if m == AIR {
                     continue;
                 }
-                let i = self.idx(x as usize, y as usize);
-                if self.flags[i] & F_BODY != 0 {
+                let k = kind(m);
+                if k == Kind::Gas || k == Kind::Fire {
                     continue;
                 }
-                let m = Mat::from_u8(self.mat[i]);
-                if m == Mat::Air {
+                let d = d2.sqrt();
+                let pw = power * (1.0 - 0.75 * d / r.max(1.0));
+                let dir = if d > 0.01 { vec2(dx as f32, dy as f32) / d } else { push.normalize_or(vec2(0.0, -1.0)) };
+                let mt = mat(m);
+                if k == Kind::Liquid {
+                    if self.rng.chance(0.5) {
+                        let v = dir * (pw * 1.5 + 60.0) + push * 0.4;
+                        { let pp = Particle {
+                            x: x as f32,
+                            y: y as f32,
+                            vx: v.x,
+                            vy: v.y - 80.0,
+                            col: rgb(shade_color(m, self.shade[i])),
+                            kind: if m == BLOOD { PK::Blood } else { PK::Dust },
+                            mat: AIR,
+                            life: if m == BLOOD { 3.0 } else { 0.5 },
+                            size: 1,
+                        }; self.parts_push(pp); };
+                        self.mat[i] = AIR;
+                        self.wake(x, y);
+                    }
                     continue;
                 }
-                let f = 1.0 - d / radius;
-                // A rough edge: not a perfect circle.
-                let e = energy * f * (0.75 + 0.5 * self.rng.f32());
-                let kind = m.kind();
-                let loose = matches!(kind, Kind::Powder | Kind::Liquid);
-                if !loose && (kind != Kind::Solid || e < m.props().toughness) {
-                    continue;
-                }
-                if loose && e < 8.0 {
-                    continue;
-                }
-                broke += usize::from(!loose);
-                if m == Mat::Glass {
-                    glass_hit += 1;
-                }
-                let debris = if loose { m } else { m.props().debris };
-                let shade = self.shade[i];
-                let stain = self.stain[i];
-                self.mat[i] = 0;
-                self.flags[i] = 0;
-                self.stain[i] = 0;
-                self.wake(x as usize, y as usize);
-                let (ux, uy) = if d > 0.01 { (dx as f32 / d, dy as f32 / d) } else { (0.0, -1.0) };
-                // Speed from the spare energy: just over toughness barely moves.
-                let spare = if loose { e } else { e - m.props().toughness };
-                let sp = (spare.sqrt() * 14.0).min(900.0) * (0.5 + self.rng.f32());
-                let vx = ux * sp + push.0 * f + self.rng.range(-20.0, 20.0);
-                let vy = uy * sp + push.1 * f + self.rng.range(-30.0, 10.0);
-                if self.rng.chance(keep) || debris == Mat::Shards {
-                    self.spawn_stained(x as f32 + 0.5, y as f32 + 0.5, vx, vy, debris, shade, stain);
-                    spawned += 1;
-                } else if debris.kind() != Kind::Solid {
-                    self.place(x, y, debris, shade, stain);
-                }
-                // Dust hangs where solid things broke.
-                if !loose && self.rng.chance(0.04) {
-                    self.spawn(x as f32, y as f32, vx * 0.2, vy * 0.2 - 20.0, Mat::Dust, shade);
+                if pw > mt.tough {
+                    let col = rgb(shade_color(m, self.shade[i]));
+                    let stain = self.stain[i];
+                    self.mat[i] = AIR;
+                    self.stain[i] = if self.bg[i] != 0 { stain / 2 } else { 0 };
+                    self.flags[i] |= F_OPEN;
+                    broken += 1;
+                    if m == GLASS {
+                        glass += 1;
+                    }
+                    if self.rng.f() < p_part || m == GLASS && self.rng.chance(0.5) {
+                        let sp = (pw - mt.tough).min(500.0) * 1.2 + 40.0;
+                        let v = dir * sp * self.rng.range(0.4, 1.1) + push * self.rng.range(0.3, 0.8);
+                        let kind = if m == GLASS { PK::Glass } else { PK::Debris };
+                        { let pp = Particle {
+                            x: x as f32,
+                            y: y as f32,
+                            vx: v.x + self.rng.sym() * 40.0,
+                            vy: v.y - self.rng.f() * 60.0,
+                            col,
+                            kind,
+                            mat: mt.rubble,
+                            life: 5.0,
+                            size: if self.rng.chance(0.15) { 2 } else { 1 },
+                        }; self.parts_push(pp); };
+                    }
+                } else if pw > mt.tough * 0.6 && k == Kind::Solid {
+                    // Cracked and scuffed.
+                    self.shade[i] = self.shade[i].saturating_sub(10);
                 }
             }
         }
-        let _ = spawned;
-        self.wake_rect(ix - r - 1, iy - r - 1, ix + r + 1, iy + r + 1);
-        // Glass that broke takes the rest of its pane with it.
-        if glass_hit > 0 {
-            let n = glass_hit + self.shatter_pane(cx, cy, (radius * 2.5 + 6.0).max(20.0), push);
-            self.glass.push((cx, cy, n));
+        // Expose the inside of buildings round the hole.
+        let ro = ri + 10;
+        for dy in -ro..=ro {
+            for dx in -ro..=ro {
+                if dx * dx + dy * dy <= ro * ro && self.inb(ix + dx, iy + dy) {
+                    let i = self.idx(ix + dx, iy + dy);
+                    self.flags[i] |= F_OPEN;
+                }
+            }
         }
-        broke
+        if broken > 0 {
+            self.broken_total += broken as u64;
+            self.wake_rect(ix - ri - 1, iy - ri - 1, ix + ri + 1, iy + ri + 1);
+            self.checks.push((ix - ri - 2, iy - ri - 2, ix + ri + 2, iy + ri + 2));
+            self.last_push = push;
+            self.events.push(WEvent::Broke { x: cx, y: cy, n: broken });
+            for b in self.buildings.iter_mut() {
+                if ix + ri >= b.x0 && ix - ri <= b.x1 {
+                    b.dirty = true;
+                }
+            }
+        }
+        if glass > 0 {
+            self.events.push(WEvent::Glass { x: cx, y: cy });
+        }
+        broken
     }
 
-    /// The pane round (cx, cy): connected glass within `reach` breaks and
-    /// flies with the blow, spreading as it goes. Returns the cells broken.
-    pub fn shatter_pane(&mut self, cx: f32, cy: f32, reach: f32, push: (f32, f32)) -> u32 {
-        let r = reach.ceil() as i32;
-        let (ix, iy) = (cx as i32, cy as i32);
-        let mut stack = Vec::new();
-        for dy in -3..=3 {
-            for dx in -3..=3 {
-                if self.get(ix + dx, iy + dy) == Mat::Glass {
-                    stack.push((ix + dx, iy + dy));
-                }
-            }
-        }
-        let mut n = 0;
-        let pm = (push.0 * push.0 + push.1 * push.1).sqrt();
-        while let Some((x, y)) = stack.pop() {
-            if self.get(x, y) != Mat::Glass || (x - ix).abs() > r || (y - iy).abs() > r {
-                continue;
-            }
-            let i = self.idx(x as usize, y as usize);
-            let shade = self.shade[i];
-            self.mat[i] = 0;
-            self.flags[i] = 0;
-            self.wake(x as usize, y as usize);
-            n += 1;
-            // Out along the blow, faster near it, a fan of spread.
-            let d = (((x - ix).pow(2) + (y - iy).pow(2)) as f32).sqrt();
-            let k = (1.0 - d / reach).max(0.2);
-            let base = (pm * 0.7).clamp(90.0, 600.0) * k;
-            let (ux, uy) = if pm > 1.0 { (push.0 / pm, push.1 / pm) } else { (0.0, -1.0) };
-            let vx = ux * base + self.rng.range(-80.0, 80.0);
-            let vy = uy * base + self.rng.range(-110.0, 30.0);
-            self.spawn(x as f32 + 0.5, y as f32 + 0.5, vx, vy, Mat::Shards, shade);
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                stack.push((x + dx, y + dy));
-            }
-        }
-        n
-    }
-
-    /// A spray of blood from (x, y) along (vx, vy) with some spread.
-    pub fn blood_spray(&mut self, x: f32, y: f32, vx: f32, vy: f32, n: usize, spread: f32) {
+    /// A body hitting a wall that holds: a dent, cracks running out from it, and a smear.
+    pub fn crack(&mut self, at: Vec2, dir: Vec2, strength: f32) {
+        let n = (strength / 30.0).clamp(1.0, 6.0) as i32;
+        let len = (strength / 6.0).clamp(4.0, 40.0);
         for _ in 0..n {
-            let k = self.rng.range(0.4, 1.2);
-            let s = self.rand_shade();
-            let jx = self.rng.range(-spread, spread);
-            let jy = self.rng.range(-spread, spread);
-            self.spawn(x, y, vx * k + jx, vy * k + jy, Mat::Blood, s);
+            let mut a = dir.y.atan2(dir.x) + std::f32::consts::PI + self.rng.sym() * 1.9;
+            let mut p = at;
+            for _ in 0..len as i32 {
+                a += self.rng.sym() * 0.5;
+                p += Vec2::from_angle(a);
+                let (x, y) = (p.x as i32, p.y as i32);
+                if self.inb(x, y) && kind(self.get(x, y)) == Kind::Solid {
+                    let i = self.idx(x, y);
+                    self.shade[i] = self.shade[i].saturating_sub(45).max(30);
+                }
+            }
+        }
+        self.wake(at.x as i32, at.y as i32);
+    }
+
+    /// Darken solids round a fire or explosion.
+    pub fn scorch(&mut self, at: Vec2, r: f32) {
+        let ri = r as i32;
+        for dy in -ri..=ri {
+            for dx in -ri..=ri {
+                if dx * dx + dy * dy > ri * ri {
+                    continue;
+                }
+                let (x, y) = (at.x as i32 + dx, at.y as i32 + dy);
+                if self.inb(x, y) && kind(self.get(x, y)) == Kind::Solid {
+                    let i = self.idx(x, y);
+                    self.shade[i] = self.shade[i].saturating_sub(18).max(40);
+                }
+            }
         }
     }
 
-    /// A body slammed into a wall that held: a shallow dent where it hit,
-    /// cracks running out from it, and the blood it left smeared into the
-    /// surface. `dir` is the way the body was going; `k` 0..1 how hard.
-    pub fn crack(&mut self, x: f32, y: f32, dir: (f32, f32), k: f32) {
-        let k = k.clamp(0.0, 1.0);
-        let solid = |w: &World, x: i32, y: i32| w.inside(x, y) && matches!(w.get(x, y).kind(), Kind::Solid) && w.get(x, y) != Mat::Bedrock && w.flags[w.idx(x as usize, y as usize)] & F_PROP == 0;
-        // Find the face it hit, a few cells along its way.
-        let (mut fx, mut fy) = (x, y);
-        for _ in 0..24 {
-            if solid(self, fx as i32, fy as i32) {
-                break;
-            }
-            fx += dir.0;
-            fy += dir.1;
-        }
-        if !solid(self, fx as i32, fy as i32) {
+    // -------------------------------------------------------------- structure
+
+    /// Cells cut off from the ground come loose. Floods each island whole: a half-flooded
+    /// island would split a standing building.
+    fn run_checks(&mut self) {
+        if self.checks.is_empty() {
             return;
         }
-        // The dent: a bowl of cells knocked out (up to 3 deep).
-        let dr = 1.0 + k * 2.5;
-        let (cx, cy) = (fx - dir.0 * 1.0, fy - dir.1 * 1.0);
-        let ri = dr.ceil() as i32 + 1;
-        for oy in -ri..=ri {
-            for ox in -ri..=ri {
-                let (gx, gy) = (cx as i32 + ox, cy as i32 + oy);
-                let d = ((ox * ox + oy * oy) as f32).sqrt();
-                if d <= dr * 0.8 && solid(self, gx, gy) && self.get(gx, gy).props().toughness < 200.0 {
-                    let s = self.rand_shade();
-                    let (m, sh) = (self.get(gx, gy), self.shade[self.idx(gx as usize, gy as usize)]);
-                    self.set(gx, gy, Mat::Air);
-                    if self.rng.chance(0.5) {
-                        let _ = sh;
-                        let j = self.rng.range(-40.0, 40.0);
-                        self.spawn(gx as f32, gy as f32, -dir.0 * 60.0 + j, -dir.1 * 60.0 - 40.0, m.props().debris, s);
+        let checks = std::mem::take(&mut self.checks);
+        self.gen = self.gen.wrapping_add(2);
+        if self.gen == 0 {
+            self.stamp.iter_mut().for_each(|s| *s = 0);
+            self.gen = 2;
+        }
+        let stable = self.gen;
+        let floating = self.gen + 1;
+        let mut stack: Vec<u32> = Vec::new();
+        let mut island: Vec<u32> = Vec::new();
+        const CAP: usize = 160_000;
+        for (x0, y0, x1, y1) in checks {
+            for y in y0.max(0)..=y1.min(self.h - 1) {
+                for x in x0.max(0)..=x1.min(self.w - 1) {
+                    let i = self.idx(x, y);
+                    if !structural(self.mat[i]) || self.stamp[i] == stable || self.stamp[i] == floating {
+                        continue;
                     }
-                } else if d <= dr * 1.6 && solid(self, gx, gy) {
-                    // Crushed rim: darker.
-                    let i = self.idx(gx as usize, gy as usize);
-                    self.shade[i] = self.shade[i].min(84);
-                    self.stain[i] = self.stain[i].saturating_add(90);
+                    if y >= self.ground_y {
+                        continue;
+                    }
+                    // Flood.
+                    stack.clear();
+                    island.clear();
+                    stack.push(i as u32);
+                    self.stamp[i] = floating;
+                    let mut anchored = false;
+                    while let Some(c) = stack.pop() {
+                        island.push(c);
+                        if island.len() > CAP {
+                            anchored = true;
+                            break;
+                        }
+                        let cx = c as i32 % self.w;
+                        let cy = c as i32 / self.w;
+                        if cy >= self.ground_y {
+                            anchored = true;
+                            break;
+                        }
+                        // Up first, so down pops first: the ground is found fast.
+                        for (dx, dy) in [(0, -1), (-1, 0), (1, 0), (0, 1)] {
+                            let (nx, ny) = (cx + dx, cy + dy);
+                            if !self.inb(nx, ny) {
+                                continue;
+                            }
+                            let j = self.idx(nx, ny);
+                            if self.stamp[j] == stable {
+                                anchored = true;
+                                break;
+                            }
+                            if self.stamp[j] == floating || !structural(self.mat[j]) {
+                                continue;
+                            }
+                            self.stamp[j] = floating;
+                            stack.push(j as u32);
+                        }
+                        if anchored {
+                            break;
+                        }
+                    }
+                    if anchored {
+                        for &c in island.iter().chain(stack.iter()) {
+                            self.stamp[c as usize] = stable;
+                        }
+                    } else {
+                        let cells = std::mem::take(&mut island);
+                        self.detach(&cells);
+                        island = cells;
+                    }
                 }
             }
         }
-        // Cracks: a few jagged lines through the wall.
-        let lines = 2 + (k * 4.0) as usize;
-        for _ in 0..lines {
-            let mut a = self.rng.range(0.0, 6.283);
-            let (mut px, mut py) = (fx, fy);
-            let len = 6.0 + k * 26.0 * self.rng.range(0.5, 1.0);
-            let mut t = 0.0;
-            while t < len {
-                a += self.rng.range(-0.6, 0.6);
-                px += a.cos();
-                py += a.sin();
-                t += 1.0;
-                let (gx, gy) = (px as i32, py as i32);
-                if !solid(self, gx, gy) {
-                    break;
+    }
+
+    fn detach(&mut self, cells: &[u32]) {
+        if cells.len() < 24 {
+            for &c in cells {
+                let (x, y) = (c as i32 % self.w, c as i32 / self.w);
+                let m = self.mat[c as usize];
+                let col = rgb(shade_color(m, self.shade[c as usize]));
+                self.mat[c as usize] = AIR;
+                self.wake(x, y);
+                { let pp = Particle {
+                    x: x as f32,
+                    y: y as f32,
+                    vx: self.last_push.x * 0.3 + self.rng.sym() * 30.0,
+                    vy: self.last_push.y * 0.3,
+                    col,
+                    kind: if m == GLASS { PK::Glass } else { PK::Debris },
+                    mat: mat(m).rubble,
+                    life: 5.0,
+                    size: 1,
+                }; self.parts_push(pp); };
+            }
+            return;
+        }
+        let mut sx = 0.0f64;
+        let mut sy = 0.0f64;
+        let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+        for &c in cells {
+            let (x, y) = (c as i32 % self.w, c as i32 / self.w);
+            sx += x as f64;
+            sy += y as f64;
+            x0 = x0.min(x);
+            y0 = y0.min(y);
+            x1 = x1.max(x);
+            y1 = y1.max(y);
+        }
+        let n = cells.len() as f64;
+        let (mx, my) = ((sx / n) as f32, (sy / n) as f32);
+        let mut pcs = Vec::with_capacity(cells.len());
+        let mut samples = Vec::new();
+        let mut r2 = 0.0f32;
+        for &c in cells {
+            let (x, y) = (c as i32 % self.w, c as i32 / self.w);
+            let i = c as usize;
+            let dx = x as f32 - mx;
+            let dy = y as f32 - my;
+            r2 = r2.max(dx * dx + dy * dy);
+            // Edge cells are the ones that test for collision.
+            let edge = [(0, 1), (1, 0), (-1, 0), (0, -1)].iter().any(|(ex, ey)| {
+                let (nx, ny) = (x + ex, y + ey);
+                !self.inb(nx, ny) || {
+                    let j = self.idx(nx, ny);
+                    self.stamp[j] != self.gen + 1 || !structural(self.mat[j])
                 }
-                let i = self.idx(gx as usize, gy as usize);
-                self.shade[i] = 34 + self.rng.below(20) as u8;
-                // A fork now and then.
-                if self.rng.chance(0.06) {
-                    a += if self.rng.chance(0.5) { 0.9 } else { -0.9 };
+            });
+            if edge {
+                samples.push(pcs.len() as u32);
+            }
+            pcs.push(PCell { dx: dx.round() as i16, dy: dy.round() as i16, mat: self.mat[i], shade: self.shade[i], stain: self.stain[i] });
+        }
+        for &c in cells {
+            let i = c as usize;
+            self.mat[i] = AIR;
+            self.stain[i] = 0;
+            self.stamp[i] = 0;
+        }
+        // Clear the back wall the piece leaves behind, so nothing floats.
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                let i = self.idx(x, y);
+                if self.mat[i] == AIR && y < self.ground_y {
+                    self.bg[i] = 0;
+                    self.stain[i] = 0;
                 }
             }
         }
-        let (gx, gy) = (fx as usize, fy as usize);
-        self.wake_only(gx, gy);
-    }
-
-    /// Furniture and street dressing (people and you pass in front of it).
-    #[inline]
-    pub fn is_prop(&self, x: i32, y: i32) -> bool {
-        self.inside(x, y) && self.flags[self.idx(x as usize, y as usize)] & F_PROP != 0
-    }
-
-    pub fn count(&self, m: Mat) -> usize {
-        self.mat.iter().filter(|c| **c == m as u8).count()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn floor_world() -> World {
-        let mut w = World::new(128, 128, 1);
-        for x in 0..128 {
-            for y in 120..128 {
-                w.set(x, y, Mat::Concrete);
+        self.wake_rect(x0 - 1, y0 - 1, x1 + 1, y1 + 1);
+        // Thin the samples on huge pieces.
+        if samples.len() > 900 {
+            let step = samples.len() / 900 + 1;
+            samples = samples.into_iter().step_by(step).collect();
+        }
+        let mass = cells.len() as f32;
+        // Lopsided pieces tip: spin from where the last blow came and the shape's offset.
+        let tip = self.last_push.x.signum() * 0.25 + self.rng.sym() * 0.2;
+        self.pieces.push(Piece {
+            cells: pcs,
+            x: mx,
+            y: my,
+            vx: self.last_push.x * 0.15,
+            vy: self.last_push.y.min(0.0) * 0.1,
+            ang: 0.0,
+            av: tip / (1.0 + mass / 4000.0),
+            samples,
+            mass,
+            age: 0.0,
+            radius: r2.sqrt(),
+        });
+        for b in self.buildings.iter_mut() {
+            if x1 >= b.x0 && x0 <= b.x1 {
+                b.dirty = true;
             }
         }
-        w
     }
 
-    #[test]
-    fn powder_falls_and_piles() {
-        let mut w = floor_world();
-        for y in 10..30 {
-            w.set(64, y, Mat::Sand);
-        }
-        for _ in 0..400 {
-            w.step();
-        }
-        assert_eq!(w.count(Mat::Sand), 20, "nothing lost");
-        // All of it on the floor, spread into a pile wider than one column.
-        let mut cols = 0;
-        for x in 0..128 {
-            if w.get(x, 119) == Mat::Sand {
-                cols += 1;
-            }
-        }
-        assert!(cols >= 3, "piled out ({cols} columns)");
-        assert_eq!(w.get(64, 10), Mat::Air);
-    }
-
-    #[test]
-    fn a_heap_of_gore_slumps_into_a_low_wet_pool() {
-        let mut w = World::new(256, 128, 1);
-        for x in 0..256 {
-            for y in 120..128 {
-                w.set(x, y, Mat::Concrete);
-            }
-        }
-        // A burst's worth dumped in one spot: blood, flesh, bone.
-        for k in 0..600 {
-            let m = match k % 10 {
-                0 => Mat::Bone,
-                1..=5 => Mat::Blood,
-                _ => Mat::Flesh,
+    fn step_pieces(&mut self) {
+        let dt = crate::DT;
+        let mut i = 0;
+        while i < self.pieces.len() {
+            let crashed = {
+                let p = &mut self.pieces[i];
+                p.age += dt;
+                p.vy = (p.vy + G_PIECE * dt).min(1400.0);
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.ang += p.av * dt;
+                let p = &self.pieces[i];
+                let mut hit = None;
+                for &s in &p.samples {
+                    let c = &p.cells[s as usize];
+                    let (wx, wy) = p.to_world(c);
+                    let (x, y) = (wx.round() as i32, wy.round() as i32);
+                    if y >= self.h - 1 || x < 0 || x >= self.w {
+                        hit = Some(vec2(wx, wy));
+                        break;
+                    }
+                    if blocks_walk(self.get(x, y)) {
+                        hit = Some(vec2(wx, wy));
+                        break;
+                    }
+                }
+                hit
             };
-            let (x, y) = (120 + (k % 16) as i32, 119 - (k / 16) as i32);
-            w.set(x, y, m);
+            if let Some(at) = crashed {
+                let p = self.pieces.swap_remove(i);
+                self.crash_piece(p, at);
+            } else {
+                i += 1;
+            }
         }
-        for _ in 0..1500 {
-            w.step();
-        }
-        let tallest = (0..256).map(|x| (0..120).filter(|&y| w.get(x, y) != Mat::Air).count()).max().unwrap();
-        assert!(tallest <= 6, "a low heap, not a mound ({tallest} cells tall)");
-        let wide = (0..256).filter(|&x| w.get(x, 119) != Mat::Air).count();
-        assert!(wide >= 60, "spread out ({wide} cells wide)");
-        // Blood in the gore soaks it dark rather than sitting on top.
-        let stained = (0..256).flat_map(|x| (100..120).map(move |y| (x, y))).filter(|&(x, y)| w.get(x, y) == Mat::Flesh && w.stain[w.idx(x as usize, y as usize)] > 60).count();
-        assert!(stained > 20, "wet flesh ({stained})");
     }
 
-    #[test]
-    fn a_slope_of_blood_levels_quickly() {
-        let mut w = World::new(256, 128, 1);
-        for x in 0..256 {
-            for y in 120..128 {
-                w.set(x, y, Mat::Concrete);
-            }
-        }
-        for y in 60..120 {
-            w.set(200, y, Mat::Concrete);
-        }
-        // A wedge leaning on a wall: 30 high at the wall, falling away left.
-        for x in 170..200 {
-            for y in (120 - (x - 169))..120 {
-                w.set(x, y, Mat::Blood);
-            }
-        }
-        let n0 = w.count(Mat::Blood);
-        for _ in 0..300 {
-            w.step();
-        }
-        let tallest = (0..200).map(|x| (0..120).filter(|&y| w.get(x, y) == Mat::Blood).count()).max().unwrap();
-        assert!(tallest <= 4, "levelled in 5 s ({tallest} tall, {} of {n0} left)", w.count(Mat::Blood));
-    }
-
-    #[test]
-    fn liquid_spreads_flat() {
-        let mut w = floor_world();
-        for y in 60..90 {
-            w.set(64, y, Mat::Water);
-        }
-        for _ in 0..800 {
-            w.step();
-        }
-        assert_eq!(w.count(Mat::Water), 30);
-        // A flat layer: nothing stacked more than 1 high.
-        assert_eq!(w.get(64, 118), Mat::Air, "water levelled out");
-    }
-
-    #[test]
-    fn chunks_sleep_when_still() {
-        let mut w = floor_world();
-        for _ in 0..10 {
-            w.step();
-        }
-        assert_eq!(w.active_chunks(), 0, "a still world sleeps");
-        w.set(10, 10, Mat::Sand);
-        w.step();
-        assert!(w.active_chunks() >= 1);
-    }
-
-    #[test]
-    fn damage_breaks_weak_before_strong() {
-        let mut w = World::new(128, 128, 2);
-        for x in 20..40 {
-            for y in 20..40 {
-                w.set(x, y, Mat::Glass);
-            }
-        }
-        for x in 60..80 {
-            for y in 20..40 {
-                w.set(x, y, Mat::Concrete);
-            }
-        }
-        let g = w.damage(30.0, 30.0, 6.0, 40.0, (0.0, 0.0));
-        let c = w.damage(70.0, 30.0, 6.0, 40.0, (0.0, 0.0));
-        assert!(g > 50, "glass shatters ({g})");
-        assert_eq!(c, 0, "the same blow doesn't break concrete");
-        let c2 = w.damage(70.0, 30.0, 6.0, 400.0, (0.0, 0.0));
-        assert!(c2 > 50, "a big one does ({c2})");
-    }
-
-    #[test]
-    fn debris_settles_back_into_the_grid() {
-        let mut w = floor_world();
-        // A closed box so nothing leaves the world.
-        for i in 0..128 {
-            for t in 0..2 {
-                w.set(t, i, Mat::Concrete);
-                w.set(127 - t, i, Mat::Concrete);
-                w.set(i, t, Mat::Concrete);
-            }
-        }
-        for x in 50..70 {
-            for y in 90..110 {
-                w.set(x, y, Mat::Brick);
-            }
-        }
-        let before = w.count(Mat::Brick);
-        let broke = w.damage(60.0, 100.0, 8.0, 300.0, (0.0, -100.0));
-        assert!(broke > 100);
-        assert!(!w.particles.is_empty());
-        for _ in 0..900 {
-            w.step();
-        }
-        assert!(w.particles.is_empty(), "every piece landed ({} still flying)", w.particles.len());
-        let rubble = w.count(Mat::BrickRubble);
-        assert_eq!(w.count(Mat::Brick), before - broke);
-        // Nearly every broken cell is rubble somewhere (a few fly out of the world).
-        assert!(rubble as f32 > broke as f32 * 0.95, "rubble {rubble} of {broke}");
-    }
-
-    #[test]
-    fn blood_stains_what_it_hits() {
-        let mut w = floor_world();
-        w.blood_spray(64.0, 60.0, 0.0, 50.0, 200, 30.0);
-        for _ in 0..300 {
-            w.step();
-        }
-        let stained = (0..128).filter(|x| w.stain[w.idx(*x, 120)] > 0).count();
-        assert!(stained > 5, "the floor took blood ({stained} cells)");
-    }
-
-    #[test]
-    fn fire_climbs_through_a_ceiling_to_the_floor_above() {
-        let mut w = floor_world();
-        // A burning room: wooden furniture under a concrete slab, floorboards on top.
-        for x in 40..80 {
-            for y in 100..120 {
-                w.set(x, y, Mat::Wood);
-            }
-            for y in 90..100 {
-                w.set(x, y, Mat::Concrete);
-            }
-            for y in 86..90 {
-                w.set(x, y, Mat::Wood);
-            }
-        }
-        w.ignite(60, 119, 4);
-        let mut caught = false;
-        for _ in 0..2400 {
-            w.step();
-            caught |= (40..80).any(|x| (86..90).any(|y| { let i = w.idx(x, y); w.flags[i] & F_BURN != 0 }));
-            if caught {
-                break;
-            }
-        }
-        assert!(caught, "the floor above caught through the slab");
-    }
-
-    #[test]
-    fn fire_burns_wood_to_ash() {
-        let mut w = floor_world();
-        for x in 40..80 {
-            for y in 100..120 {
-                w.set(x, y, Mat::Wood);
-            }
-        }
-        let wood = w.count(Mat::Wood);
-        w.ignite(60, 99, 3);
-        for _ in 0..1800 {
-            w.step();
-        }
-        assert!(w.count(Mat::Wood) < wood / 2, "most of it burned ({} of {wood} left)", w.count(Mat::Wood));
-    }
-
-    #[test]
-    fn a_blow_shatters_the_whole_pane_and_the_shards_fly_with_it() {
-        let mut w = World::new(200, 200, 4);
-        // A pane 2 wide, 30 tall.
-        for y in 60..90 {
-            for x in 100..102 {
-                w.set(x, y, Mat::Glass);
-            }
-        }
-        w.damage(100.0, 75.0, 2.0, 40.0, (400.0, -50.0));
-        assert_eq!(w.count(Mat::Glass), 0, "the whole pane goes");
-        assert_eq!(w.glass.len(), 1, "one breakage reported");
-        assert!(w.glass[0].2 >= 50);
-        let right = w.particles.iter().filter(|p| p.mat == Mat::Shards && (p.vx > 60.0)).count();
-        assert!(right * 2 > w.particles.iter().filter(|p| p.mat == Mat::Shards).count(), "most shards fly with the blow");
-    }
-
-    #[test]
-    fn rain_puts_out_fire_in_the_open_but_not_indoors() {
-        use crate::sim::worldgen::bg;
-        let run = |rain: f32, back: u8| {
-            let mut w = World::new(128, 128, 3);
-            w.rain = rain;
-            for y in 40..100 {
-                for x in 20..100 {
-                    let i = w.idx(x, y);
-                    w.bg[i] = back;
-                }
-            }
-            let mut lit = 0;
-            for t in 0..240 {
-                // A steady flame: a new tongue every few ticks.
-                if t % 3 == 0 {
-                    for x in 50..70 {
-                        w.set(x, 90, Mat::Fire);
+    fn crash_piece(&mut self, mut p: Piece, at: Vec2) {
+        // Step back out of what we hit.
+        p.x -= p.vx * crate::DT;
+        p.y -= p.vy * crate::DT;
+        let speed = (p.vx * p.vx + p.vy * p.vy).sqrt();
+        self.events.push(WEvent::Crash { x: at.x, y: at.y, speed, mass: p.mass });
+        if speed > 140.0 {
+            // Smash what it lands on, in proportion to its weight and speed.
+            let power = (speed * 0.35 * p.mass.powf(0.28)).min(600.0);
+            let r = (6.0 + p.mass.sqrt() * 0.35).min(46.0);
+            let push = vec2(p.vx, p.vy) * 0.4;
+            self.blast(at.x, at.y + r * 0.3, r, power, push);
+            let shatter = ((speed - 140.0) / 500.0).clamp(0.25, 0.85);
+            let n = p.cells.len();
+            let pcap = (2500.0 / n as f32).min(1.0);
+            for c in p.cells.iter() {
+                let (wx, wy) = p.to_world(c);
+                if self.rng.f() < shatter {
+                    if self.rng.f() < pcap * 1.6 {
+                        let col = rgb(shade_color(c.mat, c.shade));
+                        let k = if c.mat == GLASS { PK::Glass } else { PK::Debris };
+                        { let pp = Particle {
+                            x: wx,
+                            y: wy - 1.0,
+                            vx: p.vx * 0.4 + self.rng.sym() * speed * 0.35,
+                            vy: -self.rng.f() * speed * 0.45,
+                            col,
+                            kind: k,
+                            mat: mat(c.mat).rubble,
+                            life: 5.0,
+                            size: if self.rng.chance(0.2) { 2 } else { 1 },
+                        }; self.parts_push(pp); };
+                    }
+                } else {
+                    let rm = mat(c.mat).rubble;
+                    if rm != AIR {
+                        self.stamp_cell(wx, wy, rm, c.shade, c.stain);
                     }
                 }
-                w.step();
-                if t > 200 {
-                    lit += w.count(Mat::Fire);
-                }
             }
-            lit
-        };
-        let dry = run(0.0, bg::SKY);
-        let wet = run(1.0, bg::SKY);
-        let indoors = run(1.0, bg::PAPER_A);
-        assert!(wet * 2 < dry, "rain halves the flames at least: {wet} vs {dry}");
-        assert!(indoors * 10 > dry * 8, "under a roof it burns as before: {indoors} vs {dry}");
+            for _ in 0..(p.mass.sqrt() as usize).min(40) {
+                let a = vec2(at.x + self.rng.sym() * r, at.y - self.rng.f() * 8.0);
+                { let pp = Particle {
+                    x: a.x,
+                    y: a.y,
+                    vx: self.rng.sym() * 60.0,
+                    vy: -self.rng.f() * 30.0,
+                    col: 0x8a8682,
+                    kind: PK::Dust,
+                    mat: AIR,
+                    life: 1.5 + self.rng.f() * 2.0,
+                    size: 3,
+                }; self.parts_push(pp); };
+            }
+            self.checks.push((at.x as i32 - 60, at.y as i32 - 60, at.x as i32 + 60, at.y as i32 + 60));
+        } else {
+            // Slow: it settles back into the grid as it is.
+            for c in p.cells.iter() {
+                let (wx, wy) = p.to_world(c);
+                self.stamp_cell(wx, wy, c.mat, c.shade, c.stain);
+            }
+            let r = p.radius as i32 + 2;
+            self.checks.push((p.x as i32 - r, p.y as i32 - r, p.x as i32 + r, p.y as i32 + r));
+        }
     }
 
-    #[test]
-    fn water_quenches_fire_into_steam_and_spark_ignites_toxin() {
-        let mut w = floor_world();
-        for x in 50..70 {
-            w.set(x, 118, Mat::Toxin);
-        }
-        assert_eq!(w.count(Mat::Toxin), 20);
-        w.ignite(52, 118, 2);
-        for _ in 0..45 {
-            w.step();
-        }
-        assert!(w.count(Mat::Toxin) < 5, "the toxin cloud flashed into fire");
-
-        let mut w2 = floor_world();
-        for x in 55..65 {
-            w2.set(x, 119, Mat::Wood);
-        }
-        w2.ignite(60, 119, 3);
-        for x in 54..66 {
-            for y in 110..116 {
-                w2.set(x, y, Mat::Water);
+    fn stamp_cell(&mut self, wx: f32, wy: f32, m: u8, shade: u8, stain: u8) {
+        let (x, y) = (wx.round() as i32, wy.round() as i32);
+        for d in 0..8 {
+            let yy = y - d;
+            if !self.inb(x, yy) {
+                return;
+            }
+            let i = self.idx(x, yy);
+            if matches!(kind(self.mat[i]), Kind::Empty | Kind::Gas | Kind::Fire) {
+                self.mat[i] = m;
+                self.shade[i] = shade;
+                self.stain[i] = stain;
+                self.wake(x, yy);
+                return;
             }
         }
-        for _ in 0..90 {
-            w2.step();
+    }
+
+    pub fn count_buildings(&mut self) {
+        for bi in 0..self.buildings.len() {
+            if !self.buildings[bi].dirty || self.buildings[bi].toppled {
+                continue;
+            }
+            self.buildings[bi].dirty = false;
+            let b = &self.buildings[bi];
+            let mut n = 0u32;
+            for y in b.top.max(0)..b.ground {
+                let row = (y * self.w) as usize;
+                for x in b.x0..=b.x1 {
+                    if structural(self.mat[row + x as usize]) {
+                        n += 1;
+                    }
+                }
+            }
+            let b = &mut self.buildings[bi];
+            b.cells = n;
+            if (n as f32) < b.cells0 as f32 * 0.45 {
+                b.toppled = true;
+                self.events.push(WEvent::Toppled { b: bi });
+            }
         }
-        let burning = (0..w2.w * w2.h).filter(|&i| w2.flags[i] & F_BURN != 0).count();
-        assert_eq!(burning, 0, "water extinguished the burning wood");
-        assert!(w2.count(Mat::Smoke) > 0, "and flashed into rising steam");
+    }
+
+    /// Fresh-generated: record how much each building has, for toppling.
+    pub fn seal_buildings(&mut self) {
+        for b in self.buildings.iter_mut() {
+            b.dirty = true;
+            b.cells0 = u32::MAX;
+        }
+        // Count once with a huge baseline so nothing reads as toppled, then set the baseline.
+        for bi in 0..self.buildings.len() {
+            let b = &self.buildings[bi];
+            let mut n = 0u32;
+            for y in b.top.max(0)..b.ground {
+                for x in b.x0..=b.x1 {
+                    if structural(self.mat[(y * self.w + x) as usize]) {
+                        n += 1;
+                    }
+                }
+            }
+            let b = &mut self.buildings[bi];
+            b.cells0 = n;
+            b.cells = n;
+            b.dirty = false;
+        }
+        // Nothing generated should be awake or pending.
+        self.checks.clear();
+        self.awake.iter_mut().for_each(|a| *a = 1);
+    }
+
+    pub fn building_at(&self, x: f32) -> Option<usize> {
+        self.buildings.iter().position(|b| x >= b.x0 as f32 && x <= b.x1 as f32)
     }
 }

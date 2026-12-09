@@ -1,0 +1,120 @@
+//! Directives: what the handler sends you down for. Defined in `data/directives.json`.
+
+use super::rival::RKind;
+use serde::Deserialize;
+
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Goal {
+    Harvest { n: u32 },
+    Kill { n: u32 },
+    KillForces { n: u32 },
+    Topple { n: u32 },
+    Stars { n: u8 },
+    Survive { stars: u8, secs: f32 },
+    Absorb { kind: String },
+    Convoy { n: u32 },
+    Cars { n: u32 },
+}
+
+impl Goal {
+    pub fn label(&self) -> String {
+        match self {
+            Goal::Harvest { n } => format!("Harvest {} (grab, E)", n),
+            Goal::Kill { n } => format!("End {} lives", n),
+            Goal::KillForces { n } => format!("Kill {} officers or soldiers", n),
+            Goal::Topple { n } => format!("Bring down {} building{}", n, if *n == 1 { "" } else { "s" }),
+            Goal::Stars { n } => format!("Reach {} stars", n),
+            Goal::Survive { stars, secs } => format!("Hold {} stars for {:.0}s", stars, secs),
+            Goal::Absorb { kind } => format!("Absorb {}", RKind::from_str(kind).map(|k| k.name()).unwrap_or("?")),
+            Goal::Convoy { n } => format!("Destroy the DECON convoy ({})", n),
+            Goal::Cars { n } => format!("Wreck {} vehicles", n),
+        }
+    }
+    pub fn target(&self) -> f32 {
+        match self {
+            Goal::Harvest { n } | Goal::Kill { n } | Goal::KillForces { n } | Goal::Topple { n } | Goal::Convoy { n } | Goal::Cars { n } => *n as f32,
+            Goal::Stars { n } => *n as f32,
+            Goal::Survive { secs, .. } => *secs,
+            Goal::Absorb { .. } => 1.0,
+        }
+    }
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Directive {
+    pub id: String,
+    pub act: u8,
+    pub title: String,
+    pub district: String,
+    pub hour: f32,
+    pub brief: String,
+    #[serde(default)]
+    pub lines: Vec<String>,
+    pub goals: Vec<Goal>,
+    #[serde(default)]
+    pub rival: Option<String>,
+    #[serde(default = "default_rival_at")]
+    pub rival_at: f32,
+    #[serde(default)]
+    pub after: Option<String>,
+    #[serde(default)]
+    pub requires_absorbed: Vec<String>,
+    pub souls: u32,
+    #[serde(default)]
+    pub done_lines: Vec<String>,
+    #[serde(default)]
+    pub memory: Option<String>,
+    #[serde(default)]
+    pub finale: bool,
+    #[serde(default)]
+    pub rain: f32,
+}
+
+fn default_rival_at() -> f32 {
+    20.0
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Memory {
+    pub id: String,
+    pub title: String,
+    pub text: Vec<String>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+pub struct Story {
+    pub intro: Vec<String>,
+    pub greetings: Vec<String>,
+    pub death: Vec<String>,
+    pub recall: Vec<String>,
+    pub memories: Vec<Memory>,
+    pub ending: Vec<String>,
+    pub news: Vec<(String, String)>,
+}
+
+pub fn directives() -> Vec<Directive> {
+    serde_json::from_str(include_str!("../../data/directives.json")).expect("data/directives.json")
+}
+
+pub fn story() -> Story {
+    serde_json::from_str(include_str!("../../data/story.json")).expect("data/story.json")
+}
+
+/// Live progress on a directive.
+#[derive(Clone, Debug)]
+pub struct DirState {
+    pub def: Directive,
+    pub progress: Vec<f32>,
+    pub done: bool,
+    pub announced: bool,
+    pub rival_spawned: bool,
+    pub convoy_spawned: bool,
+}
+
+impl DirState {
+    pub fn new(def: Directive) -> DirState {
+        let n = def.goals.len();
+        DirState { def, progress: vec![0.0; n], done: false, announced: false, rival_spawned: false, convoy_spawned: false }
+    }
+}

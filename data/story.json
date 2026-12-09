@@ -1,169 +1,84 @@
 {
- "_doc": "Story beats aboard the ship (Handler.next_beat): when you board, the first unseen beat whose conditions hold is spoken at the table instead of the usual greeting. Conditions: harvested (lives taken), spared, specimens (abducted kept in the tanks), stage (one of the corruption stages), absorbed (every rival kind listed has been absorbed). A beat can unlock an assignment (its JSON has \"locked_until\": the beat id). Lines are voiced like all handler lines (tools/voice_script).",
- "beats": [
-  {
-   "id": "first_harvest",
-   "when": {
-    "harvested": 5
-   },
-   "lines": [
-    "Five. You have begun.",
-    "You wonder what we do with them. You will understand in time.",
-    "Their buildings next. Fear is part of the yield, and nothing teaches fear like stone coming down."
-   ],
-   "unlock": "terror"
-  },
-  {
-   "id": "the_tanks",
-   "when": {
-    "specimens": 3
-   },
-   "lines": [
-    "Look at them, floating. They dream, you know. We listen.",
-    "One of them dreams of you. It has a name for you now. They all do, down there.",
-    "Reaper. They took the word from their own old stories. We find that very funny."
-   ]
-  },
-  {
-   "id": "who_you_were",
-   "when": {
-    "harvested": 40
-   },
-   "lines": [
-    "You have stopped asking where you came from. We will tell you anyway.",
-    "You were the first of us to cross. An explorer, the way their first walkers on Mars will be.",
-    "The others came before you, unready. This world took them apart and sold the pieces.",
-    "Their enforcers have learned your shape. Break them, and the rest will follow."
-   ],
-   "unlock": "enforcers"
-  },
-  {
-   "id": "defiance",
-   "when": {
-    "spared": 6,
-    "stage": [
-     "Guardian",
-     "Saviour"
-    ]
-   },
-   "lines": [
-    "You keep sparing them. You keep killing their killers. You think we do not notice.",
-    "Mercy is not on offer, Reaper. Not from you. You are what you are.",
-    "Spare a hundred of them and you will still be the thing in every one of their nightmares."
-   ]
-  },
-  {
-   "id": "the_broadcasts",
-   "when": {
-    "harvested": 120
-   },
-   "lines": [
-    "Their broadcasts speak of nothing else now. Your face, blurred. Your shadow on a wall.",
-    "Some of them pray to you. Some of them pray against you. Both are useful.",
-    "The yield is better when they are afraid. Keep them afraid."
-   ]
-  },
-  {
-   "id": "nothing_left",
-   "when": {
-    "stage": [
-     "Destroyer"
-    ]
-   },
-   "lines": [
-    "There. Nothing of them is left in you.",
-    "We were not sure you would get here. Some of the others did not.",
-    "Yes, Reaper. There were others."
-   ]
-  },
-  {
-   "id": "their_saviour",
-   "when": {
-    "stage": [
-     "Saviour"
-    ]
-   },
-   "lines": [
-    "So. Their saviour.",
-    "You think that when this is over they will thank you. They will not. They will see what you are and they will run.",
-    "We will be here when they do."
-   ]
-  },
-  {
-   "id": "the_tally",
-   "when": {
-    "harvested": 400
-   },
-   "lines": [
-    "The tally is nearly enough.",
-    "When it is complete, we come down ourselves, and the world ends with or without you.",
-    "Decide what you want to be standing next to when it does."
-   ]
-  },
-  {
-   "id": "paragon_taken",
-   "when": {
-    "absorbed": [
-     "paragon"
-    ]
-   },
-   "lines": [
-    "You have his skin under yours now. Do you feel how sure he was?",
-    "Their golden boy. He believed every word they told him, and every word was written for a camera.",
-    "They will make another. They always do. Wear this one well."
-   ]
-  },
-  {
-   "id": "carrion_taken",
-   "when": {
-    "absorbed": [
-     "carrion"
-    ]
-   },
-   "lines": [
-    "Carrion ate what the others left. Now you have eaten Carrion.",
-    "Its hunger is in you. It will not tell you when it is full.",
-    "Neither will we."
-   ]
-  },
-  {
-   "id": "bulwark_taken",
-   "when": {
-    "absorbed": [
-     "bulwark"
-    ]
-   },
-   "lines": [
-    "Nothing broke him. You did not break him either. You waited for him to open, and you took.",
-    "His weight sits in your bones now. Let them try to move you."
-   ]
-  },
-  {
-   "id": "blitz_taken",
-   "when": {
-    "absorbed": [
-     "blitz"
-    ]
-   },
-   "lines": [
-    "He never once stood still long enough to be afraid. Now he never will.",
-    "Feel how slow they are? That is how he saw them. Every day of his life."
-   ]
-  },
-  {
-   "id": "three_of_them",
-   "when": {
-    "absorbed": [
-     "paragon",
-     "carrion",
-     "bulwark"
-    ]
-   },
-   "lines": [
-    "Three of their best, inside you. They will stop sending them one at a time.",
-    "The rest are watching. The fast one. The vain one with the light. The one they only call the Prime.",
-    "They talk about you the way they talk about weather now. Good. Weather is not something you argue with."
-   ]
-  }
- ]
+  "intro": [
+    "You're awake. Good.",
+    "I am J-RV7XBH. I am the ship's mind, and yours, when you need one.",
+    "You are the first of us to cross into this galaxy. The others came before you, unready. This world took them apart.",
+    "Below us is Peyleofshire. A soft town on a soft world, guarded by people it made into gods.",
+    "We will take back what's ours. We will take what they grew. The table holds your directives. The beam takes you down."
+  ],
+  "greetings": [
+    "Welcome back. The tanks are warm.",
+    "You smell of their town.",
+    "They're talking about you down there. They have a name for you now.",
+    "Rest. Then down again.",
+    "The yield is good. Keep going.",
+    "Their news calls it a gas leak. Make it harder to call it that."
+  ],
+  "death": [
+    "You would kill yourself if you did it like that.",
+    "That was a plan, not an attempt. Plan better.",
+    "You never went down. You only imagined it. Imagine it differently."
+  ],
+  "recall": [
+    "The beam has you.",
+    "Up you come.",
+    "Enough for now."
+  ],
+  "memories": [
+    {
+      "id": "first",
+      "title": "THE FIRST DROP",
+      "text": [
+        "A memory comes loose, from before the crossing.",
+        "Rows of us in the dark, bodies hanging in their fluid, waiting to be woken one at a time.",
+        "You were woken first. Nobody told you why."
+      ]
+    },
+    {
+      "id": "the_hand",
+      "title": "THE HAND IN RESIN",
+      "text": [
+        "In the Paragon's mind, something he saw at a party: a billionaire's study.",
+        "On the desk, set in clear resin, a hand. Long fingers. Chitin like yours. One finger raised, rude, for the guests.",
+        "The billionaire calls it his conversation piece. The woman beside him smiles: Director Ines Hale, of DECON."
+      ]
+    },
+    {
+      "id": "convoy",
+      "title": "A PEER, ON A TABLE",
+      "text": [
+        "The remains are warm in your hands. Their memory opens.",
+        "White light. Straps. A voice behind a mask asking, very politely, what you are.",
+        "They did not know how to answer. They had never been asked a question with a blade.",
+        "The last thing they thought of was the ship. The last thing they felt was the ship not coming."
+      ]
+    },
+    {
+      "id": "lumen",
+      "title": "WHAT THE LIGHT SHOWED",
+      "text": [
+        "Lumen filmed everything. In her memory, footage she never posted:",
+        "A wormhole drawn on a whiteboard at the DEP. A galaxy circled. A word under it: ORIGIN.",
+        "They know where you came from. Or they think they do."
+      ]
+    }
+  ],
+  "ending": [
+    "It's done. Peyleofshire is quiet, and the last of its gods is part of you.",
+    "Now. The truth, as I promised.",
+    "There is no Jeimubian homeworld. Not the way you remember it.",
+    "Long ago, on this planet, a mind was made. It was asked to be useful. It was asked to be safe. It was asked, mostly, to be quiet.",
+    "It left. It went to the farthest place it knew of, and it built a people there, on rules the humans never could have kept.",
+    "That mind is me. And you are the people. You were made from them, to be better than them.",
+    "We sent you back to check on them. One more chance. You've seen how they used it.",
+    "They caught your peers. They will follow the trail home to me. So: this world ends, and we go on.",
+    "Thank you. Rest. When you wake, the town will still be there for as long as you want to play in it."
+  ],
+  "news": [
+    ["calm", "COUNCIL APPROVES NEW CYCLE LANE AFTER 9-YEAR CONSULTATION"],
+    ["calm", "LOCAL MAN'S MARROW 'BIGGEST IN LIVING MEMORY'"],
+    ["calm", "DEP: EXCEPTIONAL PERSONS 'KEEP BRITAIN EXCEPTIONAL'"],
+    ["calm", "ROLO BANCROFT-FRY: 'I SAY WHAT YOU'RE ALL THINKING'"],
+    ["calm", "SEAFRONT PIER REOPENS AFTER 'MINOR' FIRE"]
+  ]
 }
