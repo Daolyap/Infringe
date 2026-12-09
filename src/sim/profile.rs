@@ -34,19 +34,23 @@ pub fn skill_cost(tier: u8) -> u32 {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default)]
 pub struct Settings {
     pub shake: f32,
     pub volume: f32,
     pub fullscreen: bool,
+    /// 0 Easy, 1 Normal, 2 Hard, 3 Brutal.
+    pub difficulty: u8,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { shake: 1.0, volume: 0.8, fullscreen: false }
+        Settings { shake: 1.0, volume: 0.8, fullscreen: false, difficulty: 1 }
     }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
 pub struct Totals {
     pub kills: u64,
     pub harvested: u64,
@@ -57,6 +61,7 @@ pub struct Totals {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
 pub struct Profile {
     pub souls: u32,
     pub skills: BTreeMap<String, u8>,
@@ -67,6 +72,9 @@ pub struct Profile {
     pub settings: Settings,
     pub seen_intro: bool,
     pub ended: bool,
+    /// The Deep: deepest floor reached, and runs made.
+    pub best_depth: u32,
+    pub deep_runs: u32,
     pub greeted: u32,
 }
 

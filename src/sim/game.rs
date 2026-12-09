@@ -9,6 +9,7 @@ use super::mat::*;
 use super::people::*;
 use super::player::*;
 use super::rival::*;
+use super::style::Style;
 use super::vehicles::*;
 use super::world::*;
 use super::Cue;
@@ -21,6 +22,10 @@ pub enum ProjK {
     Bullet { dmg: f32 },
     Rocket,
     Bolt,
+    /// A hunter's net: pins you.
+    Net,
+    /// A sonic pulse: knocks you down out of the air, strips a disguise.
+    Pulse,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -83,13 +88,17 @@ pub struct RunStats {
     pub souls: u32,
     pub time: f32,
     pub best_combo: u32,
+    pub best_style: usize,
+    pub wardens: u32,
+    pub hunters: u32,
+    pub style_points: f32,
     pub convoy: u32,
     pub relic: bool,
 }
 
 impl RunStats {
     pub fn score(&self, cells: u64, max_stars: u8) -> u32 {
-        self.civ_kills * 10 + self.force_kills * 30 + self.harvested * 40 + self.toppled * 500 + self.cars * 60 + (cells / 80) as u32 + self.absorbed.len() as u32 * 2500 + max_stars as u32 * 350 + self.best_combo * 40
+        self.civ_kills * 10 + self.force_kills * 30 + self.harvested * 40 + self.toppled * 500 + self.cars * 60 + (cells / 80) as u32 + self.absorbed.len() as u32 * 2500 + max_stars as u32 * 350 + self.best_combo * 40 + self.style_points as u32
     }
 }
 
@@ -120,13 +129,29 @@ pub struct GameCfg {
     pub powers: Vec<RKind>,
     pub disguised: bool,
     pub events: bool,
+    /// 0 Easy, 1 Normal, 2 Hard, 3 Brutal.
+    pub difficulty: u8,
+    /// Which DECON hunters are in the field: 0 none, 1 netters, 2 + sonic troopers, 3 + Wardens.
+    pub hunters: u8,
 }
 
 impl Default for GameCfg {
     fn default() -> Self {
-        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true }
+        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true, difficulty: 1, hunters: 0 }
     }
 }
+
+/// (damage you take, hunger, unit numbers, supe strength) by difficulty.
+pub fn difficulty_k(d: u8) -> (f32, f32, f32, f32) {
+    match d {
+        0 => (0.6, 0.6, 0.7, 0.75),
+        1 => (1.0, 1.0, 1.0, 1.0),
+        2 => (1.4, 1.25, 1.3, 1.25),
+        _ => (1.85, 1.5, 1.6, 1.5),
+    }
+}
+
+pub const DIFFICULTY: [&str; 4] = ["Easy", "Normal", "Hard", "Brutal"];
 
 pub struct Game {
     pub world: World,
@@ -177,6 +202,12 @@ pub struct Game {
     pub new_absorbed: Vec<RKind>,
     pub parasite_t: f32,
     pub reveal_t: f32,
+    pub difficulty: u8,
+    pub hunters: u8,
+    pub style: Style,
+    /// The Deep: units and supes scale up with depth (1 elsewhere).
+    pub escalate: f32,
+    prev_hp: f32,
     news_done: Vec<&'static str>,
     strikes: Vec<Strike>,
     pev: Vec<PEvent>,
@@ -211,6 +242,9 @@ impl Game {
         let rain = cfg.directive.as_ref().map(|d| d.rain).unwrap_or(0.0);
         let mut player = Player::new(player_spawn, cfg.mods);
         player.disguised = cfg.disguised;
+        let (dmg_k, hunger_k, _, _) = difficulty_k(cfg.difficulty);
+        player.dmg_taken = dmg_k;
+        player.hunger_k = hunger_k;
         let mut g = Game {
             world,
             people,
@@ -260,6 +294,11 @@ impl Game {
             new_absorbed: Vec::new(),
             parasite_t: 0.0,
             reveal_t: 0.0,
+            difficulty: cfg.difficulty,
+            hunters: cfg.hunters,
+            style: Style::default(),
+            escalate: 1.0,
+            prev_hp: 0.0,
             news_done: Vec::new(),
             strikes: Vec::new(),
             pev: Vec::new(),
@@ -278,6 +317,12 @@ impl Game {
                 g.vehicles.list[i].vel = Vec2::ZERO;
             }
             x += rng.range(160.0, 420.0);
+        }
+        if let Some(n) = g.dir.as_ref().map(|d| d.def.start_stars).filter(|n| *n > 0) {
+            let c = g.player.chest();
+            g.heat.add(super::heat::STARS[(n as usize - 1).min(4)] + 2.0, c);
+            g.heat.seen(c);
+            g.player.disguised = false;
         }
         if let Some(d) = &g.dir {
             let title = d.def.title.clone();
@@ -362,6 +407,8 @@ impl Game {
             }
         }
 
+        self.people.method = How::Other;
+        self.style.step(DT);
         self.input_actions(inp);
         // You.
         let mut cues = std::mem::take(&mut self.cues);
@@ -384,6 +431,7 @@ impl Game {
         self.step_held(pdt);
 
         // The street.
+        self.people.method = How::Other;
         let ctx = Ctx {
             player: self.player.chest(),
             player_vel: self.player.m.vel,
@@ -450,6 +498,10 @@ impl Game {
         self.step_fx(DT);
         self.landmark_banner();
         self.update_camera(DT);
+        if self.player.hp < self.prev_hp - 2.0 && !self.player.starving() {
+            self.style.hit_taken(self.prev_hp - self.player.hp);
+        }
+        self.prev_hp = self.player.hp;
         if self.tick % 600 == 0 && self.player.held == Held::None {
             self.vehicles.prune();
         }
@@ -553,6 +605,12 @@ impl Game {
     // ------------------------------------------------------------- strikes
 
     fn resolve(&mut self, s: Strike) {
+        self.people.method = match s.kind {
+            SK::Jab | SK::Cross | SK::Hay => How::Punch,
+            SK::Smash => How::Smash,
+            SK::Slam | SK::Stomp | SK::Land => How::Slam,
+            SK::Ram => How::Ram,
+        };
         let mut hit_any = false;
         let mut broken = 0;
         if s.cell_r > 0.0 {
@@ -781,6 +839,7 @@ impl Game {
                         }
                     }
                     let mut cues = std::mem::take(&mut self.cues);
+                    self.people.method = How::Slam;
                     self.people.hurt(i, at, vec2(f * 200.0, 1400.0), 400.0 * self.player.mods.power, &mut self.world, &mut cues, true);
                     self.cues = cues;
                     self.world.blast(at.x, at.y + 2.0, 9.0, 170.0 * self.player.mods.power, vec2(0.0, 300.0));
@@ -813,6 +872,7 @@ impl Game {
     }
 
     fn harvest(&mut self, i: usize) {
+        self.people.method = How::Harvest;
         self.player.state = PState::Harvest { t: 0.45 };
         let p = &mut self.people.list[i];
         p.held = false;
@@ -841,6 +901,7 @@ impl Game {
         self.world.spray_blood(c, vec2(0.0, -1.0), 70, 320.0);
         self.world.splat(c, 12.0, 180);
         self.player.hp = (self.player.hp + 26.0 * self.player.mods.harvest).min(self.player.max_hp);
+        self.player.feed(if was_alive { 32.0 } else { 16.0 } * self.player.mods.harvest.sqrt());
         self.player.energy = (self.player.energy + 15.0).min(100.0);
         self.player.held = Held::None;
         if was_alive {
@@ -893,12 +954,14 @@ impl Game {
     // --------------------------------------------------------------- powers
 
     fn use_power(&mut self, k: RKind) {
+        self.people.method = How::Power;
         let cost = match k {
             RKind::Paragon => 30.0,
             RKind::Bulwark => 35.0,
             RKind::Blitz => 45.0,
             RKind::Prime => 60.0,
             RKind::Lumen => 0.0,
+            RKind::Warden => return,
         };
         if self.player.energy < cost {
             let at = self.player.head() - vec2(0.0, 10.0);
@@ -945,11 +1008,12 @@ impl Game {
                 self.cues.push(Cue::Sonic(c));
                 self.fx.push(Fx::Ring { at: c, r: 300.0, max: 4.0, t: 0.4, col: 0xf0e040 });
             }
-            RKind::Lumen => {}
+            RKind::Lumen | RKind::Warden => {}
         }
     }
 
     fn lance(&mut self) {
+        self.people.method = How::Power;
         let from = self.player.head() + vec2(self.player.facing * 3.0, 0.0);
         let dir = (self.player.aim_pt - from).normalize_or(vec2(self.player.facing, 0.0));
         self.reveal();
@@ -1011,6 +1075,7 @@ impl Game {
     }
 
     fn step_waves(&mut self, dt: f32) {
+        self.people.method = How::Power;
         let mut ws = std::mem::take(&mut self.waves);
         for w in ws.iter_mut() {
             let before = w.x;
@@ -1035,7 +1100,28 @@ impl Game {
 
     fn absorb(&mut self, ri: usize) {
         let k = self.rivals[ri].kind;
+        if k == RKind::Warden {
+            // No power in a machine: tear the pilot out and eat.
+            let at = self.rivals[ri].chest();
+            self.rivals[ri].state = RState::Dead;
+            self.rivals[ri].gone = true;
+            self.player.state = PState::Harvest { t: 0.6 };
+            self.player.feed(50.0);
+            self.player.hp = (self.player.hp + self.player.max_hp * 0.35).min(self.player.max_hp);
+            self.world.gibs(at, vec2(0.0, -260.0), 30, 0xc89878);
+            self.world.spray_blood(at, vec2(0.0, -1.0), 80, 340.0);
+            self.world.splat(at, 12.0, 200);
+            self.cues.push(Cue::Splat(at));
+            self.stats.souls += 15;
+            self.stats.wardens += 1;
+            self.text(at - vec2(0.0, 20.0), "+15 SOULS", 0x60e0d0);
+            self.stop(0.1);
+            self.shake(0.5);
+            self.news_once("warden", "DECON WARDEN PROGRAMME 'UNDER REVIEW'");
+            return;
+        }
         self.rivals[ri].state = RState::Absorbed;
+        self.player.feed(60.0);
         self.player.state = PState::Absorb { t: 1.5 };
         self.player.iframes = 2.0;
         self.slowmo = 1.5;
@@ -1076,8 +1162,11 @@ impl Game {
                     Weapon::Pistol => (1500.0, ProjK::Bullet { dmg: 3.0 }, Cue::Pistol(from)),
                     Weapon::Rifle => (1800.0, ProjK::Bullet { dmg: 3.5 }, Cue::Rifle(from)),
                     Weapon::Rocket => (420.0, ProjK::Rocket, Cue::Explosion(from, 0.2)),
+                    Weapon::Net => (520.0, ProjK::Net, Cue::Whoosh(from)),
+                    Weapon::Sonic => (560.0, ProjK::Pulse, Cue::Sonic(from)),
                 };
-                self.proj.push(Proj { pos: from, vel: dir * vel, kind, life: 2.5 });
+                let life = if kind == ProjK::Pulse { 0.38 } else { 2.5 };
+                self.proj.push(Proj { pos: from, vel: dir * vel, kind, life });
                 self.fx.push(Fx::Flash { at: from, r: 6.0, t: 0.05 });
                 self.cues.push(cue);
             }
@@ -1085,8 +1174,16 @@ impl Game {
                 self.heat.add(10.0 + sev * 14.0, if self.player.disguised { at } else { self.player.chest() });
                 self.news_once("call", "RESIDENTS REPORT 'SOMETHING' IN THE STREET");
             }
-            PEvent::Killed { role, by_player, at } => {
+            PEvent::Killed { role, by_player, at, how } => {
                 if by_player {
+                    let fresh = self.style.kill(how, !self.player.m.on_ground, role.is_force());
+                    self.stats.best_style = self.stats.best_style.max(self.style.rank());
+                    self.stats.style_points = self.style.total;
+                    self.stats.souls += self.style.souls_mult() - 1;
+                    let _ = fresh;
+                    if role.is_hunter() {
+                        self.stats.hunters += 1;
+                    }
                     if role.is_force() {
                         self.stats.force_kills += 1;
                         if self.heat.unseen < 2.0 {
@@ -1168,14 +1265,22 @@ impl Game {
                     VKind::Armed => (4, &[Role::Armed]),
                     _ => (6, &[Role::Soldier, Role::Soldier, Role::Rocket]),
                 };
+                // DECON hunters ride along once they're in the field.
+                let h = self.hunters;
                 for k in 0..n {
-                    let role = roles[k % roles.len()];
+                    let mut role = roles[k % roles.len()];
+                    if h >= 1 && k == 0 && (kind != VKind::Police || self.heat.stars >= 2) {
+                        role = Role::Netter;
+                    }
+                    if h >= 2 && k == 1 && kind != VKind::Police {
+                        role = Role::Sonic;
+                    }
                     let i = self.people.spawn(role, at.x + (k as f32 - n as f32 * 0.5) * 10.0, at.y);
                     let p = &mut self.people.list[i];
                     p.act = Act::Pursue;
                     p.xmin = 0.0;
                     p.xmax = self.world.w as f32;
-                    p.ammo = if role == Role::Police { 8 } else if role == Role::Rocket { 1 } else { 24 };
+                    p.ammo = if role == Role::Police { 8 } else if role == Role::Rocket { 1 } else if role.is_hunter() { 99 } else { 24 };
                 }
             }
             VEvent::HeliShot { from, dir } => {
@@ -1188,6 +1293,7 @@ impl Game {
 
     /// Loose vehicles hit people and you.
     fn car_hits(&mut self, _dt: f32) {
+        self.people.method = How::Crush;
         let mut cues = std::mem::take(&mut self.cues);
         for vi in 0..self.vehicles.list.len() {
             let v = &self.vehicles.list[vi];
@@ -1240,6 +1346,7 @@ impl Game {
     }
 
     pub fn explode(&mut self, at: Vec2, r: f32, power: f32, by_player: bool) {
+        self.people.method = How::Blast;
         self.world.blast(at.x, at.y, r, power, Vec2::ZERO);
         self.world.scorch(at, r + 8.0);
         self.world.ignite(at.x as i32, at.y as i32, (r * 0.3) as i32);
@@ -1298,6 +1405,7 @@ impl Game {
                 let r = (mass.sqrt() * 0.8).clamp(12.0, 90.0);
                 let dmg = (speed * mass.sqrt() * 0.01).min(300.0);
                 if speed > 140.0 {
+                    self.people.method = How::Crush;
                     let mut cues = std::mem::take(&mut self.cues);
                     for i in 0..self.people.list.len() {
                         let p = &self.people.list[i];
@@ -1348,7 +1456,7 @@ impl Game {
             None => return,
         };
         let (wp, wa, ws, wr) = self.heat.wanted_units();
-        let want = wp + wa + ws + wr;
+        let want = ((wp + wa + ws + wr) as f32 * difficulty_k(self.difficulty).2 * self.escalate).round() as usize;
         if want == 0 {
             return;
         }
@@ -1379,9 +1487,19 @@ impl Game {
             self.heat.heli_t = 30.0;
         }
         self.heat.heli_t -= dt;
+        // Wardens: power armour drops in at four stars once the DEP fields them.
+        self.heat.warden_t -= dt;
+        if self.hunters >= 3 && self.heat.stars >= 4 && self.heat.warden_t <= 0.0 {
+            let up = self.rivals.iter().filter(|r| r.kind == RKind::Warden && r.fighting()).count();
+            let cap = if self.difficulty >= 3 { 2 } else { 1 };
+            if up < cap {
+                self.heat.warden_t = 45.0;
+                self.spawn_rival(RKind::Warden);
+            }
+        }
         // Five stars and nobody's sent a supe yet: the DEP does.
-        let free_roam = self.dir.as_ref().map(|d| d.def.rival.is_none()).unwrap_or(true);
-        if self.heat.stars >= 5 && free_roam && self.heat.rival_t <= 0.0 && !self.rivals.iter().any(|r| r.fighting()) {
+        let free_roam = self.dir.as_ref().map(|d| d.def.rival.is_none()).unwrap_or(true) && !self.rivals.iter().any(|r| r.kind != RKind::Warden && r.fighting());
+        if self.heat.stars >= 5 && free_roam && self.heat.rival_t <= 0.0 {
             self.heat.rival_t = 120.0;
             let pool = [RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen];
             let k = *self.rng.pick(&pool);
@@ -1395,6 +1513,10 @@ impl Game {
         let idx = self.rivals.len();
         let mut r = Rival::new(k, at, idx);
         r.scale(self.powers.len());
+        let dk = difficulty_k(self.difficulty).3 * self.escalate;
+        r.pow *= dk;
+        r.max_hp *= dk.sqrt();
+        r.hp = r.max_hp;
         self.rivals.push(r);
         self.banner = Some((k.name().into(), k.tagline().into(), 3.5));
         self.news_once("supe", "DEP DEPLOYS EXCEPTIONAL PERSON: 'SITUATION CONTAINED'");
@@ -1660,6 +1782,25 @@ impl Game {
         let mut booms: Vec<(Vec2, f32, f32)> = Vec::new();
         for p in ps.iter_mut() {
             p.life -= dt;
+            if p.kind == ProjK::Net {
+                p.vel.y += 120.0 * dt;
+            }
+            if p.kind == ProjK::Pulse {
+                let pc = self.player.chest();
+                if self.player.alive() && (pc - p.pos).length() < 20.0 {
+                    let dir = p.vel.normalize_or_zero();
+                    if self.player.hurt(6.0, dir * 650.0 + vec2(0.0, -200.0)) {
+                        self.player.flying = false;
+                        self.text(pc - vec2(0.0, 22.0), "GROUNDED", 0xa0d0ff);
+                    }
+                    if self.player.disguised {
+                        self.reveal();
+                        self.text(pc - vec2(0.0, 30.0), "UNMASKED", 0xff6060);
+                    }
+                    p.life = -1.0;
+                    continue;
+                }
+            }
             if matches!(p.kind, ProjK::Rocket) {
                 p.vel.y += 60.0 * dt;
                 self.world.parts_push(Particle { x: p.pos.x, y: p.pos.y, vx: -p.vel.x * 0.1, vy: -p.vel.y * 0.1, col: 0x8a8480, kind: PK::Smoke, mat: AIR, life: 0.6, size: 2 });
@@ -1687,9 +1828,25 @@ impl Game {
                                 booms.push((q, 8.0, 120.0));
                             }
                         }
+                        ProjK::Net => {
+                            if self.player.iframes <= 0.0 && !matches!(self.player.state, PState::Absorb { .. }) {
+                                self.player.net = 1.0;
+                                self.player.drop_held();
+                                cues.push(Cue::Whoosh(q));
+                            }
+                        }
+                        ProjK::Pulse => {}
                     }
                     done = true;
                     break;
+                }
+                if matches!(p.kind, ProjK::Net | ProjK::Pulse) {
+                    // Through people; stopped by walls.
+                    if kind(self.world.get(q.x as i32, q.y as i32)) == Kind::Solid {
+                        done = true;
+                        break;
+                    }
+                    continue;
                 }
                 // People.
                 let mut hit_person = false;
@@ -1726,6 +1883,7 @@ impl Game {
                         }
                         ProjK::Rocket => booms.push((q, 24.0, 260.0)),
                         ProjK::Bolt => booms.push((q, 9.0, 150.0)),
+                        ProjK::Net | ProjK::Pulse => {}
                     }
                     done = true;
                     break;
@@ -1822,6 +1980,9 @@ impl Game {
                 }
                 Goal::Convoy { .. } => self.stats.convoy as f32 + if self.stats.relic { 0.0 } else { -0.001 },
                 Goal::Cars { .. } => self.stats.cars as f32,
+                Goal::Hunters { .. } => self.stats.hunters as f32,
+                Goal::Wardens { .. } => self.stats.wardens as f32,
+                Goal::Style { .. } => self.stats.best_style as f32,
             };
             d.progress[gi] = v.min(g.target());
         }

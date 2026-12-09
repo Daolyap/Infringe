@@ -9,6 +9,8 @@ pub mod vehicles;
 pub mod heat;
 pub mod rival;
 pub mod game;
+pub mod style;
+pub mod deep;
 pub mod directive;
 pub mod profile;
 

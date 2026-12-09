@@ -62,6 +62,16 @@ struct Debrief {
     memory: Option<String>,
 }
 
+/// A run into the Deep.
+struct Run {
+    depth: u32,
+    seed: u64,
+    taken: Vec<crate::sim::deep::Mutation>,
+    biomass: f32,
+    hp: f32,
+    souls: u32,
+}
+
 #[derive(PartialEq, Clone, Copy)]
 enum ShipView {
     Main,
@@ -80,6 +90,8 @@ enum Scene {
     Debrief(Debrief),
     Ending { i: usize, t: f32 },
     Memory { id: String, i: usize, t: f32 },
+    /// Between floors of the Deep: pick one of three.
+    Mutate { picks: [crate::sim::deep::Mutation; 3], menu: Menu, t: f32 },
 }
 
 struct App {
@@ -100,6 +112,7 @@ struct App {
     free_district: usize,
     free_hour: usize,
     seed: u64,
+    run: Option<Run>,
 }
 
 fn typed(s: &str, t: f32) -> String {
@@ -130,8 +143,22 @@ impl App {
             powers: self.powers(),
             disguised: true,
             events: true,
+            difficulty: self.profile.settings.difficulty,
+            hunters: dir.as_ref().map(|d| d.hunter_level()).unwrap_or((self.profile.absorbed.len() as u8).min(3)),
         };
-        let g = Game::new(cfg);
+        let deep = self.run.as_ref().map(|r| (crate::sim::deep::run_mods(cfg.mods, &r.taken), crate::sim::deep::escalation(r.depth), r.biomass, r.hp));
+        let mut cfg = cfg;
+        if let Some((rm, _, _, _)) = &deep {
+            cfg.mods = rm.mods;
+        }
+        let mut g = Game::new(cfg);
+        if let Some((rm, esc, bio, hp)) = deep {
+            g.escalate = esc;
+            g.player.dmg_taken *= rm.taken * esc.sqrt();
+            g.player.hunger_k *= rm.hunger;
+            g.player.biomass = bio;
+            g.player.hp = g.player.max_hp * hp;
+        }
         self.profile.totals.descents += 1;
         self.scene = Scene::Play(Box::new(Play {
             g,
@@ -159,12 +186,18 @@ impl App {
         let mut done = false;
         let mut memory = None;
         let mut ending = false;
+        let in_run = self.run.is_some();
         if let Some(d) = &g.dir {
-            if d.done {
+            if d.done && in_run {
                 done = true;
                 souls += d.def.souls;
+            } else if d.done {
+                done = true;
+                let replay = self.profile.done.contains_key(&d.def.id);
+                souls += if replay && !d.def.side { d.def.souls / 3 } else { d.def.souls };
+                let order = |r: &str| "SABCDE".find(r).unwrap_or(9);
                 let best = self.profile.done.get(&d.def.id).cloned().unwrap_or_else(|| "E".into());
-                if rk.as_str() < best.as_str() || !self.profile.done.contains_key(&d.def.id) {
+                if order(&rk) < order(&best) || !replay {
                     self.profile.done.insert(d.def.id.clone(), rk.clone());
                 }
                 if let Some(m) = &d.def.memory {
@@ -180,7 +213,9 @@ impl App {
             }
         }
         if died {
-            souls /= 2;
+            if !in_run {
+                souls /= 2;
+            }
             self.profile.totals.deaths += 1;
         }
         for k in st.absorbed.iter() {
@@ -202,6 +237,7 @@ impl App {
             ("Vehicles wrecked".to_string(), format!("{}", st.cars)),
             ("Highest wanted".to_string(), format!("{} / 5", g.heat.max_stars)),
             ("Longest streak".to_string(), format!("{}", st.best_combo)),
+            ("Best style".to_string(), crate::sim::style::RANKS[st.best_style.min(6)].0.to_string()),
             ("Time down there".to_string(), format!("{}:{:02}", st.time as i32 / 60, st.time as i32 % 60)),
         ];
         for k in st.absorbed.iter() {
@@ -219,6 +255,32 @@ impl App {
             r.pick(&self.story.recall).clone()
         };
         let headline = g.news.last().cloned().unwrap_or_else(|| r.pick(&self.story.news).1.clone());
+        // The Deep: a cleared floor goes on to the next; anything else ends the run.
+        if let Some(run) = &mut self.run {
+            run.souls += souls;
+            if done && !died {
+                run.biomass = g.player.biomass.max(25.0);
+                run.hp = (g.player.hp / g.player.max_hp + 0.35).min(1.0);
+                let picks = crate::sim::deep::offer(run.seed, run.depth, self.profile.mods());
+                run.depth += 1;
+                self.profile.best_depth = self.profile.best_depth.max(run.depth - 1);
+                self.profile.save();
+                self.scene = Scene::Mutate { picks, menu: Menu::new(), t: 0.0 };
+                show_mouse(true);
+                if let Some(a) = &mut self.audio {
+                    a.stop_beds();
+                }
+                return;
+            }
+            let reached = run.depth - 1;
+            let total = run.souls;
+            self.profile.best_depth = self.profile.best_depth.max(reached);
+            self.profile.save();
+            lines.insert(0, ("THE DEEP".into(), format!("depth {} reached", reached)));
+            lines.insert(1, ("Deepest ever".into(), format!("{}", self.profile.best_depth)));
+            lines.insert(2, ("Souls this run".into(), format!("{}", total)));
+            self.run = None;
+        }
         self.scene = Scene::Debrief(Debrief { lines, rank: rk, souls, headline, handler, t: 0.0, ending, memory });
         show_mouse(true);
         if let Some(a) = &mut self.audio {
@@ -253,6 +315,7 @@ impl App {
             (format!("Screen shake: {:.0}%", self.profile.settings.shake * 100.0), true),
             (format!("Volume: {:.0}%", self.profile.settings.volume * 100.0), true),
             (format!("Fullscreen: {}", if self.profile.settings.fullscreen { "on" } else { "off" }), true),
+            (format!("Difficulty: {}", crate::sim::game::DIFFICULTY[self.profile.settings.difficulty.min(3) as usize]), true),
             ("Back".into(), true),
         ]
     }
@@ -272,6 +335,9 @@ impl App {
             2 => {
                 self.profile.settings.fullscreen = !self.profile.settings.fullscreen;
                 set_fullscreen(self.profile.settings.fullscreen);
+            }
+            3 => {
+                self.profile.settings.difficulty = (self.profile.settings.difficulty + 1) % 4;
             }
             _ => {
                 self.profile.save();
@@ -340,6 +406,7 @@ pub async fn main() {
         ship_line: None,
         free_district: 0,
         free_hour: 1,
+        run: None,
         seed: (get_time() * 1e6) as u64 ^ 0x1F2E,
         profile,
     };
@@ -374,6 +441,26 @@ pub async fn main() {
             "directives" => {
                 app.scene = Scene::Ship;
                 app.view = ShipView::Directives;
+                // Most of the way through, so the list scrolls.
+                for d in app.dirs.iter().take(18) {
+                    app.profile.done.insert(d.id.clone(), "B".into());
+                }
+                app.profile.absorbed = vec![RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen];
+            }
+            "mutate" => {
+                app.run = Some(Run { depth: 3, seed: 5, taken: vec![crate::sim::deep::Mutation::Hypertrophy, crate::sim::deep::Mutation::SlowBurn], biomass: 60.0, hp: 1.0, souls: 210 });
+                app.scene = Scene::Mutate { picks: crate::sim::deep::offer(5, 2, Default::default()), menu: Menu::new(), t: 0.0 };
+            }
+            "style" => {
+                let d = app.dirs.iter().find(|d| d.id == "the_party").cloned();
+                app.descend(d, District::High, 17.5);
+                if let Scene::Play(p) = &mut app.scene {
+                    use crate::sim::people::How;
+                    for h in [How::Punch, How::Throw, How::Wall, How::Slam, How::Crush, How::Wall] {
+                        p.g.style.kill(h, false, true);
+                    }
+                    p.g.player.biomass = 14.0;
+                }
             }
             "play" | "rival" | "debrief" => {
                 let d = app.dirs.first().cloned();
@@ -404,6 +491,7 @@ pub async fn main() {
             Scene::Debrief(d) => debrief(&mut app, d, dt),
             Scene::Ending { i, t } => ending(&mut app, i, t + dt),
             Scene::Memory { id, i, t } => memory(&mut app, id, i, t + dt),
+            Scene::Mutate { picks, menu, t } => mutate(&mut app, picks, menu, t + dt),
         };
         if let Some((_, n, out)) = &cap {
             frames += 1;
@@ -515,11 +603,13 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
     let back = is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right);
     match app.view {
         ShipView::Main => {
-            app.ui.panel(x - 24.0 * s, 70.0 * s, 300.0 * s, 330.0 * s);
+            app.ui.panel(x - 24.0 * s, 70.0 * s, 360.0 * s, 372.0 * s);
             app.ui.shadow_text("THE TABLE", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
+            let self_deep_open = app.profile.ended || app.profile.done.contains_key("the_party");
             let items: Vec<(String, bool)> = vec![
                 ("DIRECTIVES".into(), true),
                 ("FREE DESCENT".into(), true),
+                (if self_deep_open { format!("THE DEEP  (best {})", app.profile.best_depth) } else { "THE DEEP  (after Act I)".into() }, self_deep_open),
                 ("EVOLVE".into(), true),
                 ("ARCHIVE".into(), true),
                 ("SETTINGS".into(), true),
@@ -534,9 +624,19 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 match i {
                     0 => app.view = ShipView::Directives,
                     1 => app.view = ShipView::Free,
-                    2 => app.view = ShipView::Evolve,
-                    3 => app.view = ShipView::Archive,
-                    4 => app.view = ShipView::Settings,
+                    2 => {
+                        app.seed ^= (get_time() * 1e6) as u64;
+                        app.run = Some(Run { depth: 1, seed: app.seed, taken: Vec::new(), biomass: 70.0, hp: 1.0, souls: 0 });
+                        app.profile.deep_runs += 1;
+                        let d = crate::sim::deep::floor(1, app.seed);
+                        let district = District::from_str(&d.district);
+                        let hour = d.hour;
+                        app.descend(Some(d), district, hour);
+                        return std::mem::replace(&mut app.scene, Scene::Ship);
+                    }
+                    3 => app.view = ShipView::Evolve,
+                    4 => app.view = ShipView::Archive,
+                    5 => app.view = ShipView::Settings,
                     _ => {
                         app.profile.save();
                         std::process::exit(0);
@@ -552,12 +652,15 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 .iter()
                 .map(|d| {
                     let rk = app.profile.done.get(&d.id).map(|r| format!("  [{}]", r)).unwrap_or_default();
-                    (format!("{}  {}{}", ["I", "II", "III"][(d.act as usize).saturating_sub(1).min(2)], d.title, rk), true)
+                    let act = if d.side { "SIDE" } else { ["I", "II", "III"][(d.act as usize).saturating_sub(1).min(2)] };
+                    let fresh = if app.profile.done.contains_key(&d.id) { "" } else { "  NEW" };
+                    (format!("{}  {}{}{}", act, d.title, rk, fresh), true)
                 })
                 .chain(std::iter::once(("BACK".into(), true)))
                 .collect();
             app.sub.nav(items.len());
-            let chosen = app.sub.draw(&app.ui, &items, x, 150.0 * s, 26.0, 34.0);
+            let rows = (((sh - 260.0 * s) / (30.0 * s)) as usize).max(4);
+            let chosen = app.sub.draw_rows(&app.ui, &items, x, 150.0 * s, 22.0, 30.0, rows);
             // Details.
             if let Some(d) = list.get(app.sub.sel) {
                 let dx = sw * 0.5;
@@ -876,6 +979,79 @@ fn debrief(app: &mut App, mut d: Debrief, dt: f32) -> Scene {
         return Scene::Ship;
     }
     Scene::Debrief(d)
+}
+
+fn mutate(app: &mut App, picks: [crate::sim::deep::Mutation; 3], mut menu: Menu, t: f32) -> Scene {
+    ship::ship(&mut app.frame.c, app.t, 3, 0.0);
+    app.present(0.0, Vec2::ZERO);
+    let sw = screen_width();
+    let sh = screen_height();
+    let s = app.ui.s;
+    draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.65));
+    let Some(run) = &app.run else { return Scene::Ship };
+    let depth = run.depth;
+    app.ui.center(&format!("DEPTH {} CLEARED", depth - 1), sw * 0.5, sh * 0.16, 40.0, TEAL, &app.ui.bold);
+    app.ui.center(&format!("{} souls banked this run. Take one. Go deeper.", run.souls), sw * 0.5, sh * 0.16 + 36.0 * s, 20.0, BONE, &app.ui.med);
+    if !run.taken.is_empty() {
+        let names: Vec<&str> = run.taken.iter().map(|m| m.name()).collect();
+        app.ui.center(&names.join("  ·  "), sw * 0.5, sh * 0.92, 15.0, TEAL_DIM, &app.ui.semi);
+    }
+    // Three cards.
+    let cw = 260.0 * s;
+    let ch = 200.0 * s;
+    let gap = 30.0 * s;
+    let x0 = sw * 0.5 - (cw * 3.0 + gap * 2.0) * 0.5;
+    let y0 = sh * 0.34;
+    let (mx, my) = mouse_position();
+    if is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::D) {
+        menu.sel = (menu.sel + 1) % 3;
+    }
+    if is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::A) {
+        menu.sel = (menu.sel + 2) % 3;
+    }
+    let mut chosen = None;
+    for (i, m) in picks.iter().enumerate() {
+        let x = x0 + i as f32 * (cw + gap);
+        let hover = mx >= x && mx <= x + cw && my >= y0 && my <= y0 + ch;
+        if hover && mouse_delta_position().length() > 0.0 {
+            menu.sel = i;
+        }
+        let on = menu.sel == i;
+        let lift = if on { 8.0 * s } else { 0.0 };
+        app.ui.panel(x, y0 - lift, cw, ch);
+        if on {
+            draw_rectangle_lines(x, y0 - lift, cw, ch, 3.0 * s, TEAL);
+        }
+        app.ui.shadow_text(&format!("{}", i + 1), x + 16.0 * s, y0 - lift + 34.0 * s, 22.0, TEAL_DIM, &app.ui.bold);
+        app.ui.shadow_text(m.name(), x + 16.0 * s, y0 - lift + 70.0 * s, 24.0, if on { TEAL } else { BONE }, &app.ui.bold);
+        let mut y = y0 - lift + 104.0 * s;
+        for l in app.ui.wrap(m.desc(), cw - 32.0 * s, 18.0, &app.ui.med) {
+            app.ui.shadow_text(&l, x + 16.0 * s, y, 18.0, BONE, &app.ui.med);
+            y += 22.0 * s;
+        }
+        if t > 0.4 && ((hover && is_mouse_button_pressed(MouseButton::Left)) || (on && (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space)))) {
+            chosen = Some(i);
+        }
+    }
+    for (k, key) in [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3].iter().enumerate() {
+        if t > 0.4 && is_key_pressed(*key) {
+            chosen = Some(k);
+        }
+    }
+    app.ui.center(&format!("Next: DEPTH {}{}", depth, if depth % 3 == 0 { "  (a supe is waiting)" } else { "" }), sw * 0.5, y0 + ch + 60.0 * s, 20.0, BONE, &app.ui.semi);
+    if let Some(i) = chosen {
+        let seed = {
+            let run = app.run.as_mut().unwrap();
+            run.taken.push(picks[i]);
+            run.seed
+        };
+        let d = crate::sim::deep::floor(depth, seed);
+        let district = District::from_str(&d.district);
+        let hour = d.hour;
+        app.descend(Some(d), district, hour);
+        return std::mem::replace(&mut app.scene, Scene::Ship);
+    }
+    Scene::Mutate { picks, menu, t }
 }
 
 fn memory(app: &mut App, id: String, i: usize, t: f32) -> Scene {

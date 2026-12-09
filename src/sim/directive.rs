@@ -15,6 +15,12 @@ pub enum Goal {
     Absorb { kind: String },
     Convoy { n: u32 },
     Cars { n: u32 },
+    /// Kill DECON hunters (netters, sonic troopers).
+    Hunters { n: u32 },
+    /// Break and gut Wardens.
+    Wardens { n: u32 },
+    /// Reach a style rank (0 D .. 6 SSS).
+    Style { rank: u8 },
 }
 
 impl Goal {
@@ -29,11 +35,15 @@ impl Goal {
             Goal::Absorb { kind } => format!("Absorb {}", RKind::from_str(kind).map(|k| k.name()).unwrap_or("?")),
             Goal::Convoy { n } => format!("Destroy the DECON convoy ({})", n),
             Goal::Cars { n } => format!("Wreck {} vehicles", n),
+            Goal::Hunters { n } => format!("Kill {} DECON hunters", n),
+            Goal::Wardens { n } => format!("Gut {} Warden{}", n, if *n == 1 { "" } else { "s" }),
+            Goal::Style { rank } => format!("Reach {} style", super::style::RANKS[(*rank as usize).min(6)].0),
         }
     }
     pub fn target(&self) -> f32 {
         match self {
-            Goal::Harvest { n } | Goal::Kill { n } | Goal::KillForces { n } | Goal::Topple { n } | Goal::Convoy { n } | Goal::Cars { n } => *n as f32,
+            Goal::Harvest { n } | Goal::Kill { n } | Goal::KillForces { n } | Goal::Topple { n } | Goal::Convoy { n } | Goal::Cars { n } | Goal::Hunters { n } | Goal::Wardens { n } => *n as f32,
+            Goal::Style { rank } => *rank as f32,
             Goal::Stars { n } => *n as f32,
             Goal::Survive { secs, .. } => *secs,
             Goal::Absorb { .. } => 1.0,
@@ -69,6 +79,25 @@ pub struct Directive {
     pub finale: bool,
     #[serde(default)]
     pub rain: f32,
+    /// Which DECON hunters are out (0-3). Defaults by act.
+    #[serde(default)]
+    pub hunters: Option<u8>,
+    /// A side job: optional, repeatable, for souls.
+    #[serde(default)]
+    pub side: bool,
+    /// Start with this many stars already on you.
+    #[serde(default)]
+    pub start_stars: u8,
+}
+
+impl Directive {
+    pub fn hunter_level(&self) -> u8 {
+        self.hunters.unwrap_or(match self.act {
+            1 => 0,
+            2 => 2,
+            _ => 3,
+        })
+    }
 }
 
 fn default_rival_at() -> f32 {

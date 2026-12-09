@@ -135,6 +135,14 @@ pub struct Player {
     pub hp: f32,
     pub max_hp: f32,
     pub energy: f32,
+    /// Hunger: the borrowed body runs on biomass. Harvest to feed it.
+    pub biomass: f32,
+    /// How fast biomass burns (difficulty).
+    pub hunger_k: f32,
+    /// Incoming damage multiplier (difficulty).
+    pub dmg_taken: f32,
+    /// Caught in a net: can't move until you tear out (mash).
+    pub net: f32,
     pub since_hurt: f32,
     pub combo: u8,
     pub combo_t: f32,
@@ -178,6 +186,10 @@ impl Player {
             hp: max_hp,
             max_hp,
             energy: 100.0,
+            biomass: 70.0,
+            hunger_k: 1.0,
+            dmg_taken: 1.0,
+            net: 0.0,
             since_hurt: 10.0,
             combo: 0,
             combo_t: 0.0,
@@ -230,12 +242,31 @@ impl Player {
         !matches!(self.state, PState::Free | PState::Punch { .. })
     }
 
+    /// Starving (< 20) blows land softer; gorged (> 75) they land harder.
+    pub fn hunger_power(&self) -> f32 {
+        if self.biomass < 20.0 {
+            0.8
+        } else if self.biomass > 75.0 {
+            1.12
+        } else {
+            1.0
+        }
+    }
+
+    pub fn starving(&self) -> bool {
+        self.biomass < 20.0
+    }
+
+    pub fn feed(&mut self, k: f32) {
+        self.biomass = (self.biomass + k).min(100.0);
+    }
+
     /// Take a hit. Returns true if it landed.
     pub fn hurt(&mut self, dmg: f32, knock: Vec2) -> bool {
         if self.iframes > 0.0 || !self.alive() || matches!(self.state, PState::Absorb { .. } | PState::Clash) {
             return false;
         }
-        self.hp -= dmg / self.mods.armour;
+        self.hp -= dmg * self.dmg_taken / self.mods.armour;
         self.since_hurt = 0.0;
         self.hit_flash = 0.12;
         if knock.length() > 420.0 {
@@ -257,7 +288,7 @@ impl Player {
     }
 
     pub fn step(&mut self, w: &mut World, inp: &Input, dt: f32, strikes: &mut Vec<Strike>, cues: &mut Vec<Cue>) {
-        let pw = self.mods.power;
+        let pw = self.mods.power * self.hunger_power();
         self.aim_pt = inp.aim;
         let to_aim = inp.aim - self.chest();
         if to_aim.length() > 2.0 {
@@ -274,11 +305,40 @@ impl Player {
         if self.combo_t <= 0.0 {
             self.combo = 0;
         }
-        // Regeneration and energy.
-        if self.since_hurt > 3.5 && self.alive() {
-            self.hp = (self.hp + dt * 10.0 * self.mods.regen).min(self.max_hp);
+        // Hunger: the body burns biomass, faster when it shows what it is.
+        if self.alive() {
+            let burn = if self.disguised { 0.12 } else { 0.4 } + if self.flying { 0.35 } else { 0.0 } + if self.sprint { 0.15 } else { 0.0 };
+            self.biomass = (self.biomass - burn * self.hunger_k * dt).max(0.0);
+            if self.biomass <= 0.0 {
+                self.hp -= 3.0 * dt;
+                if self.hp <= 0.0 {
+                    self.hp = 0.0;
+                    self.state = PState::Dead { t: 0.0 };
+                }
+            }
         }
-        self.energy = (self.energy + dt * 9.0 * self.mods.energy_regen).min(100.0);
+        // Regeneration and energy (none while starving; more when gorged).
+        let fed = if self.starving() { 0.0 } else if self.biomass > 75.0 { 1.6 } else { 1.0 };
+        if self.since_hurt > 3.5 && self.alive() {
+            self.hp = (self.hp + dt * 10.0 * self.mods.regen * fed).min(self.max_hp);
+        }
+        self.energy = (self.energy + dt * 9.0 * self.mods.energy_regen * fed.max(0.4)).min(100.0);
+        // A net holds you until you tear out of it.
+        if self.net > 0.0 {
+            self.net -= dt * 0.25;
+            if inp.punch_p || inp.jump_p || inp.dash_p {
+                self.net -= 0.22;
+            }
+            self.flying = false;
+            self.m.vel.x = 0.0;
+        }
+        let caught;
+        let inp = if self.net > 0.0 {
+            caught = Input { aim: inp.aim, ..Default::default() };
+            &caught
+        } else {
+            inp
+        };
         if inp.jump_p {
             self.jump_buf = BUFFER;
         }

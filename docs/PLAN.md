@@ -20,6 +20,9 @@ Everything the 3D Infringe had that fits a side-on street, in seven steps: (1) c
 ## The rewrite (2026-12-09)
 The owner deleted the game code and asked for a clean-slate rewrite: "the feel was bad". It was rebuilt from nothing in one pass: still Rust and macroquad, but rapier2d and rayon are dropped, and every frame is drawn on the CPU so shots and the game are the same pixels. Feel decisions: walking never breaks anything (only sprint, boost and dash ram); coyote time and jump buffering; graded hitstop, trauma shake, zoom punches and slow motion on finishers; supes telegraph every move and you answer with QTEs. Handover: `docs/handovers/rewrite.md`.
 
+## Length and challenge (2026-12-09)
+The owner's first playtest: too short (about 10 minutes), too easy, supes beaten by mashing. Added a difficulty setting, hunger, style scoring, DECON hunters and Wardens, a 29-directive campaign, and the Deep (endless floors with mutations). Handover: `docs/handovers/depth.md`.
+
 ## Next (the owner's sessions decide)
 1. Feel from the owner's first session on the rewrite: run speed, punch weight, shake strength, how often units and supes arrive.
 2. More district variety and side streets; a longer town.

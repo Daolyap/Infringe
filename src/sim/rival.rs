@@ -16,6 +16,8 @@ pub enum RKind {
     Blitz,
     Lumen,
     Prime,
+    /// DECON power armour: not a supe, a machine built to hunt you. Break it and gut the pilot.
+    Warden,
 }
 
 impl RKind {
@@ -27,6 +29,7 @@ impl RKind {
             RKind::Blitz => "BLITZ",
             RKind::Lumen => "LUMEN",
             RKind::Prime => "THE PRIME",
+            RKind::Warden => "DECON WARDEN",
         }
     }
     pub fn tagline(self) -> &'static str {
@@ -36,6 +39,7 @@ impl RKind {
             RKind::Blitz => "Faster than you. Read the rush.",
             RKind::Lumen => "Light-sculptor, influencer. Close the distance.",
             RKind::Prime => "The strongest of them. Never seen. Until now.",
+            RKind::Warden => "Power armour built to bring you in.",
         }
     }
     pub fn max_hp(self) -> f32 {
@@ -45,6 +49,7 @@ impl RKind {
             RKind::Blitz => 650.0,
             RKind::Lumen => 750.0,
             RKind::Prime => 2600.0,
+            RKind::Warden => 520.0,
         }
     }
     /// (suit, accent, skin)
@@ -55,6 +60,7 @@ impl RKind {
             RKind::Blitz => (0xc83a1a, 0xf0e040, 0xd8a888),
             RKind::Lumen => (0xf0f0f6, 0x40d8f0, 0xf0d0c0),
             RKind::Prime => (0x18181c, 0xe0e0e8, 0xd0b8a8),
+            RKind::Warden => (0x3a4048, 0xd06020, 0x22262a),
         }
     }
     pub fn max_poise(self) -> f32 {
@@ -64,6 +70,7 @@ impl RKind {
             RKind::Blitz => 40.0,
             RKind::Lumen => 45.0,
             RKind::Prime => 160.0,
+            RKind::Warden => 110.0,
         }
     }
     pub fn flies(self) -> bool {
@@ -76,6 +83,7 @@ impl RKind {
             RKind::Blitz => "TIME BEND",
             RKind::Lumen => "LANCE",
             RKind::Prime => "ALL OF IT",
+            RKind::Warden => "BIOMASS",
         }
     }
     pub fn from_str(s: &str) -> Option<RKind> {
@@ -85,6 +93,7 @@ impl RKind {
             "blitz" => Some(RKind::Blitz),
             "lumen" => Some(RKind::Lumen),
             "prime" => Some(RKind::Prime),
+            "warden" => Some(RKind::Warden),
             _ => None,
         }
     }
@@ -255,7 +264,7 @@ impl Rival {
         match self.kind {
             RKind::Blitz | RKind::Lumen => 3.0,
             RKind::Paragon | RKind::Prime => 4.0,
-            RKind::Bulwark => 5.0,
+            RKind::Bulwark | RKind::Warden => 5.0,
         }
     }
 
@@ -382,6 +391,17 @@ impl Rival {
                     Move::Bolt
                 }
             }
+            RKind::Warden => {
+                if special {
+                    if dist < 60.0 { Move::Grab } else { Move::Pound }
+                } else if dist < 50.0 {
+                    if rng.chance(0.5) { Move::Haymaker } else { Move::Combo }
+                } else if rng.chance(0.6) {
+                    Move::Bolt
+                } else {
+                    Move::Charge
+                }
+            }
             RKind::Prime => {
                 if special {
                     *rng.pick(&[Move::Grab, Move::Laser, Move::Rush, Move::Pound])
@@ -427,6 +447,7 @@ impl Rival {
                 RKind::Blitz => "\"Too slow.\"",
                 RKind::Lumen => "\"Don't touch me.\"",
                 RKind::Prime => "\"Child.\"",
+                RKind::Warden => "\"Repel.\"",
             }));
         }
         let d = target - me;
@@ -437,6 +458,7 @@ impl Rival {
         let flies = self.flying();
         let speed = match self.kind {
             RKind::Bulwark => 140.0,
+            RKind::Warden => 190.0,
             RKind::Blitz => 320.0,
             RKind::Lumen => 240.0,
             _ => 280.0,
@@ -463,6 +485,7 @@ impl Rival {
                         RKind::Blitz => "\"Blink and you'll miss it, mate.\"",
                         RKind::Lumen => "\"Smile, darling. We're live.\"",
                         RKind::Prime => "\"So you're what they've been whispering about.\"",
+                        RKind::Warden => "\"Specimen sighted. Engaging.\"",
                     }));
                 } else {
                     self.state = RState::Arrive { t };

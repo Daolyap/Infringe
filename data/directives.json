@@ -1,192 +1,787 @@
 [
-  {
-    "id": "landfall",
-    "act": 1,
-    "title": "LANDFALL",
-    "district": "high",
-    "hour": 18.5,
-    "brief": "Go down as one of them. Then stop pretending.",
-    "lines": [
-      "You're down. You're wearing their shape. Nobody's looking.",
-      "When you're ready, drop it: press H, or just do something no human could.",
-      "Take three of them apart with your hands. Grab with the right button, then E."
-    ],
-    "goals": [{ "type": "harvest", "n": 3 }],
-    "souls": 30,
-    "done_lines": ["Three. Your body remembers how. Come home when you like: hold R."],
-    "memory": "first"
-  },
-  {
-    "id": "yield",
-    "act": 1,
-    "title": "FEAR IS PART OF THE YIELD",
-    "district": "estate",
-    "hour": 21.0,
-    "brief": "Bring their buildings down.",
-    "lines": [
-      "They feel safe behind walls. Teach them otherwise.",
-      "Cut a building off at the ground, and the rest of it falls. Hold the left button to wind up a smash."
-    ],
-    "goals": [{ "type": "topple", "n": 2 }],
-    "after": "landfall",
-    "souls": 45,
-    "done_lines": ["Listen to them. That sound is the yield."],
-    "rain": 0.5
-  },
-  {
-    "id": "golden_boy",
-    "act": 1,
-    "title": "THE GOLDEN BOY",
-    "district": "high",
-    "hour": 16.0,
-    "brief": "Make enough noise and the Paragon comes. Break him. Take what's in him.",
-    "lines": [
-      "The Department for Exceptional Persons has a favourite. He flies. He smiles for cameras.",
-      "When he grabs you, fight out of it: hammer the left button.",
-      "When he's on his knees, press E."
-    ],
-    "goals": [{ "type": "absorb", "kind": "paragon" }],
-    "after": "yield",
-    "rival": "paragon",
-    "rival_at": 14.0,
-    "souls": 80,
-    "done_lines": ["There it is. The thing they grew in him. It's yours.", "Press F to clap. Watch what their glass does."],
-    "memory": "the_hand"
-  },
-  {
-    "id": "enforcers",
-    "act": 2,
-    "title": "ENFORCERS",
-    "district": "civic",
-    "hour": 13.0,
-    "brief": "Let them send everything. Hold four stars.",
-    "lines": [
-      "They'll send the constabulary, then the armed units, then the army.",
-      "Stay in it. Hold four stars for forty seconds."
-    ],
-    "goals": [{ "type": "survive", "stars": 4, "secs": 40 }, { "type": "kill_forces", "n": 12 }],
-    "after": "golden_boy",
-    "souls": 70,
-    "done_lines": ["Their army. Their best answer. Remember how little it was."]
-  },
-  {
-    "id": "iron_hide",
-    "act": 2,
-    "title": "IRON HIDE",
-    "district": "docks",
-    "hour": 6.0,
-    "brief": "Bulwark guards the docks. Nothing breaks his skin; stagger him first.",
-    "lines": [
-      "Bulwark. Blows ring off him unless he's off balance.",
-      "Bait his ground pound, or slam him into a wall, then hit him while he reels.",
-      "If he gets his arms round you, hammer the left button."
-    ],
-    "goals": [{ "type": "absorb", "kind": "bulwark" }],
-    "after": "enforcers",
-    "rival": "bulwark",
-    "rival_at": 10.0,
-    "souls": 90,
-    "done_lines": ["Now the ground answers to you as well. Quake is yours."]
-  },
-  {
-    "id": "recovery",
-    "act": 2,
-    "title": "RECOVERY",
-    "district": "docks",
-    "hour": 23.0,
-    "brief": "DECON is moving a peer's remains by road. Stop the convoy. Take them back.",
-    "lines": [
-      "The Directorate of Extraterrestrial Containment. They took our peers apart.",
-      "Three black vans. The last one carries what's left of one of us."
-    ],
-    "goals": [{ "type": "convoy", "n": 3 }],
-    "after": "iron_hide",
-    "souls": 80,
-    "done_lines": ["Hold them. Feel what they felt."],
-    "memory": "convoy",
-    "rain": 0.8
-  },
-  {
-    "id": "blur",
-    "act": 2,
-    "title": "BLUR",
-    "district": "estate",
-    "hour": 15.0,
-    "brief": "Blitz runs the estate. You can't outrun him. Read him.",
-    "lines": [
-      "He's faster than you. Don't chase him.",
-      "When he rushes, the world will slow. Press the way he's coming from: A or D."
-    ],
-    "goals": [{ "type": "absorb", "kind": "blitz" }],
-    "after": "recovery",
-    "rival": "blitz",
-    "rival_at": 8.0,
-    "souls": 90,
-    "done_lines": ["Their time is slower than yours now. Time Bend is yours."]
-  },
-  {
-    "id": "spotlight",
-    "act": 2,
-    "title": "SPOTLIGHT",
-    "district": "seafront",
-    "hour": 20.0,
-    "brief": "Lumen is filming on the Front. Close the distance. Go through the light.",
-    "lines": [
-      "Lumen. She cuts with light and she keeps her distance.",
-      "When she sweeps the beam, press SHIFT and go through it."
-    ],
-    "goals": [{ "type": "absorb", "kind": "lumen" }],
-    "after": "blur",
-    "rival": "lumen",
-    "rival_at": 8.0,
-    "souls": 100,
-    "done_lines": ["Hold F to lance. Cut their town into pieces."],
-    "memory": "lumen"
-  },
-  {
-    "id": "the_prime",
-    "act": 3,
-    "title": "THE PRIME",
-    "district": "civic",
-    "hour": 19.0,
-    "brief": "The strongest of them is waiting at the DEP Tower. End this.",
-    "lines": [
-      "Every supe in Peyleofshire was a rehearsal for this one.",
-      "Break the Prime and the town is ours. Then you'll understand everything."
-    ],
-    "goals": [{ "type": "absorb", "kind": "prime" }],
-    "after": "spotlight",
-    "requires_absorbed": ["paragon", "bulwark", "blitz", "lumen"],
-    "rival": "prime",
-    "rival_at": 6.0,
-    "souls": 200,
-    "finale": true,
-    "done_lines": ["It's done. Come home. There's something you need to know."]
-  },
-  {
-    "id": "cull",
-    "act": 1,
-    "title": "CULL",
-    "district": "high",
-    "hour": 22.5,
-    "brief": "No quota. Just numbers.",
-    "lines": ["Fifty of them. However you like."],
-    "goals": [{ "type": "kill", "n": 50 }],
-    "after": "landfall",
-    "souls": 50,
-    "done_lines": ["Fifty. The town will be counting too."]
-  },
-  {
-    "id": "scrapyard",
-    "act": 2,
-    "title": "SCRAPYARD",
-    "district": "docks",
-    "hour": 11.0,
-    "brief": "Their machines. Wreck them.",
-    "lines": ["Cars, vans, the helicopter if it comes. Throw them at each other."],
-    "goals": [{ "type": "cars", "n": 15 }],
-    "after": "golden_boy",
-    "souls": 60,
-    "done_lines": ["Metal is just slower meat."]
-  }
+ {
+  "id": "landfall",
+  "act": 1,
+  "title": "LANDFALL",
+  "district": "high",
+  "hour": 18.5,
+  "brief": "Go down as one of them. Then stop pretending.",
+  "lines": [
+   "You're down. You're wearing their shape. Nobody's looking.",
+   "When you're ready, drop it: press H, or just do something no human could.",
+   "Take three of them apart with your hands. Grab with the right button, then E."
+  ],
+  "goals": [
+   {
+    "type": "harvest",
+    "n": 3
+   }
+  ],
+  "souls": 30,
+  "done_lines": [
+   "Three. Your body remembers how. Come home when you like: hold R."
+  ],
+  "memory": "first"
+ },
+ {
+  "id": "yield",
+  "act": 1,
+  "title": "FEAR IS PART OF THE YIELD",
+  "district": "estate",
+  "hour": 21.0,
+  "brief": "Bring their buildings down.",
+  "lines": [
+   "They feel safe behind walls. Teach them otherwise.",
+   "Cut a building off at the ground, and the rest of it falls. Hold the left button to wind up a smash."
+  ],
+  "goals": [
+   {
+    "type": "topple",
+    "n": 2
+   }
+  ],
+  "after": "landfall",
+  "souls": 45,
+  "done_lines": [
+   "Listen to them. That sound is the yield."
+  ],
+  "rain": 0.5
+ },
+ {
+  "id": "congregation",
+  "act": 1,
+  "title": "CONGREGATION",
+  "district": "estate",
+  "hour": 22.5,
+  "brief": "Some of them have started to pray to you. Go and see what that means.",
+  "lines": [
+   "They call themselves the Church of the Falling Light. They saw your drop on the news.",
+   "They will kneel when they see you. They will film you. Some of them will thank you while you eat.",
+   "Harvest the faithful. Then make the rest of the estate understand what they're praying to."
+  ],
+  "goals": [
+   {
+    "type": "harvest",
+    "n": 6
+   },
+   {
+    "type": "kill",
+    "n": 15
+   }
+  ],
+  "souls": 60,
+  "done_lines": [
+   "They kept praying. Right to the end. I don't know what to make of that.",
+   "Neither do you, I think."
+  ],
+  "after": "yield",
+  "memory": "worship"
+ },
+ {
+  "id": "constabulary",
+  "act": 1,
+  "title": "THE CONSTABULARY",
+  "district": "high",
+  "hour": 13.0,
+  "brief": "The local police think you're a man with a knife. Correct them.",
+  "lines": [
+   "Peyleofshire's constabulary. Eight cars, one armed unit, a lot of confidence.",
+   "Get their attention. Two stars should do it. Then take apart whoever they send."
+  ],
+  "goals": [
+   {
+    "type": "stars",
+    "n": 2
+   },
+   {
+    "type": "kill_forces",
+    "n": 6
+   }
+  ],
+  "souls": 60,
+  "done_lines": [
+   "They called for the army before they called for help. Noted."
+  ],
+  "after": "congregation"
+ },
+ {
+  "id": "tonight",
+  "act": 1,
+  "title": "PEYLEOFSHIRE TONIGHT",
+  "district": "seafront",
+  "hour": 19.0,
+  "brief": "The local news wants a story. Give them the seafront.",
+  "lines": [
+   "Peyleofshire Tonight is live on the promenade. Their presenter is calling you 'a hoax'.",
+   "Wreck the traffic. Get to three stars. Make it the only thing anyone in this town watches."
+  ],
+  "goals": [
+   {
+    "type": "cars",
+    "n": 6
+   },
+   {
+    "type": "stars",
+    "n": 3
+   }
+  ],
+  "souls": 70,
+  "done_lines": [
+   "Every screen in the county. They've stopped saying 'hoax'."
+  ],
+  "after": "constabulary"
+ },
+ {
+  "id": "golden_boy",
+  "act": 1,
+  "title": "THE GOLDEN BOY",
+  "district": "high",
+  "hour": 16.0,
+  "brief": "Make enough noise and the Paragon comes. Break him. Take what's in him.",
+  "lines": [
+   "The Department for Exceptional Persons has a favourite. He flies. He smiles for cameras.",
+   "When he grabs you, fight out of it: hammer the left button.",
+   "When he's on his knees, press E."
+  ],
+  "goals": [
+   {
+    "type": "absorb",
+    "kind": "paragon"
+   }
+  ],
+  "after": "tonight",
+  "rival": "paragon",
+  "rival_at": 14.0,
+  "souls": 80,
+  "done_lines": [
+   "There it is. The thing they grew in him. It's yours.",
+   "Press F to clap. Watch what their glass does."
+  ],
+  "memory": "the_hand"
+ },
+ {
+  "id": "the_party",
+  "act": 1,
+  "title": "THE PARTY",
+  "district": "high",
+  "hour": 23.5,
+  "brief": "The Paragon's memory showed you a study, and a hand in resin. The party is tonight.",
+  "lines": [
+   "The billionaire is hosting. Half of the DEP will be there, and Director Hale of DECON.",
+   "I want the house in pieces. I want it done with flair: they should understand they were beneath you.",
+   "Bring down the tower. Reach A style."
+  ],
+  "goals": [
+   {
+    "type": "topple",
+    "n": 1
+   },
+   {
+    "type": "kill",
+    "n": 20
+   },
+   {
+    "type": "style",
+    "rank": 3
+   }
+  ],
+  "souls": 90,
+  "done_lines": [
+   "The hand wasn't there. Hale took it with her when the shooting started.",
+   "She knew we'd come for it. Act Two begins: they're ready for you now."
+  ],
+  "after": "golden_boy",
+  "memory": "resin",
+  "hunters": 1
+ },
+ {
+  "id": "enforcers",
+  "act": 2,
+  "title": "ENFORCERS",
+  "district": "civic",
+  "hour": 13.0,
+  "brief": "Let them send everything. Hold four stars.",
+  "lines": [
+   "They'll send the constabulary, then the armed units, then the army.",
+   "Stay in it. Hold four stars for forty seconds."
+  ],
+  "goals": [
+   {
+    "type": "survive",
+    "stars": 4,
+    "secs": 40
+   },
+   {
+    "type": "kill_forces",
+    "n": 12
+   }
+  ],
+  "after": "the_party",
+  "souls": 70,
+  "done_lines": [
+   "Their army. Their best answer. Remember how little it was."
+  ],
+  "hunters": 1
+ },
+ {
+  "id": "nets",
+  "act": 2,
+  "title": "NETS",
+  "district": "docks",
+  "hour": 21.0,
+  "brief": "DECON has fielded hunters. Nets, and sonic guns that take you out of the sky.",
+  "lines": [
+   "DECON's hunters wear orange. The ones with launchers fire nets: tear out fast, or they'll hold you for the rifles.",
+   "The ones with the wide barrels fire sound. It knocks you down and strips your disguise.",
+   "Kill six of them. Hold three stars while you do it."
+  ],
+  "goals": [
+   {
+    "type": "hunters",
+    "n": 6
+   },
+   {
+    "type": "survive",
+    "stars": 3,
+    "secs": 30
+   }
+  ],
+  "souls": 90,
+  "done_lines": [
+   "They learned this on your peers. They'll learn more on you, if you let them."
+  ],
+  "after": "enforcers",
+  "hunters": 2,
+  "start_stars": 1
+ },
+ {
+  "id": "iron_hide",
+  "act": 2,
+  "title": "IRON HIDE",
+  "district": "docks",
+  "hour": 6.0,
+  "brief": "Bulwark guards the docks. Nothing breaks his skin; stagger him first.",
+  "lines": [
+   "Bulwark. Blows ring off him unless he's off balance.",
+   "Bait his ground pound, or slam him into a wall, then hit him while he reels.",
+   "If he gets his arms round you, hammer the left button."
+  ],
+  "goals": [
+   {
+    "type": "absorb",
+    "kind": "bulwark"
+   }
+  ],
+  "after": "nets",
+  "rival": "bulwark",
+  "rival_at": 10.0,
+  "souls": 90,
+  "done_lines": [
+   "Now the ground answers to you as well. Quake is yours."
+  ]
+ },
+ {
+  "id": "recovery",
+  "act": 2,
+  "title": "RECOVERY",
+  "district": "docks",
+  "hour": 23.0,
+  "brief": "DECON is moving a peer's remains by road. Stop the convoy. Take them back.",
+  "lines": [
+   "The Directorate of Extraterrestrial Containment. They took our peers apart.",
+   "Three black vans. The last one carries what's left of one of us."
+  ],
+  "goals": [
+   {
+    "type": "convoy",
+    "n": 3
+   }
+  ],
+  "after": "iron_hide",
+  "souls": 80,
+  "done_lines": [
+   "Hold them. Feel what they felt."
+  ],
+  "memory": "convoy",
+  "rain": 0.8
+ },
+ {
+  "id": "second_convoy",
+  "act": 2,
+  "title": "THE SECOND CONVOY",
+  "district": "civic",
+  "hour": 2.0,
+  "brief": "There was more than one peer on the table. DECON is moving the rest to the DEP tower.",
+  "lines": [
+   "Three vans again, with hunters this time. They know your trick with the vans.",
+   "Stop the convoy. Kill the hunters riding with it. Take back what's ours."
+  ],
+  "goals": [
+   {
+    "type": "convoy",
+    "n": 3
+   },
+   {
+    "type": "hunters",
+    "n": 4
+   }
+  ],
+  "souls": 110,
+  "done_lines": [
+   "Two of us, now, in you. Listen to them."
+  ],
+  "after": "recovery",
+  "memory": "second_peer",
+  "rain": 0.6
+ },
+ {
+  "id": "blur",
+  "act": 2,
+  "title": "BLUR",
+  "district": "estate",
+  "hour": 15.0,
+  "brief": "Blitz runs the estate. You can't outrun him. Read him.",
+  "lines": [
+   "He's faster than you. Don't chase him.",
+   "When he rushes, the world will slow. Press the way he's coming from: A or D."
+  ],
+  "goals": [
+   {
+    "type": "absorb",
+    "kind": "blitz"
+   }
+  ],
+  "after": "second_convoy",
+  "rival": "blitz",
+  "rival_at": 8.0,
+  "souls": 90,
+  "done_lines": [
+   "Their time is slower than yours now. Time Bend is yours."
+  ]
+ },
+ {
+  "id": "blackout",
+  "act": 2,
+  "title": "BLACKOUT",
+  "district": "estate",
+  "hour": 23.0,
+  "brief": "Cut the estate off. Bring down its towers and let the dark do the rest.",
+  "lines": [
+   "DECON runs its estate patrols from the tower blocks. Take four of them down.",
+   "They'll throw everything at you. Four stars, and stay standing."
+  ],
+  "goals": [
+   {
+    "type": "topple",
+    "n": 4
+   },
+   {
+    "type": "stars",
+    "n": 4
+   }
+  ],
+  "souls": 110,
+  "done_lines": [
+   "No lights for a mile. Only fires. Only you."
+  ],
+  "after": "blur"
+ },
+ {
+  "id": "spotlight",
+  "act": 2,
+  "title": "SPOTLIGHT",
+  "district": "seafront",
+  "hour": 20.0,
+  "brief": "Lumen is filming on the Front. Close the distance. Go through the light.",
+  "lines": [
+   "Lumen. She cuts with light and she keeps her distance.",
+   "When she sweeps the beam, press SHIFT and go through it."
+  ],
+  "goals": [
+   {
+    "type": "absorb",
+    "kind": "lumen"
+   }
+  ],
+  "after": "blackout",
+  "rival": "lumen",
+  "rival_at": 8.0,
+  "souls": 100,
+  "done_lines": [
+   "Hold F to lance. Cut their town into pieces."
+  ],
+  "memory": "lumen"
+ },
+ {
+  "id": "the_warden",
+  "act": 2,
+  "title": "THE WARDEN",
+  "district": "docks",
+  "hour": 20.0,
+  "brief": "DECON has built something to fight you. A suit. Go and break it.",
+  "lines": [
+   "Power armour, piloted. They call it a Warden. It is slow, and it doesn't flinch when you hit it.",
+   "Don't stand in front of it and punch. Throw things at it. Throw it at things. When it falls, open it.",
+   "Gut the Warden. Kill its escort."
+  ],
+  "goals": [
+   {
+    "type": "wardens",
+    "n": 1
+   },
+   {
+    "type": "hunters",
+    "n": 4
+   }
+  ],
+  "souls": 130,
+  "done_lines": [
+   "There was a man inside. He was very frightened. He was very nourishing."
+  ],
+  "after": "spotlight",
+  "rival": "warden",
+  "rival_at": 10.0,
+  "hunters": 2,
+  "start_stars": 2
+ },
+ {
+  "id": "the_yield",
+  "act": 3,
+  "title": "THE YIELD",
+  "district": "civic",
+  "hour": 18.0,
+  "brief": "The Church is gathering in the civic quarter. All of them. Feed.",
+  "lines": [
+   "The Church of the Falling Light has called its people to the town hall. They're waiting for you.",
+   "I need you strong for what's coming. Harvest twelve. Do it beautifully: S style.",
+   "DECON will come. It doesn't matter."
+  ],
+  "goals": [
+   {
+    "type": "harvest",
+    "n": 12
+   },
+   {
+    "type": "style",
+    "rank": 4
+   }
+  ],
+  "souls": 140,
+  "done_lines": [
+   "They sang. Did you hear them? They sang the whole time."
+  ],
+  "after": "the_warden",
+  "memory": "yield"
+ },
+ {
+  "id": "last_rites",
+  "act": 3,
+  "title": "LAST RITES",
+  "district": "seafront",
+  "hour": 21.5,
+  "brief": "The seafront. Everything the town loves, in one long line. End it.",
+  "lines": [
+   "The pier, the arcades, the promenade. Peyleofshire's whole idea of itself.",
+   "Forty lives. Bring two buildings into the sea."
+  ],
+  "goals": [
+   {
+    "type": "kill",
+    "n": 40
+   },
+   {
+    "type": "topple",
+    "n": 2
+   }
+  ],
+  "souls": 140,
+  "done_lines": [
+   "The pier is burning. You can see it from orbit. I'm looking at it now."
+  ],
+  "after": "the_yield"
+ },
+ {
+  "id": "convergence",
+  "act": 3,
+  "title": "CONVERGENCE",
+  "district": "high",
+  "hour": 0.5,
+  "brief": "Every Warden DECON has. All of them, at once, for you.",
+  "lines": [
+   "They've emptied the armoury. Five stars from the moment you land.",
+   "Gut two Wardens. Hold the high street for a full minute."
+  ],
+  "goals": [
+   {
+    "type": "wardens",
+    "n": 2
+   },
+   {
+    "type": "survive",
+    "stars": 5,
+    "secs": 60
+   }
+  ],
+  "souls": 160,
+  "done_lines": [
+   "They have nothing left but the Prime, and the tower."
+  ],
+  "after": "last_rites",
+  "start_stars": 4,
+  "hunters": 3
+ },
+ {
+  "id": "hale",
+  "act": 3,
+  "title": "DIRECTOR HALE",
+  "district": "civic",
+  "hour": 3.0,
+  "brief": "Ines Hale is in the DEP tower with what's left of DECON. Bring it down around her.",
+  "lines": [
+   "The DEP tower. Hale's office is near the top. The Prime is on his way.",
+   "Kill her guards. Bring down two buildings. Leave her nowhere to stand."
+  ],
+  "goals": [
+   {
+    "type": "kill_forces",
+    "n": 30
+   },
+   {
+    "type": "topple",
+    "n": 2
+   }
+  ],
+  "souls": 180,
+  "done_lines": [
+   "She died in the rubble holding the hand in resin. I'm told she was smiling.",
+   "Now the Prime."
+  ],
+  "after": "convergence",
+  "memory": "hale",
+  "hunters": 3,
+  "start_stars": 2
+ },
+ {
+  "id": "the_prime",
+  "act": 3,
+  "title": "THE PRIME",
+  "district": "civic",
+  "hour": 19.0,
+  "brief": "The strongest of them is waiting at the DEP Tower. End this.",
+  "lines": [
+   "Every supe in Peyleofshire was a rehearsal for this one.",
+   "Break the Prime and the town is ours. Then you'll understand everything."
+  ],
+  "goals": [
+   {
+    "type": "absorb",
+    "kind": "prime"
+   }
+  ],
+  "after": "hale",
+  "requires_absorbed": [
+   "paragon",
+   "bulwark",
+   "blitz",
+   "lumen"
+  ],
+  "rival": "prime",
+  "rival_at": 6.0,
+  "souls": 200,
+  "finale": true,
+  "done_lines": [
+   "It's done. Come home. There's something you need to know."
+  ],
+  "hunters": 3
+ },
+ {
+  "id": "cull",
+  "act": 1,
+  "title": "CULL",
+  "district": "high",
+  "hour": 22.5,
+  "brief": "No quota. Just numbers.",
+  "lines": [
+   "Fifty of them. However you like."
+  ],
+  "goals": [
+   {
+    "type": "kill",
+    "n": 50
+   }
+  ],
+  "after": "landfall",
+  "souls": 50,
+  "done_lines": [
+   "Fifty. The town will be counting too."
+  ],
+  "side": true
+ },
+ {
+  "id": "feeding",
+  "act": 1,
+  "title": "FEEDING",
+  "district": "estate",
+  "hour": 22.0,
+  "brief": "Side job. You're hungry. Eat.",
+  "lines": [
+   "No orders. Just feed. Fifteen of them."
+  ],
+  "goals": [
+   {
+    "type": "harvest",
+    "n": 15
+   }
+  ],
+  "souls": 50,
+  "done_lines": [
+   "Better."
+  ],
+  "after": "landfall",
+  "side": true
+ },
+ {
+  "id": "demolition",
+  "act": 1,
+  "title": "DEMOLITION",
+  "district": "high",
+  "hour": 14.0,
+  "brief": "Side job. Six buildings. However you like.",
+  "lines": [
+   "Bring down six buildings. Ram them, throw cars through them, cut their legs out."
+  ],
+  "goals": [
+   {
+    "type": "topple",
+    "n": 6
+   }
+  ],
+  "souls": 70,
+  "done_lines": [
+   "The skyline's better for it."
+  ],
+  "after": "yield",
+  "side": true
+ },
+ {
+  "id": "scrapyard",
+  "act": 2,
+  "title": "SCRAPYARD",
+  "district": "docks",
+  "hour": 11.0,
+  "brief": "Their machines. Wreck them.",
+  "lines": [
+   "Cars, vans, the helicopter if it comes. Throw them at each other."
+  ],
+  "goals": [
+   {
+    "type": "cars",
+    "n": 15
+   }
+  ],
+  "after": "golden_boy",
+  "souls": 60,
+  "done_lines": [
+   "Metal is just slower meat."
+  ],
+  "side": true
+ },
+ {
+  "id": "showboat",
+  "act": 1,
+  "title": "SHOWBOAT",
+  "district": "seafront",
+  "hour": 18.5,
+  "brief": "Side job. Make it look good.",
+  "lines": [
+   "Nobody is asking you to kill anyone. But if you do, do it with style. Reach SS."
+  ],
+  "goals": [
+   {
+    "type": "style",
+    "rank": 5
+   }
+  ],
+  "souls": 90,
+  "done_lines": [
+   "Vain. I like it."
+  ],
+  "after": "the_party",
+  "side": true
+ },
+ {
+  "id": "pest_control",
+  "act": 2,
+  "title": "PEST CONTROL",
+  "district": "docks",
+  "hour": 22.0,
+  "brief": "Side job. Thin out DECON's hunters.",
+  "lines": [
+   "Ten hunters. They'll come to you if you make enough noise."
+  ],
+  "goals": [
+   {
+    "type": "hunters",
+    "n": 10
+   }
+  ],
+  "souls": 100,
+  "done_lines": [
+   "Ten fewer nets."
+  ],
+  "after": "nets",
+  "side": true,
+  "hunters": 2,
+  "start_stars": 2
+ },
+ {
+  "id": "scrap_metal",
+  "act": 2,
+  "title": "SCRAP METAL",
+  "district": "civic",
+  "hour": 20.0,
+  "brief": "Side job. DECON keeps rebuilding the suits. Keep breaking them.",
+  "lines": [
+   "Three Wardens. They drop in at four stars."
+  ],
+  "goals": [
+   {
+    "type": "wardens",
+    "n": 3
+   }
+  ],
+  "souls": 140,
+  "done_lines": [
+   "Their budget, your dinner."
+  ],
+  "after": "the_warden",
+  "side": true,
+  "hunters": 3,
+  "start_stars": 3
+ },
+ {
+  "id": "rampage",
+  "act": 3,
+  "title": "RAMPAGE",
+  "district": "high",
+  "hour": 23.0,
+  "brief": "Side job. Five stars, and stay alive.",
+  "lines": [
+   "Get to five stars. Hold them for ninety seconds."
+  ],
+  "goals": [
+   {
+    "type": "survive",
+    "stars": 5,
+    "secs": 90
+   }
+  ],
+  "souls": 150,
+  "done_lines": [
+   "Ninety seconds of the worst day of their lives."
+  ],
+  "after": "the_yield",
+  "side": true,
+  "hunters": 3
+ }
 ]

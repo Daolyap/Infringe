@@ -17,11 +17,18 @@ pub enum Role {
     Armed,
     Soldier,
     Rocket,
+    /// DECON hunter: fires a net that pins you until you tear out.
+    Netter,
+    /// DECON hunter: a sonic cannon that knocks you out of the air and strips a disguise.
+    Sonic,
 }
 
 impl Role {
     pub fn is_force(self) -> bool {
-        matches!(self, Role::Police | Role::Armed | Role::Soldier | Role::Rocket)
+        matches!(self, Role::Police | Role::Armed | Role::Soldier | Role::Rocket | Role::Netter | Role::Sonic)
+    }
+    pub fn is_hunter(self) -> bool {
+        matches!(self, Role::Netter | Role::Sonic)
     }
 }
 
@@ -43,11 +50,31 @@ pub enum Act {
     GetUp,
 }
 
+/// How someone was last hurt (for style).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum How {
+    #[default]
+    Other,
+    Punch,
+    Smash,
+    Slam,
+    Throw,
+    Wall,
+    Crush,
+    Blast,
+    Power,
+    Harvest,
+    Ram,
+    Fire,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Weapon {
     Pistol,
     Rifle,
     Rocket,
+    Net,
+    Sonic,
 }
 
 #[derive(Clone)]
@@ -86,6 +113,7 @@ pub struct Person {
     pub hairstyle: u8,
     pub held: bool,
     pub thrown: f32,
+    pub how: How,
     pub down_t: f32,
     pub by_player: bool,
     pub burning: f32,
@@ -110,6 +138,7 @@ impl Person {
             Role::Police => (0x1c2638, 0x1c2230, 60.0),
             Role::Armed => (0x16181e, 0x1a1c22, 85.0),
             Role::Soldier | Role::Rocket => (0x4a5236, 0x3e442e, 100.0),
+            Role::Netter | Role::Sonic => (0x24262c, 0x1c1e22, 130.0),
         };
         let body = Body::new(vec2(x, y), scale);
         Person {
@@ -147,6 +176,7 @@ impl Person {
             hairstyle: rng.int(0, 4) as u8,
             held: false,
             thrown: 0.0,
+            how: How::Other,
             down_t: 0.0,
             by_player: false,
             burning: 0.0,
@@ -175,6 +205,8 @@ impl Person {
             Role::Police => Some(Weapon::Pistol),
             Role::Armed | Role::Soldier => Some(Weapon::Rifle),
             Role::Rocket => Some(Weapon::Rocket),
+            Role::Netter => Some(Weapon::Net),
+            Role::Sonic => Some(Weapon::Sonic),
             _ => None,
         }
     }
@@ -199,7 +231,7 @@ pub enum PEvent {
     Shot { from: Vec2, dir: Vec2, weapon: Weapon },
     /// A witness got through on the phone.
     Called { at: Vec2, sev: f32 },
-    Killed { role: Role, by_player: bool, at: Vec2 },
+    Killed { role: Role, by_player: bool, at: Vec2, how: How },
     /// An officer saw the player.
     Spotted { at: Vec2 },
 }
@@ -209,11 +241,13 @@ pub struct People {
     pub rng: Rng,
     impacts: Vec<Impact>,
     next_id: u32,
+    /// What's doing the hurting right now (set by the game around each source of harm).
+    pub method: How,
 }
 
 impl People {
     pub fn new(seed: u64) -> People {
-        People { list: Vec::new(), rng: Rng::new(seed ^ 0xBEEF), impacts: Vec::new(), next_id: 1 }
+        People { list: Vec::new(), rng: Rng::new(seed ^ 0xBEEF), impacts: Vec::new(), next_id: 1, method: How::Other }
     }
 
     pub fn spawn(&mut self, role: Role, x: f32, y: f32) -> usize {
@@ -256,6 +290,9 @@ impl People {
         }
         let was_alive = p.alive;
         p.hp -= dmg;
+        if dmg > 0.0 {
+            p.how = self.method;
+        }
         if by_player {
             p.by_player = true;
         }
@@ -392,7 +429,7 @@ impl People {
             let p = &mut self.list[i];
             if !p.alive && !p.counted {
                 p.counted = true;
-                out.push(PEvent::Killed { role: p.role, by_player: p.by_player, at: p.body.p[CHEST] });
+                out.push(PEvent::Killed { role: p.role, by_player: p.by_player, at: p.body.p[CHEST], how: p.how });
             }
         }
         // Thrown bodies bowl others over.
@@ -413,7 +450,10 @@ impl People {
                 let cj = self.list[j].chest();
                 if (cj - c).length() < 13.0 {
                     let dmg = v.length() * 0.05;
+                    let was = self.method;
+                    self.method = How::Throw;
                     let (_k, _b) = self.hurt(j, cj, v * 0.7, dmg, w, cues, true);
+                    self.method = was;
                     self.list[j].thrown = 0.4;
                     let vi = v * 0.6;
                     self.list[i].body.push(c, -vi * 0.3, 30.0);
@@ -457,7 +497,10 @@ impl People {
                     }
                 }
                 let imp = -im.dir * im.speed * 0.1;
+                let was = self.method;
+                self.method = if im.speed > 560.0 { How::Wall } else if self.list[i].thrown > 0.0 { How::Throw } else { self.list[i].how };
                 self.hurt(i, im.at, imp, dmg, w, cues, by);
+                self.method = was;
             }
         }
         self.impacts = imps;
@@ -681,6 +724,8 @@ impl People {
                         let range = match p.role {
                             Role::Police => 200.0,
                             Role::Rocket => 300.0,
+                            Role::Netter => 220.0,
+                            Role::Sonic => 150.0,
                             _ => 260.0,
                         };
                         if pd < 80.0 {
@@ -697,6 +742,8 @@ impl People {
                                 Weapon::Pistol => (rng.range(0.45, 0.9), 0.08),
                                 Weapon::Rifle => (if p.ammo % 3 == 0 { rng.range(0.5, 0.9) } else { 0.09 }, 0.06),
                                 Weapon::Rocket => (3.0, 0.03),
+                                Weapon::Net => (rng.range(2.6, 3.6), 0.04),
+                                Weapon::Sonic => (rng.range(1.8, 2.6), 0.02),
                             };
                             let lead = ctx.player + ctx.player_vel * (pd / 1400.0) * 0.5;
                             let from = me + vec2(p.facing * 8.0, -4.0);

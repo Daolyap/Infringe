@@ -138,6 +138,72 @@ fn directives_and_story_parse() {
     assert!(d.len() >= 8);
     let s = infringe::sim::directive::story();
     assert!(!s.intro.is_empty() && !s.ending.is_empty());
+    // A campaign of about thirty, every link and memory resolving, one finale.
+    assert!(d.len() >= 28, "only {} directives", d.len());
+    assert!(d.iter().filter(|x| !x.side).count() >= 20);
+    assert_eq!(d.iter().filter(|x| x.finale).count(), 1);
+    for x in d.iter() {
+        if let Some(a) = &x.after {
+            assert!(d.iter().any(|y| &y.id == a), "{} comes after missing {}", x.id, a);
+        }
+        if let Some(m) = &x.memory {
+            assert!(s.memories.iter().any(|y| &y.id == m), "{} unlocks missing memory {}", x.id, m);
+        }
+        if let Some(r) = &x.rival {
+            assert!(infringe::sim::rival::RKind::from_str(r).is_some(), "{}: unknown rival {}", x.id, r);
+        }
+        assert!(!x.goals.is_empty(), "{} has no goals", x.id);
+    }
+}
+
+#[test]
+fn starving_hurts_and_feeding_helps() {
+    let mut g = game(2000);
+    g.player.biomass = 0.0;
+    let hp0 = g.player.hp;
+    for _ in 0..180 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.player.hp < hp0 - 5.0, "starving didn't hurt: {} -> {}", hp0, g.player.hp);
+    assert!(g.player.starving());
+    g.player.feed(50.0);
+    assert!(!g.player.starving());
+}
+
+#[test]
+fn harder_difficulty_hits_harder() {
+    let mut easy = Game::new(GameCfg { seed: 3, width: 2000, district: District::High, hour: 14.0, events: false, difficulty: 0, ..Default::default() });
+    let mut brutal = Game::new(GameCfg { seed: 3, width: 2000, district: District::High, hour: 14.0, events: false, difficulty: 3, ..Default::default() });
+    let (a, b) = (easy.player.hp, brutal.player.hp);
+    easy.player.hurt(20.0, vec2(0.0, 0.0));
+    brutal.player.hurt(20.0, vec2(0.0, 0.0));
+    assert!(a - easy.player.hp < 15.0 && b - brutal.player.hp > 30.0, "easy took {}, brutal {}", a - easy.player.hp, b - brutal.player.hp);
+}
+
+#[test]
+fn the_deep_escalates() {
+    use infringe::sim::deep::*;
+    use infringe::sim::directive::Goal;
+    for d in 1..=12 {
+        let f = floor(d, 99);
+        assert_eq!(f.rival.is_some(), d % 3 == 0, "depth {}", d);
+        assert!(!f.goals.is_empty());
+    }
+    assert_eq!(floor(9, 99).rival.as_deref(), Some("prime"));
+    // The numbers climb.
+    let n = |f: &infringe::sim::directive::Directive| f.goals.iter().map(|g| g.target()).sum::<f32>();
+    let low: f32 = (0..20).map(|s| n(&floor(1, s))).sum();
+    let high: f32 = (0..20).map(|s| n(&floor(7, s))).sum();
+    assert!(high > low * 1.8, "depth 7 goals {} vs depth 1 {}", high, low);
+    assert!(floor(8, 1).start_stars > floor(1, 1).start_stars);
+    assert!(!matches!(floor(1, 5).goals[0], Goal::Absorb { .. }));
+    // Three different mutations, and they stack.
+    for s in 0..50 {
+        let o = offer(s, 2, Default::default());
+        assert!(o[0] != o[1] && o[1] != o[2] && o[0] != o[2]);
+    }
+    let r = run_mods(Default::default(), &[Mutation::Hypertrophy, Mutation::Hypertrophy, Mutation::GlassFury]);
+    assert!(r.mods.power > 1.7 && r.taken > 1.1);
 }
 
 #[test]
@@ -212,4 +278,24 @@ fn mashing_a_supe_gets_you_hurt() {
     }
     assert!(g.rivals[0].hp < rhp0, "punches should still land");
     assert!(hp0 - g.player.hp > 40.0, "mashing went unpunished: lost {}", hp0 - g.player.hp);
+}
+
+#[test]
+fn variety_beats_repetition() {
+    use infringe::sim::people::How;
+    use infringe::sim::style::Style;
+    let mut same = Style::default();
+    for _ in 0..8 {
+        same.kill(How::Punch, false, false);
+    }
+    let mut mixed = Style::default();
+    for h in [How::Punch, How::Throw, How::Wall, How::Slam, How::Crush, How::Smash, How::Blast, How::Power] {
+        mixed.kill(h, false, false);
+    }
+    assert!(mixed.meter > same.meter * 2.5, "mixed {} vs same {}", mixed.meter, same.meter);
+    assert!(mixed.rank() >= 4, "eight varied kills should reach S, got {}", mixed.name());
+    assert!(same.rank() <= 2, "eight punches shouldn't pass B, got {}", same.name());
+    let before = mixed.meter;
+    mixed.hit_taken(20.0);
+    assert!(mixed.meter < before - 150.0);
 }

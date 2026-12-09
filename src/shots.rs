@@ -35,6 +35,8 @@ pub fn make(name: &str) -> Game {
         powers: vec![RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen],
         disguised: std::env::var("DISGUISE").is_ok(),
         events: false,
+        difficulty: 1,
+        hunters: env_f("HUNTERS", 0.0) as u8,
     };
     let mut g = Game::new(cfg);
     g.rain = env_f("RAIN", 0.0);
@@ -180,6 +182,20 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
             i.aim = g.player.chest() + vec2(100.0, -20.0);
             i.grab_p = tick == 3;
             i.punch_p = tick == 30;
+        }
+        "hunters" => {
+            if tick == 1 {
+                g.events = true;
+                g.hunters = 3;
+                g.heat.add(STARS[1] + 5.0, g.player.chest());
+                g.heat.seen(g.player.chest());
+                for (k, role) in [Role::Netter, Role::Sonic, Role::Netter, Role::Armed].iter().enumerate() {
+                    let idx = g.people.spawn(*role, p.x + 120.0 + k as f32 * 22.0, p.y);
+                    g.people.list[idx].act = crate::sim::people::Act::Pursue;
+                    g.people.list[idx].ammo = 99;
+                }
+                g.spawn_rival(RKind::Warden);
+            }
         }
         _ if name.starts_with("rival_") => {
             if tick == 1 {

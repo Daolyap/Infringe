@@ -96,11 +96,13 @@ impl Ui {
 /// A vertical menu. Returns Some(index) when chosen.
 pub struct Menu {
     pub sel: usize,
+    /// First row shown when the list scrolls.
+    pub top: usize,
 }
 
 impl Menu {
     pub fn new() -> Menu {
-        Menu { sel: 0 }
+        Menu { sel: 0, top: 0 }
     }
 
     pub fn nav(&mut self, n: usize) -> bool {
@@ -121,10 +123,43 @@ impl Menu {
 
     /// Draw items; hover selects, click or Enter chooses.
     pub fn draw(&mut self, ui: &Ui, items: &[(String, bool)], x: f32, y: f32, size: f32, gap: f32) -> Option<usize> {
+        self.draw_rows(ui, items, x, y, size, gap, usize::MAX)
+    }
+
+    /// As `draw`, showing at most `rows` items and scrolling to keep the selection in view.
+    pub fn draw_rows(&mut self, ui: &Ui, items: &[(String, bool)], x: f32, y: f32, size: f32, gap: f32, rows: usize) -> Option<usize> {
         let (mx, my) = mouse_position();
         let mut chosen = None;
+        let rows = rows.max(1);
+        if items.len() > rows {
+            let wheel = mouse_wheel().1;
+            if wheel > 0.0 {
+                self.top = self.top.saturating_sub(1);
+            } else if wheel < 0.0 {
+                self.top += 1;
+            }
+            if self.sel < self.top {
+                self.top = self.sel;
+            }
+            if self.sel >= self.top + rows && wheel == 0.0 {
+                self.top = self.sel + 1 - rows;
+            }
+            self.top = self.top.min(items.len() - rows);
+            self.sel = self.sel.clamp(self.top, self.top + rows - 1);
+            if self.top > 0 {
+                ui.shadow_text("MORE ^", x, y - gap * 0.7 * ui.s, size * 0.6, TEAL_DIM, &ui.bold);
+            }
+            if self.top + rows < items.len() {
+                ui.shadow_text("MORE v", x, y + rows as f32 * gap * ui.s - gap * 0.3 * ui.s, size * 0.6, TEAL_DIM, &ui.bold);
+            }
+        } else {
+            self.top = 0;
+        }
         for (i, (label, enabled)) in items.iter().enumerate() {
-            let yy = y + i as f32 * gap * ui.s;
+            if i < self.top || i >= self.top + rows {
+                continue;
+            }
+            let yy = y + (i - self.top) as f32 * gap * ui.s;
             let w = ui.measure(label, size, &ui.bold) + 30.0 * ui.s;
             let h = gap * ui.s;
             let hover = mx >= x - 10.0 && mx <= x + w && my >= yy - h * 0.8 && my <= yy + h * 0.2;

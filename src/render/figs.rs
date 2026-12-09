@@ -17,6 +17,7 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
         Role::Police => (Some(0xc8e040), Some(0x14182a)),
         Role::Armed => (None, Some(0x101216)),
         Role::Soldier | Role::Rocket => (None, Some(0x3a4228)),
+        Role::Netter | Role::Sonic => (Some(0xd06020), Some(0x18191c)),
         _ => (None, None),
     };
     let sleeve_skin = p.hairstyle == 2 && p.role == Role::Civ;
@@ -78,6 +79,16 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
             Role::Police => c.capsule(hand - fore * 1.0, hand + fore * 4.0, 0.9, 0.9, 0x18181c, None),
             Role::Armed | Role::Soldier => c.capsule(hand - fore * 5.0, hand + fore * 8.0, 1.1, 0.8, 0x141416, None),
             Role::Rocket => c.capsule(hand - fore * 8.0, hand + fore * 8.0, 2.0, 2.0, 0x4a5236, None),
+            Role::Netter => {
+                c.capsule(hand - fore * 4.0, hand + fore * 7.0, 1.6, 2.4, 0x3a3c40, None);
+                c.disc(hand + fore * 7.5, 1.6, 0xd06020);
+            }
+            Role::Sonic => {
+                c.capsule(hand - fore * 5.0, hand + fore * 6.0, 1.4, 1.4, 0x2a2c30, None);
+                c.capsule(hand + fore * 5.0, hand + fore * 8.0, 2.6, 3.4, 0x4a4c52, None);
+                let s = c.to_screen(hand + fore * 8.0);
+                c.glow(s.x as i32, s.y as i32, 0xa0d0ff, 0.5 + 0.5 * (t * 6.0).sin().abs());
+            }
             _ => {}
         }
         if matches!(p.act, Act::Film | Act::Call | Act::Phone) {
@@ -449,15 +460,21 @@ pub fn rival(c: &mut Canvas, r: &Rival, t: f32) {
         RKind::Blitz => c.capsule(h + vec2(-f * 2.0, -1.4 * scale), h + vec2(f * 2.0, -1.0 * scale), 3.4 * scale, 1.2 * scale, accent, None),
         RKind::Lumen => c.capsule(h + vec2(-f * 2.0, -1.0 * scale), h + vec2(-f * 3.2, 4.0 * scale), 2.4 * scale, 1.6 * scale, 0xf0e8d0, None),
         RKind::Prime => c.capsule(h + vec2(-f * 1.0, -1.6 * scale), h + vec2(f * 1.2, -2.0 * scale), 2.8 * scale, 2.0 * scale, 0x101010, None),
+        RKind::Warden => {
+            // A helmet over the whole head, a visor slit.
+            c.disc(h, hs * 1.2, if flash { 0xffffff } else { 0x3a4048 });
+            c.capsule(h + vec2(f * 0.5, -0.4), h + vec2(f * 3.0, -0.4), 0.7, 0.7, 0xff8030, None);
+        }
     }
     draw_near_arm(c, &j, &st, scale);
     c.sil_on = 0;
     let e = c.to_screen(h + vec2(f * 1.8 * scale, -0.4));
     let eye = match r.kind {
         RKind::Lumen | RKind::Prime => 0x80f0ff,
+        RKind::Warden => 0xff8030,
         _ => 0x101010,
     };
-    if matches!(r.kind, RKind::Lumen | RKind::Prime) {
+    if matches!(r.kind, RKind::Lumen | RKind::Prime | RKind::Warden) {
         c.glow(e.x as i32, e.y as i32, eye, 1.0);
     } else {
         c.put(e.x as i32, e.y as i32, eye);

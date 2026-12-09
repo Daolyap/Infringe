@@ -569,6 +569,14 @@ impl Frame {
         // You.
         let held_car = matches!(g.player.held, Held::Car(_));
         figs::player(&mut self.c, &g.player, t, held_car);
+        if g.player.net > 0.0 {
+            let c0 = g.player.chest();
+            for k in -3..=3 {
+                let o = k as f32 * 5.0;
+                self.c.line(c0 + vec2(o - 10.0, -18.0), c0 + vec2(o + 10.0, 18.0), 0xb8b4a8, 0.9);
+                self.c.line(c0 + vec2(o + 10.0, -18.0), c0 + vec2(o - 10.0, 18.0), 0xb8b4a8, 0.9);
+            }
+        }
         let eye = self.c.to_screen(g.player.head());
         self.add_light(eye.x, eye.y, 0x40e0c8, if g.player.disguised { 40.0 } else { 110.0 }, 24.0);
         // Held car drawn over you.
@@ -616,6 +624,30 @@ impl Frame {
                 _ => 4.0,
             };
             match pr.kind {
+                ProjK::Net => {
+                    // A weighted mesh, spinning open.
+                    let s = self.c.to_screen(pr.pos);
+                    let r = 5.0;
+                    for k in 0..4 {
+                        let ang = t * 9.0 + k as f32 * 0.785;
+                        let d = vec2(ang.cos(), ang.sin()) * r;
+                        self.c.line(pr.pos - d, pr.pos + d, 0xb8b4a8, 0.9);
+                    }
+                    for k in 0..4 {
+                        let ang = t * 9.0 + k as f32 * 1.571;
+                        self.c.put((s.x + ang.cos() * r) as i32, (s.y + ang.sin() * r) as i32, 0xd06020);
+                    }
+                }
+                ProjK::Pulse => {
+                    // A ring of pressure.
+                    let s = self.c.to_screen(pr.pos);
+                    let r = 6.0 + (0.38 - pr.life).max(0.0) * 40.0;
+                    let d = pr.vel.normalize_or(vec2(1.0, 0.0));
+                    for k in -8..=8 {
+                        let ang = d.y.atan2(d.x) + k as f32 * 0.12;
+                        self.c.blend((s.x + ang.cos() * r) as i32, (s.y + ang.sin() * r) as i32, 0xc0e0ff, 0.8);
+                    }
+                }
                 ProjK::Bullet { .. } => self.c.glow_line(a, pr.pos, 0xffe8a0, 0.0),
                 ProjK::Rocket => {
                     self.c.capsule(a, pr.pos, 1.5, 1.5, 0x4a5236, None);

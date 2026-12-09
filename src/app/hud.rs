@@ -79,20 +79,34 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
     organ_bar(ui, x + 52.0 * s, y, 260.0 * s, 14.0 * s, hk, Color::new(0.78, 0.12, 0.16, 1.0), t, beat);
     ui.shadow_text("FORCE", x, y + 30.0 * s, 16.0, TEAL, &ui.semi);
     organ_bar(ui, x + 52.0 * s, y + 21.0 * s, 200.0 * s, 9.0 * s, p.energy / 100.0, TEAL, t, 0.6);
+    // Hunger.
+    let flesh = Color::new(0.85, 0.55, 0.3, 1.0);
+    let starving = p.starving();
+    let blink = starving && (t * 4.0).sin() > 0.0;
+    ui.shadow_text("BIOMASS", x - 8.0 * s, y + 46.0 * s, 16.0, if blink { BLOOD } else { flesh }, &ui.semi);
+    organ_bar(ui, x + 52.0 * s, y + 37.0 * s, 200.0 * s, 9.0 * s, p.biomass / 100.0, flesh, t, 0.4);
+    if starving {
+        ui.shadow_text("STARVING — harvest (grab, E)", x + 262.0 * s, y + 46.0 * s, 15.0, BLOOD, &ui.semi);
+    } else if p.biomass > 75.0 {
+        ui.shadow_text("GORGED", x + 262.0 * s, y + 46.0 * s, 15.0, flesh, &ui.semi);
+    }
+    if p.net > 0.0 {
+        ui.center("NETTED — MASH TO TEAR FREE", screen_width() * 0.5, screen_height() * 0.36, 26.0, BLOOD, &ui.bold);
+    }
     // Powers.
     let mut px = x + 52.0 * s;
     for (i, k) in g.powers.iter().enumerate() {
         let on = i == g.power_sel;
         let label = format!("{} {}", i + 1, k.power());
         let col = if on { TEAL } else { Color::new(0.6, 0.6, 0.62, 1.0) };
-        let w = ui.shadow_text(&label, px, y + 52.0 * s, if on { 18.0 } else { 15.0 }, col, &ui.semi);
+        let w = ui.shadow_text(&label, px, y + 70.0 * s, if on { 18.0 } else { 15.0 }, col, &ui.semi);
         if on {
-            draw_line(px, y + 56.0 * s, px + w, y + 56.0 * s, 2.0 * s, TEAL);
+            draw_line(px, y + 74.0 * s, px + w, y + 74.0 * s, 2.0 * s, TEAL);
         }
         px += w + 16.0 * s;
     }
     if !g.powers.is_empty() {
-        ui.shadow_text("F", px, y + 52.0 * s, 15.0, Color::new(0.6, 0.6, 0.62, 1.0), &ui.med);
+        ui.shadow_text("F", px, y + 70.0 * s, 15.0, Color::new(0.6, 0.6, 0.62, 1.0), &ui.med);
     }
     if g.time_bend > 0.0 {
         draw_rectangle_lines(4.0, 4.0, sw - 8.0, sh - 8.0, 3.0 * s, Color::new(0.95, 0.9, 0.3, 0.35));
@@ -121,7 +135,12 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
             let prog = d.progress[gi];
             let tgt = goal.target();
             let done = prog >= tgt - 0.0001;
-            let line = format!("{}  {:.0}/{:.0}", goal.label(), prog.floor().min(tgt), tgt);
+            let line = if let crate::sim::directive::Goal::Style { .. } = goal {
+                let rk = crate::sim::style::RANKS;
+                format!("{}  best {}", goal.label(), rk[(prog as usize).min(6)].0)
+            } else {
+                format!("{}  {:.0}/{:.0}", goal.label(), prog.floor().min(tgt), tgt)
+            };
             let w = ui.measure(&line, 16.0, &ui.med);
             ui.shadow_text(&line, rx - w, dy, 16.0, if done { TEAL } else { Color::new(0.8, 0.8, 0.8, 1.0) }, &ui.med);
             dy += 19.0 * s;
@@ -204,13 +223,52 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
     if !hint.is_empty() {
         ui.shadow_text(hint, 24.0 * s, sh - 40.0 * s, 17.0, Color::new(0.75, 0.9, 0.88, 0.9), &ui.semi);
     }
+    // Style: the rank, the bar to the next, and how the last kill read.
+    if g.style.meter > 1.0 {
+        let st = &g.style;
+        let rk = st.rank();
+        let cols = [
+            Color::new(0.6, 0.6, 0.62, 1.0),
+            Color::new(0.55, 0.75, 0.9, 1.0),
+            Color::new(0.45, 0.85, 0.6, 1.0),
+            Color::new(0.95, 0.85, 0.35, 1.0),
+            Color::new(1.0, 0.55, 0.2, 1.0),
+            Color::new(1.0, 0.3, 0.25, 1.0),
+            Color::new(1.0, 0.15, 0.5, 1.0),
+        ];
+        let col = cols[rk];
+        let rx = sw - 40.0 * s;
+        let ry = sh * 0.38;
+        let pulse = 1.0 + ((t * 8.0).sin() * 0.04) * rk as f32 / 6.0;
+        let name = st.name();
+        let w = ui.measure(name, 54.0 * pulse, &ui.bold);
+        ui.shadow_text(name, rx - w, ry, 54.0 * pulse, col, &ui.bold);
+        let bw = 110.0 * s;
+        draw_rectangle(rx - bw, ry + 8.0 * s, bw, 4.0 * s, Color::new(0.1, 0.1, 0.1, 0.8));
+        draw_rectangle(rx - bw, ry + 8.0 * s, bw * st.to_next(), 4.0 * s, col);
+        let mult = st.souls_mult();
+        if mult > 1 {
+            let m = format!("SOULS x{}", mult);
+            let w = ui.measure(&m, 14.0, &ui.semi);
+            ui.shadow_text(&m, rx - w, ry + 28.0 * s, 14.0, col, &ui.semi);
+        }
+        if let Some((how, fresh, lt)) = st.last {
+            if lt < 2.0 {
+                let a = (1.0 - lt / 2.0).min(1.0);
+                let label = if fresh < 0.4 { format!("{} (STALE)", how.label()) } else { how.label().to_string() };
+                let c = if fresh < 0.4 { Color::new(0.55, 0.55, 0.55, a) } else { Color::new(1.0, 0.95, 0.85, a) };
+                let w = ui.measure(&label, 17.0, &ui.semi);
+                ui.shadow_text(&label, rx - w, ry + 46.0 * s, 17.0, c, &ui.semi);
+            }
+        }
+    }
     // Kill streak.
     if g.combo >= 2 {
         let k = (g.combo_t / 2.5).clamp(0.0, 1.0);
         let label = format!("{}", g.combo);
         let sz = 40.0 + (g.combo as f32).min(20.0) * 1.5;
         let w = ui.measure(&label, sz, &ui.bold);
-        ui.shadow_text(&label, sw - 40.0 * s - w, sh * 0.5, sz, Color::new(1.0, 0.25, 0.2, k), &ui.bold);
+        ui.shadow_text(&label, sw - 40.0 * s - w, sh * 0.56, sz, Color::new(1.0, 0.25, 0.2, k), &ui.bold);
         let word = match g.combo {
             2..=3 => "CARNAGE",
             4..=6 => "MASSACRE",
@@ -218,7 +276,7 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
             _ => "EXTINCTION",
         };
         let w2 = ui.measure(word, 16.0, &ui.semi);
-        ui.shadow_text(word, sw - 40.0 * s - w2, sh * 0.5 + 18.0 * s, 16.0, Color::new(1.0, 0.6, 0.5, k), &ui.semi);
+        ui.shadow_text(word, sw - 40.0 * s - w2, sh * 0.56 + 18.0 * s, 16.0, Color::new(1.0, 0.6, 0.5, k), &ui.semi);
     }
     // QTE.
     if let Some(q) = &g.qte {
