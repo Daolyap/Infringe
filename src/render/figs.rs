@@ -471,6 +471,16 @@ pub fn rival(c: &mut Canvas, r: &Rival, t: f32) {
             c.glow(hs.x as i32, hs.y as i32 + dx, 0xfff0d0, k);
         }
     }
+    // A counter: a red "!" over the head and a ring. Dash now.
+    if let RState::Windup { mv: Move::Counter, .. } = r.state {
+        let s = c.to_screen(h - vec2(0.0, 14.0));
+        c.text(s.x as i32 - 1, s.y as i32 - 4, "!", 0xff3030, 2, true);
+        let cs = c.to_screen(j[CHEST]);
+        for k in 0..40 {
+            let a = k as f32 / 40.0 * 6.283;
+            c.glow((cs.x + a.cos() * 22.0) as i32, (cs.y + a.sin() * 22.0) as i32, 0xff4040, 0.8);
+        }
+    }
     if r.state == RState::Broken {
         let s = c.to_screen(h - vec2(0.0, 12.0));
         let k = (t * 5.0).sin() * 0.5 + 0.5;

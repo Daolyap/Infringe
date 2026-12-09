@@ -136,6 +136,9 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
         ui.center(name, sw * 0.5, by - 8.0 * s, 22.0, Color::new(1.0, 0.85, 0.5, 1.0), &ui.bold);
         draw_rectangle(bx, by, w, 8.0 * s, Color::new(0.1, 0.1, 0.1, 0.8));
         draw_rectangle(bx, by, w * (r.hp / r.max_hp).max(0.0), 8.0 * s, Color::new(0.95, 0.75, 0.3, 1.0));
+        // Poise: break it to stagger them.
+        draw_rectangle(bx, by + 10.0 * s, w, 3.0 * s, Color::new(0.1, 0.1, 0.1, 0.8));
+        draw_rectangle(bx, by + 10.0 * s, w * (r.poise / r.max_poise).clamp(0.0, 1.0), 3.0 * s, Color::new(0.85, 0.85, 0.9, 0.9));
         if r.stagger > 0.0 {
             ui.center("STAGGERED", sw * 0.5, by + 26.0 * s, 16.0, TEAL, &ui.semi);
         }

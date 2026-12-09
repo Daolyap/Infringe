@@ -1393,7 +1393,9 @@ impl Game {
         let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
         let at = vec2((self.player.m.pos.x + side * 220.0).clamp(60.0, self.world.w as f32 - 60.0), self.ground());
         let idx = self.rivals.len();
-        self.rivals.push(Rival::new(k, at, idx));
+        let mut r = Rival::new(k, at, idx);
+        r.scale(self.powers.len());
+        self.rivals.push(r);
         self.banner = Some((k.name().into(), k.tagline().into(), 3.5));
         self.news_once("supe", "DEP DEPLOYS EXCEPTIONAL PERSON: 'SITUATION CONTAINED'");
     }

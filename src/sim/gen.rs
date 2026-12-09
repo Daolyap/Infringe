@@ -398,6 +398,15 @@ impl<'a> Gen<'a> {
             } else {
                 self.rect(x0, fy, x1 + 1, fy + 4, floor_m);
             }
+            // One-way: inside the end walls you can jump up through it and drop down.
+            for y in fy..fy + 4 {
+                for x in x0 + t..x1 + 1 - t {
+                    if self.w.inb(x, y) {
+                        let i = self.w.idx(x, y);
+                        self.w.flags[i] |= crate::sim::world::F_SLAB;
+                    }
+                }
+            }
         }
         // Rooms: doors in the end walls (walkers pass), windows above, partitions, furniture.
         let mut rooms_spawned = 0;

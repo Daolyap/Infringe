@@ -191,12 +191,13 @@ fn rgb_of(c: [u8; 3]) -> u32 {
 /// How shut a building's front is (1 shut, 0 open), from where you are.
 fn facade_shut(g: &Game, b: &crate::sim::world::Building) -> f32 {
     let p = g.player.m.pos;
-    let inside_x = p.x > b.x0 as f32 - 10.0 && p.x < b.x1 as f32 + 10.0;
-    let up = p.y < b.ground as f32 - 6.0 && p.y > b.top as f32 - 20.0;
+    let inside_x = p.x > b.x0 as f32 + 2.0 && p.x < b.x1 as f32 - 2.0;
+    let in_body = p.y <= b.ground as f32 + 2.0 && p.y > b.top as f32 - 20.0;
+    let upstairs = p.y < b.ground as f32 - 6.0 && in_body;
     let d = if p.x < b.x0 as f32 { b.x0 as f32 - p.x } else if p.x > b.x1 as f32 { p.x - b.x1 as f32 } else { 0.0 };
-    if inside_x && up {
+    if inside_x && in_body {
         0.0
-    } else if up && d < 60.0 {
+    } else if upstairs && d < 60.0 {
         d / 60.0
     } else {
         1.0

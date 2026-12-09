@@ -17,6 +17,8 @@ pub struct Mover {
     pub hw: i32,
     pub h: i32,
     pub on_ground: bool,
+    /// Holding down: fall through floor slabs.
+    pub drop: bool,
 }
 
 #[derive(Default, Debug, Clone)]
@@ -36,14 +38,15 @@ pub struct Ram {
 
 impl Mover {
     pub fn new(pos: Vec2, hw: i32, h: i32) -> Mover {
-        Mover { pos, vel: Vec2::ZERO, hw, h, on_ground: false }
+        Mover { pos, vel: Vec2::ZERO, hw, h, on_ground: false, drop: false }
     }
 
     fn col_blocked(&self, w: &World, x: i32, y0: i32, y1: i32, plough: bool) -> Option<i32> {
         // Returns the highest blocked row in [y0, y1) (top first), as a distance from the feet.
         for y in y0..y1 {
             let m = w.get(x, y);
-            let b = if x < 0 || x >= w.w { true } else if plough { kind(m) == Kind::Solid } else { blocks_walk(m) };
+            let _ = plough;
+            let b = if x < 0 || x >= w.w { true } else { kind(m) == Kind::Solid && !w.slab(x, y) };
             if b {
                 return Some(y);
             }
@@ -54,7 +57,16 @@ impl Mover {
     fn row_blocked(&self, w: &World, y: i32, x: i32, plough: bool) -> bool {
         for xx in x - self.hw..x + self.hw {
             let m = w.get(xx, y);
-            let b = if xx < 0 || xx >= w.w || y >= w.h { true } else if plough { kind(m) == Kind::Solid } else { blocks_walk(m) };
+            let b = if xx < 0 || xx >= w.w || y >= w.h {
+                true
+            } else if w.slab(xx, y) {
+                // Only the top of a slab holds you, and only if you aren't dropping.
+                !plough && !self.drop && !w.slab(xx, y - 1)
+            } else if plough {
+                kind(m) == Kind::Solid
+            } else {
+                blocks_walk(m)
+            };
             if b {
                 return true;
             }
@@ -65,7 +77,7 @@ impl Mover {
     pub fn overlaps(&self, w: &World, at: Vec2) -> bool {
         let (x, y) = (at.x.floor() as i32, at.y.floor() as i32);
         for yy in y - self.h..y {
-            if self.row_blocked(w, yy, x, false) {
+            if self.row_blocked(w, yy, x, true) {
                 return true;
             }
         }
@@ -93,9 +105,31 @@ impl Mover {
         self.on_ground = self.row_blocked(w, self.pos.y.floor() as i32, self.pos.x.floor() as i32, false);
     }
 
+    /// Sand, rubble and earth never trap you: whatever loose stuff is inside your box is thrown
+    /// off to the sides. Returns how many grains went.
+    pub fn shed(&self, w: &mut World) -> u32 {
+        let (ix, iy) = (self.pos.x.floor() as i32, self.pos.y.floor() as i32);
+        let mut n = 0;
+        for y in iy - self.h..iy {
+            for x in ix - self.hw..ix + self.hw {
+                let side = if x < ix { -1.0 } else { 1.0 };
+                let up = (iy - y) as f32 / self.h as f32;
+                if w.shove(x, y, vec2(side * (70.0 + 50.0 * up) + self.vel.x * 0.4, -60.0 - 90.0 * up)) {
+                    n += 1;
+                }
+            }
+        }
+        n
+    }
+
     pub fn step(&mut self, w: &mut World, dt: f32, ram: Option<Ram>) -> MoveOut {
         let mut out = MoveOut::default();
         let plough = ram.is_some();
+        // Wading: shedding a pile slows you a little, never stops you.
+        let shed = self.shed(w);
+        if shed > 0 && !plough {
+            self.vel.x *= 1.0 - (shed as f32 * 0.004).min(0.25);
+        }
         if let Some(p) = self.free_spot(w) {
             if p != self.pos {
                 self.pos = p;
@@ -122,6 +156,21 @@ impl Mover {
                         self.pos.x = nx;
                         self.pos.y -= rise as f32;
                         continue;
+                    }
+                    // Diving through a window: flying or sprint-jumping (faster than a run), glass gives way.
+                    if !self.on_ground && self.vel.x.abs() > 280.0 {
+                        let mut smashed = false;
+                        for y in iy - self.h..iy {
+                            if w.get(edge, y) == GLASS {
+                                out.rammed += w.blast(edge as f32, y as f32, 1.0, 10.0, vec2(self.vel.x * 0.5, 0.0));
+                                smashed = true;
+                            }
+                        }
+                        if smashed && self.col_blocked(w, edge, iy - self.h, iy, true).is_none() {
+                            out.ram_at = Some(vec2(edge as f32, iy as f32 - self.h as f32 * 0.5));
+                            self.pos.x = nx;
+                            continue;
+                        }
                     }
                     if let Some(r) = ram {
                         let at = vec2(edge as f32 + sx.signum() * 2.0, iy as f32 - self.h as f32 * 0.5);
@@ -160,7 +209,7 @@ impl Mover {
                 self.pos.y = ny;
             } else {
                 let row = iy - self.h - 1;
-                if self.row_blocked(w, row, ix, plough) {
+                if self.row_blocked(w, row, ix, true) {
                     // Corner correction: slip round the edge we clipped.
                     let mut slipped = false;
                     for k in 1..=CORNER {
@@ -196,17 +245,7 @@ impl Mover {
                 self.pos.y = ny;
             }
         }
-        if plough {
-            // Push the rubble we ploughed through out of the way.
-            let (ix, iy) = (self.pos.x.floor() as i32, self.pos.y.floor() as i32);
-            for y in iy - self.h..iy {
-                for x in ix - self.hw..ix + self.hw {
-                    if kind(w.get(x, y)) == Kind::Powder {
-                        w.blast(x as f32, y as f32, 1.5, 30.0, self.vel * 0.5);
-                    }
-                }
-            }
-        }
+        self.shed(w);
         self.ground_check(w);
         out
     }

@@ -30,14 +30,24 @@ impl Ui {
         self.t = t;
     }
 
+    /// Glyphs are baked at a few sizes only; anything in between is scaled. Animating the size
+    /// (banners, the rank, the streak) used to bake a fresh atlas every frame and dropped frames.
+    fn baked(px: f32) -> (u16, f32) {
+        const SIZES: [u16; 9] = [12, 16, 20, 24, 32, 44, 64, 96, 144];
+        let px = px.max(6.0);
+        let b = SIZES.iter().copied().find(|&b| b as f32 >= px).unwrap_or(144);
+        (b, px / b as f32)
+    }
+
     pub fn text(&self, s: &str, x: f32, y: f32, size: f32, c: Color, font: &Font) -> f32 {
-        let fs = (size * self.s).round() as u16;
-        draw_text_ex(s, x, y, TextParams { font: Some(font), font_size: fs.max(6), color: c, ..Default::default() });
-        measure_text(s, Some(font), fs.max(6), 1.0).width
+        let (fs, k) = Self::baked(size * self.s);
+        draw_text_ex(s, x, y, TextParams { font: Some(font), font_size: fs, font_scale: k, color: c, ..Default::default() });
+        measure_text(s, Some(font), fs, k).width
     }
 
     pub fn measure(&self, s: &str, size: f32, font: &Font) -> f32 {
-        measure_text(s, Some(font), ((size * self.s).round() as u16).max(6), 1.0).width
+        let (fs, k) = Self::baked(size * self.s);
+        measure_text(s, Some(font), fs, k).width
     }
 
     pub fn shadow_text(&self, s: &str, x: f32, y: f32, size: f32, c: Color, font: &Font) -> f32 {

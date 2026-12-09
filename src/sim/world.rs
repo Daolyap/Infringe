@@ -14,6 +14,8 @@ pub const MAX_PARTS: usize = 14000;
 pub const F_OPEN: u8 = 1;
 /// The room here is lit at night.
 pub const F_LIT: u8 = 2;
+/// A floor slab: you jump up through it and stand on it; hold down to drop through.
+pub const F_SLAB: u8 = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PK {
@@ -203,6 +205,7 @@ impl World {
         }
         let i = self.idx(x, y);
         self.mat[i] = m;
+        self.flags[i] &= !F_SLAB;
         self.shade[i] = 100 + (hash2(x, y, self.tick.wrapping_add(m as u32)) % 57) as u8;
         if m == AIR {
             self.stain[i] = self.stain[i].min(if self.bg[i] != 0 { 255 } else { 0 });
@@ -861,6 +864,33 @@ impl World {
     }
 
     /// A body hitting a wall that holds: a dent, cracks running out from it, and a smear.
+    /// A standing floor slab cell (one-way from below).
+    #[inline]
+    pub fn slab(&self, x: i32, y: i32) -> bool {
+        self.inb(x, y) && {
+            let i = self.idx(x, y);
+            self.flags[i] & F_SLAB != 0 && kind(self.mat[i]) == Kind::Solid
+        }
+    }
+
+    /// Knocks one loose (powder) cell out as a flying grain. Breaks nothing else.
+    pub fn shove(&mut self, x: i32, y: i32, v: Vec2) -> bool {
+        if !self.inb(x, y) {
+            return false;
+        }
+        let i = self.idx(x, y);
+        let m = self.mat[i];
+        if kind(m) != Kind::Powder {
+            return false;
+        }
+        let col = rgb(shade_color(m, self.shade[i]));
+        self.mat[i] = AIR;
+        self.wake(x, y);
+        let pp = Particle { x: x as f32, y: y as f32, vx: v.x + self.rng.sym() * 30.0, vy: v.y - self.rng.f() * 40.0, col, kind: PK::Debris, mat: m, life: 5.0, size: 1 };
+        self.parts_push(pp);
+        true
+    }
+
     pub fn crack(&mut self, at: Vec2, dir: Vec2, strength: f32) {
         let n = (strength / 30.0).clamp(1.0, 6.0) as i32;
         let len = (strength / 6.0).clamp(4.0, 40.0);

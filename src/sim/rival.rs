@@ -57,6 +57,15 @@ impl RKind {
             RKind::Prime => (0x18181c, 0xe0e0e8, 0xd0b8a8),
         }
     }
+    pub fn max_poise(self) -> f32 {
+        match self {
+            RKind::Paragon => 70.0,
+            RKind::Bulwark => 140.0,
+            RKind::Blitz => 40.0,
+            RKind::Lumen => 45.0,
+            RKind::Prime => 160.0,
+        }
+    }
     pub fn flies(self) -> bool {
         matches!(self, RKind::Paragon | RKind::Lumen | RKind::Prime)
     }
@@ -91,6 +100,8 @@ pub enum Move {
     Rush,
     Bolt,
     Laser,
+    /// The answer to mashing: a flash of warning, then a burst that throws you off.
+    Counter,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -180,6 +191,17 @@ pub struct Rival {
     pub taunted: bool,
     pub rush_dir: f32,
     pub phase2: bool,
+    /// Poise: blows wear it down; only when it breaks does the supe stagger. It refills when left alone.
+    pub poise: f32,
+    pub max_poise: f32,
+    /// How hard you've been hitting lately (a leaky count of blows); too much draws a counter.
+    pub pressure: f32,
+    /// Time since the last blow landed.
+    pub since_hit: f32,
+    /// Strength: grows with every supe you've absorbed.
+    pub pow: f32,
+    /// Guard up after a stagger: poise can't be broken again until it runs out.
+    pub guard_t: f32,
 }
 
 impl Rival {
@@ -210,7 +232,36 @@ impl Rival {
             taunted: false,
             rush_dir: 1.0,
             phase2: false,
+            poise: kind.max_poise(),
+            max_poise: kind.max_poise(),
+            pressure: 0.0,
+            since_hit: 9.0,
+            pow: 1.0,
+            guard_t: 0.0,
         }
+    }
+
+    /// Scale a fresh supe to how far you've come (absorbed supes so far).
+    pub fn scale(&mut self, absorbed: usize) {
+        self.pow = 1.0 + 0.22 * absorbed as f32;
+        self.max_hp *= 1.0 + 0.3 * absorbed as f32;
+        self.hp = self.max_hp;
+        self.max_poise *= 1.0 + 0.2 * absorbed as f32;
+        self.poise = self.max_poise;
+    }
+
+    /// Blows in quick succession past this count draw a counter.
+    fn mash_limit(&self) -> f32 {
+        match self.kind {
+            RKind::Blitz | RKind::Lumen => 3.0,
+            RKind::Paragon | RKind::Prime => 4.0,
+            RKind::Bulwark => 5.0,
+        }
+    }
+
+    /// Committed: winding up, swinging or countering. Blows land but don't interrupt.
+    pub fn armoured(&self) -> bool {
+        matches!(self.state, RState::Windup { .. } | RState::Act { .. })
     }
 
     pub fn chest(&self) -> Vec2 {
@@ -231,7 +282,8 @@ impl Rival {
         match self.kind {
             RKind::Bulwark if self.stagger <= 0.0 => 0.22,
             RKind::Blitz if matches!(self.state, RState::Act { mv: Move::Rush, .. }) => 0.0,
-            RKind::Prime => 0.6,
+            RKind::Prime if self.stagger <= 0.0 => 0.6,
+            _ if self.stagger > 0.0 => 1.5,
             _ => 1.0,
         }
     }
@@ -251,18 +303,35 @@ impl Rival {
         let soak = self.soak();
         self.hp -= dmg * soak;
         self.hit_flash = 0.1;
-        if soak < 0.5 && dmg > 0.0 {
-            // It rang off him.
-            self.m.vel += imp * 0.08;
+        if dmg > 0.5 {
+            self.pressure += 1.0;
+            self.since_hit = 0.0;
+        }
+        let staggered = self.stagger > 0.0;
+        if !staggered && self.guard_t > 0.0 {
+            // Guard up: the blow lands but can't break it again yet.
+            self.m.vel += imp * 0.05;
+        } else if !staggered && dmg > 0.0 {
+            // Poise takes the blow; heavy hits (big impulse) take more of it.
+            self.poise -= dmg * (0.6 + imp.length() / 1500.0);
+            if self.poise <= 0.0 {
+                // Broken guard: stagger, open to punishment.
+                self.poise = self.max_poise;
+                self.stagger = if self.kind == RKind::Bulwark { 2.2 } else { 1.4 };
+                self.pressure = 0.0;
+                self.state = RState::Knocked { t: 0.35 + imp.length() / 5000.0 };
+                self.m.vel = imp * 0.6;
+            } else if self.armoured() || soak < 0.5 {
+                // It rang off: committed supes don't flinch.
+                self.m.vel += imp * 0.05;
+            } else {
+                self.m.vel += imp * 0.12;
+            }
         } else if imp.length() > 900.0 {
             self.state = RState::Knocked { t: 0.5 + imp.length() / 4000.0 };
             self.m.vel = imp * 0.75;
         } else {
             self.m.vel += imp * 0.3;
-            if let RState::Windup { .. } = self.state {
-                // Interrupted.
-                self.state = RState::Recover { t: 0.25 };
-            }
         }
         if self.hp <= 0.0 {
             self.hp = 0.0;
@@ -330,9 +399,36 @@ impl Rival {
     pub fn step(&mut self, w: &mut World, target: Vec2, target_vel: Vec2, player_down: bool, dt: f32, rng: &mut Rng, out: &mut Vec<ROut>, cues: &mut Vec<Cue>) {
         self.phase += dt;
         self.hit_flash = (self.hit_flash - dt).max(0.0);
+        let was_staggered = self.stagger > 0.0;
         self.stagger = (self.stagger - dt).max(0.0);
+        self.guard_t = (self.guard_t - dt).max(0.0);
         self.special_t -= dt;
+        self.since_hit += dt;
+        self.pressure = (self.pressure - dt * 1.4).max(0.0);
+        if self.since_hit > 1.5 {
+            self.poise = (self.poise + self.max_poise * 0.5 * dt).min(self.max_poise);
+        }
         let me = self.chest();
+        // Out of a stagger: guard up, and it bursts out at you.
+        if was_staggered && self.stagger <= 0.0 && self.fighting() && self.state != RState::Broken {
+            self.guard_t = 3.0;
+            self.pressure = self.mash_limit();
+            if let RState::Knocked { .. } = self.state {
+                self.state = RState::Recover { t: 0.05 };
+            }
+        }
+        // Mashing draws a counter (unless it's already staggered or mid-move).
+        if self.pressure >= self.mash_limit() && self.stagger <= 0.0 && matches!(self.state, RState::Idle { .. } | RState::Recover { .. }) {
+            self.pressure = 0.0;
+            self.state = RState::Windup { t: if self.kind == RKind::Bulwark { 0.3 } else { 0.22 }, mv: Move::Counter };
+            out.push(ROut::Say(match self.kind {
+                RKind::Paragon => "\"Enough!\"",
+                RKind::Bulwark => "\"My turn.\"",
+                RKind::Blitz => "\"Too slow.\"",
+                RKind::Lumen => "\"Don't touch me.\"",
+                RKind::Prime => "\"Child.\"",
+            }));
+        }
         let d = target - me;
         let dist = d.length();
         if !matches!(self.state, RState::Knocked { .. } | RState::Broken) && d.x.abs() > 4.0 {
@@ -413,6 +509,7 @@ impl Rival {
                         Move::Rush => 0.6,
                         Move::Bolt => 0.35,
                         Move::Laser => 0.7,
+                        Move::Counter => 0.22,
                     };
                     let in_range = match mv {
                         Move::Combo | Move::Haymaker => dist < 52.0,
@@ -477,7 +574,7 @@ impl Rival {
                             if dist < 46.0 {
                                 let last = n + 1 == hits;
                                 let knock = if last { vec2(self.facing * 700.0, -260.0) } else { vec2(self.facing * 120.0, 0.0) };
-                                out.push(ROut::Hit { dmg: if last { 14.0 } else { 8.0 }, knock, at: me + d.normalize_or_zero() * 14.0 });
+                                out.push(ROut::Hit { dmg: if last { 20.0 } else { 11.0 } * self.pow, knock, at: me + d.normalize_or_zero() * 14.0 });
                             }
                             n += 1;
                             self.m.vel.x += self.facing * 120.0;
@@ -492,7 +589,7 @@ impl Rival {
                             n = 1;
                             cues.push(Cue::Whoosh(me));
                             if dist < 56.0 {
-                                out.push(ROut::Hit { dmg: 24.0, knock: vec2(self.facing * 950.0, -320.0), at: me + d.normalize_or_zero() * 16.0 });
+                                out.push(ROut::Hit { dmg: 34.0 * self.pow, knock: vec2(self.facing * 950.0, -320.0), at: me + d.normalize_or_zero() * 16.0 });
                             }
                         }
                         done = t > 0.4;
@@ -501,7 +598,7 @@ impl Rival {
                         ram = Some(Ram { power: 220.0, radius: 14.0 });
                         if n == 0 && dist < 28.0 {
                             n = 1;
-                            out.push(ROut::Hit { dmg: 22.0, knock: self.m.vel.normalize_or_zero() * 1000.0 + vec2(0.0, -200.0), at: me });
+                            out.push(ROut::Hit { dmg: 30.0 * self.pow, knock: self.m.vel.normalize_or_zero() * 1000.0 + vec2(0.0, -200.0), at: me });
                             self.m.vel *= 0.3;
                         }
                         done = t > 0.45;
@@ -569,6 +666,35 @@ impl Rival {
                         self.m.vel *= 0.8;
                         done = t > 1.2;
                     }
+                    Move::Counter => {
+                        if n == 0 {
+                            n = 1;
+                            match self.kind {
+                                RKind::Blitz => {
+                                    // Behind you, then the hit.
+                                    self.m.pos.x = target.x + (target.x - self.m.pos.x).signum() * 22.0;
+                                    self.facing = (target.x - self.m.pos.x).signum();
+                                    out.push(ROut::Hit { dmg: 22.0 * self.pow, knock: vec2(self.facing * 900.0, -300.0), at: target });
+                                }
+                                RKind::Lumen => {
+                                    // A flash that throws you back, and she's away.
+                                    out.push(ROut::Shock { at: me, r: 110.0 });
+                                    if dist < 110.0 {
+                                        out.push(ROut::Hit { dmg: 16.0 * self.pow, knock: vec2(self.facing * 800.0, -400.0), at: target });
+                                    }
+                                    self.m.vel = vec2(-self.facing * 600.0, -200.0);
+                                }
+                                _ => {
+                                    out.push(ROut::Shock { at: self.m.pos, r: 80.0 });
+                                    if dist < 80.0 {
+                                        out.push(ROut::Hit { dmg: 24.0 * self.pow, knock: vec2(self.facing * 1100.0, -380.0), at: target });
+                                    }
+                                }
+                            }
+                            cues.push(Cue::Whoosh(me));
+                        }
+                        done = t > 0.2;
+                    }
                 }
                 self.state = if done { RState::Recover { t: if self.kind == RKind::Blitz { 0.9 } else { 0.5 } } } else { RState::Act { t, mv, n } };
             }
@@ -578,7 +704,7 @@ impl Rival {
                     self.m.vel.y *= 0.85;
                 }
                 let t = t - dt;
-                self.state = if t <= 0.0 { RState::Idle { t: rng.range(0.3, 0.9) * if self.phase2 { 0.6 } else { 1.0 } } } else { RState::Recover { t } };
+                self.state = if t <= 0.0 { RState::Idle { t: rng.range(0.2, 0.6) * if self.phase2 { 0.6 } else { 1.0 } } } else { RState::Recover { t } };
             }
             RState::Knocked { t } => {
                 gravity = true;

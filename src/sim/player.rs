@@ -291,6 +291,7 @@ impl Player {
             self.punch_hold = 0.0;
         }
         let axis = inp.axis();
+        self.m.drop = inp.down && !self.flying;
         let speed_k = self.mods.speed;
         let was_ground = self.m.on_ground;
         let mut ram: Option<Ram> = None;
