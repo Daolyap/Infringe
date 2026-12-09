@@ -1,0 +1,307 @@
+{
+ "punch_hit": [
+  {
+   "f": "kamen_rider_style_smac_770176",
+   "id": 770176,
+   "name": "\"Kamen Rider\" style smack punch impact",
+   "user": "G40X",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/G40X/sounds/770176/",
+   "dur": 0.25,
+   "rating": 5.0,
+   "downloads": 519
+  },
+  {
+   "f": "punch_10_216772",
+   "id": 216772,
+   "name": "punch 10.aif",
+   "user": "CastIronCarousel",
+   "license": "http://creativecommons.org/licenses/by/3.0/",
+   "url": "https://freesound.org/people/CastIronCarousel/sounds/216772/",
+   "dur": 1.3,
+   "rating": 5.0,
+   "downloads": 383
+  },
+  {
+   "f": "hit_punch_cloth_pillow_561655",
+   "id": 561655,
+   "name": "Hit Punch cloth pillow bedding-030.wav",
+   "user": "MattRuthSound",
+   "license": "https://creativecommons.org/licenses/by/4.0/",
+   "url": "https://freesound.org/people/MattRuthSound/sounds/561655/",
+   "dur": 0.65,
+   "rating": 4.83,
+   "downloads": 412
+  },
+  {
+   "f": "hit_punch_cloth_pillow_561649",
+   "id": 561649,
+   "name": "Hit Punch cloth pillow bedding-010.wav",
+   "user": "MattRuthSound",
+   "license": "https://creativecommons.org/licenses/by/4.0/",
+   "url": "https://freesound.org/people/MattRuthSound/sounds/561649/",
+   "dur": 0.29,
+   "rating": 5.0,
+   "downloads": 365
+  },
+  {
+   "f": "body_fall_2_160740",
+   "id": 160740,
+   "name": "body-fall-2.wav",
+   "user": "CosmicEmbers",
+   "license": "http://creativecommons.org/licenses/by/3.0/",
+   "url": "https://freesound.org/people/CosmicEmbers/sounds/160740/",
+   "dur": 0.59,
+   "rating": 4.69,
+   "downloads": 3113
+  },
+  {
+   "f": "punch2_411693",
+   "id": 411693,
+   "name": "punch2.wav",
+   "user": "deoking",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/deoking/sounds/411693/",
+   "dur": 0.45,
+   "rating": 4.5,
+   "downloads": 512
+  },
+  {
+   "f": "kick_001_648890",
+   "id": 648890,
+   "name": "Kick 001.wav",
+   "user": "AudioPapkin",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/AudioPapkin/sounds/648890/",
+   "dur": 1.46,
+   "rating": 4.5,
+   "downloads": 460
+  }
+ ],
+ "shatter": [
+  {
+   "f": "pieceofconcrete01_194688",
+   "id": 194688,
+   "name": "PieceofConcrete01.wav",
+   "user": "kingsrow",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/kingsrow/sounds/194688/",
+   "dur": 1.27,
+   "rating": 4.95,
+   "downloads": 1502
+  },
+  {
+   "f": "fall_debris_crash_703248",
+   "id": 703248,
+   "name": "Fall debris (crash)",
+   "user": "xkeril",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/xkeril/sounds/703248/",
+   "dur": 3.93,
+   "rating": 4.81,
+   "downloads": 1087
+  },
+  {
+   "f": "vintage_debris_smash_848472",
+   "id": 848472,
+   "name": "Vintage Debris Smash",
+   "user": "ElevatorFan2020",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/ElevatorFan2020/sounds/848472/",
+   "dur": 2.78,
+   "rating": 5.0,
+   "downloads": 369
+  },
+  {
+   "f": "concrete_smash_2_522099",
+   "id": 522099,
+   "name": "Concrete SMASH 2",
+   "user": "magnuswaker",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/magnuswaker/sounds/522099/",
+   "dur": 1.28,
+   "rating": 4.77,
+   "downloads": 6322
+  },
+  {
+   "f": "pieceofconcrete02_194687",
+   "id": 194687,
+   "name": "PieceofConcrete02.wav",
+   "user": "kingsrow",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/kingsrow/sounds/194687/",
+   "dur": 1.62,
+   "rating": 4.67,
+   "downloads": 1409
+  },
+  {
+   "f": "concrete_smash_522098",
+   "id": 522098,
+   "name": "Concrete SMASH",
+   "user": "magnuswaker",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/magnuswaker/sounds/522098/",
+   "dur": 1.04,
+   "rating": 4.62,
+   "downloads": 1122
+  },
+  {
+   "f": "smashed_demolished_bri_829103",
+   "id": 829103,
+   "name": "Smashed/demolished brick wall crumbling/caving in",
+   "user": "Squirrel_404",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/Squirrel_404/sounds/829103/",
+   "dur": 3.55,
+   "rating": 4.62,
+   "downloads": 1318
+  }
+ ],
+ "siren": [
+  {
+   "f": "alrmsirn_ambulance01_i_699743",
+   "id": 699743,
+   "name": "ALRMSirn_Ambulance01_InMotionAudio_FREESampleSunday.wav",
+   "user": "InMotionAudio",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/InMotionAudio/sounds/699743/",
+   "dur": 10.2,
+   "rating": 4.83,
+   "downloads": 396
+  },
+  {
+   "f": "uk_ambulance_siren_pas_277508",
+   "id": 277508,
+   "name": "UK ambulance siren pass by.wav",
+   "user": "kwahmah_02",
+   "license": "http://creativecommons.org/licenses/by/3.0/",
+   "url": "https://freesound.org/people/kwahmah_02/sounds/277508/",
+   "dur": 10.96,
+   "rating": 4.6,
+   "downloads": 5503
+  },
+  {
+   "f": "distant_ambulance_sire_469363",
+   "id": 469363,
+   "name": "Distant Ambulance Siren",
+   "user": "brunoboselli",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/brunoboselli/sounds/469363/",
+   "dur": 24.0,
+   "rating": 4.59,
+   "downloads": 4845
+  },
+  {
+   "f": "ambulance_siren_184623",
+   "id": 184623,
+   "name": "Ambulance Siren",
+   "user": "LanDub",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/LanDub/sounds/184623/",
+   "dur": 19.04,
+   "rating": 4.24,
+   "downloads": 22275
+  },
+  {
+   "f": "firetrucks_with_sirens_835729",
+   "id": 835729,
+   "name": "Firetrucks With Sirens Passing By (Quasi-Isolated and Edited).wav",
+   "user": "RutgerMuller",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/RutgerMuller/sounds/835729/",
+   "dur": 36.61,
+   "rating": 4.5,
+   "downloads": 280
+  },
+  {
+   "f": "washington_siren_75490",
+   "id": 75490,
+   "name": "washington_siren.mp3",
+   "user": "NoiseCollector",
+   "license": "http://creativecommons.org/licenses/by/3.0/",
+   "url": "https://freesound.org/people/NoiseCollector/sounds/75490/",
+   "dur": 15.77,
+   "rating": 3.5,
+   "downloads": 351
+  }
+ ],
+ "stinger_corrupt": [
+  {
+   "f": "deep_metal_hit_2_636877",
+   "id": 636877,
+   "name": "Deep Metal Hit 2",
+   "user": "MathewHenry",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/MathewHenry/sounds/636877/",
+   "dur": 5.0,
+   "rating": 5.0,
+   "downloads": 429
+  },
+  {
+   "f": "sound_design_elements_749465",
+   "id": 749465,
+   "name": "Sound Design Elements Impact SFX PS 001",
+   "user": "AudioPapkin",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/AudioPapkin/sounds/749465/",
+   "dur": 5.08,
+   "rating": 5.0,
+   "downloads": 534
+  },
+  {
+   "f": "sound_design_elements_755054",
+   "id": 755054,
+   "name": "Sound Design Elements Impact SFX PS 017",
+   "user": "AudioPapkin",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/AudioPapkin/sounds/755054/",
+   "dur": 1.73,
+   "rating": 5.0,
+   "downloads": 581
+  },
+  {
+   "f": "long_hit_reverb_685732",
+   "id": 685732,
+   "name": "Long hit reverb",
+   "user": "xkeril",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/xkeril/sounds/685732/",
+   "dur": 5.11,
+   "rating": 5.0,
+   "downloads": 409
+  },
+  {
+   "f": "dramatic_heavens_feel_846940",
+   "id": 846940,
+   "name": "dramatic_heavens_feel_style_reverse_riser_and_tremolo_stinger_03012026",
+   "user": "Artninja",
+   "license": "https://creativecommons.org/licenses/by/4.0/",
+   "url": "https://freesound.org/people/Artninja/sounds/846940/",
+   "dur": 5.83,
+   "rating": 4.86,
+   "downloads": 890
+  },
+  {
+   "f": "dissonant_sting_5_578363",
+   "id": 578363,
+   "name": "Dissonant Sting 5",
+   "user": "nomiqbomi",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/nomiqbomi/sounds/578363/",
+   "dur": 5.13,
+   "rating": 5.0,
+   "downloads": 361
+  },
+  {
+   "f": "deep_metal_hit_1a_636879",
+   "id": 636879,
+   "name": "Deep Metal Hit 1a",
+   "user": "MathewHenry",
+   "license": "http://creativecommons.org/publicdomain/zero/1.0/",
+   "url": "https://freesound.org/people/MathewHenry/sounds/636879/",
+   "dur": 4.5,
+   "rating": 4.86,
+   "downloads": 326
+  }
+ ]
+}
