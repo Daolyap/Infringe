@@ -22,3 +22,15 @@ The owner played the rewrite and said it was too short (about 10 minutes), too e
 - Style decay (`Style::step`) and the values of each kill method (`How::worth`).
 - Warden health (520) and poise (190), and how hard netters are to escape (`net` loses 0.22 per press).
 - Rough length: about 29 directives at 5-8 minutes each, plus the Deep.
+
+## Follow-up (same day): tips, sound, Hale, retry, challenges, rules
+- **Tips:** the handler explains each system the first time you meet it: starving, gorged, nets, sonic troopers, Wardens, style, stale kills, counters and hunters. Each tip is said once per profile.
+- **Sounds:** nets, tearing free, Warden servos, style rank up and down, and a heartbeat while you starve. These are synthesised like the existing effects, and a CC0 sample in `assets/sfx/<name>/` replaces any of them.
+- **Music player:** crossfades the ship, explore, chase and boss layers using whatever tracks are in `assets/music/` (see its README). There's no music yet: the owner picks the tracks. Settings shows "no tracks" until some are added.
+- **Director Hale:** the DEP Tower is staged with guards on all 8 floors, and Hale waits on the roof in the white prototype suit (1100 hp, Laser in phase 2). Gut her to finish.
+- **Retry:** dying on a directive offers R to try again.
+- **Challenges:** each directive has three: par time, S style, and never below half vitae. Each one met for the first time pays 20% of the directive's souls. They show in the directives list, the debrief, and as a par timer on the HUD.
+- **The Deep:** five rule-changers (Volatile, Slick Hide, Leech, Showman, Blood Price), with one always offered until you have them all.
+- **Bug fixed:** a body that burst apart never counted as a kill (no souls, no style, no streak), so the biggest hits paid nothing.
+
+To check on the owner's PC: Hale's difficulty, how loud the stings and heartbeat are, and whether the par times are fair.
