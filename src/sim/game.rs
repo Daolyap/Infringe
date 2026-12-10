@@ -556,6 +556,7 @@ impl Game {
             cam_x: self.cam.x,
             dt: wdt,
             hold_fire: self.qte.is_some(),
+            road: self.road.1,
         };
         let mut pev = std::mem::take(&mut self.pev);
         pev.clear();

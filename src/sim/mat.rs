@@ -62,12 +62,18 @@ pub const SIGN: u8 = 28;
 pub const GRASS: u8 = 29;
 pub const ASH: u8 = 30;
 pub const DOOR: u8 = 31;
+/// A temporary steel road plate the police lay over craters.
+pub const PLATE: u8 = 32;
+/// Moon dust.
+pub const REGOLITH: u8 = 33;
+/// Station hull panels.
+pub const HULL: u8 = 34;
 
 const fn m(name: &'static str, kind: Kind, tough: f32, color: [u8; 3], vary: u8, burn: u8, rubble: u8, glow: bool) -> Mat {
     Mat { name, kind, tough, color, vary, burn, rubble, glow }
 }
 
-pub static MATS: [Mat; 32] = [
+pub static MATS: [Mat; 35] = [
     m("air", Kind::Empty, 0.0, [0, 0, 0], 0, 0, AIR, false),
     m("bedrock", Kind::Solid, f32::INFINITY, [28, 24, 26], 6, 0, AIR, false),
     m("dirt", Kind::Solid, 55.0, [74, 54, 40], 14, 0, DIRT, false),
@@ -100,6 +106,9 @@ pub static MATS: [Mat; 32] = [
     m("grass", Kind::Solid, 50.0, [58, 92, 44], 14, 2, DIRT, false),
     m("ash", Kind::Powder, 4.0, [50, 48, 48], 12, 0, ASH, false),
     m("door", Kind::Prop, 30.0, [92, 60, 40], 10, 6, SPLINTERS, false),
+    m("road plate", Kind::Solid, 150.0, [170, 150, 60], 10, 0, AIR, false),
+    m("regolith", Kind::Solid, 50.0, [120, 118, 114], 16, 0, SAND, false),
+    m("hull", Kind::Solid, 130.0, [176, 180, 186], 6, 0, AIR, false),
 ];
 
 #[inline]

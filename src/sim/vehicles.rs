@@ -254,6 +254,27 @@ impl Vehicles {
                         }
                         want = v.facing * 260.0;
                     }
+                    // A hole in the road or a heap of rubble on it: stop short and wait for the plates.
+                    let gy = ground as i32;
+                    let look = v.facing * (v.w * 0.5 + 6.0 + v.vel.x.abs() * 0.35);
+                    let fx = (v.pos.x + look) as i32;
+                    let span = (v.pos.x + v.facing * v.w * 0.5) as i32;
+                    let (a, b) = if fx < span { (fx, span) } else { (span, fx) };
+                    let mut obstacle = false;
+                    let mut x = a;
+                    while x <= b {
+                        if w.inb(x, gy) && (!w.walk_blocked(x, gy) && !w.walk_blocked(x, gy + 1) || w.walk_blocked(x, gy - 6)) {
+                            obstacle = true;
+                            break;
+                        }
+                        x += 2;
+                    }
+                    if obstacle {
+                        want = 0.0;
+                        if v.vel.x.abs() > 30.0 {
+                            v.vel.x *= 1.0 - (dt * 8.0).min(1.0);
+                        }
+                    }
                     // Don't drive into the car in front.
                     v.vel.x += (want - v.vel.x).clamp(-400.0 * dt, 300.0 * dt);
                     v.pos.x += v.vel.x * dt;

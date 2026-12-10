@@ -459,3 +459,43 @@ fn a_disguised_gunman_shoots_like_a_human() {
     g.step(&Input { disguise_p: true, aim: g.player.chest(), ..Default::default() });
     assert!(g.player.disguised);
 }
+
+#[test]
+fn police_plate_a_crater_in_the_road() {
+    let mut g = game(3000);
+    let gy = g.world.ground_y;
+    let x = 1500.0;
+    g.world.blast(x, gy as f32 + 2.0, 14.0, 400.0, vec2(0.0, 0.0));
+    assert!(!g.world.walk_blocked(x as i32, gy), "no crater");
+    let i = g.people.spawn(Role::Police, x - 120.0, gy as f32);
+    g.people.list[i].act = infringe::sim::people::Act::Pursue;
+    g.player.m.pos.x = 900.0;
+    for _ in 0..600 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.world.walk_blocked(x as i32, gy), "the crater was never plated");
+    assert_eq!(g.world.get(x as i32, gy), PLATE);
+}
+
+#[test]
+fn soldiers_climb_a_wall_of_rubble() {
+    let mut g = game(3000);
+    let gy = g.world.ground_y;
+    // Somewhere open to the sky.
+    let x0 = (200..2600).find(|x| (*x..x + 140).all(|xx| (gy - 120..gy).all(|y| g.world.get(xx, y) == AIR))).expect("an open stretch") + 60;
+    for x in x0..x0 + 20 {
+        for y in gy - 30..gy {
+            g.world.set(x, y, STONE);
+        }
+    }
+    let i = g.people.spawn(Role::Soldier, x0 as f32 - 50.0, gy as f32);
+    g.people.list[i].act = infringe::sim::people::Act::Pursue;
+    g.people.list[i].xmax = 3000.0;
+    g.heat.last_known = Some(vec2(x0 as f32 + 300.0, gy as f32));
+    g.heat.points = 50.0;
+    g.player.m.pos.x = x0 as f32 + 500.0;
+    for _ in 0..600 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.people.list[i].x > x0 as f32 + 20.0, "stuck at {} (wall at {})", g.people.list[i].x, x0);
+}
