@@ -360,6 +360,40 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
         ui.center(what, cx, cy - r - 14.0 * s, 22.0, BONE, &ui.bold);
         ui.center(sub, cx, cy + r + 50.0 * s, 16.0, TEAL, &ui.semi);
     }
+    // Off-screen threats: a marker on the screen edge for each supe and jet out of view.
+    {
+        let scale = (sw / crate::VIEW_W as f32).min(sh / crate::VIEW_H as f32);
+        let (ox, oy) = ((sw - crate::VIEW_W as f32 * scale) * 0.5, (sh - crate::VIEW_H as f32 * scale) * 0.5);
+        let (wx, wy) = crate::render::origin(g, Vec2::ZERO);
+        let mut marks: Vec<(Vec2, String, Color)> = Vec::new();
+        for r in g.rivals.iter().filter(|r| r.fighting()) {
+            marks.push((r.chest(), r.kind.name().to_string(), Color::new(0.95, 0.4, 0.3, 1.0)));
+        }
+        for v in g.vehicles.list.iter().filter(|v| v.kind == crate::sim::vehicles::VKind::Jet && !v.exploded && !v.gone) {
+            marks.push((v.pos, "JET".into(), Color::new(0.95, 0.75, 0.3, 1.0)));
+        }
+        for (at, label, col) in marks {
+            let px = ox + (at.x - wx as f32) * scale;
+            let py = oy + (at.y - wy as f32) * scale;
+            let m = 28.0 * s;
+            if px > m && px < sw - m && py > m && py < sh - m {
+                continue;
+            }
+            let ex = px.clamp(m, sw - m);
+            let ey = py.clamp(m + 60.0 * s, sh - m - 40.0 * s);
+            let dir = (vec2(px, py) - vec2(ex, ey)).normalize_or_zero();
+            let dir = if dir == Vec2::ZERO { vec2(px - sw * 0.5, py - sh * 0.5).normalize_or_zero() } else { dir };
+            let side = vec2(-dir.y, dir.x);
+            let tip = vec2(ex, ey) + dir * 10.0 * s;
+            let pulse = 0.7 + 0.3 * (t * 6.0).sin();
+            let c = Color::new(col.r, col.g, col.b, pulse);
+            draw_triangle(tip, vec2(ex, ey) - dir * 6.0 * s + side * 8.0 * s, vec2(ex, ey) - dir * 6.0 * s - side * 8.0 * s, c);
+            let metres = (at - g.player.chest()).length() * 0.056;
+            let tx = (ex - dir.x * 40.0 * s).clamp(50.0 * s, sw - 50.0 * s);
+            let ty = ey - dir.y * 24.0 * s;
+            ui.center(&format!("{} {:.0}m", label, metres), tx, ty, 14.0, c, &ui.semi);
+        }
+    }
     // Recall ring.
     if hs.recall > 0.0 {
         let k = (hs.recall / 1.0).min(1.0);

@@ -531,11 +531,16 @@ pub async fn main() {
     if let Some((name, _, _)) = &cap {
         app.profile = Profile { souls: 140, ..Default::default() };
         app.profile.seen_intro = true;
+        app.profile.controls_seen = name != "controls";
         if let Some(a) = &mut app.audio {
             a.muted = true;
         }
         match name.as_str() {
             "ship" => app.scene = Scene::Ship,
+            "controls" => {
+                let d = app.dirs.first().cloned();
+                app.descend(d, District::High, 17.5);
+            }
             "evolve" => {
                 app.scene = Scene::Ship;
                 app.view = ShipView::Evolve;
