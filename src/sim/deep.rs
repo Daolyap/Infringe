@@ -238,5 +238,7 @@ pub fn floor(depth: u32, seed: u64) -> Directive {
         start_stars: ((d.saturating_sub(1)) / 2).min(4) as u8,
         tower: false,
         par: None,
+        cut_in: None,
+        cut_out: None,
     }
 }

@@ -64,6 +64,7 @@ struct Debrief {
     t: f32,
     ending: bool,
     memory: Option<String>,
+    cut: Option<String>,
     /// Died on a directive: R tries it again.
     retry: Option<Directive>,
 }
@@ -108,8 +109,18 @@ enum Scene {
     Debrief(Debrief),
     Ending { i: usize, t: f32 },
     Memory { id: String, i: usize, t: f32 },
+    /// A story cutscene, then whatever comes next.
+    Cutscene { id: String, i: usize, t: f32, then: Box<Then> },
     /// Between floors of the Deep: pick one of three.
     Mutate { picks: [crate::sim::deep::Mutation; 3], menu: Menu, t: f32 },
+}
+
+/// Where a cutscene leads.
+enum Then {
+    Descend(Directive),
+    Memory(String),
+    Ending,
+    Ship,
 }
 
 struct App {
@@ -133,6 +144,8 @@ struct App {
     run: Option<Run>,
     /// Settings: reset progress needs a second click.
     reset_arm: bool,
+    /// The archive lists scenes instead of memories.
+    archive_scenes: bool,
 }
 
 fn typed(s: &str, t: f32) -> String {
@@ -212,6 +225,7 @@ impl App {
         let mut souls = st.souls;
         let mut done = false;
         let mut memory = None;
+        let mut cut = None;
         let mut ending = false;
         let in_run = self.run.is_some();
         if let Some(d) = &g.dir {
@@ -236,6 +250,12 @@ impl App {
                     if !self.profile.memories.contains(m) {
                         self.profile.memories.push(m.clone());
                         memory = Some(m.clone());
+                    }
+                }
+                if let Some(c) = &d.def.cut_out {
+                    if !self.profile.seen.contains(c) {
+                        self.profile.seen.push(c.clone());
+                        cut = Some(c.clone());
                     }
                 }
                 if d.def.finale && !self.profile.ended {
@@ -326,7 +346,7 @@ impl App {
             lines.insert(2, ("Souls this run".into(), format!("{}", total)));
             self.run = None;
         }
-        self.scene = Scene::Debrief(Debrief { lines, rank: rk, souls, headline, handler, t: 0.0, ending, memory, retry });
+        self.scene = Scene::Debrief(Debrief { lines, rank: rk, souls, headline, handler, t: 0.0, ending, memory, cut, retry });
         show_mouse(true);
         if let Some(a) = &mut self.audio {
             a.stop_beds();
@@ -487,6 +507,7 @@ pub async fn main() {
         free_hour: 1,
         run: None,
         reset_arm: false,
+        archive_scenes: false,
         seed: (get_time() * 1e6) as u64 ^ 0x1F2E,
         profile,
     };
@@ -528,6 +549,10 @@ pub async fn main() {
                 }
                 app.profile.absorbed = vec![RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen];
             }
+            "cutscene" => {
+                let id = std::env::var("CUT").unwrap_or_else(|_| "the_tower".into());
+                app.scene = Scene::Cutscene { id, i: 1, t: 100.0, then: Box::new(Then::Ship) };
+            }
             "mutate" => {
                 app.run = Some(Run { depth: 3, seed: 5, taken: vec![crate::sim::deep::Mutation::Hypertrophy, crate::sim::deep::Mutation::SlowBurn], biomass: 60.0, hp: 1.0, souls: 210 });
                 app.scene = Scene::Mutate { picks: crate::sim::deep::offer(5, 2, Default::default(), &[]), menu: Menu::new(), t: 0.0 };
@@ -564,7 +589,7 @@ pub async fn main() {
         app.ui.begin(app.t);
         clear_background(BLACK);
         if !matches!(app.scene, Scene::Play(_)) {
-            let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Intro { .. });
+            let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Intro { .. } | Scene::Cutscene { .. });
             if let Some(a) = &mut app.audio {
                 a.music(if quiet { None } else { Some("ship") }, dt);
             }
@@ -578,6 +603,7 @@ pub async fn main() {
             Scene::Debrief(d) => debrief(&mut app, d, dt),
             Scene::Ending { i, t } => ending(&mut app, i, t + dt),
             Scene::Memory { id, i, t } => memory(&mut app, id, i, t + dt),
+            Scene::Cutscene { id, i, t, then } => cutscene(&mut app, id, i, t + dt, then),
             Scene::Mutate { picks, menu, t } => mutate(&mut app, picks, menu, t + dt),
         };
         if let Some((_, n, out)) = &cap {
@@ -813,6 +839,10 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             if let Some(i) = chosen {
                 if i < list.len() {
                     let d = list[i].clone();
+                    if let Some(c) = d.cut_in.clone().filter(|c| !app.profile.seen.contains(c)) {
+                        app.profile.seen.push(c.clone());
+                        return Scene::Cutscene { id: c, i: 0, t: 0.0, then: Box::new(Then::Descend(d)) };
+                    }
                     let district = District::from_str(&d.district);
                     let hour = d.hour;
                     app.descend(Some(d), district, hour);
@@ -967,10 +997,16 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
         ShipView::Archive => {
             app.ui.panel(x - 24.0 * s, 70.0 * s, sw - 2.0 * x + 24.0 * s, sh - 200.0 * s);
             app.ui.shadow_text("ARCHIVE", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
-            let mems: Vec<_> = app.story.memories.iter().filter(|m| app.profile.memories.contains(&m.id)).cloned().collect();
-            let items: Vec<(String, bool)> = mems.iter().map(|m| (m.title.clone(), true)).chain(std::iter::once(("BACK".into(), true))).collect();
+            // Memories, or the scenes you've seen; the first item flips between them.
+            let mems: Vec<(String, String)> = if app.archive_scenes {
+                app.story.cutscenes.iter().filter(|c| app.profile.seen.contains(&c.id)).map(|c| (c.id.clone(), c.id.replace('_', " ").to_uppercase())).collect()
+            } else {
+                app.story.memories.iter().filter(|m| app.profile.memories.contains(&m.id)).map(|m| (m.id.clone(), m.title.clone())).collect()
+            };
+            let flip = if app.archive_scenes { "< MEMORIES".to_string() } else { format!("SCENES ({}) >", app.profile.seen.len()) };
+            let items: Vec<(String, bool)> = std::iter::once((flip, true)).chain(mems.iter().map(|m| (m.1.clone(), true))).chain(std::iter::once(("BACK".into(), true))).collect();
             app.sub.nav(items.len());
-            let chosen = app.sub.draw(&app.ui, &items, x, 150.0 * s, 24.0, 32.0);
+            let chosen = app.sub.draw(&app.ui, &items, x, 150.0 * s, 20.0, 26.0);
             let mut y = 150.0 * s;
             let dx = sw * 0.5;
             let tot = &app.profile.totals;
@@ -995,10 +1031,17 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 y += 22.0 * s;
             }
             if let Some(i) = chosen {
-                if i < mems.len() {
-                    return Scene::Memory { id: mems[i].id.clone(), i: 0, t: 0.0 };
+                if i == 0 {
+                    app.archive_scenes = !app.archive_scenes;
+                } else if i <= mems.len() {
+                    let id = mems[i - 1].0.clone();
+                    if app.archive_scenes {
+                        return Scene::Cutscene { id, i: 0, t: 0.0, then: Box::new(Then::Ship) };
+                    }
+                    return Scene::Memory { id, i: 0, t: 0.0 };
+                } else {
+                    app.view = ShipView::Main;
                 }
-                app.view = ShipView::Main;
             }
             if back {
                 app.view = ShipView::Main;
@@ -1207,6 +1250,10 @@ fn debrief(app: &mut App, mut d: Debrief, dt: f32) -> Scene {
         }
     }
     if d.t > 1.0 && (is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) || is_key_pressed(KeyCode::Escape)) {
+        if let Some(c) = d.cut.take() {
+            let then = if d.ending { Then::Ending } else if let Some(m) = d.memory.take() { Then::Memory(m) } else { Then::Ship };
+            return Scene::Cutscene { id: c, i: 0, t: 0.0, then: Box::new(then) };
+        }
         if d.ending {
             return Scene::Ending { i: 0, t: 0.0 };
         }
@@ -1319,6 +1366,230 @@ fn memory(app: &mut App, id: String, i: usize, t: f32) -> Scene {
         return Scene::Ship;
     }
     Scene::Memory { id, i, t }
+}
+
+fn cutscene(app: &mut App, id: String, i: usize, t: f32, then: Box<Then>) -> Scene {
+    let Some(c) = app.story.cutscenes.iter().find(|c| c.id == id).cloned() else { return finish_cut(app, *then) };
+    let sw = screen_width();
+    let sh = screen_height();
+    let s = app.ui.s;
+    backdrop(app, &c.backdrop, app.t);
+    // Letterbox bars, then the line.
+    let bar = sh * 0.12;
+    draw_rectangle(0.0, 0.0, sw, bar, BLACK);
+    draw_rectangle(0.0, sh - bar, sw, bar, BLACK);
+    draw_rectangle(0.0, sh * 0.66, sw, sh * 0.22, Color::new(0.0, 0.0, 0.0, 0.55));
+    let (who, line) = &c.lines[i.min(c.lines.len() - 1)];
+    let shown = typed(line, t);
+    if !who.is_empty() {
+        let col = if who == "J-RV7XBH" { TEAL } else { Color::new(0.95, 0.55, 0.35, 1.0) };
+        app.ui.center(who, sw * 0.5, sh * 0.7, 18.0, col, &app.ui.semi);
+    }
+    let font = if who.is_empty() { &app.ui.med } else { &app.ui.med };
+    for (k, l) in app.ui.wrap(&shown, sw * 0.7, 24.0, font).iter().enumerate() {
+        let col = if who.is_empty() { Color::new(0.8, 0.8, 0.78, 1.0) } else { BONE };
+        app.ui.center(l, sw * 0.5, sh * 0.7 + (30.0 + k as f32 * 28.0) * s, 24.0, col, font);
+    }
+    app.ui.text("click / space    esc skips", sw - 220.0 * s, sh - 16.0 * s, 15.0, Color::new(0.55, 0.55, 0.55, 1.0), &app.ui.med);
+    if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) {
+        if shown.len() < line.len() {
+            return Scene::Cutscene { id, i, t: 100.0, then };
+        }
+        if i + 1 < c.lines.len() {
+            return Scene::Cutscene { id, i: i + 1, t: 0.0, then };
+        }
+        return finish_cut(app, *then);
+    }
+    if is_key_pressed(KeyCode::Escape) {
+        return finish_cut(app, *then);
+    }
+    Scene::Cutscene { id, i, t, then }
+}
+
+fn finish_cut(app: &mut App, then: Then) -> Scene {
+    app.profile.save();
+    match then {
+        Then::Descend(d) => {
+            let district = District::from_str(&d.district);
+            let hour = d.hour;
+            app.descend(Some(d), district, hour);
+            std::mem::replace(&mut app.scene, Scene::Ship)
+        }
+        Then::Memory(m) => Scene::Memory { id: m, i: 0, t: 0.0 },
+        Then::Ending => Scene::Ending { i: 0, t: 0.0 },
+        Then::Ship => {
+            greet(app);
+            app.view = ShipView::Main;
+            Scene::Ship
+        }
+    }
+}
+
+/// Painted backdrops for cutscenes, drawn straight to the screen.
+fn backdrop(app: &mut App, kind: &str, t: f32) {
+    let sw = screen_width();
+    let sh = screen_height();
+    let rgb = |r: u8, g: u8, b: u8| Color::from_rgba(r, g, b, 255);
+    let stars = |n: i32, a: f32| {
+        for k in 0..n {
+            let h = crate::rng::hash2(k, 3, 17);
+            let x = (h % 10007) as f32 / 10007.0 * sw;
+            let y = ((h / 10007) % 9973) as f32 / 9973.0 * sh * 0.8;
+            let tw = ((t * 1.7 + k as f32).sin() * 0.3 + 0.7) * a;
+            draw_rectangle(x, y, 2.0, 2.0, Color::new(1.0, 1.0, 1.0, tw));
+        }
+    };
+    match kind {
+        "ship" => {
+            ship::ship(&mut app.frame.c, app.t, 4, 0.0);
+            app.present(0.0, Vec2::ZERO);
+        }
+        "earth" => {
+            clear_background(BLACK);
+            stars(220, 1.0);
+            let (cx, cy, r) = (sw * 0.5, sh * 1.55, sh * 1.0);
+            draw_circle(cx, cy, r + 10.0, Color::new(0.3, 0.5, 0.9, 0.25));
+            draw_circle(cx, cy, r, rgb(24, 56, 110));
+            for k in 0..30 {
+                let a = -1.5 + (k as f32 * 0.37).sin() * 0.9;
+                let d = r * (0.6 + (k as f32 * 1.3).cos().abs() * 0.38);
+                draw_circle(cx + a.sin() * d, cy - a.cos() * d, r * 0.09, rgb(50, 96, 56));
+            }
+            for k in 0..60 {
+                let a = -1.4 + k as f32 * 0.047 + t * 0.004;
+                let d = r * 0.985;
+                draw_circle(cx + a.sin() * d, cy - a.cos() * d, 3.0 + (k % 3) as f32, Color::new(1.0, 0.75, 0.4, 0.35));
+            }
+            // The pod, falling.
+            let py = (sh * 0.15 + (t * 30.0) % (sh * 0.35)).min(sh * 0.5);
+            draw_line(sw * 0.62, py - 80.0, sw * 0.62, py, 3.0, Color::new(1.0, 0.7, 0.3, 0.5));
+            draw_circle(sw * 0.62, py, 6.0, rgb(240, 220, 180));
+        }
+        "moon" => {
+            clear_background(BLACK);
+            stars(260, 1.0);
+            let (ex, ey, er) = (sw * 0.75, sh * 0.25, sh * 0.1);
+            draw_circle(ex, ey, er, rgb(30, 80, 160));
+            draw_circle(ex - er * 0.2, ey - er * 0.1, er * 0.4, rgb(60, 120, 70));
+            draw_circle(ex - er * 0.55, ey, er * 0.9, Color::new(0.0, 0.0, 0.0, 0.55));
+            for (k, (h, c)) in [(0.62, rgb(60, 60, 64)), (0.72, rgb(100, 100, 104))].iter().enumerate() {
+                let base = sh * h;
+                for x in (0..sw as i32).step_by(4) {
+                    let fx = x as f32;
+                    let y = base - ((fx * 0.006 + k as f32).sin() * 0.5 + (fx * 0.017).sin() * 0.3).abs() * sh * 0.08;
+                    draw_rectangle(fx, y, 4.0, sh - y, *c);
+                }
+            }
+            // The dish.
+            let dx = sw * 0.3;
+            let base = sh * 0.72;
+            draw_line(dx, base, dx, base - sh * 0.25, 4.0, rgb(150, 150, 156));
+            for k in -20..=20 {
+                let f = k as f32 / 20.0;
+                draw_circle(dx + f * sh * 0.1, base - sh * 0.27 - f * f * sh * 0.05 + f * sh * 0.03, 3.0, rgb(200, 204, 210));
+            }
+            draw_circle(dx, base - sh * 0.3, 3.0 + (t * 4.0).sin().abs() * 3.0, Color::new(1.0, 0.3, 0.2, 0.9));
+        }
+        "lab" => {
+            clear_background(rgb(18, 22, 24));
+            for k in 0..6 {
+                let x = sw * (0.1 + k as f32 * 0.16);
+                draw_rectangle(x, 0.0, sw * 0.12, sh * 0.06, Color::new(0.9, 0.95, 1.0, 0.85));
+                draw_triangle(vec2(x, sh * 0.06), vec2(x + sw * 0.12, sh * 0.06), vec2(x + sw * 0.06, sh * 0.6), Color::new(0.9, 0.95, 1.0, 0.04));
+            }
+            draw_rectangle(sw * 0.2, sh * 0.5, sw * 0.6, sh * 0.04, rgb(140, 146, 150));
+            draw_rectangle(sw * 0.24, sh * 0.54, sw * 0.02, sh * 0.2, rgb(90, 94, 98));
+            draw_rectangle(sw * 0.74, sh * 0.54, sw * 0.02, sh * 0.2, rgb(90, 94, 98));
+            // The block of resin and the hand inside it.
+            let (bx, by) = (sw * 0.46, sh * 0.36);
+            draw_rectangle(bx, by, sw * 0.08, sh * 0.14, Color::new(0.85, 0.9, 0.8, 0.35));
+            draw_rectangle_lines(bx, by, sw * 0.08, sh * 0.14, 2.0, Color::new(1.0, 1.0, 1.0, 0.5));
+            let hc = rgb(40, 44, 36);
+            draw_rectangle(bx + sw * 0.025, by + sh * 0.07, sw * 0.03, sh * 0.06, hc);
+            draw_rectangle(bx + sw * 0.036, by + sh * 0.015, sw * 0.008, sh * 0.06, hc);
+            for k in 0..3 {
+                draw_rectangle(bx + sw * 0.026 + k as f32 * sw * 0.01, by + sh * 0.06, sw * 0.006, sh * 0.015, hc);
+            }
+            for k in 0..14 {
+                let x = sw * (0.23 + k as f32 * 0.04);
+                draw_rectangle(x, sh * 0.47, 3.0, sh * 0.03 - (k % 4) as f32 * 3.0, rgb(180, 186, 190));
+            }
+        }
+        "tower" => {
+            clear_background(rgb(8, 10, 22));
+            stars(80, 0.6);
+            for k in 0..30 {
+                let h = crate::rng::hash2(k, 5, 9);
+                let w = sw * 0.04 + (h % 60) as f32;
+                let bh = sh * 0.15 + (h % 200) as f32;
+                draw_rectangle(k as f32 * sw / 28.0 - 20.0, sh * 0.88 - bh, w, bh, rgb(16, 20, 34));
+            }
+            let (tx, tw) = (sw * 0.42, sw * 0.16);
+            draw_rectangle(tx, sh * 0.12, tw, sh * 0.76, rgb(34, 38, 48));
+            for f in 0..8 {
+                for k in 0..6 {
+                    let lit = crate::rng::hash2(f, k, 4) % 3 != 0;
+                    let c = if lit { Color::new(0.95, 0.85, 0.6, 0.8) } else { rgb(20, 24, 30) };
+                    draw_rectangle(tx + 8.0 + k as f32 * (tw - 16.0) / 6.0, sh * 0.16 + f as f32 * sh * 0.09, (tw - 16.0) / 6.0 - 6.0, sh * 0.05, c);
+                }
+            }
+            let blink = if (t * 1.5).fract() < 0.5 { 1.0 } else { 0.2 };
+            draw_circle(tx + tw * 0.5, sh * 0.1, 5.0, Color::new(1.0, 0.15, 0.1, blink));
+            draw_rectangle(tx + tw * 0.5 - 1.0, sh * 0.1, 2.0, sh * 0.02, rgb(80, 80, 90));
+            // Searchlights.
+            for k in 0..2 {
+                let a = (t * 0.4 + k as f32 * 2.0).sin() * 0.5;
+                let (sx, sy) = (tx + tw * (0.2 + k as f32 * 0.6), sh * 0.12);
+                draw_triangle(vec2(sx, sy), vec2(sx + (a - 0.1) * sw, 0.0), vec2(sx + (a + 0.1) * sw, 0.0), Color::new(0.9, 0.9, 1.0, 0.07));
+            }
+        }
+        "church" => {
+            clear_background(rgb(14, 10, 12));
+            let (cx, w) = (sw * 0.5, sw * 0.16);
+            for k in 0..3 {
+                let x = cx - w * 1.5 + k as f32 * w;
+                for j in 0..12 {
+                    let pal = [rgb(190, 50, 50), rgb(50, 80, 190), rgb(210, 180, 50), rgb(50, 160, 80)];
+                    let c = pal[((j + k) % 4) as usize];
+                    let flick = 0.55 + (t * 3.0 + j as f32).sin() * 0.1;
+                    draw_rectangle(x + 10.0, sh * 0.24 + j as f32 * sh * 0.03, w - 20.0, sh * 0.03 - 2.0, Color::new(c.r, c.g, c.b, flick));
+                }
+                draw_triangle(vec2(x + 10.0, sh * 0.24), vec2(x + w - 10.0, sh * 0.24), vec2(x + w * 0.5, sh * 0.17), Color::new(0.9, 0.7, 0.3, 0.5));
+            }
+            for k in 0..12 {
+                let x = sw * (0.1 + k as f32 * 0.07);
+                draw_rectangle(x, sh * 0.62, sw * 0.03, sh * 0.06, rgb(30, 22, 20));
+                draw_circle(x + sw * 0.015, sh * 0.6, sw * 0.012, rgb(30, 22, 20));
+            }
+            // Fire gathering overhead.
+            for k in 0..40 {
+                let a = k as f32 * 0.7 + t * 2.0;
+                draw_circle(cx + a.cos() * sw * 0.08, sh * 0.16 + a.sin().abs() * sh * 0.04, 4.0 + (k % 4) as f32, Color::new(1.0, 0.5 + (k % 3) as f32 * 0.15, 0.1, 0.5));
+            }
+        }
+        _ => {
+            // A street at dusk: the town in silhouette.
+            for y in (0..sh as i32).step_by(4) {
+                let k = y as f32 / sh;
+                draw_rectangle(0.0, y as f32, sw, 4.0, Color::new(0.16 + k * 0.6, 0.12 + k * 0.25, 0.25 + k * 0.05, 1.0));
+            }
+            for k in 0..40 {
+                let h = crate::rng::hash2(k, 8, 2);
+                let bh = sh * 0.12 + (h % 220) as f32;
+                let x = k as f32 * sw / 36.0;
+                draw_rectangle(x, sh * 0.85 - bh, sw / 30.0, bh, rgb(26, 20, 30));
+                if h % 3 == 0 {
+                    draw_rectangle(x + 6.0, sh * 0.85 - bh + 10.0, 4.0, 4.0, Color::new(1.0, 0.8, 0.4, 0.8));
+                }
+            }
+            draw_rectangle(0.0, sh * 0.85, sw, sh * 0.15, rgb(18, 14, 20));
+            // A figure on a rooftop, lit from below.
+            let (fx, fy) = (sw * 0.5, sh * 0.5);
+            draw_rectangle(fx - 6.0, fy - 30.0, 12.0, 30.0, rgb(10, 8, 12));
+            draw_circle(fx, fy - 36.0, 6.0, rgb(10, 8, 12));
+            draw_circle(fx, fy - 20.0, 40.0, Color::new(1.0, 0.8, 0.4, 0.08));
+        }
+    }
 }
 
 fn ending(app: &mut App, i: usize, t: f32) -> Scene {

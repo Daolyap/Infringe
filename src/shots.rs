@@ -158,6 +158,19 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
             i.up = (14..50).contains(&tick);
             i.slam_p = tick == 70;
         }
+        "jets" => {
+            if tick == 1 {
+                g.events = true;
+                g.heat.add(STARS[4] + 5.0, g.player.chest());
+            }
+            if tick == 2 {
+                g.heat.jet_t = 0.0;
+                let x = g.player.m.pos.x - 400.0;
+                let k = g.vehicles.spawn(crate::sim::vehicles::VKind::Jet, x, 140.0, 1.0);
+                g.vehicles.list[k].state = crate::sim::vehicles::VState::Drive;
+            }
+            i.aim = g.vehicles.list.iter().find(|v| v.kind == crate::sim::vehicles::VKind::Jet).map(|v| v.pos).unwrap_or(i.aim);
+        }
         "police" | "army" => {
             if tick == 1 {
                 g.events = true;
@@ -213,13 +226,7 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
         }
         _ if name.starts_with("rival_") => {
             if tick == 1 {
-                let k = match &name[6..] {
-                    "bulwark" => RKind::Bulwark,
-                    "blitz" => RKind::Blitz,
-                    "lumen" => RKind::Lumen,
-                    "prime" => RKind::Prime,
-                    _ => RKind::Paragon,
-                };
+                let k = RKind::from_str(&name[6..]).unwrap_or(RKind::Paragon);
                 g.spawn_rival(k);
             }
             i.aim = g.rivals.first().map(|r| r.chest()).unwrap_or(i.aim);

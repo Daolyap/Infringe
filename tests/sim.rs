@@ -528,3 +528,64 @@ fn every_map_builds_and_the_moon_is_light() {
     assert!(moon > earth * 2.0, "moon jump {} vs earth {}", moon, earth);
     assert_eq!(cars, 0, "traffic on the Moon");
 }
+
+#[test]
+fn every_cutscene_and_memory_named_by_a_directive_exists() {
+    let story = infringe::sim::directive::story();
+    let dirs = infringe::sim::directive::directives();
+    let ids: Vec<&str> = dirs.iter().map(|d| d.id.as_str()).collect();
+    for d in dirs.iter() {
+        for c in [&d.cut_in, &d.cut_out].into_iter().flatten() {
+            assert!(story.cutscenes.iter().any(|s| &s.id == c), "{} names missing cutscene {}", d.id, c);
+        }
+        if let Some(m) = &d.memory {
+            assert!(story.memories.iter().any(|s| &s.id == m), "{} names missing memory {}", d.id, m);
+        }
+        if let Some(a) = &d.after {
+            assert!(ids.contains(&a.as_str()), "{} comes after missing {}", d.id, a);
+        }
+        if let Some(r) = &d.rival {
+            assert!(infringe::sim::rival::RKind::from_str(r).is_some(), "{} has unknown rival {}", d.id, r);
+        }
+    }
+    // Every supe whose power you can take has a story directive to take it.
+    for k in infringe::sim::rival::RKind::POWERS {
+        assert!(dirs.iter().any(|d| !d.side && d.goals.iter().any(|g| matches!(g, infringe::sim::directive::Goal::Absorb { kind } if infringe::sim::rival::RKind::from_str(kind) == Some(k)))), "no directive absorbs {:?}", k);
+    }
+}
+
+#[test]
+fn jets_come_at_five_stars_and_the_lance_brings_aircraft_down() {
+    use infringe::sim::heat::STARS;
+    use infringe::sim::rival::RKind;
+    use infringe::sim::vehicles::VKind;
+    let mut g = Game::new(GameCfg { seed: 3, width: 7680, district: District::High, hour: 14.0, disguised: false, events: true, powers: vec![RKind::Lumen], ..Default::default() });
+    g.player.m.pos.x = 3800.0;
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    g.heat.add(STARS[4] + 50.0, g.player.chest());
+    g.heat.jet_t = 0.0;
+    g.heat.rival_t = 999.0;
+    let mut seen = false;
+    for _ in 0..120 {
+        g.heat.add(5.0, g.player.chest());
+        g.player.hp = g.player.max_hp;
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        seen |= g.vehicles.list.iter().any(|v| v.kind == VKind::Jet);
+    }
+    assert!(seen, "no jet at five stars");
+    // A helicopter hanging overhead: hold the Lance on it.
+    let i = g.vehicles.spawn(VKind::Heli, g.player.m.pos.x + 120.0, g.player.m.pos.y - 160.0, 1.0);
+    let hp0 = g.vehicles.list[i].hp;
+    for _ in 0..90 {
+        g.player.hp = g.player.max_hp;
+        g.player.energy = 100.0;
+        g.lance_heat = 0.0;
+        g.vehicles.list[i].pos = vec2(g.player.m.pos.x + 120.0, g.player.m.pos.y - 160.0);
+        g.vehicles.list[i].vel = vec2(0.0, 0.0);
+        let aim = g.vehicles.list[i].pos;
+        g.step(&Input { power_h: true, aim, ..Default::default() });
+    }
+    assert!(g.vehicles.list[i].hp < hp0 * 0.5 || g.vehicles.list[i].exploded, "the lance barely touched the helicopter: {} of {}", g.vehicles.list[i].hp, hp0);
+}

@@ -21,7 +21,8 @@
   "done_lines": [
    "Three. Your body remembers how. Come home when you like: hold R."
   ],
-  "memory": "first"
+  "memory": "first",
+  "cut_in": "first_drop"
  },
  {
   "id": "yield",
@@ -157,7 +158,8 @@
    "There it is. The thing they grew in him. It's yours.",
    "Press F to clap. Watch what their glass does."
   ],
-  "memory": "the_hand"
+  "memory": "the_hand",
+  "cut_out": "first_absorb"
  },
  {
   "id": "the_party",
@@ -192,7 +194,8 @@
   ],
   "after": "golden_boy",
   "memory": "resin",
-  "hunters": 1
+  "hunters": 1,
+  "cut_out": "the_hand"
  },
  {
   "id": "enforcers",
@@ -303,7 +306,8 @@
    "Hold them. Feel what they felt."
   ],
   "memory": "convoy",
-  "rain": 0.8
+  "rain": 0.8,
+  "cut_in": "the_tables"
  },
  {
   "id": "second_convoy",
@@ -413,6 +417,33 @@
   "memory": "lumen"
  },
  {
+  "id": "live_wire",
+  "act": 2,
+  "title": "LIVE WIRE",
+  "district": "works",
+  "hour": 21.5,
+  "brief": "Saint Static is preaching to a crowd at the gasworks, live on every channel. Ground him.",
+  "lines": [
+   "Saint Static. A televangelist who calls lightning down on sinners and bills them for it.",
+   "When the sky lights up, JUMP. He can't hit you in the air."
+  ],
+  "goals": [
+   {
+    "type": "absorb",
+    "kind": "static"
+   }
+  ],
+  "after": "spotlight",
+  "rival": "static",
+  "rival_at": 8.0,
+  "souls": 110,
+  "done_lines": [
+   "Chain lightning is yours: pick it with the number keys, then F. It jumps from body to body. His congregation found out how."
+  ],
+  "memory": "static",
+  "cut_in": "saint_static"
+ },
+ {
   "id": "the_warden",
   "act": 2,
   "title": "THE WARDEN",
@@ -438,11 +469,42 @@
   "done_lines": [
    "There was a man inside. He was very frightened. He was very nourishing."
   ],
-  "after": "spotlight",
+  "after": "live_wire",
   "rival": "warden",
   "rival_at": 10.0,
   "hunters": 2,
   "start_stars": 2
+ },
+ {
+  "id": "undertow",
+  "act": 2,
+  "title": "UNDERTOW",
+  "district": "seafront",
+  "hour": 7.0,
+  "brief": "Riptide guards the Front at dawn. The sea does what she tells it. Take her.",
+  "lines": [
+   "Riptide. She saves swimmers on camera and drowns them off it.",
+   "When she pulls the tide back, JUMP the wave."
+  ],
+  "goals": [
+   {
+    "type": "kill",
+    "n": 20
+   },
+   {
+    "type": "absorb",
+    "kind": "riptide"
+   }
+  ],
+  "after": "the_warden",
+  "rival": "riptide",
+  "rival_at": 25.0,
+  "souls": 120,
+  "done_lines": [
+   "The sea is yours: pick it with the number keys, then F. Wash their street into the gutter."
+  ],
+  "memory": "riptide",
+  "cut_in": "riptide"
  },
  {
   "id": "the_yield",
@@ -470,8 +532,9 @@
   "done_lines": [
    "They sang. Did you hear them? They sang the whole time."
   ],
-  "after": "the_warden",
-  "memory": "yield"
+  "after": "undertow",
+  "memory": "yield",
+  "cut_in": "the_yield"
  },
  {
   "id": "last_rites",
@@ -501,6 +564,37 @@
   "after": "the_yield"
  },
  {
+  "id": "high_mass",
+  "act": 3,
+  "title": "HIGH MASS",
+  "district": "estate",
+  "hour": 23.0,
+  "brief": "Pontifex has come to St Ragnar's to take back the faithful. He calls you a false light.",
+  "lines": [
+   "Pontifex. The Church of the Falling Light's own supe. Your believers were his, once.",
+   "When fire gathers above you, DASH out from under it."
+  ],
+  "goals": [
+   {
+    "type": "harvest",
+    "n": 4
+   },
+   {
+    "type": "absorb",
+    "kind": "pontifex"
+   }
+  ],
+  "after": "last_rites",
+  "rival": "pontifex",
+  "rival_at": 20.0,
+  "souls": 150,
+  "done_lines": [
+   "Holy fire: pick it with the number keys, then F. They'll say it was a sign, and they'll be right."
+  ],
+  "memory": "pontifex",
+  "cut_in": "pontifex"
+ },
+ {
   "id": "convergence",
   "act": 3,
   "title": "CONVERGENCE",
@@ -526,7 +620,7 @@
   "done_lines": [
    "They have nothing left but the Prime, and the tower."
   ],
-  "after": "last_rites",
+  "after": "high_mass",
   "start_stars": 4,
   "hunters": 3
  },
@@ -555,14 +649,82 @@
   "souls": 180,
   "done_lines": [
    "She died holding the hand in resin. I'm told she was smiling.",
-   "Now the Prime."
+   "Not the Prime. Not yet. Something on the Moon is still calling home."
   ],
   "after": "convergence",
   "memory": "hale",
   "hunters": 3,
   "start_stars": 0,
   "rival": "hale",
-  "tower": true
+  "tower": true,
+  "cut_in": "the_tower",
+  "cut_out": "hale_falls"
+ },
+ {
+  "id": "dark_side",
+  "act": 3,
+  "title": "DARK SIDE",
+  "district": "moon",
+  "hour": 13.0,
+  "brief": "DECON's relay on the Moon has been signalling home for years. Gravitas guards it. Silence both.",
+  "lines": [
+   "The Moon. Light here: you'll jump four times as high and fall like a leaf.",
+   "Gravitas runs the relay. He pins things flat. When he does, mash to stand.",
+   "Bring down the modules. Then the dish."
+  ],
+  "goals": [
+   {
+    "type": "topple",
+    "n": 2
+   },
+   {
+    "type": "absorb",
+    "kind": "gravitas"
+   }
+  ],
+  "after": "hale",
+  "rival": "gravitas",
+  "rival_at": 30.0,
+  "souls": 200,
+  "hunters": 3,
+  "done_lines": [
+   "The gravity well is yours: number keys, then F. The relay is quiet. Come up. You'll want to hear what it heard."
+  ],
+  "memory": "relay",
+  "cut_in": "to_the_moon",
+  "cut_out": "the_reply"
+ },
+ {
+  "id": "procession",
+  "act": 3,
+  "title": "THE PROCESSION",
+  "district": "sprawl",
+  "hour": 12.0,
+  "brief": "Sir Regal rides the length of Greater Peyle today. The town lines the road to cheer. Interrupt.",
+  "lines": [
+   "Sir Regal. Born invulnerable. Nothing has ever hurt him.",
+   "Blows barely land. Slam him into walls, throw cars at him, stagger him, then hit him."
+  ],
+  "goals": [
+   {
+    "type": "cars",
+    "n": 6
+   },
+   {
+    "type": "absorb",
+    "kind": "regal"
+   }
+  ],
+  "after": "dark_side",
+  "rival": "regal",
+  "rival_at": 40.0,
+  "souls": 180,
+  "done_lines": [
+   "Divine right: number keys, then F. For a few seconds nothing touches you either.",
+   "Now the Prime."
+  ],
+  "memory": "regal",
+  "cut_in": "regal"
  },
  {
   "id": "the_prime",
@@ -581,7 +743,7 @@
     "kind": "prime"
    }
   ],
-  "after": "hale",
+  "after": "procession",
   "requires_absorbed": [
    "paragon",
    "bulwark",
@@ -595,7 +757,9 @@
   "done_lines": [
    "It's done. Come home. There's something you need to know."
   ],
-  "hunters": 3
+  "hunters": 3,
+  "cut_in": "the_prime",
+  "cut_out": "the_reckoning"
  },
  {
   "id": "cull",
@@ -786,5 +950,89 @@
   "after": "the_yield",
   "side": true,
   "hunters": 3
+ },
+ {
+  "id": "gas_main",
+  "act": 2,
+  "title": "GAS MAIN",
+  "district": "works",
+  "hour": 2.0,
+  "side": true,
+  "brief": "Their papers blame everything on gas leaks. Give them one.",
+  "lines": [
+   "Peyle Gasworks. Bring down the units. Let them call it a leak."
+  ],
+  "goals": [
+   {
+    "type": "topple",
+    "n": 3
+   },
+   {
+    "type": "kill",
+    "n": 15
+   }
+  ],
+  "after": "live_wire",
+  "souls": 70,
+  "done_lines": [
+   "GAS LEAK, they'll say. Let them."
+  ]
+ },
+ {
+  "id": "long_way",
+  "act": 3,
+  "title": "THE LONG WAY ROUND",
+  "district": "sprawl",
+  "hour": 19.0,
+  "side": true,
+  "brief": "Greater Peyle, end to end. Hold five stars while you walk it.",
+  "lines": [
+   "The whole town in one street. Hold the heat. Don't stop moving."
+  ],
+  "goals": [
+   {
+    "type": "survive",
+    "stars": 5,
+    "secs": 90.0
+   },
+   {
+    "type": "kill_forces",
+    "n": 25
+   }
+  ],
+  "after": "procession",
+  "souls": 110,
+  "start_stars": 3,
+  "done_lines": [
+   "The whole length of it. They'll be rebuilding for years."
+  ]
+ },
+ {
+  "id": "low_orbit",
+  "act": 3,
+  "title": "LOW GRAVITY",
+  "district": "moon",
+  "hour": 13.0,
+  "side": true,
+  "brief": "Relay security has regrouped on the Moon. Clear them out.",
+  "lines": [
+   "Back to the Moon. Throw them far. They fall slowly."
+  ],
+  "goals": [
+   {
+    "type": "kill_forces",
+    "n": 20
+   },
+   {
+    "type": "harvest",
+    "n": 4
+   }
+  ],
+  "after": "dark_side",
+  "souls": 90,
+  "hunters": 3,
+  "done_lines": [
+   "The Moon is quiet again."
+  ]
  }
 ]

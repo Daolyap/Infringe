@@ -97,6 +97,12 @@ pub struct Directive {
     /// Par time in seconds for the speed challenge (default from the goals).
     #[serde(default)]
     pub par: Option<f32>,
+    /// Cutscene (by id, in `story.json`) played before the first descent.
+    #[serde(default)]
+    pub cut_in: Option<String>,
+    /// Cutscene played after the first success.
+    #[serde(default)]
+    pub cut_out: Option<String>,
 }
 
 /// Optional challenges every directive carries: a par time, S style, and never below half vitae.
@@ -157,6 +163,16 @@ pub struct Story {
     pub memories: Vec<Memory>,
     pub ending: Vec<String>,
     pub news: Vec<(String, String)>,
+    #[serde(default)]
+    pub cutscenes: Vec<Cutscene>,
+}
+
+/// A short scene between directives: a backdrop and lines, each with a speaker ("" narrates).
+#[derive(Deserialize, Clone, Debug)]
+pub struct Cutscene {
+    pub id: String,
+    pub backdrop: String,
+    pub lines: Vec<(String, String)>,
 }
 
 pub fn directives() -> Vec<Directive> {

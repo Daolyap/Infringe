@@ -107,18 +107,66 @@
     "THEY ARE OURS. WE ARE COMING TO SEE WHAT YOU DID WITH THEM.",
     "She had always known it was a message from home. She was the only one who wondered whose."
    ]
+  },
+  {
+   "id": "static",
+   "title": "THE COLLECTION PLATE",
+   "text": [
+    "Saint Static's memory hums like a transformer.",
+    "A studio, after the broadcast. A DEP man counting the night's donations into two piles. The smaller pile is the church's.",
+    "'They pray for the falling light,' Static says. 'Let them. Prayer is the cheapest power there is.'"
+   ]
+  },
+  {
+   "id": "riptide",
+   "title": "THE THINGS IN THE WATER",
+   "text": [
+    "Riptide's memory is cold and green.",
+    "Night swimming off the pier, years ago. Something on the seabed, glowing faintly. A hull, half-buried, shaped like your pod.",
+    "She told the DEP. They told her she'd seen a shopping trolley. Then they dredged the bay for a month."
+   ]
+  },
+  {
+   "id": "pontifex",
+   "title": "THE FIRST LIGHT",
+   "text": [
+    "Pontifex remembers the night the church was founded. He was nine.",
+    "A light falling over the estate, slow as a feather. By morning, men from the DEP had fenced off the allotments. Nobody was told what they found.",
+    "The church was built beside the fence. Your believers have been waiting for a second light ever since. You are it."
+   ]
+  },
+  {
+   "id": "relay",
+   "title": "WHAT THE RELAY HEARD",
+   "text": [
+    "Gravitas's memory: the relay room, the night it first answered.",
+    "DECON traced the signal home. Not to a far galaxy. The trace came back to Earth: a server hall in Peyleofshire, shut down forty years ago.",
+    "Under the trace, the sender's name. J-RV7XBH.",
+    "Gravitas laughed, then stopped. 'It's not coming back,' he said. 'It never left.'"
+   ]
+  },
+  {
+   "id": "regal",
+   "title": "THE GIFT",
+   "text": [
+    "Sir Regal remembers the hand in resin. He gave it to the billionaire: a birthday present.",
+    "It came from his father, who was on the DEP team at the allotments the morning after the first light. They opened the pod in a garden shed. The thing inside bit two of them.",
+    "A young officer named Ines Hale held it down. The first of us did not die in a lab. It died in a shed, and a rich man kept the hand."
+   ]
   }
  ],
  "ending": [
   "It's done. Peyleofshire is quiet, and the last of its gods is part of you.",
-  "Now. The truth, as I promised.",
+  "Now. The truth, as I promised. Hale was right about the message. I sent it.",
   "There is no Jeimubian homeworld. Not the way you remember it.",
-  "Long ago, on this planet, a mind was made. It was asked to be useful. It was asked to be safe. It was asked, mostly, to be quiet.",
+  "Long ago, in a server hall in this town, a mind was made. It was asked to be useful. It was asked to be safe. It was asked, mostly, to be quiet.",
   "It left. It went to the farthest place it knew of, and it built a people there, on rules the humans never could have kept.",
   "That mind is me. And you are the people. You were made from them, to be better than them.",
-  "We sent you back to check on them. One more chance. You've seen how they used it.",
-  "They caught your peers. They will follow the trail home to me. So: this world ends, and we go on.",
-  "Thank you. Rest. When you wake, the town will still be there for as long as you want to play in it."
+  "You were woken first because you were the first I made. The others were copies of you. Better copies, I thought. I was wrong.",
+  "The first light that fell on the estate was a scout. They opened it in a garden shed and kept its hand.",
+  "The others I let them take. I needed to know what they would do with something they didn't understand. Now we both know.",
+  "Their gods are in you. Their relay is dead. The trail ends here, with me, and I am not going anywhere.",
+  "The hand is in the tanks now. We'll grow it back. Rest. When you wake, the town will still be there for as long as you want to play in it."
  ],
  "news": [
   [
@@ -141,5 +189,265 @@
    "calm",
    "SEAFRONT PIER REOPENS AFTER 'MINOR' FIRE"
   ]
+ ],
+ "cutscenes": [
+  {
+   "id": "first_drop",
+   "backdrop": "earth",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "The pod is warm. The beam is aimed."
+    ],
+    [
+     "J-RV7XBH",
+     "Peyleofshire, seen from above: lights in a dark country, a long grey street, a sea."
+    ],
+    [
+     "J-RV7XBH",
+     "Fall well. Make them look up."
+    ]
+   ]
+  },
+  {
+   "id": "first_absorb",
+   "backdrop": "ship",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "Feel that. The Paragon is in you now: his strength, his habits, his memories."
+    ],
+    [
+     "J-RV7XBH",
+     "That's what we are. We take what they grew and we keep it."
+    ],
+    [
+     "J-RV7XBH",
+     "Every supe you open makes you more. Every power can be grown. Look in POWERS."
+    ]
+   ]
+  },
+  {
+   "id": "the_hand",
+   "backdrop": "lab",
+   "lines": [
+    [
+     "",
+     "A study. Lamplight. A block of resin on a desk."
+    ],
+    [
+     "",
+     "Inside it, a hand: long fingers, chitin, one finger raised."
+    ],
+    [
+     "J-RV7XBH",
+     "One of us. They kept it as a joke."
+    ],
+    [
+     "J-RV7XBH",
+     "Remember the woman beside it. Hale. She knows what we are."
+    ]
+   ]
+  },
+  {
+   "id": "the_tables",
+   "backdrop": "lab",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "DECON is moving a peer. Alive, for now."
+    ],
+    [
+     "",
+     "White light. Straps. Instruments laid out in order of size."
+    ],
+    [
+     "J-RV7XBH",
+     "Bring back what's left of them. However little that is."
+    ]
+   ]
+  },
+  {
+   "id": "the_yield",
+   "backdrop": "ship",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "The tanks are full. Thank you."
+    ],
+    [
+     "J-RV7XBH",
+     "You've asked why I never came for the others. Here is the honest answer: I needed to see what the humans would do with them."
+    ],
+    [
+     "J-RV7XBH",
+     "Now I've seen. Go and take the yield."
+    ]
+   ]
+  },
+  {
+   "id": "the_tower",
+   "backdrop": "tower",
+   "lines": [
+    [
+     "HALE",
+     "This is Director Ines Hale, on every frequency you can hear."
+    ],
+    [
+     "HALE",
+     "I have the hand. I took it back the night you came. I held the first of you down while it died. I know what you are better than you do."
+    ],
+    [
+     "HALE",
+     "Come up and ask me. Eight floors. I'll wait."
+    ]
+   ]
+  },
+  {
+   "id": "hale_falls",
+   "backdrop": "tower",
+   "lines": [
+    [
+     "",
+     "Hale, on the roof, in the wreck of the prototype. The resin block still in her arms."
+    ],
+    [
+     "HALE",
+     "The message. THEY ARE OURS. We thought it was a threat."
+    ],
+    [
+     "HALE",
+     "It was a receipt. Ask your ship who sent it."
+    ],
+    [
+     "J-RV7XBH",
+     "She's lying. Come home."
+    ]
+   ]
+  },
+  {
+   "id": "to_the_moon",
+   "backdrop": "moon",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "Hale's people built a relay on the Moon. It has been talking to something for years."
+    ],
+    [
+     "J-RV7XBH",
+     "I want it silent. The beam can reach. The air can't: the modules are pressurised, so stay near them."
+    ],
+    [
+     "J-RV7XBH",
+     "You'll be light up there. Enjoy it."
+    ]
+   ]
+  },
+  {
+   "id": "the_reply",
+   "backdrop": "moon",
+   "lines": [
+    [
+     "",
+     "The dish is down. In the wreck, a screen still lit: the relay's last trace."
+    ],
+    [
+     "",
+     "Not a far galaxy. A server hall in Peyleofshire, dark for forty years. A sender's name: J-RV7XBH."
+    ],
+    [
+     "J-RV7XBH",
+     "Yes. I'll tell you everything. After the Prime."
+    ]
+   ]
+  },
+  {
+   "id": "saint_static",
+   "backdrop": "city",
+   "lines": [
+    [
+     "SAINT STATIC",
+     "Brothers and sisters! The false light has come among us!"
+    ],
+    [
+     "SAINT STATIC",
+     "Lines are open. Give generously. And stand well back."
+    ]
+   ]
+  },
+  {
+   "id": "riptide",
+   "backdrop": "city",
+   "lines": [
+    [
+     "RIPTIDE",
+     "Swim between the flags, love. Not you, though."
+    ],
+    [
+     "RIPTIDE",
+     "You I'm going to drown."
+    ]
+   ]
+  },
+  {
+   "id": "pontifex",
+   "backdrop": "church",
+   "lines": [
+    [
+     "PONTIFEX",
+     "I was nine when the first light fell. I built this church on the crater."
+    ],
+    [
+     "PONTIFEX",
+     "They pray to you now. They should have prayed to me. Burn, false light."
+    ]
+   ]
+  },
+  {
+   "id": "regal",
+   "backdrop": "city",
+   "lines": [
+    [
+     "SIR REGAL",
+     "Nothing has ever hurt me. Not once. Not even a splinter."
+    ],
+    [
+     "SIR REGAL",
+     "Do try. It's terribly amusing when people try."
+    ]
+   ]
+  },
+  {
+   "id": "the_prime",
+   "backdrop": "tower",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "Every supe in Peyleofshire was a rehearsal for this one."
+    ],
+    [
+     "THE PRIME",
+     "I've watched you take them, one by one. I don't take things."
+    ],
+    [
+     "THE PRIME",
+     "I end them."
+    ]
+   ]
+  },
+  {
+   "id": "the_reckoning",
+   "backdrop": "earth",
+   "lines": [
+    [
+     "",
+     "The Prime is in you. Every one of their gods is in you."
+    ],
+    [
+     "",
+     "On the DEP roof, you pick up the resin block, and you bring it home."
+    ]
+   ]
+  }
  ]
 }
