@@ -297,7 +297,8 @@ pub struct Game {
 
 impl Game {
     pub fn new(cfg: GameCfg) -> Game {
-        let Town { world, spawns, lamps, player_spawn, district, landmarks, road } = gen::town(cfg.seed, cfg.width, cfg.district, cfg.hour);
+        let Town { mut world, spawns, lamps, player_spawn, district, landmarks, road } = gen::town(cfg.seed, cfg.width, cfg.district, cfg.hour);
+        world.grav_k = district.grav();
         let mut people = People::new(cfg.seed);
         let mut rng = Rng::new(cfg.seed ^ 0x6A3E);
         for s in spawns.iter() {
@@ -338,7 +339,7 @@ impl Game {
             rng: rng.fork(),
             tick: 0,
             hour: cfg.hour,
-            rain,
+            rain: if district.off_world() { 0.0 } else { rain },
             district,
             lamps,
             landmarks,
@@ -400,7 +401,7 @@ impl Game {
         };
         // Parked cars along the road.
         let mut x = 500.0;
-        while x < g.road.1 - 200.0 {
+        while x < g.road.1 - 200.0 && !g.district.off_world() {
             if rng.chance(0.35) {
                 let i = g.vehicles.spawn(VKind::Car, x, gen::GROUND_Y as f32, if rng.chance(0.5) { 1.0 } else { -1.0 });
                 g.vehicles.list[i].state = VState::Stop;
@@ -569,7 +570,7 @@ impl Game {
         self.pev = pev;
 
         let panic = self.heat.stars > 0 || self.violence_t > 0.0;
-        if self.events {
+        if self.events && !self.district.off_world() {
             self.vehicles.traffic(self.cam.x, self.road, self.ground(), !panic, wdt);
         }
         let mut vev = std::mem::take(&mut self.vev);
@@ -2018,7 +2019,22 @@ impl Game {
         let near = |p: &Person| p.standing() && p.role.is_force() && (p.x - lk.x).abs() < 1400.0;
         let have = self.people.list.iter().filter(|p| near(p)).count();
         let enroute = self.vehicles.list.iter().filter(|v| matches!(v.kind, VKind::Police | VKind::Armed | VKind::Truck) && !v.unloaded && !v.exploded).count();
-        if self.heat.dispatch_t <= 0.0 && have + enroute * 3 < want {
+        if self.district.off_world() {
+            // No roads on the Moon: relay security cycles out of the airlocks on foot.
+            if self.heat.dispatch_t <= 0.0 && have < want {
+                self.heat.dispatch_t = 3.0;
+                let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+                let x = (self.player.m.pos.x + side * 360.0).clamp(40.0, self.world.w as f32 - 40.0);
+                for k in 0..2 {
+                    let role = if self.heat.stars >= 4 && k == 0 { Role::Soldier } else { Role::Armed };
+                    let i = self.people.spawn(role, x + k as f32 * 12.0 * side, self.ground());
+                    let p = &mut self.people.list[i];
+                    p.xmin = 30.0;
+                    p.xmax = self.world.w as f32 - 30.0;
+                }
+                self.news_once("relay_sec", "RELAY SECURITY: 'CONTAINMENT BREACH, ALL HANDS'");
+            }
+        } else if self.heat.dispatch_t <= 0.0 && have + enroute * 3 < want {
             self.heat.dispatch_t = 3.5;
             let kind = if self.heat.stars >= 4 && ws > 0 && self.rng.chance(0.6) {
                 VKind::Truck
@@ -2036,7 +2052,7 @@ impl Game {
                 self.news_once("police", "POLICE CORDON IN TOWN CENTRE");
             }
         }
-        if self.heat.stars >= 3 && !self.vehicles.list.iter().any(|v| v.kind == VKind::Heli && !v.exploded) && self.heat.heli_t <= 0.0 {
+        if self.heat.stars >= 3 && !self.district.off_world() && !self.vehicles.list.iter().any(|v| v.kind == VKind::Heli && !v.exploded) && self.heat.heli_t <= 0.0 {
             let i = self.vehicles.spawn(VKind::Heli, self.cam.x - 600.0, 60.0, 1.0);
             self.vehicles.list[i].state = VState::Drive;
             self.heat.heli_t = 30.0;
@@ -2069,7 +2085,7 @@ impl Game {
         let free_roam = self.dir.as_ref().map(|d| d.def.rival.is_none() && !d.def.tower).unwrap_or(true) && !self.rivals.iter().any(|r| r.kind != RKind::Warden && r.fighting());
         if self.heat.stars >= 5 && free_roam && self.heat.rival_t <= 0.0 {
             self.heat.rival_t = 120.0;
-            let pool = [RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen];
+            let pool = [RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen, RKind::Gravitas, RKind::Static, RKind::Riptide, RKind::Regal, RKind::Pontifex];
             let k = *self.rng.pick(&pool);
             self.spawn_rival(k);
         }

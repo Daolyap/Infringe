@@ -499,3 +499,32 @@ fn soldiers_climb_a_wall_of_rubble() {
     }
     assert!(g.people.list[i].x > x0 as f32 + 20.0, "stuck at {} (wall at {})", g.people.list[i].x, x0);
 }
+
+#[test]
+fn every_map_builds_and_the_moon_is_light() {
+    for d in District::ALL {
+        let g = Game::new(GameCfg { seed: 5, width: d.width(), district: d, hour: 13.0, directive: None, disguised: false, events: false, ..Default::default() });
+        assert_eq!(g.world.w, d.width());
+        assert!(!g.world.buildings.is_empty(), "{:?} has no buildings", d);
+        assert!(g.people.list.len() > 5, "{:?} is empty", d);
+    }
+    assert!(District::Sprawl.width() > District::High.width());
+    // A jump on the Moon goes far higher than on Earth.
+    let peak = |d: District| {
+        let mut g = Game::new(GameCfg { seed: 5, width: d.width(), district: d, hour: 13.0, directive: None, disguised: false, events: true, ..Default::default() });
+        for _ in 0..60 {
+            g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        }
+        let y0 = g.player.m.pos.y;
+        let mut top = y0;
+        for t in 0..240 {
+            g.step(&Input { jump_p: t == 0, jump_h: t < 20, aim: g.player.chest(), ..Default::default() });
+            top = top.min(g.player.m.pos.y);
+        }
+        (y0 - top, g.vehicles.list.len())
+    };
+    let (earth, _) = peak(District::High);
+    let (moon, cars) = peak(District::Moon);
+    assert!(moon > earth * 2.0, "moon jump {} vs earth {}", moon, earth);
+    assert_eq!(cars, 0, "traffic on the Moon");
+}

@@ -22,12 +22,15 @@ pub fn make(name: &str) -> Game {
         "estate" => District::Estate,
         "seafront" => District::Seafront,
         "civic" => District::Civic,
+        "moon" => District::Moon,
+        "works" => District::Works,
+        "sprawl" => District::Sprawl,
         _ => District::High,
     });
-    let hour = env_f("HOUR", if name == "night" { 23.0 } else { 16.5 });
+    let hour = env_f("HOUR", if name == "night" { 23.0 } else if district.off_world() { 13.0 } else { 16.5 });
     let cfg = GameCfg {
         seed: env_f("SEED", 7.0) as u64,
-        width: env_f("WIDTH", 7680.0) as i32,
+        width: env_f("WIDTH", district.width() as f32) as i32,
         district,
         hour,
         directive: None,

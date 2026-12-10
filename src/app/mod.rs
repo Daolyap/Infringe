@@ -153,9 +153,10 @@ impl App {
 
     fn descend(&mut self, dir: Option<Directive>, district: District, hour: f32) {
         self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407 ^ (get_time() * 1000.0) as u64);
+        let hour = if district.off_world() { 13.0 } else { hour };
         let cfg = GameCfg {
             seed: self.seed,
-            width: 7680,
+            width: district.width(),
             district,
             hour,
             directive: dir.clone(),
@@ -826,7 +827,9 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
         ShipView::Free => {
             app.ui.panel(x - 24.0 * s, 70.0 * s, 420.0 * s, 300.0 * s);
             app.ui.shadow_text("FREE DESCENT", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
-            let districts = [District::High, District::Estate, District::Docks, District::Seafront, District::Civic];
+            let moon_open = app.profile.done.contains_key("dark_side") || app.profile.ended;
+            let districts: Vec<District> = District::ALL.into_iter().filter(|d| moon_open || !d.off_world()).collect();
+            app.free_district %= districts.len();
             let hours = [("Morning", 9.0), ("Dusk", 18.5), ("Night", 23.0)];
             let items = vec![
                 (format!("Where: {}", districts[app.free_district].name()), true),
@@ -847,6 +850,9 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 }
             }
             app.ui.shadow_text("No directive. At five stars the DEP sends a supe.", x, 330.0 * s, 16.0, Color::new(0.7, 0.7, 0.7, 1.0), &app.ui.med);
+            if !moon_open {
+                app.ui.shadow_text("The Moon opens after DARK SIDE.", x, 352.0 * s, 16.0, Color::new(0.6, 0.6, 0.7, 1.0), &app.ui.med);
+            }
             if back {
                 app.view = ShipView::Main;
             }
