@@ -17,12 +17,13 @@ pub struct Heat {
     pub heli_t: f32,
     pub rival_t: f32,
     pub warden_t: f32,
+    pub jet_t: f32,
     pub searching: bool,
 }
 
 impl Default for Heat {
     fn default() -> Self {
-        Heat { points: 0.0, stars: 0, max_stars: 0, last_known: None, unseen: 99.0, dispatch_t: 2.0, heli_t: 0.0, rival_t: 0.0, warden_t: 10.0, searching: false }
+        Heat { points: 0.0, stars: 0, max_stars: 0, last_known: None, unseen: 99.0, dispatch_t: 2.0, heli_t: 0.0, rival_t: 0.0, warden_t: 10.0, jet_t: 15.0, searching: false }
     }
 }
 

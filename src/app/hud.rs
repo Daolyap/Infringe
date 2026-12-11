@@ -1,6 +1,7 @@
 //! The visor: a living HUD. Health is an organ that pulses faster as it empties; wanted stars
 //! are eyes that open; prompts are glyphs that grow in.
 
+use super::keys;
 use super::ui::*;
 use crate::sim::game::Game;
 use crate::sim::player::{Held, PState};
@@ -47,6 +48,8 @@ fn eye(ui: &Ui, cx: f32, cy: f32, r: f32, open: f32, col: Color) {
 pub struct HudState {
     pub recall: f32,
     pub news_x: f32,
+    /// The player's keys, by `keys::ACTIONS` index, for the hints.
+    pub keys: [&'static str; 13],
 }
 
 pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) {
@@ -56,7 +59,7 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
     let p = &g.player;
     // Low health vignette.
     let hk = (p.hp / p.max_hp).clamp(0.0, 1.0);
-    if hk < 0.35 && p.alive() {
+    if hk < 0.35 && p.alive() && g.flashes {
         let a = (0.35 - hk) / 0.35 * (0.4 + 0.2 * (t * 6.0).sin());
         for i in 0..12 {
             let f = i as f32 / 12.0;
@@ -68,7 +71,7 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
             draw_rectangle(sw - th, 0.0, th, sh, c);
         }
     }
-    if p.hit_flash > 0.0 {
+    if p.hit_flash > 0.0 && g.flashes {
         draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.6, 0.0, 0.0, p.hit_flash * 1.2));
     }
     // Health and energy.
@@ -93,20 +96,43 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
     if p.net > 0.0 {
         ui.center("NETTED — MASH TO TEAR FREE", screen_width() * 0.5, screen_height() * 0.36, 26.0, BLOOD, &ui.bold);
     }
-    // Powers.
+    // Powers: each with its recharge underneath (the Lance shows its heat).
     let mut px = x + 52.0 * s;
     for (i, k) in g.powers.iter().enumerate() {
         let on = i == g.power_sel;
         let label = format!("{} {}", i + 1, k.power());
-        let col = if on { TEAL } else { Color::new(0.6, 0.6, 0.62, 1.0) };
+        let cd = g.cooldown(*k);
+        let ready = cd <= 0.0 && !(*k == crate::sim::rival::RKind::Lumen && g.overheat);
+        let col = if !ready { Color::new(0.4, 0.4, 0.42, 1.0) } else if on { TEAL } else { Color::new(0.6, 0.6, 0.62, 1.0) };
         let w = ui.shadow_text(&label, px, y + 70.0 * s, if on { 18.0 } else { 15.0 }, col, &ui.semi);
         if on {
             draw_line(px, y + 74.0 * s, px + w, y + 74.0 * s, 2.0 * s, TEAL);
         }
+        let (k_bar, bar_col) = if *k == crate::sim::rival::RKind::Lumen {
+            (g.lance_heat, if g.overheat { BLOOD } else { Color::new(1.0, 0.6, 0.2, 1.0) })
+        } else {
+            let (_, full) = Game::power_cost(*k, g.tier(*k));
+            ((cd / full.max(1.0)).min(1.0), Color::new(0.5, 0.5, 0.55, 1.0))
+        };
+        if k_bar > 0.0 {
+            draw_rectangle(px, y + 77.0 * s, w * k_bar, 3.0 * s, bar_col);
+        }
         px += w + 16.0 * s;
     }
+    if g.overheat {
+        ui.shadow_text("LANCE OVERHEATED", x + 52.0 * s, y + 96.0 * s, 15.0, BLOOD, &ui.semi);
+    }
+    if g.divine_t > 0.0 {
+        draw_rectangle_lines(4.0, 4.0, sw - 8.0, sh - 8.0, 3.0 * s, Color::new(0.9, 0.75, 0.3, 0.45));
+    }
+    // A stolen gun.
+    if let Some((w, ammo)) = p.gun {
+        let name = if w == crate::sim::people::Weapon::Rifle { "RIFLE" } else { "PISTOL" };
+        let line = if p.disguised { format!("{}  {}", name, ammo) } else { format!("{}  {} (holstered: {} to fire as a human)", name, ammo, hs.keys[keys::DISGUISE]) };
+        ui.shadow_text(&line, 24.0 * s, sh - 64.0 * s, 18.0, if ammo > 0 { BONE } else { BLOOD }, &ui.semi);
+    }
     if !g.powers.is_empty() {
-        ui.shadow_text("F", px, y + 70.0 * s, 15.0, Color::new(0.6, 0.6, 0.62, 1.0), &ui.med);
+        ui.shadow_text(hs.keys[keys::POWER], px, y + 70.0 * s, 15.0, Color::new(0.6, 0.6, 0.62, 1.0), &ui.med);
     }
     if g.time_bend > 0.0 {
         draw_rectangle_lines(4.0, 4.0, sw - 8.0, sh - 8.0, 3.0 * s, Color::new(0.95, 0.9, 0.3, 0.35));
@@ -216,19 +242,32 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
         ui.text("PEYLEOFSHIRE TONIGHT", 10.0 * s, by + 19.0 * s, 17.0, WHITE, &ui.bold);
     }
     // Context hints.
-    let hint = if p.disguised {
-        "DISGUISED — H to drop it"
+    let c = p.chest();
+    let near_gun = p.disguised && g.pickups.iter().any(|k| (k.pos - c).length() < 26.0);
+    let near_cop = p.disguised && p.gun.is_none() && g.people.list.iter().any(|q| q.standing() && !q.disarmed && matches!(q.role, crate::sim::people::Role::Police | crate::sim::people::Role::Armed | crate::sim::people::Role::Soldier) && (q.chest() - c).length() < 22.0);
+    let broken = g.rivals.iter().any(|r| r.state == RState::Broken && (r.chest() - c).length() < 48.0);
+    let k = |i: usize| hs.keys[i];
+    let hint = if broken {
+        format!("{}  ABSORB", k(keys::USE))
+    } else if near_gun {
+        format!("{}  take the gun", k(keys::USE))
+    } else if near_cop {
+        format!("{}  snatch their gun", k(keys::USE))
+    } else if p.disguised && p.gun.is_some() {
+        format!("DISGUISED — LMB fire   {} drop the gun   {} drop the disguise", k(keys::DROP), k(keys::DISGUISE))
+    } else if p.disguised {
+        format!("DISGUISED — {} to drop it   {} controls", k(keys::DISGUISE), k(keys::CONTROLS))
     } else if matches!(p.held, Held::Person(_)) {
-        "LMB throw   E harvest   Q slam"
+        format!("LMB / RMB throw   {} harvest   {} slam", k(keys::USE), k(keys::SLAM))
     } else if matches!(p.held, Held::Car(_)) {
-        "LMB throw   Q smash down"
+        format!("LMB / RMB throw   {} smash down", k(keys::SLAM))
     } else if g.dir.as_ref().map(|d| d.done).unwrap_or(false) {
-        "Hold R to recall"
+        format!("Hold {} to recall", k(keys::RECALL))
     } else {
-        ""
+        String::new()
     };
     if !hint.is_empty() {
-        ui.shadow_text(hint, 24.0 * s, sh - 40.0 * s, 17.0, Color::new(0.75, 0.9, 0.88, 0.9), &ui.semi);
+        ui.shadow_text(&hint, 24.0 * s, sh - 40.0 * s, 17.0, Color::new(0.75, 0.9, 0.88, 0.9), &ui.semi);
     }
     // Style: the rank, the bar to the next, and how the last kill read.
     if g.style.meter > 1.0 {
@@ -317,9 +356,47 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
             QteWhat::Rush => "READ THE RUSH",
             QteWhat::Laser => "THROUGH THE LIGHT",
             QteWhat::Absorb => "",
+            QteWhat::Pin => "STAND UP",
+            QteWhat::Smite => "JUMP CLEAR",
+            QteWhat::Surge => "JUMP THE WAVE",
+            QteWhat::Rain => "DASH OUT",
         };
         ui.center(what, cx, cy - r - 14.0 * s, 22.0, BONE, &ui.bold);
         ui.center(sub, cx, cy + r + 50.0 * s, 16.0, TEAL, &ui.semi);
+    }
+    // Off-screen threats: a marker on the screen edge for each supe and jet out of view.
+    {
+        let scale = (sw / crate::VIEW_W as f32).min(sh / crate::VIEW_H as f32);
+        let (ox, oy) = ((sw - crate::VIEW_W as f32 * scale) * 0.5, (sh - crate::VIEW_H as f32 * scale) * 0.5);
+        let (wx, wy) = crate::render::origin(g, Vec2::ZERO);
+        let mut marks: Vec<(Vec2, String, Color)> = Vec::new();
+        for r in g.rivals.iter().filter(|r| r.fighting()) {
+            marks.push((r.chest(), r.kind.name().to_string(), Color::new(0.95, 0.4, 0.3, 1.0)));
+        }
+        for v in g.vehicles.list.iter().filter(|v| v.kind == crate::sim::vehicles::VKind::Jet && !v.exploded && !v.gone) {
+            marks.push((v.pos, "JET".into(), Color::new(0.95, 0.75, 0.3, 1.0)));
+        }
+        for (at, label, col) in marks {
+            let px = ox + (at.x - wx as f32) * scale;
+            let py = oy + (at.y - wy as f32) * scale;
+            let m = 28.0 * s;
+            if px > m && px < sw - m && py > m && py < sh - m {
+                continue;
+            }
+            let ex = px.clamp(m, sw - m);
+            let ey = py.clamp(m + 60.0 * s, sh - m - 40.0 * s);
+            let dir = (vec2(px, py) - vec2(ex, ey)).normalize_or_zero();
+            let dir = if dir == Vec2::ZERO { vec2(px - sw * 0.5, py - sh * 0.5).normalize_or_zero() } else { dir };
+            let side = vec2(-dir.y, dir.x);
+            let tip = vec2(ex, ey) + dir * 10.0 * s;
+            let pulse = 0.7 + 0.3 * (t * 6.0).sin();
+            let c = Color::new(col.r, col.g, col.b, pulse);
+            draw_triangle(tip, vec2(ex, ey) - dir * 6.0 * s + side * 8.0 * s, vec2(ex, ey) - dir * 6.0 * s - side * 8.0 * s, c);
+            let metres = (at - g.player.chest()).length() * 0.056;
+            let tx = (ex - dir.x * 40.0 * s).clamp(50.0 * s, sw - 50.0 * s);
+            let ty = ey - dir.y * 24.0 * s;
+            ui.center(&format!("{} {:.0}m", label, metres), tx, ty, 14.0, c, &ui.semi);
+        }
     }
     // Recall ring.
     if hs.recall > 0.0 {

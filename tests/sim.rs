@@ -383,3 +383,586 @@ fn volatile_kills_burst() {
     }
     assert!(g.people.list[b].hp < hp0 - 10.0 || !g.people.list[b].alive, "the bystander was untouched: {} -> {}", hp0, g.people.list[b].hp);
 }
+
+#[test]
+fn the_lance_overheats_and_powers_recharge() {
+    use infringe::sim::rival::RKind;
+    let mut g = Game::new(GameCfg { seed: 3, width: 3000, district: District::High, hour: 14.0, disguised: false, events: false, powers: vec![RKind::Lumen, RKind::Paragon], ..Default::default() });
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    // Hold the Lance for ten seconds: it must lock out, and spend less than half the time burning.
+    let mut burning = 0;
+    let mut locked = false;
+    for _ in 0..600 {
+        let aim = g.player.chest() + vec2(200.0, 0.0);
+        g.step(&Input { power_h: true, aim, ..Default::default() });
+        if g.lancing {
+            burning += 1;
+        }
+        locked |= g.overheat;
+    }
+    assert!(locked, "the lance never overheated");
+    assert!(burning < 330, "the lance burned for {} of 600 ticks", burning);
+    // The clap can't be spammed.
+    g.player.energy = 100.0;
+    g.step(&Input { select: Some(1), aim: g.player.chest(), ..Default::default() });
+    g.step(&Input { power_p: true, aim: g.player.chest(), ..Default::default() });
+    let after_one = g.player.energy;
+    g.player.energy = 100.0;
+    g.step(&Input { power_p: true, aim: g.player.chest(), ..Default::default() });
+    assert!(after_one < 100.0, "the clap cost nothing");
+    assert_eq!(g.player.energy, 100.0, "the clap fired again while recharging");
+    assert!(g.cooldown(RKind::Paragon) > 4.0);
+}
+
+#[test]
+fn power_upgrades_and_infamy() {
+    use infringe::sim::profile::Profile;
+    use infringe::sim::rival::RKind;
+    let mut p = Profile::default();
+    assert_eq!(p.infamy().0, 0);
+    p.earned = 1000;
+    assert_eq!(p.infamy().0, 4);
+    assert!(p.mods().hp > 1.0);
+    p.power_tiers.insert("lumen".into(), 2);
+    assert_eq!(p.power_tiers()[RKind::Lumen.slot().unwrap()], 2);
+    p.souls = 50;
+    p.reset();
+    assert_eq!(p.souls, 0);
+    assert_eq!(p.earned, 0);
+    assert!(p.power_tiers.is_empty());
+}
+
+#[test]
+fn a_disguised_gunman_shoots_like_a_human() {
+    use infringe::sim::people::Weapon;
+    let mut g = Game::new(GameCfg { seed: 3, width: 3000, district: District::High, hour: 14.0, disguised: true, events: false, ..Default::default() });
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    // A civilian beside you.
+    let at = g.player.m.pos + vec2(60.0, 0.0);
+    let i = g.people.spawn(Role::Civ, at.x, at.y);
+    g.player.gun = Some((Weapon::Pistol, 12));
+    for t in 0..120 {
+        let aim = g.people.list[i].chest();
+        g.step(&Input { punch_p: t % 15 == 0, punch_h: true, aim, ..Default::default() });
+    }
+    assert!(g.player.disguised, "firing a gun dropped the disguise");
+    assert!(!g.people.list[i].alive, "the shots didn't kill");
+    assert!(g.player.gun.unwrap().1 < 12, "no rounds were spent");
+    assert!(g.exposed_t > 0.0, "nobody knew there was a gunman");
+    // H always works: off, then on again.
+    g.step(&Input { disguise_p: true, aim: g.player.chest(), ..Default::default() });
+    assert!(!g.player.disguised);
+    g.step(&Input { disguise_p: true, aim: g.player.chest(), ..Default::default() });
+    assert!(g.player.disguised);
+}
+
+#[test]
+fn police_plate_a_crater_in_the_road() {
+    let mut g = game(3000);
+    let gy = g.world.ground_y;
+    let x = 1500.0;
+    // Nobody hostile in sight: they mend roads when they're not chasing you.
+    g.player.disguised = true;
+    // Shallow enough to miss the gas main.
+    g.world.blast(x, gy as f32, 10.0, 400.0, vec2(0.0, 0.0));
+    assert!(!g.world.walk_blocked(x as i32, gy), "no crater");
+    let i = g.people.spawn(Role::Police, x - 120.0, gy as f32);
+    g.people.list[i].act = infringe::sim::people::Act::Pursue;
+    g.player.m.pos.x = 900.0;
+    for _ in 0..600 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.world.walk_blocked(x as i32, gy), "the crater was never plated");
+    assert_eq!(g.world.get(x as i32, gy), PLATE);
+}
+
+#[test]
+fn soldiers_climb_a_wall_of_rubble() {
+    let mut g = game(3000);
+    let gy = g.world.ground_y;
+    // Somewhere open to the sky.
+    let x0 = (200..2600).find(|x| (*x..x + 140).all(|xx| (gy - 120..gy).all(|y| g.world.get(xx, y) == AIR))).expect("an open stretch") + 60;
+    for x in x0..x0 + 20 {
+        for y in gy - 30..gy {
+            g.world.set(x, y, STONE);
+        }
+    }
+    let i = g.people.spawn(Role::Soldier, x0 as f32 - 50.0, gy as f32);
+    g.people.list[i].act = infringe::sim::people::Act::Pursue;
+    g.people.list[i].xmax = 3000.0;
+    g.heat.last_known = Some(vec2(x0 as f32 + 300.0, gy as f32));
+    g.heat.points = 50.0;
+    g.player.m.pos.x = x0 as f32 + 500.0;
+    for _ in 0..600 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.people.list[i].x > x0 as f32 + 20.0, "stuck at {} (wall at {})", g.people.list[i].x, x0);
+}
+
+#[test]
+fn every_map_builds_and_the_moon_is_light() {
+    for d in District::ALL {
+        let g = Game::new(GameCfg { seed: 5, width: d.width(), district: d, hour: 13.0, directive: None, disguised: false, events: false, ..Default::default() });
+        assert_eq!(g.world.w, d.width());
+        assert!(!g.world.buildings.is_empty(), "{:?} has no buildings", d);
+        assert!(g.people.list.len() > 5, "{:?} is empty", d);
+    }
+    assert!(District::Sprawl.width() > District::High.width());
+    // A jump on the Moon goes far higher than on Earth.
+    let peak = |d: District| {
+        let mut g = Game::new(GameCfg { seed: 5, width: d.width(), district: d, hour: 13.0, directive: None, disguised: false, events: true, ..Default::default() });
+        for _ in 0..60 {
+            g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        }
+        let y0 = g.player.m.pos.y;
+        let mut top = y0;
+        for t in 0..240 {
+            g.step(&Input { jump_p: t == 0, jump_h: t < 20, aim: g.player.chest(), ..Default::default() });
+            top = top.min(g.player.m.pos.y);
+        }
+        (y0 - top, g.vehicles.list.len())
+    };
+    let (earth, _) = peak(District::High);
+    let (moon, cars) = peak(District::Moon);
+    assert!(moon > earth * 2.0, "moon jump {} vs earth {}", moon, earth);
+    assert_eq!(cars, 0, "traffic on the Moon");
+}
+
+#[test]
+fn every_cutscene_and_memory_named_by_a_directive_exists() {
+    let story = infringe::sim::directive::story();
+    let dirs = infringe::sim::directive::directives();
+    let ids: Vec<&str> = dirs.iter().map(|d| d.id.as_str()).collect();
+    for d in dirs.iter() {
+        for c in [&d.cut_in, &d.cut_out].into_iter().flatten() {
+            assert!(story.cutscenes.iter().any(|s| &s.id == c), "{} names missing cutscene {}", d.id, c);
+        }
+        if let Some(m) = &d.memory {
+            assert!(story.memories.iter().any(|s| &s.id == m), "{} names missing memory {}", d.id, m);
+        }
+        if let Some(a) = &d.after {
+            assert!(ids.contains(&a.as_str()), "{} comes after missing {}", d.id, a);
+        }
+        if let Some(r) = &d.rival {
+            assert!(infringe::sim::rival::RKind::from_str(r).is_some(), "{} has unknown rival {}", d.id, r);
+        }
+    }
+    // Every supe whose power you can take has a story directive to take it.
+    for k in infringe::sim::rival::RKind::POWERS {
+        assert!(dirs.iter().any(|d| !d.side && d.goals.iter().any(|g| matches!(g, infringe::sim::directive::Goal::Absorb { kind } if infringe::sim::rival::RKind::from_str(kind) == Some(k)))), "no directive absorbs {:?}", k);
+    }
+}
+
+#[test]
+fn jets_come_at_five_stars_and_the_lance_brings_aircraft_down() {
+    use infringe::sim::heat::STARS;
+    use infringe::sim::rival::RKind;
+    use infringe::sim::vehicles::VKind;
+    let mut g = Game::new(GameCfg { seed: 3, width: 7680, district: District::High, hour: 14.0, disguised: false, events: true, powers: vec![RKind::Lumen], ..Default::default() });
+    g.player.m.pos.x = 3800.0;
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    g.heat.add(STARS[4] + 50.0, g.player.chest());
+    g.heat.jet_t = 0.0;
+    g.heat.rival_t = 999.0;
+    let mut seen = false;
+    for _ in 0..120 {
+        g.heat.add(5.0, g.player.chest());
+        g.player.hp = g.player.max_hp;
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        seen |= g.vehicles.list.iter().any(|v| v.kind == VKind::Jet);
+    }
+    assert!(seen, "no jet at five stars");
+    // A helicopter hanging overhead: hold the Lance on it.
+    let i = g.vehicles.spawn(VKind::Heli, g.player.m.pos.x + 120.0, g.player.m.pos.y - 160.0, 1.0);
+    let hp0 = g.vehicles.list[i].hp;
+    for _ in 0..90 {
+        g.player.hp = g.player.max_hp;
+        g.player.energy = 100.0;
+        g.lance_heat = 0.0;
+        g.vehicles.list[i].pos = vec2(g.player.m.pos.x + 120.0, g.player.m.pos.y - 160.0);
+        g.vehicles.list[i].vel = vec2(0.0, 0.0);
+        let aim = g.vehicles.list[i].pos;
+        g.step(&Input { power_h: true, aim, ..Default::default() });
+    }
+    assert!(g.vehicles.list[i].hp < hp0 * 0.5 || g.vehicles.list[i].exploded, "the lance barely touched the helicopter: {} of {}", g.vehicles.list[i].hp, hp0);
+}
+
+fn count(w: &World, m: u8, x0: i32, x1: i32) -> usize {
+    (x0..x1).map(|x| (0..w.h).filter(|y| w.get(x, *y) == m).count()).sum()
+}
+
+#[test]
+fn a_broken_gas_main_goes_off_in_a_chain_and_stops_at_a_valve() {
+    use infringe::sim::gen::{GAS_DEPTH, GROUND_Y};
+    let mut g = game(3000);
+    let y = GROUND_Y + GAS_DEPTH;
+    // Find a run of main at least 200 long and the valve that ends it.
+    let mut x = 300;
+    while g.world.get(x, y) != GASPIPE {
+        x += 1;
+    }
+    let mut end = x;
+    while g.world.get(end, y) == GASPIPE {
+        end += 1;
+    }
+    assert!(end - x > 200, "gas run too short: {}", end - x);
+    let beyond = count(&g.world, GASPIPE, end + 30, end + 80);
+    assert!(beyond > 0, "no next run after the valve");
+    // Just the main: risers carry the blast up into houses, and a house coming down can
+    // break the next run, which is a different story.
+    for xx in x - 40..end + 120 {
+        for yy in 0..y {
+            if g.world.get(xx, yy) == GASPIPE {
+                g.world.set(xx, yy, AIR);
+            }
+        }
+    }
+    let beyond = count(&g.world, GASPIPE, end + 30, end + 80);
+    let before = count(&g.world, GASPIPE, x, end);
+    g.world.blast((x + 20) as f32, y as f32, 6.0, 400.0, vec2(0.0, 0.0));
+    for _ in 0..60 * 8 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let left = count(&g.world, GASPIPE, x, end);
+    assert!(left < before / 3, "the chain didn't run: {} of {} left", left, before);
+    assert_eq!(count(&g.world, GASPIPE, end + 30, end + 80), beyond, "the chain jumped the valve");
+}
+
+#[test]
+fn a_burst_water_main_floods() {
+    use infringe::sim::gen::{GROUND_Y, WATER_DEPTH};
+    let mut g = game(3000);
+    let y = GROUND_Y + WATER_DEPTH + 1;
+    let x = (600..2400).find(|x| g.world.get(*x, y) == WATERPIPE && g.world.get(*x, GROUND_Y + infringe::sim::gen::GAS_DEPTH) != GASPIPE).unwrap_or(1000);
+    g.world.blast(x as f32, y as f32, 5.0, 400.0, vec2(0.0, 0.0));
+    assert!(!g.world.springs.is_empty(), "no spring");
+    let w0 = count(&g.world, WATER, 0, 3000);
+    for _ in 0..60 * 4 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let w1 = count(&g.world, WATER, 0, 3000);
+    assert!(w1 > w0 + 300, "only {} water cells", w1 - w0);
+}
+
+#[test]
+fn fire_spreads_through_wood_and_rain_puts_it_out() {
+    let burn = |rain: f32| {
+        let mut w = World::new(300, 200, 180, 1);
+        for y in 100..180 {
+            for x in 100..200 {
+                w.set(x, y, WOOD);
+            }
+        }
+        w.rain = rain;
+        w.ignite(100, 140, 3);
+        let before = count(&w, WOOD, 0, 300);
+        for _ in 0..60 * 12 {
+            w.step();
+        }
+        before - count(&w, WOOD, 0, 300)
+    };
+    let dry = burn(0.0);
+    assert!(dry > 1500, "fire only took {} cells of wood", dry);
+    let wet = burn(1.0);
+    assert!(wet * 2 < dry, "rain didn't help: {} wet vs {} dry", wet, dry);
+}
+
+#[test]
+fn the_gasholder_goes_up_all_at_once() {
+    let mut g = Game::new(GameCfg { seed: 5, width: 7680, district: District::Works, hour: 13.0, directive: None, disguised: false, events: false, ..Default::default() });
+    let w = &g.world;
+    let mut at = None;
+    'f: for x in 0..w.w {
+        for y in 200..infringe::sim::gen::GROUND_Y {
+            if w.get(x, y) == GASTANK {
+                at = Some((x, y));
+                break 'f;
+            }
+        }
+    }
+    let (x, y) = at.expect("no gasholder");
+    g.player.m.pos.x = x as f32 - 300.0;
+    let before = count(&g.world, GASTANK, x - 10, x + 200);
+    assert!(before > 1000);
+    g.world.blast(x as f32, y as f32 + 20.0, 4.0, 400.0, vec2(0.0, 0.0));
+    for _ in 0..90 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert_eq!(count(&g.world, GASTANK, x - 10, x + 200), 0, "the tank survived");
+}
+
+/// Clear a block of air in front of the player and stand walls in it; returns the player x.
+fn open_air(g: &mut Game, x0: i32, len: i32) {
+    let gy = g.world.ground_y;
+    for x in x0..x0 + len {
+        for y in gy - 300..gy {
+            g.world.set(x, y, AIR);
+        }
+    }
+    g.people.list.retain(|p| (p.x as i32) < x0 - 40 || (p.x as i32) > x0 + len + 40);
+}
+
+fn grab_someone(g: &mut Game) -> usize {
+    let c = g.player.chest();
+    let i = g.people.spawn(Role::Civ, c.x + 10.0, g.player.m.pos.y);
+    g.step(&Input { aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    g.step(&Input { grab_p: true, aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    for _ in 0..5 {
+        g.step(&Input { aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    }
+    assert!(matches!(g.player.held, infringe::sim::player::Held::Person(_)), "didn't grab");
+    i
+}
+
+#[test]
+fn a_thrown_body_goes_through_several_walls() {
+    let mut g = game(3000);
+    open_air(&mut g, 1000, 500);
+    g.player.m.pos = vec2(1050.0, g.world.ground_y as f32);
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let gy = g.world.ground_y;
+    for wx in [1130, 1180, 1230] {
+        for x in wx..wx + 6 {
+            for y in gy - 70..gy {
+                g.world.set(x, y, BRICK);
+            }
+        }
+    }
+    let i = grab_someone(&mut g);
+    let aim = g.player.chest() + vec2(200.0, -6.0);
+    g.step(&Input { punch_p: true, aim, ..Default::default() });
+    for _ in 0..120 {
+        g.step(&Input { aim, ..Default::default() });
+    }
+    let p = &g.people.list[i];
+    assert!(p.pierced >= 2, "went through {} walls (x {})", p.pierced, p.body.p[infringe::sim::body::CHEST].x);
+}
+
+#[test]
+fn a_wall_slam_keeps_hold_and_a_wall_kick_springs_off() {
+    let mut g = game(3000);
+    open_air(&mut g, 1000, 500);
+    g.player.m.pos = vec2(1100.0, g.world.ground_y as f32);
+    let gy = g.world.ground_y;
+    for x in 1120..1140 {
+        for y in gy - 120..gy {
+            g.world.set(x, y, BRICK);
+        }
+    }
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let i = grab_someone(&mut g);
+    let hp0 = g.people.list[i].hp;
+    g.step(&Input { slam_p: true, aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    for _ in 0..10 {
+        g.step(&Input { aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    }
+    assert!(g.people.list[i].hp < hp0, "the wall slam did nothing");
+    assert!(matches!(g.player.held, infringe::sim::player::Held::Person(_)) || g.people.list[i].gone, "let go after one wall slam");
+    assert_eq!(g.player.wall_slams, 1);
+    // Drop them; jump at the wall and kick off it.
+    g.player.held = infringe::sim::player::Held::None;
+    g.people.list[i].held = false;
+    for t in 0..12 {
+        g.step(&Input { right: true, jump_p: t == 0, jump_h: true, aim: g.player.chest(), ..Default::default() });
+    }
+    assert_ne!(g.player.wall_side(&g.world), 0, "not against the wall");
+    g.step(&Input { jump_p: true, jump_h: true, aim: g.player.chest(), ..Default::default() });
+    assert!(g.player.m.vel.x < -200.0, "no kick off the wall: vx {}", g.player.m.vel.x);
+}
+
+#[test]
+fn you_can_run_up_a_wall() {
+    let mut g = game(3000);
+    open_air(&mut g, 1000, 500);
+    g.player.m.pos = vec2(1100.0, g.world.ground_y as f32);
+    let gy = g.world.ground_y;
+    for x in 1120..1140 {
+        for y in gy - 160..gy {
+            g.world.set(x, y, BRICK);
+        }
+    }
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let mut top = g.player.m.pos.y;
+    for t in 0..60 {
+        g.step(&Input { right: true, jump_p: t == 0, jump_h: true, aim: g.player.chest(), ..Default::default() });
+        top = top.min(g.player.m.pos.y);
+    }
+    // A plain jump peaks well under 100 cells; the run carries you higher.
+    assert!(gy as f32 - top > 110.0, "only rose {}", gy as f32 - top);
+}
+
+#[test]
+fn save_slots_keep_apart_and_reset_keeps_the_slot() {
+    use infringe::sim::profile::Profile;
+    let dir = std::env::temp_dir().join(format!("infringe_slots_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::env::set_var("APPDATA", &dir);
+    let mut p = Profile::load_slot(1);
+    assert_eq!(p.slot, 1);
+    assert!(Profile::peek(1).is_none());
+    p.souls = 321;
+    p.save();
+    assert_eq!(Profile::peek(1).map(|p| p.souls), Some(321));
+    assert!(Profile::peek(0).is_none() && Profile::peek(2).is_none());
+    assert_eq!(Profile::last_slot(), 1);
+    assert_eq!(Profile::load().souls, 321);
+    p.reset();
+    assert_eq!(p.slot, 1, "reset moved the slot");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn rebound_keys_round_trip() {
+    use infringe::app::keys::{Binds, JUMP, SLAM};
+    use macroquad::input::KeyCode;
+    let mut saved = std::collections::BTreeMap::new();
+    saved.insert("jump".to_string(), "J".to_string());
+    let b = Binds::from_settings(&saved);
+    assert_eq!(b.key(JUMP), KeyCode::J);
+    assert_eq!(b.key(SLAM), KeyCode::Q);
+    let again = Binds::from_settings(&b.save());
+    assert_eq!(again.key(JUMP), KeyCode::J);
+    assert_eq!(b.save().len(), 1, "only changes are saved");
+}
+
+#[test]
+fn holding_tears_out_of_a_net_when_qtes_are_set_to_hold() {
+    let escape = |hold: bool| {
+        let mut g = game(2000);
+        for _ in 0..30 {
+            g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        }
+        g.player.qte_hold = hold;
+        g.player.net = 1.0;
+        let mut t = 0;
+        while g.player.net > 0.0 && t < 600 {
+            g.step(&Input { punch_h: true, aim: g.player.chest(), ..Default::default() });
+            t += 1;
+        }
+        t
+    };
+    let held = escape(true);
+    let plain = escape(false);
+    assert!(held < plain / 2, "holding took {} ticks vs {} without", held, plain);
+}
+
+#[test]
+fn both_epilogue_paths_have_a_directive_and_an_ending() {
+    let story = infringe::sim::directive::story();
+    let dirs = infringe::sim::directive::directives();
+    assert!(!story.offer.is_empty());
+    for path in ["obey", "turn"] {
+        assert!(dirs.iter().any(|d| d.epilogue.as_deref() == Some(path)), "no directive for {}", path);
+        assert!(story.endings.get(path).map(|e| !e.is_empty()).unwrap_or(false), "no ending for {}", path);
+    }
+    assert!(infringe::sim::rival::RKind::from_str("handler").is_some());
+}
+
+#[test]
+fn gas_risers_leave_the_street_surface_whole() {
+    let g = game(7680);
+    let gy = g.world.ground_y;
+    for b in g.world.buildings.iter().filter(|b| b.ground == gy) {
+        for x in b.x0..=b.x1 {
+            assert!(g.world.walk_blocked(x, gy), "a hole in the street at x {} under {}", x, b.name);
+        }
+    }
+}
+
+#[test]
+fn a_late_dive_is_not_a_wall_run_slam() {
+    let mut g = game(3000);
+    open_air(&mut g, 1000, 500);
+    g.player.m.pos = vec2(1100.0, g.world.ground_y as f32);
+    let gy = g.world.ground_y;
+    for x in 1120..1140 {
+        for y in gy - 160..gy {
+            g.world.set(x, y, BRICK);
+        }
+    }
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    for t in 0..12 {
+        g.step(&Input { right: true, jump_p: t == 0, jump_h: true, aim: g.player.chest(), ..Default::default() });
+    }
+    // Kick off, take off, then hang about in the air for two seconds before diving.
+    g.step(&Input { jump_p: true, jump_h: true, aim: g.player.chest(), ..Default::default() });
+    g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    g.step(&Input { jump_p: true, aim: g.player.chest(), ..Default::default() });
+    for _ in 0..120 {
+        g.step(&Input { jump_h: true, left: true, aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(!g.player.m.on_ground, "landed before the dive");
+    g.step(&Input { slam_p: true, aim: g.player.chest(), ..Default::default() });
+    assert!(!g.player.wall_dive, "a dive two seconds after the kick counted as off the wall");
+}
+
+#[test]
+fn chain_lightning_does_not_hit_one_car_twice() {
+    use infringe::sim::rival::RKind;
+    use infringe::sim::vehicles::VKind;
+    let mut g = Game::new(GameCfg { seed: 3, width: 3000, district: District::High, hour: 14.0, disguised: false, events: false, powers: vec![RKind::Static], power_tiers: [0, 0, 0, 0, 0, 3, 0, 0, 0], ..Default::default() });
+    open_air(&mut g, 1000, 600);
+    g.vehicles.list.clear();
+    g.player.m.pos = vec2(1100.0, g.world.ground_y as f32);
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let v = g.vehicles.spawn(VKind::Car, 1180.0, g.world.ground_y as f32, 1.0);
+    g.vehicles.list[v].state = infringe::sim::vehicles::VState::Stop;
+    let hp0 = g.vehicles.list[v].hp;
+    g.player.energy = 100.0;
+    g.step(&Input { power_p: true, aim: g.player.chest(), ..Default::default() });
+    let lost = hp0 - g.vehicles.list[v].hp;
+    assert!(lost > 0.0, "the bolt missed the car");
+    assert!(lost < 34.0 * 1.5 * 2.0 * 1.5, "the car was hit by every hop: lost {}", lost);
+}
+
+#[test]
+fn sprinting_with_someone_in_hand_does_not_grind_them_on_the_floor() {
+    let mut g = game(3000);
+    open_air(&mut g, 1000, 900);
+    g.player.m.pos = vec2(1050.0, g.world.ground_y as f32);
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let i = grab_someone(&mut g);
+    for _ in 0..60 {
+        g.step(&Input { right: true, dash_h: true, aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    }
+    assert!(g.player.speed() > 300.0 || g.player.m.pos.x > 1300.0, "never sprinted");
+    assert!(g.people.list[i].alive, "the person you were carrying was ground to death on the floor");
+}
+
+#[test]
+fn a_body_thrown_at_the_ground_stops_there() {
+    let mut g = game(3000);
+    open_air(&mut g, 1000, 500);
+    g.player.m.pos = vec2(1100.0, g.world.ground_y as f32 - 120.0);
+    g.player.flying = true;
+    for _ in 0..5 {
+        g.step(&Input { jump_h: true, aim: g.player.chest(), ..Default::default() });
+    }
+    let i = grab_someone(&mut g);
+    let aim = g.player.chest() + vec2(10.0, 200.0);
+    g.step(&Input { punch_p: true, jump_h: true, aim, ..Default::default() });
+    for _ in 0..90 {
+        g.step(&Input { jump_h: true, aim, ..Default::default() });
+    }
+    let p = &g.people.list[i];
+    assert_eq!(p.pierced, 0, "the body tunnelled into the road");
+    assert!(p.body.p[infringe::sim::body::CHEST].y < (g.world.ground_y + infringe::sim::gen::GAS_DEPTH) as f32, "the body reached the gas main");
+}

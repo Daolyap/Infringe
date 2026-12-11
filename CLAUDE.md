@@ -11,10 +11,11 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 
 ## Commands
 - Tests: `cargo test --release` (`tests/sim.rs`, headless).
-- Shots (no window): `target/release/infringe --shot <name> --ticks N --out build/shots/x.png --scale 2`, or `tools/shot <name> <ticks>`. Scenarios (`src/shots.rs`): street, night, walk, sprint, punch, smash, collapse, gore, slam, harvest, fly, dive, police, army, car, hunters, rival_<paragon|bulwark|blitz|lumen|prime>, ship. Env: HOUR, RAIN, SEED, DISTRICT, AT, DISGUISE=1, WIDTH, HUNTERS.
-- Window captures (HUD and menus, real window): `infringe --capture <ship|evolve|directives|play|style|rival|debrief|mutate> <frames> out.png`. Shot `tower` (with DISTRICT=civic) puts you on the DEP Tower roof with Hale. Captures use a throwaway profile and never save.
+- Shots (no window): `target/release/infringe --shot <name> --ticks N --out build/shots/x.png --scale 2`, or `tools/shot <name> <ticks>`. Scenarios (`src/shots.rs`): street, night, walk, sprint, punch, smash, collapse, gore, slam, harvest, fly, dive, police, army, car, hunters, jets, gas, rival_<any RKind id>, ship. Env: HOUR, RAIN, SEED, DISTRICT (high, estate, docks, seafront, civic, works, sprawl, moon), AT, DISGUISE=1, WIDTH, HUNTERS.
+- Window captures (HUD and menus, real window): `infringe --capture <ship|evolve|directives|play|style|rival|debrief|mutate|cutscene|controls|title|settings|keys|offer|epilogue> <frames> out.png` (`CUT=<id>` picks the cutscene, or obey/turn for `epilogue`). On Linux, wrap it in `xvfb-run -a -s "-screen 0 1280x720x24"`. Shot `tower` (with DISTRICT=civic) puts you on the DEP Tower roof with Hale. Captures use a throwaway profile and never save.
 - Play: `cargo run --release`. `INFRINGE_MUTE=1` skips sound.
 - `cargo test` builds only the test binary: run `cargo build --release` before shots.
+- Windows build from Linux (checks the XInput link): `rustup target add x86_64-pc-windows-gnu`, install `gcc-mingw-w64-x86-64`, then `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --release --target x86_64-pc-windows-gnu`.
 
 ## Layout
 - `src/rng.rs`: seeded xorshift, `hash2`.
@@ -25,7 +26,7 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
   - `game.rs`: ties it all together (strikes, powers, beams, absorb, directives, news, camera, juice, difficulty, hunters). `directive.rs`: directives and story from `data/`. `profile.rs`: save, skills, settings (`#[serde(default)]`, so old saves load).
   - `style.rs`: the style meter (D to SSS); kills are tagged with a `How` and repeats are worth less. `deep.rs`: the endless mode (floors by depth, mutations).
 - `src/render/`: `draw.rs` (canvas, colour helpers, pixel font), `figs.rs` (people, you, supes, vehicles), `mod.rs` (`Frame::render`), `ship.rs` (the hub).
-- `src/app/`: `mod.rs` (scenes: Title, Intro, Ship, Play, Debrief, Memory, Ending, Mutate), `hud.rs`, `ui.rs` (Barlow font, menus), `audio.rs` (embedded CC0 sounds and synthesised ones), `sfx_list.rs` (generated: one line per file in `assets/sfx`).
+- `src/app/`: `mod.rs` (scenes: Title, Intro, Ship, Play, Debrief, Memory, Ending, Mutate, Cutscene, Offer, Epilogue), `keys.rs`, `pad.rs`, `hud.rs`, `ui.rs` (Barlow font, menus), `audio.rs` (embedded CC0 sounds and synthesised ones), `sfx_list.rs` (generated: one line per file in `assets/sfx`).
 
 ## Rules that bite
 - Every cell change must wake its chunk; `World::set` does this. Patterns use `set_shade`.
@@ -35,12 +36,36 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 - Light: a quarter-resolution light map, box-blurred, soft-clipped (`v*1.3/(1+v)`). `add_light` takes 0-255 colours; the k argument is about 255 for a strong light.
 - Sounds: add files under `assets/sfx/<event>/`, then regenerate `src/app/sfx_list.rs` (the snippet is in `docs/handovers/rewrite.md`) and credit them in `docs/CREDITS.md`.
 
+## Maps
+- `gen::District`: High, Estate, Docks, Seafront, Civic, Works (gasworks), Sprawl (Greater Peyle, 15,360 wide, four districts end to end) and Moon. Use `District::width()` and `District::grav()`; `off_world()` (the Moon) means no traffic, no helicopter or jets, foot security and the Moon sky. `World::grav_k` scales every gravity.
+- The Moon is built in `gen::moon` from `Style::Module` buildings (HULL walls). It opens in Free Descent after `dark_side`.
+
+## Utilities and fire
+- Under every street: `GASPIPE` main at `gen::GAS_DEPTH` and `WATERPIPE` at `WATER_DEPTH`, in runs with valve gaps; gas risers into houses, shops and pubs (kept out of the street surface rows, or traffic stops and people fall). Pipes are `Kind::Prop` so walkers pass. Breaking gas (blast, fire) sends `WEvent::Gas` and `Game::step_gas` chains explosions; `GASTANK` is the gasholder (one big blast). Breaking water opens a `World::springs` entry.
+- Cellars under about half of houses, shops and pubs. Fire spreads by `Mat::burn`; people standing in fire burn and spread it; `World::rain` douses open fires.
+
+## Powers
+- `RKind::POWERS` (9) is the order of `power_tiers`/`power_cd`. `Game::power_cost(k, tier)` gives the cost and cooldown. The Lance (Lumen) burns force while held, builds `lance_heat` and `overheat` locks it. Force waits `energy_delay` after any power use before recharging.
+- Upgrades: `Profile::power_tiers` (souls, 3 tiers each, `profile::POWER_UPS` text). Infamy: `Profile::earned` mapped through `INFAMY`.
+
+## Input and saves
+- `app/keys.rs`: rebindable actions (`Settings::keys`, only changes saved); UI hints read `Binds`. `app/pad.rs`: XInput controller on Windows (no-op elsewhere), polled once a frame; menus accept pad A/B.
+- Save slots: `Profile::slot` (0 is the original `profile.json`, then `profile_2.json`, `profile_3.json`); `slot.txt` remembers the last one. `Profile::reset` keeps the slot and settings.
+- Accessibility: `Settings::text` (Ui::ts for text 26 and under), `flashes` (`Game::flashes`), `qte_hold` (`Player::qte_hold`).
+
+## Story
+- Cutscenes live in `data/story.json` (`cutscenes`: id, backdrop, lines as [speaker, text]). Directives name them with `cut_in` (first start) and `cut_out` (first success); `Profile::seen` records them. Backdrops are drawn in `app::backdrop` (ship, earth, moon, lab, tower, church, and any other name gets the city).
+- A test checks that every cutscene, memory, `after` and rival a directive names exists, and that every power has a story directive.
+- Epilogue: after the ending, `Scene::Offer` (story.json `offer`) sets `Profile::choice` (obey/turn); directives with `epilogue` open only on that path, and finishing one plays `endings[path]`. `RKind::Handler` is the Turn boss (gutted like Hale, no power).
+
 ## Challenge systems
 - Difficulty (Settings): `game::difficulty_k` scales damage taken, hunger, unit numbers and supe strength.
 - Hunger: `Player::biomass` burns (faster revealed, flying or sprinting). Below 20 you starve: no regen, weaker blows, then hp loss. Harvest and absorb feed you.
 - Style: set `people.method` before any harm you cause so kills get the right `How`.
+- Disguise: H toggles any time (seen changing exposes you). Disguised, E takes or snatches a gun (`Player::gun`), LMB fires, G drops. Gunfire is a "gunman": heat capped below three stars, no reveal.
+- Police climb rubble (`Person::climbing`) and, unwatched, mend craters with `PLATE` (`people::mend_road`). Jets come at five stars (`heat.jet_t`); the Lance hits aircraft.
 - Hunters (DECON, not the DEP): `Role::Netter`, `Role::Sonic`, and `RKind::Warden` (gutted for biomass, never absorbed as a power). `GameCfg.hunters` 0-3; directives default by act.
-- Campaign: 21 story directives and 8 repeatable side jobs (`side: true`) in `data/directives.json`. The Deep unlocks after `the_party` or the ending.
+- Campaign: 26 story directives, 2 epilogue directives and 11 repeatable side jobs (`side: true`) in `data/directives.json`. The Deep unlocks after `the_party` or the ending.
 - Every directive has three challenges (`Directive::challenges_met`: par time, S style, never below half vitae); profile keeps bits in `challenges`. Dying on a directive offers R to retry.
 - `tower: true` on a directive stages the DEP Tower (`Game::stage_tower`): guards on each floor, the `rival` (Hale) dormant on the roof until you get close.
 - First-time tips: `Game::tip(bit, text)`, bits in `game::tip`, saved in `Profile::tips`.

@@ -79,6 +79,55 @@ fn sky(c: &mut Canvas, l: &Look, t: f32, cam_x: f32) {
     }
 }
 
+/// The Moon: black sky, hard stars, the Earth hanging over the horizon, grey hills.
+fn moon_sky(c: &mut Canvas, t: f32, cam_x: f32, ground_screen: i32) {
+    for y in 0..c.h {
+        let col = mix(0x000000, 0x0a0a12, y as f32 / c.h as f32);
+        for x in 0..c.w {
+            c.px[(y * c.w + x) as usize] = col;
+        }
+    }
+    for i in 0..260 {
+        let h = hash2(i, 11, 77);
+        let x = ((h % 3000) as f32 - cam_x * 0.01).rem_euclid(c.w as f32) as i32;
+        let y = ((h / 3000) % (c.h as u32 * 3 / 4)) as i32;
+        let b = 0.4 + (h % 7) as f32 * 0.09;
+        c.blend(x, y, 0xffffff, b);
+    }
+    // The Earth, three-quarters lit, with drifting cloud.
+    let (ex, ey, r) = (c.w - 150 - (cam_x * 0.005) as i32 % 40, 64, 26);
+    for dy in -r..=r {
+        for dx in -r..=r {
+            let d2 = dx * dx + dy * dy;
+            if d2 > r * r {
+                continue;
+            }
+            let land = hash2((dx + (t * 0.6) as i32) / 6, dy / 5, 31) % 3 == 0;
+            let cloud = hash2((dx * 2 + (t * 1.5) as i32) / 7, dy / 3, 32) % 5 == 0;
+            let mut col = if cloud { 0xf0f4f8 } else if land { 0x4a8a4a } else { 0x2a5ab0 };
+            // Terminator: the left quarter in shadow.
+            let lit = ((dx as f32 / r as f32) + 0.5).clamp(0.0, 1.0);
+            col = mul(col, 0.12 + 0.88 * lit);
+            if d2 > (r - 2) * (r - 2) {
+                col = mix(col, 0x80b0ff, 0.5 * lit);
+            }
+            c.px[((ey + dy) * c.w + ex + dx) as usize] = col;
+        }
+    }
+    // Far hills, then near hills.
+    for (par, col, amp, base) in [(0.1, 0x3a3a3e, 60.0, 50), (0.3, 0x55555a, 34.0, 18)] {
+        let off = cam_x * par;
+        for x in 0..c.w {
+            let wx = x as f32 + off;
+            let hgt = ((wx * 0.004).sin() * 0.6 + (wx * 0.011 + 1.3).sin() * 0.3 + (wx * 0.031).sin() * 0.1) * amp;
+            let top = ground_screen - base - hgt.abs() as i32;
+            for y in top.max(0)..c.h.min(ground_screen + 40) {
+                c.px[(y * c.w + x) as usize] = col;
+            }
+        }
+    }
+}
+
 fn skyline(c: &mut Canvas, l: &Look, cam_x: f32, ground_screen: i32) {
     // Two layers of far-off town, darker and slower in the distance.
     for (layer, (par, col_day, col_night, hmin, hmax)) in [(0.15, 0x7890a8, 0x0c1020, 40, 120), (0.35, 0x5a6e84, 0x10141e, 30, 90)].iter().enumerate() {
@@ -238,6 +287,15 @@ fn facade_px(b: &crate::sim::world::Building, x: i32, y: i32, interior: u32, lit
                 face
             }
         }
+        Style::Module => {
+            if lx % 20 == 0 || sy == 0 || sy == sh / 2 {
+                mul(face, 0.78)
+            } else if sy < 4 {
+                mix(face, 0xd8a030, 0.6)
+            } else {
+                face
+            }
+        }
         Style::Church => {
             if y.rem_euclid(10) == 0 || (x + (y / 10) * 7).rem_euclid(14) == 0 {
                 mul(face, 0.75)
@@ -287,6 +345,21 @@ fn facade_px(b: &crate::sim::world::Building, x: i32, y: i32, interior: u32, lit
                 return (if sy % 4 == 0 { 0x4a5a60 } else { 0x6a7a80 }, false);
             }
             if sy > 70 && sy < 80 && lx % 30 > 6 && lx % 30 < 24 {
+                return window(interior);
+            }
+            (wall, false)
+        }
+        Style::Module => {
+            // Round portholes, an airlock on the ground floor.
+            if storey == 0 && (lx - w / 2).abs() < 9 && sy < 34 {
+                return (if (lx - w / 2).abs() == 8 || sy == 33 { 0x606870 } else { 0x2a3038 }, false);
+            }
+            let cx = (lx - 10).rem_euclid(28) - 7;
+            let cy = sy - sh / 2 - 2;
+            if lx > 10 && lx < w - 10 && cx * cx + cy * cy <= 36 {
+                if cx * cx + cy * cy >= 25 {
+                    return (0x707880, false);
+                }
                 return window(interior);
             }
             (wall, false)
@@ -402,9 +475,13 @@ impl Frame {
             c.sil_on = 0;
         }
         self.light.iter_mut().for_each(|v| *v = 0.0);
-        sky(&mut self.c, &l, t, g.cam.x);
         let ground_screen = g.world.ground_y - oy;
-        skyline(&mut self.c, &l, g.cam.x, ground_screen);
+        if g.district.off_world() {
+            moon_sky(&mut self.c, t, g.cam.x, ground_screen);
+        } else {
+            sky(&mut self.c, &l, t, g.cam.x);
+            skyline(&mut self.c, &l, g.cam.x, ground_screen);
+        }
         // Is a pixel still sky (for lighting)?
         let mut is_sky = vec![true; (VIEW_W * VIEW_H) as usize];
         // Cells.
@@ -522,7 +599,7 @@ impl Frame {
             }
             figs::vehicle(&mut self.c, v, t);
             let s = self.c.to_screen(v.center());
-            if !v.exploded && l.night > 0.1 && v.kind != VKind::Heli {
+            if !v.exploded && l.night > 0.1 && !v.kind.flies() {
                 self.add_light(s.x + v.facing * (v.w * 0.5 + 20.0), s.y, 0xfff0c0, 200.0 * l.night, 46.0);
             }
             if v.siren {
@@ -617,10 +694,19 @@ impl Frame {
                 }
             }
         }
+        // Guns lying about.
+        for pk in g.pickups.iter() {
+            let len = if pk.weapon == crate::sim::people::Weapon::Rifle { 8.0 } else { 4.0 };
+            self.c.capsule(pk.pos - vec2(len * 0.5, 1.0), pk.pos + vec2(len * 0.5, -1.0), 0.9, 0.9, 0x1a1a1e, None);
+            if (t * 3.0 + pk.pos.x).sin() > 0.9 {
+                let s = self.c.to_screen(pk.pos - vec2(0.0, 2.0));
+                self.c.glow(s.x as i32, s.y as i32, 0xfff0d0, 0.6);
+            }
+        }
         // Projectiles.
         for pr in g.proj.iter() {
             let a = pr.pos - pr.vel.normalize_or_zero() * match pr.kind {
-                ProjK::Bullet { .. } => 14.0,
+                ProjK::Bullet { .. } | ProjK::Shot { .. } => 14.0,
                 _ => 4.0,
             };
             match pr.kind {
@@ -648,12 +734,15 @@ impl Frame {
                         self.c.blend((s.x + ang.cos() * r) as i32, (s.y + ang.sin() * r) as i32, 0xc0e0ff, 0.8);
                     }
                 }
-                ProjK::Bullet { .. } => self.c.glow_line(a, pr.pos, 0xffe8a0, 0.0),
+                ProjK::Bullet { .. } | ProjK::Shot { .. } => self.c.glow_line(a, pr.pos, 0xffe8a0, 0.0),
                 ProjK::Rocket => {
                     self.c.capsule(a, pr.pos, 1.5, 1.5, 0x4a5236, None);
                     let s = self.c.to_screen(a);
                     self.c.glow(s.x as i32, s.y as i32, 0xffa040, 1.0);
                     self.add_light(s.x, s.y, 0xff9040, 200.0, 30.0);
+                }
+                ProjK::Bomb => {
+                    self.c.capsule(a - pr.vel.normalize_or_zero() * 4.0, pr.pos, 2.0, 2.0, 0x30342a, None);
                 }
                 ProjK::Bolt => {
                     self.c.glow_line(a, pr.pos, 0x80f0ff, 1.5);
@@ -689,7 +778,7 @@ impl Frame {
                 Fx::Flash { at, r, t: ft } => {
                     let s = self.c.to_screen(*at);
                     self.add_light(s.x, s.y, 0xffe0a0, 900.0 * ft.min(0.15) / 0.15, r * 3.0);
-                    let ri = (*r * 0.4) as i32;
+                    let ri = if g.flashes { (*r * 0.4) as i32 } else { -1 };
                     for dy in -ri..=ri {
                         for dx in -ri..=ri {
                             if dx * dx + dy * dy <= ri * ri {

@@ -103,6 +103,10 @@ pub enum WEvent {
     /// Cells broken by a blast.
     Broke { x: f32, y: f32, n: u32 },
     Toppled { b: usize },
+    /// A gas main, riser or tank was broken or caught fire at (x, y). `big` for the gasholder.
+    Gas { x: f32, y: f32, big: bool },
+    /// A water main burst.
+    Burst { x: f32, y: f32 },
 }
 
 pub struct World {
@@ -131,6 +135,12 @@ pub struct World {
     last_push: Vec2,
     /// Cells broken this run (for the score).
     pub broken_total: u64,
+    /// Gravity scale (the moon is about a sixth).
+    pub grav_k: f32,
+    /// Burst water mains: (x, y, seconds left), each pouring water out.
+    pub springs: Vec<(i32, i32, f32)>,
+    /// Rain (0-1): puts out fires open to the sky.
+    pub rain: f32,
 }
 
 impl World {
@@ -161,7 +171,10 @@ impl World {
             gen: 0,
             checks: Vec::new(),
             last_push: Vec2::ZERO,
+            springs: Vec::new(),
+            rain: 0.0,
             broken_total: 0,
+            grav_k: 1.0,
         }
     }
 
@@ -351,6 +364,7 @@ impl World {
                 }
             }
         }
+        self.step_springs();
         self.step_parts();
         self.step_pieces();
         self.run_checks();
@@ -481,7 +495,20 @@ impl World {
                 self.mat[id] = SMOKE;
                 self.shade[id] = 60;
                 return;
+            } else if n == GASPIPE || n == GASTANK {
+                let (nx, ny) = (x + dx, y + dy);
+                let j = self.idx(nx, ny);
+                self.mat[j] = FIRE;
+                self.shade[j] = 200;
+                self.wake(nx, ny);
+                self.events.push(WEvent::Gas { x: nx as f32, y: ny as f32, big: n == GASTANK });
             }
+        }
+        // Rain douses fires out in the open.
+        if self.rain > 0.0 && self.rng.chance(self.rain * 0.03) && self.bg[id] == 0 {
+            self.mat[id] = SMOKE;
+            self.shade[id] = 60;
+            return;
         }
         let life = self.shade[id];
         let burn = if fuel { 1 } else { 4 };
@@ -632,7 +659,7 @@ impl World {
                         p.y += p.vy * dt;
                     }
                     PK::Ember | PK::Spark => {
-                        p.vy += if p.kind == PK::Ember { -10.0 } else { G_DEBRIS * 0.6 } * dt;
+                        p.vy += if p.kind == PK::Ember { -10.0 } else { G_DEBRIS * 0.6 * self.grav_k } * dt;
                         let nx = p.x + p.vx * dt;
                         let ny = p.y + p.vy * dt;
                         if self.body_blocked(nx as i32, ny as i32) {
@@ -648,7 +675,7 @@ impl World {
                         p.y = ny;
                     }
                     _ => {
-                        p.vy += G_DEBRIS * dt;
+                        p.vy += G_DEBRIS * self.grav_k * dt;
                         p.vx *= 0.995;
                         let sp = (p.vx * p.vx + p.vy * p.vy).sqrt() * dt;
                         let steps = sp.ceil().max(1.0) as i32;
@@ -761,6 +788,10 @@ impl World {
         let p_part = (500.0 / area).min(1.0);
         let mut broken = 0u32;
         let mut glass = 0u32;
+        // Utilities broken: the ends of the gas run, the top of a riser, a tank, a water main.
+        let mut gas: Option<[(i32, i32); 3]> = None;
+        let mut tank: Option<(i32, i32)> = None;
+        let mut water: Option<(i32, i32)> = None;
         for dy in -ri..=ri {
             for dx in -ri..=ri {
                 let d2 = (dx * dx + dy * dy) as f32;
@@ -804,6 +835,17 @@ impl World {
                     continue;
                 }
                 if pw > mt.tough {
+                    match m {
+                        GASPIPE => {
+                            let g = gas.get_or_insert([(x, y); 3]);
+                            if x < g[0].0 { g[0] = (x, y); }
+                            if x > g[1].0 { g[1] = (x, y); }
+                            if y < g[2].1 { g[2] = (x, y); }
+                        }
+                        GASTANK => tank = Some((x, y)),
+                        WATERPIPE => water = Some((x, y)),
+                        _ => {}
+                    }
                     let col = rgb(shade_color(m, self.shade[i]));
                     let stain = self.stain[i];
                     self.mat[i] = AIR;
@@ -860,7 +902,63 @@ impl World {
         if glass > 0 {
             self.events.push(WEvent::Glass { x: cx, y: cy });
         }
+        if let Some(g) = gas {
+            for (x, y) in g {
+                self.events.push(WEvent::Gas { x: x as f32, y: y as f32, big: false });
+            }
+        }
+        if let Some((x, y)) = tank {
+            self.events.push(WEvent::Gas { x: x as f32, y: y as f32, big: true });
+        }
+        if let Some((x, y)) = water {
+            if self.springs.len() < 3 && !self.springs.iter().any(|s| (s.0 - x).abs() < 160) {
+                // The pressure bursts up through the road above the break.
+                for yy in (self.ground_y - 1).max(0)..y {
+                    for xx in x - 1..=x + 1 {
+                        let m = self.get(xx, yy);
+                        if m != BEDROCK && m != GASPIPE && kind(m) != Kind::Liquid && self.inb(xx, yy) {
+                            self.set(xx, yy, AIR);
+                        }
+                    }
+                }
+                self.springs.push((x, y, 8.0));
+                self.events.push(WEvent::Burst { x: x as f32, y: y as f32 });
+            }
+        }
         broken
+    }
+
+    /// Burst mains pour water up through their hole until they run dry.
+    fn step_springs(&mut self) {
+        let dt = crate::DT;
+        let mut k = 0;
+        while k < self.springs.len() {
+            let (x, y, t) = self.springs[k];
+            if t <= 0.0 {
+                self.springs.swap_remove(k);
+                continue;
+            }
+            self.springs[k].2 = t - dt;
+            // Pour out at the top of the water standing over the break.
+            let mut placed = 0;
+            for dx in [0, -1, 1, -2, 2] {
+                let mut yy = y;
+                // Through standing water and the pipes in the way, up to the first open cell.
+                while yy > 0 && y - yy < 80 && self.get(x + dx, yy) != AIR {
+                    yy -= 1;
+                }
+                if placed < 2 && self.inb(x + dx, yy) && self.get(x + dx, yy) == AIR {
+                    self.set(x + dx, yy, WATER);
+                    placed += 1;
+                }
+            }
+            // A plume of spray.
+            if self.rng.chance(0.6) {
+                let pp = Particle { x: x as f32, y: y as f32 - 4.0, vx: self.rng.sym() * 40.0, vy: -160.0 - self.rng.f() * 120.0, col: 0x5a90c0, kind: PK::Debris, mat: WATER, life: 2.0, size: 1 };
+                self.parts_push(pp);
+            }
+            k += 1;
+        }
     }
 
     /// A body hitting a wall that holds: a dent, cracks running out from it, and a smear.
@@ -1119,7 +1217,7 @@ impl World {
             let crashed = {
                 let p = &mut self.pieces[i];
                 p.age += dt;
-                p.vy = (p.vy + G_PIECE * dt).min(1400.0);
+                p.vy = (p.vy + G_PIECE * self.grav_k * dt).min(1400.0);
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
                 p.ang += p.av * dt;

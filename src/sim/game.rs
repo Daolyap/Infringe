@@ -26,6 +26,19 @@ pub enum ProjK {
     Net,
     /// A sonic pulse: knocks you down out of the air, strips a disguise.
     Pulse,
+    /// A jet's bomb: falls, then a big blast.
+    Bomb,
+    /// A round from your stolen gun.
+    Shot { dmg: f32 },
+}
+
+/// A gun lying in the street.
+#[derive(Clone, Copy, Debug)]
+pub struct Pickup {
+    pub pos: Vec2,
+    pub vel: Vec2,
+    pub weapon: Weapon,
+    pub ammo: i32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -69,6 +82,18 @@ pub struct Wave {
     pub y: f32,
     pub dir: f32,
     pub t: f32,
+    pub life: f32,
+    /// 0 quake, 1 undertow.
+    pub kind: u8,
+}
+
+/// A gravity well (Gravitas's power): lifts, then drops.
+#[derive(Clone, Copy, Debug)]
+pub struct Well {
+    pub at: Vec2,
+    pub t: f32,
+    pub r: f32,
+    pub k: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -139,6 +164,8 @@ pub struct GameCfg {
     pub tips: u32,
     /// Rule-changing mutations (the Deep).
     pub rules: Rules,
+    /// Upgrade tier of each power (indexed by `RKind::slot`).
+    pub power_tiers: [u8; 9],
 }
 
 /// Mutations that change the rules rather than the numbers.
@@ -171,7 +198,7 @@ pub mod tip {
 
 impl Default for GameCfg {
     fn default() -> Self {
-        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true, difficulty: 1, hunters: 0, tips: 0, rules: Rules::default() }
+        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true, difficulty: 1, hunters: 0, tips: 0, rules: Rules::default(), power_tiers: [0; 9] }
     }
 }
 
@@ -243,6 +270,23 @@ pub struct Game {
     pub escalate: f32,
     pub tips: u32,
     pub rules: Rules,
+    pub power_tiers: [u8; 9],
+    pub power_cd: [f32; 9],
+    /// The Lance heats as it burns; at 1 it locks until it has cooled right down.
+    pub lance_heat: f32,
+    pub overheat: bool,
+    pub wells: Vec<Well>,
+    /// Divine Right: untouchable.
+    pub divine_t: f32,
+    pub pickups: Vec<Pickup>,
+    /// The forces know you for what you are (a gunman, or they saw you change) even disguised.
+    pub exposed_t: f32,
+    /// Gas blasts waiting to go off: (where, seconds left, the gasholder?).
+    pub gas_q: Vec<(Vec2, f32, bool)>,
+    /// Accessibility: draw bright flashes (blasts) at full strength.
+    pub flashes: bool,
+    /// Recent gas blasts, so one break doesn't go off twice: (where, age).
+    gas_done: Vec<(Vec2, f32)>,
     prev_hp: f32,
     prev_net: f32,
     prev_rank: usize,
@@ -259,7 +303,8 @@ pub struct Game {
 
 impl Game {
     pub fn new(cfg: GameCfg) -> Game {
-        let Town { world, spawns, lamps, player_spawn, district, landmarks, road } = gen::town(cfg.seed, cfg.width, cfg.district, cfg.hour);
+        let Town { mut world, spawns, lamps, player_spawn, district, landmarks, road } = gen::town(cfg.seed, cfg.width, cfg.district, cfg.hour);
+        world.grav_k = district.grav();
         let mut people = People::new(cfg.seed);
         let mut rng = Rng::new(cfg.seed ^ 0x6A3E);
         for s in spawns.iter() {
@@ -300,7 +345,7 @@ impl Game {
             rng: rng.fork(),
             tick: 0,
             hour: cfg.hour,
-            rain,
+            rain: if district.off_world() { 0.0 } else { rain },
             district,
             lamps,
             landmarks,
@@ -340,6 +385,17 @@ impl Game {
             escalate: 1.0,
             tips: cfg.tips,
             rules: cfg.rules,
+            power_tiers: cfg.power_tiers,
+            power_cd: [0.0; 9],
+            lance_heat: 0.0,
+            overheat: false,
+            wells: Vec::new(),
+            divine_t: 0.0,
+            pickups: Vec::new(),
+            exposed_t: 0.0,
+            gas_q: Vec::new(),
+            flashes: true,
+            gas_done: Vec::new(),
             prev_hp: 0.0,
             prev_net: 0.0,
             prev_rank: 0,
@@ -354,7 +410,7 @@ impl Game {
         };
         // Parked cars along the road.
         let mut x = 500.0;
-        while x < g.road.1 - 200.0 {
+        while x < g.road.1 - 200.0 && !g.district.off_world() {
             if rng.chance(0.35) {
                 let i = g.vehicles.spawn(VKind::Car, x, gen::GROUND_Y as f32, if rng.chance(0.5) { 1.0 } else { -1.0 });
                 g.vehicles.list[i].state = VState::Stop;
@@ -468,6 +524,17 @@ impl Game {
         self.people.method = How::Other;
         self.style.step(DT);
         self.input_actions(inp);
+        // A disguised gunman: the left button fires instead of punching.
+        let gun_inp;
+        let inp = if self.player.disguised && self.player.gun.is_some() && self.player.alive() {
+            self.fire_gun(inp);
+            gun_inp = Input { punch_p: false, punch_h: false, ..*inp };
+            &gun_inp
+        } else {
+            inp
+        };
+        self.exposed_t = (self.exposed_t - DT).max(0.0);
+        self.step_pickups(wdt);
         // You.
         let mut cues = std::mem::take(&mut self.cues);
         let mut strikes = std::mem::take(&mut self.strikes);
@@ -494,10 +561,12 @@ impl Game {
             player: self.player.chest(),
             player_vel: self.player.m.vel,
             monster: !self.player.disguised && self.player.alive(),
+            hostile: (!self.player.disguised || self.exposed_t > 0.0) && self.player.alive(),
             target: self.heat.last_known,
             cam_x: self.cam.x,
             dt: wdt,
             hold_fire: self.qte.is_some(),
+            road: self.road.1,
         };
         let mut pev = std::mem::take(&mut self.pev);
         pev.clear();
@@ -510,7 +579,7 @@ impl Game {
         self.pev = pev;
 
         let panic = self.heat.stars > 0 || self.violence_t > 0.0;
-        if self.events {
+        if self.events && !self.district.off_world() {
             self.vehicles.traffic(self.cam.x, self.road, self.ground(), !panic, wdt);
         }
         let mut vev = std::mem::take(&mut self.vev);
@@ -528,8 +597,11 @@ impl Game {
         self.step_proj(wdt);
         self.step_beams(wdt);
         self.step_waves(wdt);
+        self.step_wells(wdt);
+        self.step_gas(wdt);
 
         // The world itself (cells move on the fixed step only when time runs).
+        self.world.rain = self.rain;
         if world_k >= 0.99 || self.tick % ((1.0 / world_k).round().max(1.0) as u64) == 0 {
             self.world.step();
         } else {
@@ -580,14 +652,54 @@ impl Game {
         if inp.disguise_p {
             if self.player.disguised {
                 self.reveal();
-            } else if self.watched() {
-                let at = self.player.head() - vec2(0.0, 10.0);
-                self.text(at, "SEEN", 0xff5050);
             } else if self.player.held == Held::None && !self.player.flying {
+                // Your choice, always. But anyone watching knows which face is yours.
                 self.player.disguised = true;
                 let at = self.player.head() - vec2(0.0, 10.0);
-                self.text(at, "DISGUISED", 0x60e0d0);
+                if self.watched() {
+                    self.exposed_t = 10.0;
+                    self.heat.seen(self.player.chest());
+                    self.text(at, "SEEN CHANGING", 0xff5050);
+                } else {
+                    self.text(at, "DISGUISED", 0x60e0d0);
+                }
                 self.cues.push(Cue::Reveal(self.player.chest()));
+            }
+        }
+        if inp.drop_p {
+            if let Some((weapon, ammo)) = self.player.gun.take() {
+                self.pickups.push(Pickup { pos: self.player.hand(), vel: vec2(self.player.facing * 60.0, -100.0), weapon, ammo });
+            }
+        }
+        // Disguised: E takes a gun off the ground, or out of a cop's hands.
+        if inp.use_p && self.player.disguised && self.player.held == Held::None {
+            let c = self.player.chest();
+            if let Some(i) = self.pickups.iter().position(|p| (p.pos - c).length() < 26.0) {
+                let p = self.pickups.remove(i);
+                if let Some((w, a)) = self.player.gun.take() {
+                    self.pickups.push(Pickup { pos: self.player.hand(), vel: vec2(0.0, -80.0), weapon: w, ammo: a });
+                }
+                self.player.gun = Some((p.weapon, p.ammo));
+                self.text(self.player.head() - vec2(0.0, 10.0), if p.weapon == Weapon::Rifle { "RIFLE" } else { "PISTOL" }, 0xd0d0c0);
+                self.cues.push(Cue::Ui);
+                return;
+            }
+            if self.player.gun.is_none() {
+                if let Some(i) = self.people.list.iter().position(|p| p.standing() && matches!(p.role, Role::Police | Role::Armed | Role::Soldier) && !p.disarmed && (p.chest() - c).length() < 22.0) {
+                    let w = self.people.list[i].weapon().unwrap_or(Weapon::Pistol);
+                    let p = &mut self.people.list[i];
+                    p.disarmed = true;
+                    p.act = Act::Flee;
+                    p.t = 6.0;
+                    p.fear = 3.0;
+                    self.player.gun = Some((w, if w == Weapon::Rifle { 30 } else { 12 }));
+                    self.text(self.player.head() - vec2(0.0, 10.0), "SNATCHED", 0xd0d0c0);
+                    self.cues.push(Cue::Punch(c));
+                    self.exposed_t = 12.0;
+                    self.heat.add(12.0, c);
+                    self.heat.seen(c);
+                    return;
+                }
             }
         }
         if let Some(s) = inp.select {
@@ -604,14 +716,38 @@ impl Game {
             }
         }
         // Powers.
+        if !self.lancing {
+            self.lance_heat = (self.lance_heat - DT * 0.42).max(0.0);
+            if self.lance_heat <= 0.0 {
+                self.overheat = false;
+            }
+        }
+        for c in self.power_cd.iter_mut() {
+            *c = (*c - DT).max(0.0);
+        }
+        self.divine_t = (self.divine_t - DT).max(0.0);
         self.lancing = false;
         if !self.powers.is_empty() && !self.player.disguised && self.qte.is_none() && !self.player.busy() {
             let k = self.powers[self.power_sel.min(self.powers.len() - 1)];
             match k {
-                RKind::Lumen if inp.power_h && self.player.energy > 2.0 => {
+                RKind::Lumen if inp.power_h && !self.overheat && self.player.energy > 2.0 => {
                     self.lancing = true;
-                    self.player.energy -= DT * 38.0;
+                    self.player.energy -= DT * 30.0;
+                    self.player.energy_delay = 1.2;
+                    let tf = self.tier(RKind::Lumen) as f32;
+                    self.lance_heat += DT / (2.0 * (1.0 + 0.3 * tf));
+                    if self.lance_heat >= 1.0 {
+                        self.lance_heat = 1.0;
+                        self.overheat = true;
+                        let at = self.player.head() - vec2(0.0, 10.0);
+                        self.text(at, "OVERHEATED", 0xff6040);
+                        self.cues.push(Cue::QteBad);
+                    }
                     self.lance();
+                }
+                RKind::Lumen if inp.power_p && self.overheat => {
+                    let at = self.player.head() - vec2(0.0, 10.0);
+                    self.text(at, "OVERHEATED", 0xff6040);
                 }
                 _ if inp.power_p => self.use_power(k),
                 _ => {}
@@ -649,6 +785,60 @@ impl Game {
         self.people.alarm(&self.world, c, 220.0, 0.9);
     }
 
+    /// Fire the stolen gun (disguised).
+    fn fire_gun(&mut self, inp: &Input) {
+        self.player.gun_cool = (self.player.gun_cool - DT).max(0.0);
+        let Some((w, ammo)) = self.player.gun else { return };
+        let auto = w == Weapon::Rifle;
+        let want = if auto { inp.punch_h } else { inp.punch_p };
+        if !want || self.player.gun_cool > 0.0 || self.player.busy() {
+            return;
+        }
+        if ammo <= 0 {
+            self.text(self.player.head() - vec2(0.0, 10.0), "EMPTY (G to drop)", 0x909090);
+            self.player.gun_cool = 0.4;
+            return;
+        }
+        let from = self.player.chest() + vec2(self.player.facing * 6.0, -3.0);
+        let spread = if auto { 0.05 } else { 0.02 };
+        let dir = (self.player.aim_pt - from).normalize_or(vec2(self.player.facing, 0.0)).rotate(Vec2::from_angle(self.rng.sym() * spread));
+        self.player.facing = if dir.x.abs() > 0.05 { dir.x.signum() } else { self.player.facing };
+        let dmg = if auto { 20.0 } else { 26.0 };
+        self.proj.push(Proj { pos: from + dir * 6.0, vel: dir * 1700.0, kind: ProjK::Shot { dmg }, life: 1.0 });
+        self.fx.push(Fx::Flash { at: from + dir * 8.0, r: 5.0, t: 0.05 });
+        self.cues.push(if auto { Cue::Rifle(from) } else { Cue::Pistol(from) });
+        self.player.gun = Some((w, ammo - 1));
+        self.player.gun_cool = if auto { 0.1 } else { 0.22 };
+        self.shake(0.04);
+        self.violence_t = 3.0;
+        // Gunfire: a human with a gun is still a gunman. Everyone near hears it.
+        let c = self.player.chest();
+        self.people.alarm(&self.world, c, 320.0, 1.4);
+        let witnessed = self.people.list.iter().any(|p| p.standing() && (p.chest() - c).length() < 320.0 && self.world.line_of_sight(p.chest() - vec2(0.0, 8.0), c));
+        if witnessed {
+            self.exposed_t = self.exposed_t.max(10.0);
+            if self.heat.points < super::heat::STARS[2] {
+                self.heat.add(2.0, c);
+            }
+            self.news_once("gunman", "GUNMAN ON THE LOOSE: POLICE 'LOOKING FOR A MAN IN A GREY COAT'");
+        }
+    }
+
+    fn step_pickups(&mut self, dt: f32) {
+        for p in self.pickups.iter_mut() {
+            p.vel.y += 900.0 * self.world.grav_k * dt;
+            let np = p.pos + p.vel * dt;
+            if self.world.walk_blocked(np.x as i32, np.y as i32) {
+                p.vel = Vec2::ZERO;
+            } else {
+                p.pos = np;
+            }
+        }
+        if self.pickups.len() > 24 {
+            self.pickups.remove(0);
+        }
+    }
+
     fn parasite(&mut self) {
         self.player.parasite_used = true;
         // The nearest human seizes; you stand back up out of them.
@@ -676,7 +866,11 @@ impl Game {
             SK::Smash => How::Smash,
             SK::Slam | SK::Stomp | SK::Land => How::Slam,
             SK::Ram => How::Ram,
+            SK::WallRun => How::WallRun,
         };
+        if s.kind == SK::WallRun {
+            self.text(s.at - vec2(0.0, 30.0), "WALL-RUN SLAM", 0xffd060);
+        }
         let mut hit_any = false;
         let mut broken = 0;
         if s.cell_r > 0.0 {
@@ -760,17 +954,18 @@ impl Game {
                 SK::Stomp => (0.04, 0.2),
                 SK::Land => (0.05, 0.35),
                 SK::Ram => (0.0, 0.08),
+                SK::WallRun => (0.13, 0.8),
             };
             if hit_any {
                 self.stop(stop);
                 self.cues.push(if matches!(s.kind, SK::Jab | SK::Cross) { Cue::Punch(s.at) } else { Cue::PunchHeavy(s.at) });
             }
             self.shake(tr * if hit_any { 1.0 } else { 0.5 });
-            if matches!(s.kind, SK::Smash | SK::Slam) {
+            if matches!(s.kind, SK::Smash | SK::Slam | SK::WallRun) {
                 self.zoom = 0.06;
             }
         }
-        if matches!(s.kind, SK::Slam | SK::Land | SK::Stomp) {
+        if matches!(s.kind, SK::Slam | SK::Land | SK::Stomp | SK::WallRun) {
             self.fx.push(Fx::Ring { at: s.at, r: 6.0, max: s.r, t: 0.35, col: 0xd8d0c0 });
             self.cues.push(Cue::Slam(s.at));
             // Dust skirt.
@@ -829,6 +1024,7 @@ impl Game {
                 p.body.asleep = false;
                 p.by_player = true;
                 self.player.held = Held::Person(i);
+                self.player.wall_slams = 0;
                 if p.alive {
                     self.cues.push(Cue::Scream(p.chest(), p.female));
                 }
@@ -858,7 +1054,8 @@ impl Game {
                     let p = &mut self.people.list[i];
                     p.held = false;
                     p.thrown = 1.4;
-                    let v = aim * 1150.0 * self.player.mods.power.sqrt() + pv * 0.5 + vec2(0.0, -80.0);
+                    p.pierced = 0;
+                    let v = aim * 1150.0 * self.player.mods.power.sqrt() * self.player.mods.throw + pv * 0.5 + vec2(0.0, -80.0);
                     for k in 0..p.body.p.len() {
                         p.body.o[k] = p.body.p[k] - v * DT;
                     }
@@ -871,7 +1068,7 @@ impl Game {
                 Held::Car(vi) => {
                     if let Some(v) = self.vehicles.list.get_mut(vi) {
                         v.state = VState::Loose;
-                        v.vel = aim * 950.0 + pv * 0.4 + vec2(0.0, -60.0);
+                        v.vel = aim * 950.0 * self.player.mods.throw + pv * 0.4 + vec2(0.0, -60.0);
                         v.av = self.player.facing * 2.5;
                         v.by_player = true;
                     }
@@ -891,10 +1088,43 @@ impl Game {
         }
         if self.player.slam_held_req {
             self.player.slam_held_req = false;
+            let f = self.player.facing;
+            let c = self.player.chest();
+            let wall = (6..26).map(|d| d as f32).find(|d| self.world.walk_blocked((c.x + f * d) as i32, c.y as i32));
             match self.player.held {
+                Held::Person(i) if wall.is_some() => {
+                    // Into the wall, and again, and again: you keep hold until the third.
+                    let at = vec2(c.x + f * (wall.unwrap() - 2.0), c.y);
+                    {
+                        let p = &mut self.people.list[i];
+                        for k in 0..p.body.p.len() {
+                            p.body.p[k] = at + (p.body.p[k] - p.body.p[CHEST]) * 0.7;
+                            p.body.o[k] = p.body.p[k] - vec2(f * 700.0, 0.0) * DT;
+                        }
+                    }
+                    let pw = self.player.mods.power;
+                    let mut cues = std::mem::take(&mut self.cues);
+                    self.people.method = How::Wall;
+                    self.people.hurt(i, at, vec2(f * 900.0, -100.0), 110.0 * pw, &mut self.world, &mut cues, true);
+                    self.cues = cues;
+                    self.world.blast(at.x + f * 4.0, at.y, 7.0, 130.0 * pw, vec2(f * 300.0, 0.0));
+                    self.world.crack(at + vec2(f * 6.0, 0.0), vec2(-f, 0.0), 300.0);
+                    self.world.splat(at + vec2(f * 4.0, 0.0), 10.0, 220);
+                    self.cues.push(Cue::Slam(at));
+                    self.stop(0.1);
+                    self.shake(0.5);
+                    self.zoom = 0.05;
+                    self.fx.push(Fx::Ring { at, r: 4.0, max: 50.0, t: 0.25, col: 0xb02020 });
+                    self.incident(at, 2.0);
+                    self.player.wall_slams += 1;
+                    if self.player.wall_slams >= 3 || self.people.list[i].gone {
+                        self.people.list[i].held = false;
+                        self.player.held = Held::None;
+                        self.player.wall_slams = 0;
+                    }
+                }
                 Held::Person(i) => {
                     // Overhead and down into the ground.
-                    let f = self.player.facing;
                     let at = self.player.m.pos + vec2(f * 14.0, -2.0);
                     {
                         let p = &mut self.people.list[i];
@@ -991,7 +1221,34 @@ impl Game {
                 if p.gone {
                     self.player.held = Held::None;
                 } else {
-                    p.body.step(&self.world, G_BODY, dt, Some((NECK, hand)), &mut imps);
+                    p.body.step(&self.world, G_BODY * self.world.grav_k, dt, Some((NECK, hand)), &mut imps);
+                }
+                // Dragged along a wall or the road at speed: ground down.
+                let sp = self.player.speed();
+                let scrape = imps.iter().copied().max_by(|a, b| a.speed.partial_cmp(&b.speed).unwrap());
+                // Walls and ceilings grind; the floor under your feet only does in the air (so you
+                // can still sprint with someone in your hand).
+                let scrape = scrape.filter(|im| im.at.y < self.player.m.pos.y - 6.0 || !self.player.m.on_ground);
+                if let (Some(im), true) = (scrape, sp > RUN * 1.2 && !self.people.list[i].gone) {
+                    let at = im.at;
+                    let mut cues = std::mem::take(&mut self.cues);
+                    self.people.method = How::Grind;
+                    let dmg = sp * 0.55 * dt * self.player.mods.power;
+                    self.people.hurt(i, at, self.player.m.vel * 0.05, dmg, &mut self.world, &mut cues, true);
+                    self.cues = cues;
+                    self.world.splat(at, 2.5, 90);
+                    self.world.blast(at.x - im.dir.x * 2.0, at.y - im.dir.y * 2.0, 2.5, 95.0, Vec2::ZERO);
+                    self.world.spray_blood(at, -self.player.m.vel.normalize_or_zero(), 2, 120.0);
+                    if self.tick % 6 == 0 {
+                        self.cues.push(Cue::Smash(at, 0.25));
+                        self.shake(0.05);
+                    }
+                    if self.tick % 30 == 0 {
+                        self.text(at - vec2(0.0, 12.0), "GRIND", 0xe06040);
+                    }
+                }
+                let p = &mut self.people.list[i];
+                if !p.gone {
                     // Struggle.
                     if p.alive && self.rng.chance(0.1) {
                         let k = self.rng.int(LKNEE as i32, NP as i32) as usize;
@@ -1019,16 +1276,45 @@ impl Game {
 
     // --------------------------------------------------------------- powers
 
+    /// Energy cost, cooldown (s) for a power at upgrade tier `t`.
+    pub fn power_cost(k: RKind, t: u8) -> (f32, f32) {
+        let t = t as f32;
+        match k {
+            RKind::Paragon => (40.0, 7.0 - t),
+            RKind::Bulwark => (45.0, 8.0 - t),
+            RKind::Blitz => (50.0, 16.0 - 2.0 * t),
+            RKind::Lumen => (0.0, 0.0),
+            RKind::Gravitas => (50.0, 10.0 - t),
+            RKind::Static => (35.0, 5.0 - 0.6 * t),
+            RKind::Riptide => (45.0, 9.0 - t),
+            RKind::Regal => (60.0, 22.0 - 3.0 * t),
+            RKind::Pontifex => (40.0, 8.0 - t),
+            RKind::Prime | RKind::Warden | RKind::Hale | RKind::Handler => (60.0, 10.0),
+        }
+    }
+
+    pub fn tier(&self, k: RKind) -> u8 {
+        k.slot().map(|s| self.power_tiers[s]).unwrap_or(0)
+    }
+
+    /// Seconds left before power `k` can be used again.
+    pub fn cooldown(&self, k: RKind) -> f32 {
+        k.slot().map(|s| self.power_cd[s]).unwrap_or(0.0)
+    }
+
     fn use_power(&mut self, k: RKind) {
         self.people.method = How::Power;
-        let cost = match k {
-            RKind::Paragon => 30.0,
-            RKind::Bulwark => 35.0,
-            RKind::Blitz => 45.0,
-            RKind::Prime => 60.0,
-            RKind::Lumen => 0.0,
-            RKind::Warden | RKind::Hale => return,
-        };
+        if matches!(k, RKind::Warden | RKind::Hale | RKind::Prime | RKind::Lumen | RKind::Handler) {
+            return;
+        }
+        let tier = self.tier(k);
+        let tf = tier as f32;
+        let (cost, cd) = Self::power_cost(k, tier);
+        if self.cooldown(k) > 0.0 {
+            let at = self.player.head() - vec2(0.0, 10.0);
+            self.text(at, "RECHARGING", 0x808080);
+            return;
+        }
         if self.player.energy < cost && self.rules.blood_price && self.player.hp > cost * 0.6 + 10.0 {
             self.player.hp -= cost * 0.6;
             self.player.energy += cost;
@@ -1041,55 +1327,202 @@ impl Game {
             return;
         }
         self.player.energy -= cost;
+        self.player.energy_delay = 1.6;
+        if let Some(s) = k.slot() {
+            self.power_cd[s] = cd.max(1.0);
+        }
         self.reveal();
         let c = self.player.chest();
         let pw = self.player.mods.power;
         match k {
-            RKind::Paragon | RKind::Prime => {
-                // Sonic clap: everything within reach goes over, every window shatters.
+            RKind::Paragon => {
+                // Sonic clap: those close go over, nearby windows shatter. Tier 2+ stuns the forces.
+                let r = 140.0 + 25.0 * tf;
                 self.cues.push(Cue::Sonic(c));
-                self.fx.push(Fx::Ring { at: c, r: 6.0, max: 280.0, t: 0.45, col: 0xe8f0ff });
-                self.flash = 0.5;
-                let r = 260;
+                self.fx.push(Fx::Ring { at: c, r: 6.0, max: r + 20.0, t: 0.45, col: 0xe8f0ff });
+                self.flash = 0.35;
+                let gr = r as i32;
                 let (cx, cy) = (c.x as i32, c.y as i32);
-                for y in (cy - r).max(0)..(cy + r).min(self.world.h) {
-                    for x in (cx - r).max(0)..(cx + r).min(self.world.w) {
-                        if self.world.mat[self.world.idx(x, y)] == GLASS && ((x - cx) * (x - cx) + (y - cy) * (y - cy)) < r * r {
+                for y in (cy - gr).max(0)..(cy + gr).min(self.world.h) {
+                    for x in (cx - gr).max(0)..(cx + gr).min(self.world.w) {
+                        if self.world.mat[self.world.idx(x, y)] == GLASS && ((x - cx) * (x - cx) + (y - cy) * (y - cy)) < gr * gr {
                             self.world.blast(x as f32, y as f32, 1.0, 50.0, (vec2(x as f32, y as f32) - c).normalize_or_zero() * 400.0);
                         }
                     }
                 }
-                self.resolve(Strike { at: c, dir: vec2(0.0, -1.0), r: 240.0, cell_r: 26.0, cell_p: 230.0 * pw, dmg: 45.0 * pw, imp: 1500.0, lift: 300.0, kind: SK::Slam, radial: true });
-                self.shake(0.5);
-                if k == RKind::Prime {
-                    self.time_bend = 3.0;
+                self.resolve(Strike { at: c, dir: vec2(0.0, -1.0), r, cell_r: 14.0 + 3.0 * tf, cell_p: 150.0 * pw, dmg: 24.0 * pw * (1.0 + 0.2 * tf), imp: 1100.0 + 150.0 * tf, lift: 260.0, kind: SK::Slam, radial: true });
+                if tier >= 2 {
+                    for p in self.people.list.iter_mut().filter(|p| p.standing() && p.role.is_force() && (p.chest() - c).length() < r * 1.3) {
+                        p.act = Act::Reload;
+                        p.t = 2.0;
+                    }
                 }
+                self.shake(0.4);
             }
             RKind::Bulwark => {
                 // Quake: two fault lines run out along the ground.
                 let y = self.player.m.pos.y;
                 for d in [-1.0, 1.0] {
-                    self.waves.push(Wave { x: self.player.m.pos.x, y, dir: d, t: 0.0 });
+                    self.waves.push(Wave { x: self.player.m.pos.x, y, dir: d, t: 0.0, life: 0.26 + 0.05 * tf, kind: 0 });
                 }
-                self.cues.push(Cue::Rumble(c, 1.0));
-                self.shake(0.5);
-                self.resolve(Strike { at: self.player.m.pos, dir: vec2(0.0, 1.0), r: 60.0, cell_r: 14.0, cell_p: 220.0 * pw, dmg: 30.0, imp: 800.0, lift: 600.0, kind: SK::Slam, radial: true });
+                self.cues.push(Cue::Rumble(c, 0.8));
+                self.shake(0.4);
+                self.resolve(Strike { at: self.player.m.pos, dir: vec2(0.0, 1.0), r: 50.0, cell_r: 10.0, cell_p: 150.0 * pw, dmg: 20.0, imp: 700.0, lift: 550.0, kind: SK::Slam, radial: true });
             }
             RKind::Blitz => {
-                self.time_bend = 5.0;
+                self.time_bend = 3.0 + tf;
                 self.cues.push(Cue::Sonic(c));
                 self.fx.push(Fx::Ring { at: c, r: 300.0, max: 4.0, t: 0.4, col: 0xf0e040 });
             }
-            RKind::Lumen | RKind::Warden | RKind::Hale => {}
+            RKind::Gravitas => {
+                // A well at the aim point: everything loose rises, then comes down hard.
+                let to = self.player.aim_pt - c;
+                let at = c + to.normalize_or(vec2(self.player.facing, 0.0)) * to.length().min(180.0 + 30.0 * tf);
+                self.wells.push(Well { at, t: 0.0, r: 90.0 + 15.0 * tf, k: pw * (1.0 + 0.25 * tf) });
+                self.cues.push(Cue::Rumble(at, 0.6));
+                self.fx.push(Fx::Ring { at, r: 100.0, max: 6.0, t: 0.6, col: 0xa070ff });
+            }
+            RKind::Static => {
+                self.chain_lightning(c, 3 + tier as usize, (34.0 + 8.0 * tf) * pw);
+            }
+            RKind::Riptide => {
+                let f = self.player.facing;
+                self.waves.push(Wave { x: self.player.m.pos.x + f * 10.0, y: self.player.m.pos.y, dir: f, t: 0.0, life: 0.35 + 0.07 * tf, kind: 1 });
+                self.flood(self.player.m.pos + vec2(f * 16.0, -3.0), f, 160 + 40 * tier as usize);
+                self.cues.push(Cue::Splat(c));
+            }
+            RKind::Regal => {
+                self.divine_t = 3.0 + tf;
+                self.player.iframes = self.player.iframes.max(self.divine_t);
+                self.fx.push(Fx::Ring { at: c, r: 4.0, max: 60.0, t: 0.5, col: 0xe0c050 });
+                self.cues.push(Cue::Absorb(c));
+                let at = self.player.head() - vec2(0.0, 14.0);
+                self.text(at, "DIVINE RIGHT", 0xe0c050);
+            }
+            RKind::Pontifex => {
+                // A cone of fire where you aim.
+                let dir = (self.player.aim_pt - c).normalize_or(vec2(self.player.facing, 0.0));
+                let len = 110.0 + 20.0 * tf;
+                for k in 0..9 {
+                    let a = (k as f32 - 4.0) * 0.07;
+                    let d = dir.rotate(Vec2::from_angle(a));
+                    let (end, _) = self.cut_ray(c, d, len, 1.5, 40.0, true, 0.0);
+                    let mut q = c;
+                    while (q - c).length() < (end - c).length() {
+                        q += d * 6.0;
+                        if self.rng.chance(0.35) {
+                            self.world.ignite(q.x as i32, q.y as i32, 1);
+                        }
+                    }
+                }
+                for p in self.people.list.iter_mut().filter(|p| !p.gone && !p.held) {
+                    let v = p.chest() - c;
+                    if v.length() < len && v.normalize_or_zero().dot(dir) > 0.93 {
+                        p.burning = 4.0;
+                        p.by_player = true;
+                        p.how = How::Fire;
+                    }
+                }
+                for r in self.rivals.iter_mut().filter(|r| r.fighting()) {
+                    let v = r.chest() - c;
+                    if v.length() < len && v.normalize_or_zero().dot(dir) > 0.9 {
+                        r.hurt(50.0 * pw, dir * 300.0);
+                    }
+                }
+                self.fx.push(Fx::Flash { at: c + dir * 30.0, r: 30.0, t: 0.15 });
+                self.cues.push(Cue::Explosion(c + dir * 40.0, 0.3));
+            }
+            RKind::Lumen | RKind::Prime | RKind::Warden | RKind::Hale | RKind::Handler => {}
+        }
+    }
+
+    /// Lightning from you to the nearest target, then on to the next nearest.
+    fn chain_lightning(&mut self, from: Vec2, hops: usize, dmg: f32) {
+        self.people.method = How::Power;
+        let mut at = from;
+        let mut hit_people: Vec<usize> = Vec::new();
+        let mut hit_rivals: Vec<usize> = Vec::new();
+        let mut hit_vehicles: Vec<usize> = Vec::new();
+        let mut cues = std::mem::take(&mut self.cues);
+        for hop in 0..hops {
+            let reach = if hop == 0 { 190.0 } else { 100.0 };
+            let mut best: Option<(u8, usize, Vec2, f32)> = None;
+            for (i, p) in self.people.list.iter().enumerate() {
+                if !p.alive || p.gone || p.held || hit_people.contains(&i) {
+                    continue;
+                }
+                let d = (p.chest() - at).length();
+                if d < reach && best.map(|b| d < b.3).unwrap_or(true) && self.world.line_of_sight(at, p.chest()) {
+                    best = Some((0, i, p.chest(), d));
+                }
+            }
+            for (i, r) in self.rivals.iter().enumerate() {
+                if !r.fighting() || r.dormant.is_some() || hit_rivals.contains(&i) {
+                    continue;
+                }
+                let d = (r.chest() - at).length();
+                if d < reach && best.map(|b| d < b.3).unwrap_or(true) {
+                    best = Some((1, i, r.chest(), d));
+                }
+            }
+            for (i, v) in self.vehicles.list.iter().enumerate() {
+                if v.gone || v.exploded || v.state == VState::Held || hit_vehicles.contains(&i) {
+                    continue;
+                }
+                let d = (v.center() - at).length();
+                if d < reach && best.map(|b| d < b.3).unwrap_or(true) {
+                    best = Some((2, i, v.center(), d));
+                }
+            }
+            let Some((kind, i, to, _)) = best else { break };
+            // A jagged bolt.
+            let mut a = at;
+            for s in 1..=6 {
+                let f = s as f32 / 6.0;
+                let b = at + (to - at) * f + if s < 6 { vec2(self.rng.sym() * 6.0, self.rng.sym() * 6.0) } else { Vec2::ZERO };
+                self.fx.push(Fx::Tracer { a, b, t: 0.18, col: 0xa0c8ff });
+                a = b;
+            }
+            match kind {
+                0 => {
+                    hit_people.push(i);
+                    self.people.hurt(i, to, (to - at).normalize_or_zero() * 300.0 + vec2(0.0, -150.0), dmg, &mut self.world, &mut cues, true);
+                }
+                1 => {
+                    hit_rivals.push(i);
+                    self.rivals[i].hurt(dmg * 1.4, (to - at).normalize_or_zero() * 300.0);
+                }
+                _ => {
+                    hit_vehicles.push(i);
+                    self.vehicles.list[i].hurt(dmg * 1.5, vec2(0.0, -80.0), true);
+                }
+            }
+            cues.push(Cue::Laser(to));
+            at = to;
+        }
+        self.cues = cues;
+        self.flash = self.flash.max(0.2);
+    }
+
+    /// Pour water out at `at`, flowing toward `dir`.
+    pub fn flood(&mut self, at: Vec2, dir: f32, n: usize) {
+        for k in 0..n {
+            let x = at.x as i32 + (dir * (k % 40) as f32) as i32;
+            let y = at.y as i32 - (k / 40) as i32;
+            if self.world.inb(x, y) && self.world.get(x, y) == AIR {
+                self.world.set(x, y, WATER);
+            }
         }
     }
 
     fn lance(&mut self) {
         self.people.method = How::Power;
+        let tf = self.tier(RKind::Lumen) as f32;
         let from = self.player.head() + vec2(self.player.facing * 3.0, 0.0);
         let dir = (self.player.aim_pt - from).normalize_or(vec2(self.player.facing, 0.0));
         self.reveal();
-        let (end, _) = self.cut_ray(from, dir, 520.0, 3.5, 420.0 * self.player.mods.power, true);
+        let len = 280.0 + 40.0 * tf;
+        let (end, _) = self.cut_ray(from, dir, len, 2.5, (135.0 + 25.0 * tf) * self.player.mods.power, true, 20.0 + 5.0 * tf);
         self.beams.retain(|b| b.owner != BeamOwner::Player);
         self.beams.push(Beam { from, ang: dir.y.atan2(dir.x), a1: 0.0, t: 0.0, dur: DT * 2.0, owner: BeamOwner::Player, dodged: true, hit_player: true, end });
         if self.tick % 6 == 0 {
@@ -1099,8 +1532,9 @@ impl Game {
         self.violence_t = 3.0;
     }
 
-    /// Burn along a ray: cuts cells, sets fire, cuts people. Returns where it stopped.
-    fn cut_ray(&mut self, from: Vec2, dir: Vec2, len: f32, r: f32, power: f32, by_player: bool) -> (Vec2, bool) {
+    /// Burn along a ray: cuts cells, sets fire, cuts people, and hits anything in the air.
+    /// `pdmg` is the damage to a person per touch (0: just set them alight). Returns where it stopped.
+    fn cut_ray(&mut self, from: Vec2, dir: Vec2, len: f32, r: f32, power: f32, by_player: bool, pdmg: f32) -> (Vec2, bool) {
         let mut p = from;
         let mut cues = std::mem::take(&mut self.cues);
         let mut steps = 0;
@@ -1129,9 +1563,32 @@ impl Game {
                     }
                     let near = q.body.p[q.body.nearest(p)];
                     if (near - p).length() < 5.0 {
-                        self.people.hurt(i, near, dir * 200.0, 50.0, &mut self.world, &mut cues, by_player);
+                        if pdmg > 0.0 {
+                            self.people.hurt(i, near, dir * 200.0, pdmg, &mut self.world, &mut cues, by_player);
+                        }
                         self.people.list[i].burning = 2.0;
                     }
+                }
+            }
+            // Helicopters, jets, anything with a hull.
+            if steps % 3 == 0 && by_player {
+                let mut hit = false;
+                for v in self.vehicles.list.iter_mut() {
+                    if v.gone || v.state == VState::Held || v.exploded && !v.kind.flies() {
+                        continue;
+                    }
+                    if v.contains(p, 1.0) {
+                        v.hurt(DT * 160.0 * self.player.mods.power, dir * 20.0, true);
+                        if v.kind.flies() && self.rng.chance(0.3) {
+                            self.world.parts_push(Particle { x: p.x, y: p.y, vx: self.rng.sym() * 120.0, vy: -self.rng.f() * 120.0, col: 0xffe8a0, kind: PK::Spark, mat: AIR, life: 0.25, size: 1 });
+                        }
+                        hit = true;
+                    }
+                }
+                if hit && pdmg > 0.0 {
+                    end = p;
+                    stopped = true;
+                    break;
                 }
             }
         }
@@ -1139,7 +1596,7 @@ impl Game {
         if by_player {
             for r in self.rivals.iter_mut() {
                 if r.fighting() && super::body::seg_dist(r.chest(), from, end) < 10.0 {
-                    r.hurt(DT * 140.0 * self.player.mods.power, dir * 40.0);
+                    r.hurt(DT * 110.0 * self.player.mods.power, dir * 40.0);
                 }
             }
         }
@@ -1152,7 +1609,7 @@ impl Game {
         for w in ws.iter_mut() {
             let before = w.x;
             w.t += dt;
-            w.x += w.dir * 620.0 * dt;
+            w.x += w.dir * if w.kind == 1 { 420.0 } else { 600.0 } * dt;
             // Find the surface under the front.
             let mut y = w.y as i32 - 30;
             while y < self.world.h - 4 && !self.world.walk_blocked(w.x as i32, y) {
@@ -1160,19 +1617,133 @@ impl Game {
             }
             w.y = y as f32;
             if (w.x / 12.0) as i32 != (before / 12.0) as i32 {
-                let s = Strike { at: vec2(w.x, w.y), dir: vec2(w.dir, -1.0).normalize(), r: 26.0, cell_r: 9.0, cell_p: 190.0 * self.player.mods.power, dmg: 22.0, imp: 700.0, lift: 650.0, kind: SK::Stomp, radial: true };
+                let tf = self.tier(if w.kind == 1 { RKind::Riptide } else { RKind::Bulwark }) as f32;
+                let s = if w.kind == 1 {
+                    // Undertow: a sideways surge that sweeps people off their feet, no cell damage.
+                    Strike { at: vec2(w.x, w.y - 10.0), dir: vec2(w.dir, -0.2).normalize(), r: 28.0, cell_r: 0.0, cell_p: 0.0, dmg: 10.0 + 4.0 * tf, imp: 900.0, lift: 200.0, kind: SK::Stomp, radial: false }
+                } else {
+                    Strike { at: vec2(w.x, w.y), dir: vec2(w.dir, -1.0).normalize(), r: 24.0, cell_r: 7.0, cell_p: (120.0 + 25.0 * tf) * self.player.mods.power, dmg: 14.0 * (1.0 + 0.25 * tf), imp: 600.0, lift: 600.0, kind: SK::Stomp, radial: true }
+                };
                 self.resolve(s);
             }
         }
-        ws.retain(|w| w.t < 0.42);
+        ws.retain(|w| w.t < w.life);
         self.waves = ws;
+    }
+
+    /// Gravity wells: lift, hold, then drop.
+    /// Gas mains go off in a chain: each blast breaks the pipe further along, which queues the
+    /// next. Valves (gaps in the main) stop it. The gasholder goes up all at once.
+    fn step_gas(&mut self, dt: f32) {
+        for d in self.gas_done.iter_mut() {
+            d.1 += dt;
+        }
+        self.gas_done.retain(|d| d.1 < 4.0);
+        let mut due = Vec::new();
+        self.gas_q.retain_mut(|q| {
+            q.1 -= dt;
+            if q.1 <= 0.0 {
+                due.push((q.0, q.2));
+                false
+            } else {
+                true
+            }
+        });
+        for (at, big) in due {
+            if big {
+                // Burn away the whole tank so it only goes once, then the fireball.
+                let (ax, ay) = (at.x as i32, at.y as i32);
+                let mut sum = Vec2::ZERO;
+                let mut n = 0.0;
+                for y in (ay - 260).max(0)..(ay + 260).min(self.world.h) {
+                    for x in (ax - 200).max(0)..(ax + 200).min(self.world.w) {
+                        if self.world.get(x, y) == GASTANK {
+                            sum += vec2(x as f32, y as f32);
+                            n += 1.0;
+                            let i = self.world.idx(x, y);
+                            self.world.mat[i] = if self.rng.chance(0.3) { FIRE } else { AIR };
+                            self.world.shade[i] = 200;
+                            self.world.wake(x, y);
+                        }
+                    }
+                }
+                let c = if n > 0.0 { sum / n } else { at };
+                self.explode(c, 80.0, 700.0, true);
+                for k in 0..6 {
+                    let off = vec2(self.rng.sym() * 70.0, self.rng.sym() * 90.0);
+                    self.gas_q.push((c + off, 0.25 + k as f32 * 0.18, false));
+                }
+                self.gas_done.push((c, 0.0));
+                self.slowmo = self.slowmo.max(0.8);
+                self.banner = Some(("THE GASHOLDER GOES UP".into(), "Somebody will call this a leak.".into(), 3.0));
+                self.news_once("gasholder", "GASWORKS FIREBALL SEEN FROM SPACE: 'ROUTINE', SAYS COUNCIL");
+                self.heat.add(60.0, c);
+            } else {
+                self.explode(at, 18.0, 300.0, true);
+                self.world.ignite(at.x as i32, at.y as i32 - 10, 6);
+                self.news_once("gas", "STREET EXPLODES: 'DEFINITELY A GAS LEAK', SAY ENGINEERS");
+            }
+        }
+    }
+
+    fn step_wells(&mut self, dt: f32) {
+        if self.wells.is_empty() {
+            return;
+        }
+        self.people.method = How::Power;
+        let mut ws = std::mem::take(&mut self.wells);
+        let mut cues = std::mem::take(&mut self.cues);
+        for w in ws.iter_mut() {
+            w.t += dt;
+            let lifting = w.t < 1.1;
+            for i in 0..self.people.list.len() {
+                let p = &mut self.people.list[i];
+                if p.gone || p.held {
+                    continue;
+                }
+                let d = p.chest() - w.at;
+                if d.length() > w.r {
+                    continue;
+                }
+                if !p.ragdoll {
+                    p.ragdoll = true;
+                    p.down_t = 0.0;
+                    p.by_player = true;
+                    p.how = How::Power;
+                }
+                for k in 0..p.body.p.len() {
+                    let v = if lifting { (w.at - vec2(0.0, 30.0) - p.body.p[k]) * 2.5 } else { vec2(0.0, 1500.0 * w.k) };
+                    p.body.o[k] = p.body.p[k] - v * DT;
+                }
+                if !lifting && w.t - dt < 1.1 {
+                    p.thrown = 1.0;
+                }
+            }
+            for v in self.vehicles.list.iter_mut() {
+                if v.gone || v.state == VState::Held {
+                    continue;
+                }
+                if (v.center() - w.at).length() < w.r {
+                    v.state = VState::Loose;
+                    v.by_player = true;
+                    v.vel = if lifting { (w.at - vec2(0.0, 20.0) - v.center()) * 2.0 } else { vec2(0.0, 1200.0) };
+                    v.av = 1.5;
+                }
+            }
+            if !lifting && w.t - dt < 1.1 {
+                cues.push(Cue::Slam(w.at));
+            }
+        }
+        ws.retain(|w| w.t < 1.4);
+        self.wells = ws;
+        self.cues = cues;
     }
 
     // ------------------------------------------------------------- absorb
 
     fn absorb(&mut self, ri: usize) {
         let k = self.rivals[ri].kind;
-        if k == RKind::Hale {
+        if matches!(k, RKind::Hale | RKind::Handler) {
             let at = self.rivals[ri].chest();
             self.rivals[ri].state = RState::Dead;
             self.rivals[ri].gone = true;
@@ -1251,6 +1822,15 @@ impl Game {
 
     fn on_people(&mut self, e: PEvent) {
         match e {
+            PEvent::Through { at, n } => {
+                self.shake(0.15 + 0.05 * n as f32);
+                self.stop(0.03);
+                if n >= 2 {
+                    let s = if n >= 3 { "THROUGH THREE WALLS" } else { "THROUGH TWO WALLS" };
+                    self.text(at - vec2(0.0, 18.0), s, 0xffd060);
+                    self.style.add_bonus(60.0 * n as f32);
+                }
+            }
             PEvent::Shot { from, dir, weapon } => {
                 let (vel, kind, cue) = match weapon {
                     Weapon::Pistol => (1500.0, ProjK::Bullet { dmg: 3.0 }, Cue::Pistol(from)),
@@ -1275,6 +1855,10 @@ impl Game {
                 if by_player && self.rules.leech {
                     self.player.feed(4.0);
                     self.player.hp = (self.player.hp + 3.0).min(self.player.max_hp);
+                }
+                if matches!(role, Role::Police | Role::Armed | Role::Soldier) && self.pickups.len() < 24 && self.rng.chance(0.6) {
+                    let weapon = if role == Role::Police { Weapon::Pistol } else { Weapon::Rifle };
+                    self.pickups.push(Pickup { pos: at, vel: vec2(self.rng.sym() * 80.0, -150.0), weapon, ammo: if weapon == Weapon::Rifle { 30 } else { 12 } });
                 }
                 if by_player {
                     let fresh = self.style.kill(how, !self.player.m.on_ground, role.is_force());
@@ -1341,6 +1925,11 @@ impl Game {
                 if kind == VKind::Heli {
                     self.news_once("heli", "POLICE HELICOPTER DOWN OVER PEYLEOFSHIRE");
                 }
+                if kind == VKind::Jet {
+                    self.stats.souls += 10;
+                    self.text(at - vec2(0.0, 20.0), "+10 SOULS", 0x60e0d0);
+                    self.news_once("jet", "RAF JET LOST OVER TOWN: MOD 'REVIEWING ROE'");
+                }
             }
             VEvent::Crash { at, speed, by_player } => {
                 let s = Strike { at, dir: vec2(0.0, 1.0), r: 34.0, cell_r: 0.0, cell_p: 0.0, dmg: speed * 0.12, imp: speed * 0.8, lift: 200.0, kind: SK::Ram, radial: true };
@@ -1383,6 +1972,15 @@ impl Game {
                     p.xmax = self.world.w as f32;
                     p.ammo = if role == Role::Police { 8 } else if role == Role::Rocket { 1 } else if role.is_hunter() { 99 } else { 24 };
                 }
+            }
+            VEvent::Cannon { from, dir } => {
+                self.proj.push(Proj { pos: from, vel: dir * 2200.0, kind: ProjK::Bullet { dmg: 6.0 }, life: 1.2 });
+                self.cues.push(Cue::Rifle(from));
+                self.fx.push(Fx::Tracer { a: from, b: from + dir * 60.0, t: 0.05, col: 0xffe080 });
+            }
+            VEvent::Bomb { from, vel } => {
+                self.proj.push(Proj { pos: from, vel, kind: ProjK::Bomb, life: 4.0 });
+                self.cues.push(Cue::Whoosh(from));
             }
             VEvent::HeliShot { from, dir } => {
                 self.proj.push(Proj { pos: from, vel: dir * 1800.0, kind: ProjK::Bullet { dmg: 4.0 }, life: 1.5 });
@@ -1501,6 +2099,19 @@ impl Game {
 
     fn on_world(&mut self, e: WEvent) {
         match e {
+            WEvent::Gas { x, y, big } => {
+                let at = vec2(x, y);
+                let near = |p: &Vec2| (*p - at).length() < if big { 300.0 } else { 12.0 };
+                if self.gas_done.iter().any(|d| near(&d.0)) || self.gas_q.iter().any(|q| near(&q.0)) || self.gas_q.len() > 40 {
+                    return;
+                }
+                self.gas_done.push((at, 0.0));
+                let delay = if big { 0.5 } else { 0.08 + self.rng.f() * 0.08 };
+                self.gas_q.push((at, delay, big));
+            }
+            WEvent::Burst { .. } => {
+                self.news_once("water", "WATER MAIN BURSTS, FLOODING CELLARS ON HIGH STREET");
+            }
             WEvent::Crash { x, y, speed, mass } => {
                 let at = vec2(x, y);
                 let r = (mass.sqrt() * 0.8).clamp(12.0, 90.0);
@@ -1564,7 +2175,22 @@ impl Game {
         let near = |p: &Person| p.standing() && p.role.is_force() && (p.x - lk.x).abs() < 1400.0;
         let have = self.people.list.iter().filter(|p| near(p)).count();
         let enroute = self.vehicles.list.iter().filter(|v| matches!(v.kind, VKind::Police | VKind::Armed | VKind::Truck) && !v.unloaded && !v.exploded).count();
-        if self.heat.dispatch_t <= 0.0 && have + enroute * 3 < want {
+        if self.district.off_world() {
+            // No roads on the Moon: relay security cycles out of the airlocks on foot.
+            if self.heat.dispatch_t <= 0.0 && have < want {
+                self.heat.dispatch_t = 3.0;
+                let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+                let x = (self.player.m.pos.x + side * 360.0).clamp(40.0, self.world.w as f32 - 40.0);
+                for k in 0..2 {
+                    let role = if self.heat.stars >= 4 && k == 0 { Role::Soldier } else { Role::Armed };
+                    let i = self.people.spawn(role, x + k as f32 * 12.0 * side, self.ground());
+                    let p = &mut self.people.list[i];
+                    p.xmin = 30.0;
+                    p.xmax = self.world.w as f32 - 30.0;
+                }
+                self.news_once("relay_sec", "RELAY SECURITY: 'CONTAINMENT BREACH, ALL HANDS'");
+            }
+        } else if self.heat.dispatch_t <= 0.0 && have + enroute * 3 < want {
             self.heat.dispatch_t = 3.5;
             let kind = if self.heat.stars >= 4 && ws > 0 && self.rng.chance(0.6) {
                 VKind::Truck
@@ -1582,12 +2208,25 @@ impl Game {
                 self.news_once("police", "POLICE CORDON IN TOWN CENTRE");
             }
         }
-        if self.heat.stars >= 3 && !self.vehicles.list.iter().any(|v| v.kind == VKind::Heli && !v.exploded) && self.heat.heli_t <= 0.0 {
+        if self.heat.stars >= 3 && !self.district.off_world() && !self.vehicles.list.iter().any(|v| v.kind == VKind::Heli && !v.exploded) && self.heat.heli_t <= 0.0 {
             let i = self.vehicles.spawn(VKind::Heli, self.cam.x - 600.0, 60.0, 1.0);
             self.vehicles.list[i].state = VState::Drive;
             self.heat.heli_t = 30.0;
         }
         self.heat.heli_t -= dt;
+        // Five stars: the RAF.
+        self.heat.jet_t -= dt;
+        if self.heat.stars >= 5 && self.heat.jet_t <= 0.0 && self.world.grav_k > 0.9 {
+            let up = self.vehicles.list.iter().filter(|v| v.kind == VKind::Jet && !v.exploded && !v.gone).count();
+            if up < if self.difficulty >= 2 { 2 } else { 1 } {
+                let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+                let i = self.vehicles.spawn(VKind::Jet, self.player.m.pos.x - side * 1100.0, 80.0, side);
+                self.vehicles.list[i].state = VState::Drive;
+                self.heat.jet_t = 40.0;
+                self.banner = Some(("FAST AIR".into(), "Jets. Burn them out of the sky.".into(), 2.5));
+                self.cues.push(Cue::Rumble(self.player.chest(), 0.6));
+            }
+        }
         // Wardens: power armour drops in at four stars once the DEP fields them.
         self.heat.warden_t -= dt;
         if self.hunters >= 3 && self.heat.stars >= 4 && self.heat.warden_t <= 0.0 {
@@ -1602,7 +2241,7 @@ impl Game {
         let free_roam = self.dir.as_ref().map(|d| d.def.rival.is_none() && !d.def.tower).unwrap_or(true) && !self.rivals.iter().any(|r| r.kind != RKind::Warden && r.fighting());
         if self.heat.stars >= 5 && free_roam && self.heat.rival_t <= 0.0 {
             self.heat.rival_t = 120.0;
-            let pool = [RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen];
+            let pool = [RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen, RKind::Gravitas, RKind::Static, RKind::Riptide, RKind::Regal, RKind::Pontifex];
             let k = *self.rng.pick(&pool);
             self.spawn_rival(k);
         }
@@ -1742,6 +2381,32 @@ impl Game {
                         }
                         self.trauma = (self.trauma + 0.4).min(1.0);
                     }
+                    ROut::Summon { at, n } => {
+                        for k in 0..n {
+                            let x = at.x + (k as f32 - n as f32 * 0.5 + 0.5) * 20.0;
+                            let i = self.people.spawn(Role::Armed, x, at.y);
+                            let p = &mut self.people.list[i];
+                            p.act = Act::Pursue;
+                            p.xmin = 0.0;
+                            p.xmax = self.world.w as f32;
+                            p.ammo = 24;
+                            p.shirt = 0xa01818;
+                        }
+                        self.fx.push(Fx::Ring { at, r: 4.0, max: 70.0, t: 0.4, col: 0xe0c050 });
+                        let name = self.rivals[ri].kind.name().to_string();
+                        self.lines.insert(0, Line { who: name, text: "\"Guards! GUARDS!\"".into(), t: 2.0 });
+                    }
+                    ROut::Flood { at, dir } => {
+                        self.flood(at, dir, 420);
+                        cues.push(Cue::Splat(at));
+                    }
+                    ROut::Fire { at } => {
+                        let gy = self.world.surface_below(at.x as i32, at.y as i32 - 40, 120).unwrap_or(at.y as i32);
+                        let p = vec2(at.x, gy as f32);
+                        self.fx.push(Fx::Tracer { a: p - vec2(0.0, 300.0), b: p, t: 0.5, col: 0xffb030 });
+                        self.fx.push(Fx::Flash { at: p, r: 14.0, t: 0.3 });
+                        self.world.ignite(p.x as i32, gy - 1, 2);
+                    }
                     ROut::Say(s) => {
                         let name = self.rivals[ri].kind.name().to_string();
                         self.lines.insert(0, Line { who: name, text: s.into(), t: 3.0 });
@@ -1760,7 +2425,8 @@ impl Game {
         let mut result = None;
         match &mut q.kind {
             rival::QteKind::Mash { need, got } => {
-                if inp.punch_p || inp.jump_p || inp.use_p {
+                let held = self.player.qte_hold && (inp.punch_h || inp.jump_h) && self.tick % 7 == 0;
+                if inp.punch_p || inp.jump_p || inp.use_p || held {
                     *got += 1;
                     self.cues.push(Cue::QteBeep);
                     self.trauma = (self.trauma + 0.06).min(1.0);
@@ -1888,8 +2554,80 @@ impl Game {
                 self.text(rc - vec2(0.0, 20.0), "THROUGH", 0x40d8f0);
             }
             (QteWhat::Laser, false) => {}
+            (QteWhat::Pin, true) => {
+                // Up through the weight, and into him.
+                let r = &mut self.rivals[ri];
+                r.hurt(80.0 * pw, vec2(f * 900.0, -500.0));
+                r.stagger = 1.5;
+                r.state = RState::Knocked { t: 0.6 };
+                self.player.m.vel.y = -500.0;
+                self.stop(0.1);
+                self.shake(0.5);
+                self.text(rc - vec2(0.0, 20.0), "STOOD UP", 0xa070ff);
+            }
+            (QteWhat::Pin, false) => {
+                self.player.hurt(34.0, vec2(0.0, 600.0));
+                let at = self.player.m.pos;
+                self.world.blast(at.x, at.y + 2.0, 12.0, 160.0, vec2(0.0, 300.0));
+                self.cues.push(Cue::Slam(at));
+                self.stop(0.1);
+                self.shake(0.7);
+            }
+            (QteWhat::Smite, true) => {
+                self.player.m.vel.y = -560.0;
+                self.player.m.on_ground = false;
+                let r = &mut self.rivals[ri];
+                r.hurt(40.0 * pw, Vec2::ZERO);
+                r.stagger = 1.2;
+                self.text(rc - vec2(0.0, 20.0), "GROUNDED HIM", 0x60a0ff);
+                self.smite_fx(self.player.m.pos + vec2(0.0, 2.0));
+            }
+            (QteWhat::Smite, false) => {
+                let at = self.player.chest();
+                self.smite_fx(self.player.m.pos);
+                self.player.hurt(40.0, vec2(-f * 300.0, -700.0));
+                self.world.ignite(at.x as i32, self.player.m.pos.y as i32, 2);
+                self.flash = 0.6;
+                self.shake(0.6);
+            }
+            (QteWhat::Surge, true) => {
+                self.player.m.vel.y = -650.0;
+                self.player.m.on_ground = false;
+                let r = &mut self.rivals[ri];
+                r.state = RState::Recover { t: 1.2 };
+                self.text(rc - vec2(0.0, 20.0), "OVER IT", 0xf0f0f0);
+            }
+            (QteWhat::Surge, false) => {
+                // Swept down the street and into whatever's there.
+                let dir = (self.player.m.pos.x - self.rivals[ri].m.pos.x).signum();
+                self.player.hurt(24.0, vec2(dir * 1150.0, -260.0));
+                self.shake(0.5);
+            }
+            (QteWhat::Rain, true) => {
+                let side = if self.player.m.vel.x.abs() > 10.0 { self.player.m.vel.x.signum() } else { f };
+                self.player.dash_dir = vec2(side, 0.0);
+                self.player.dash_t = crate::sim::player::DASH_T * 1.6;
+                self.player.iframes = 0.4;
+                self.text(self.player.head() - vec2(0.0, 12.0), "CLEAR", 0xffb030);
+            }
+            (QteWhat::Rain, false) => {
+                self.player.hurt(36.0, vec2(0.0, -300.0));
+                self.flash = 0.5;
+                self.shake(0.5);
+            }
             (QteWhat::Absorb, _) => {}
         }
+    }
+
+    fn smite_fx(&mut self, at: Vec2) {
+        let mut a = at - vec2(self.rng.sym() * 20.0, 320.0);
+        for k in 1..=10 {
+            let b = at - vec2(0.0, 320.0) + vec2(0.0, 32.0 * k as f32) + if k < 10 { vec2(self.rng.sym() * 12.0, 0.0) } else { Vec2::ZERO };
+            self.fx.push(Fx::Tracer { a, b, t: 0.25, col: 0xc0d8ff });
+            a = b;
+        }
+        self.cues.push(Cue::Explosion(at, 0.3));
+        self.world.blast(at.x, at.y + 1.0, 6.0, 120.0, vec2(0.0, 100.0));
     }
 
     fn step_beams(&mut self, dt: f32) {
@@ -1908,7 +2646,7 @@ impl Game {
                 let a0 = b.ang;
                 let ang = a0 + (b.a1 - a0) * k;
                 let dir = Vec2::from_angle(ang);
-                let (end, _) = self.cut_ray(b.from, dir, 600.0, 3.0, 260.0, false);
+                let (end, _) = self.cut_ray(b.from, dir, 600.0, 3.0, 260.0, false, 50.0);
                 b.end = end;
                 // The player, unless dodged.
                 if !b.dodged && !b.hit_player && self.qte.map(|q| q.what != QteWhat::Laser).unwrap_or(true) {
@@ -1957,6 +2695,10 @@ impl Game {
                     continue;
                 }
             }
+            if p.kind == ProjK::Bomb {
+                p.vel.y += 900.0 * dt;
+                p.vel.x *= 1.0 - dt * 0.3;
+            }
             if matches!(p.kind, ProjK::Rocket) {
                 p.vel.y += 60.0 * dt;
                 self.world.parts_push(Particle { x: p.pos.x, y: p.pos.y, vx: -p.vel.x * 0.1, vy: -p.vel.y * 0.1, col: 0x8a8480, kind: PK::Smoke, mat: AIR, life: 0.6, size: 2 });
@@ -1971,14 +2713,15 @@ impl Game {
                 q += st;
                 // You.
                 let pm = self.player.m.pos;
-                if self.player.alive() && (q.x - pm.x).abs() < HW as f32 + 1.0 && q.y < pm.y && q.y > pm.y - PH as f32 {
+                if self.player.alive() && !matches!(p.kind, ProjK::Shot { .. }) && (q.x - pm.x).abs() < HW as f32 + 1.0 && q.y < pm.y && q.y > pm.y - PH as f32 {
                     match p.kind {
                         ProjK::Bullet { dmg } => {
-                            if self.player.hurt(dmg, p.vel.normalize_or_zero() * 40.0) {
+                            if self.player.hurt(dmg * self.player.mods.bullet, p.vel.normalize_or_zero() * 40.0) {
                                 self.world.parts_push(Particle { x: q.x, y: q.y, vx: -p.vel.x * 0.05, vy: -80.0, col: 0xffe080, kind: PK::Spark, mat: AIR, life: 0.2, size: 1 });
                             }
                         }
                         ProjK::Rocket => booms.push((q, 24.0, 260.0)),
+                        ProjK::Bomb => booms.push((q, 40.0, 300.0)),
                         ProjK::Bolt => {
                             if self.player.hurt(10.0, p.vel.normalize_or_zero() * 300.0) {
                                 booms.push((q, 8.0, 120.0));
@@ -1993,7 +2736,7 @@ impl Game {
                                 cues.push(Cue::Net(q));
                             }
                         }
-                        ProjK::Pulse => {}
+                        ProjK::Pulse | ProjK::Shot { .. } => {}
                     }
                     done = true;
                     break;
@@ -2022,6 +2765,11 @@ impl Game {
                             ProjK::Bullet { .. } => {
                                 self.people.hurt(i, near, p.vel.normalize_or_zero() * 120.0, 18.0, &mut self.world, &mut cues, false);
                             }
+                            ProjK::Shot { dmg } => {
+                                self.people.method = How::Gun;
+                                self.people.hurt(i, near, p.vel.normalize_or_zero() * 160.0, dmg, &mut self.world, &mut cues, true);
+                                self.people.method = How::Other;
+                            }
                             _ => booms.push((q, 20.0, 220.0)),
                         }
                         hit_person = true;
@@ -2035,11 +2783,12 @@ impl Game {
                 let m = self.world.get(q.x as i32, q.y as i32);
                 if kind(m) == Kind::Solid || kind(m) == Kind::Prop {
                     match p.kind {
-                        ProjK::Bullet { .. } => {
+                        ProjK::Bullet { .. } | ProjK::Shot { .. } => {
                             self.world.blast(q.x, q.y, 1.5, 30.0, p.vel * 0.1);
                             self.world.parts_push(Particle { x: q.x, y: q.y, vx: -p.vel.x * 0.05 + self.rng.sym() * 60.0, vy: -self.rng.f() * 120.0, col: 0xffe8a0, kind: PK::Spark, mat: AIR, life: 0.15, size: 1 });
                         }
                         ProjK::Rocket => booms.push((q, 24.0, 260.0)),
+                        ProjK::Bomb => booms.push((q, 40.0, 300.0)),
                         ProjK::Bolt => booms.push((q, 9.0, 150.0)),
                         ProjK::Net | ProjK::Pulse => {}
                     }

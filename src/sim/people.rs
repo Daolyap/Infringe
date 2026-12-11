@@ -2,6 +2,7 @@
 //! police and soldiers who shoot. On their feet they're posed; hit, they go limp and break.
 
 use super::body::*;
+use super::mat::*;
 use super::world::World;
 use super::Cue;
 use crate::rng::Rng;
@@ -48,6 +49,8 @@ pub enum Act {
     Shoot,
     Reload,
     GetUp,
+    /// Police: laying a plate over a hole in the road, or clearing rubble off it.
+    Repair,
 }
 
 /// How someone was last hurt (for style).
@@ -66,6 +69,12 @@ pub enum How {
     Harvest,
     Ram,
     Fire,
+    /// Shot with a stolen gun.
+    Gun,
+    /// Dragged along a wall or the road while you hold them.
+    Grind,
+    /// Under a dive off a wall run.
+    WallRun,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -113,6 +122,8 @@ pub struct Person {
     pub hairstyle: u8,
     pub held: bool,
     pub thrown: f32,
+    /// Walls this throw has gone through.
+    pub pierced: u8,
     pub how: How,
     pub down_t: f32,
     pub by_player: bool,
@@ -121,6 +132,12 @@ pub struct Person {
     pub seen_kill: bool,
     pub film_k: f32,
     pub id: u32,
+    /// Their gun was taken.
+    pub disarmed: bool,
+    /// Forces: climbing over a wall of rubble.
+    pub climbing: bool,
+    /// Police: the road repair they're heading for.
+    pub job: Option<f32>,
 }
 
 const SKINS: [u32; 6] = [0xf1c8a8, 0xe0ac88, 0xc68a64, 0x9a6444, 0x6e4630, 0xf6d6c0];
@@ -176,6 +193,7 @@ impl Person {
             hairstyle: rng.int(0, 4) as u8,
             held: false,
             thrown: 0.0,
+            pierced: 0,
             how: How::Other,
             down_t: 0.0,
             by_player: false,
@@ -184,6 +202,9 @@ impl Person {
             seen_kill: false,
             film_k: rng.f(),
             id,
+            disarmed: false,
+            climbing: false,
+            job: None,
         }
     }
 
@@ -201,6 +222,9 @@ impl Person {
         self.alive && !self.ragdoll && !self.gone
     }
     pub fn weapon(&self) -> Option<Weapon> {
+        if self.disarmed {
+            return None;
+        }
         match self.role {
             Role::Police => Some(Weapon::Pistol),
             Role::Armed | Role::Soldier => Some(Weapon::Rifle),
@@ -218,12 +242,62 @@ pub struct Ctx {
     pub player_vel: Vec2,
     /// The player looks like what they are (not disguised).
     pub monster: bool,
+    /// The forces should treat the player as a target (the monster, or a gunman they know about).
+    pub hostile: bool,
     /// Where the forces think the player is.
     pub target: Option<Vec2>,
     pub cam_x: f32,
     pub dt: f32,
     /// A thrall is the only one who can be hit (single-target blows).
     pub hold_fire: bool,
+    /// Where the road ends (no repairs past it).
+    pub road: f32,
+}
+
+thread_local! {
+    static ROAD_END: std::cell::Cell<f32> = std::cell::Cell::new(f32::MAX);
+}
+
+/// The nearest hole in the road surface, or rubble heaped on it, within `r` of `x`.
+pub fn road_damage(w: &World, x: f32, r: f32) -> Option<f32> {
+    let gy = w.ground_y;
+    let end = ROAD_END.with(|c| c.get()).min(w.w as f32 - 8.0);
+    let mut best: Option<f32> = None;
+    let mut xx = (x - r).max(8.0) as i32;
+    while (xx as f32) < (x + r).min(end) {
+        let hole = !w.body_blocked(xx, gy) && !w.body_blocked(xx, gy + 1);
+        let heap = matches!(w.get(xx, gy - 3), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE) && matches!(w.get(xx, gy - 1), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE);
+        if (hole || heap) && best.map(|b| (xx as f32 - x).abs() < (b - x).abs()).unwrap_or(true) {
+            best = Some(xx as f32);
+        }
+        xx += 4;
+    }
+    best
+}
+
+/// Plate the road over a hole near `x` and shovel rubble off it. Returns cells changed.
+pub fn mend_road(w: &mut World, x: f32) -> u32 {
+    let gy = w.ground_y;
+    let mut n = 0;
+    for xx in (x as i32 - 40)..(x as i32 + 40) {
+        if !w.inb(xx, gy) {
+            continue;
+        }
+        for y in gy..gy + 3 {
+            let m = w.get(xx, y);
+            if (!blocks_walk(m) || kind(m) == Kind::Powder) && m != GASPIPE {
+                w.set(xx, y, PLATE);
+                n += 1;
+            }
+        }
+        for y in (gy - 40)..gy {
+            if matches!(w.get(xx, y), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE) {
+                w.set(xx, y, AIR);
+                n += 1;
+            }
+        }
+    }
+    n
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -234,6 +308,8 @@ pub enum PEvent {
     Killed { role: Role, by_player: bool, at: Vec2, how: How },
     /// An officer saw the player.
     Spotted { at: Vec2 },
+    /// A thrown body went through its `n`th wall.
+    Through { at: Vec2, n: u8 },
 }
 
 pub struct People {
@@ -368,6 +444,9 @@ impl People {
     }
 
     pub fn step(&mut self, w: &mut World, ctx: &Ctx, cues: &mut Vec<Cue>, out: &mut Vec<PEvent>) {
+        if !ctx.road.is_nan() {
+            ROAD_END.with(|r| r.set(ctx.road));
+        }
         let dt = ctx.dt;
         let n = self.list.len();
         for i in 0..n {
@@ -411,6 +490,18 @@ impl People {
                     let k = (p.bleed / 4.0).min(1.0);
                     w.spray_blood(from, dir, 1 + (k * 2.0) as usize, 60.0 + 120.0 * k);
                 }
+            }
+            // Fire catches whoever stands in it; the burning carry it with them.
+            {
+                let p = &self.list[i];
+                let (fx, fy, cy) = (p.x as i32, p.y as i32 - 2, p.chest().y as i32);
+                if !p.gone && (w.get(fx, fy) == FIRE || w.get(fx, cy) == FIRE) {
+                    self.list[i].burning = self.list[i].burning.max(3.0);
+                }
+            }
+            if self.list[i].burning > 0.0 && self.rng.chance(0.04) {
+                let c = self.list[i].chest();
+                w.ignite(c.x as i32, c.y as i32, 2);
             }
             if self.list[i].burning > 0.0 {
                 let p = &mut self.list[i];
@@ -473,12 +564,14 @@ impl People {
         let dt = ctx.dt;
         self.impacts.clear();
         let mut imps = std::mem::take(&mut self.impacts);
+        let pre;
         {
             let p = &mut self.list[i];
             if p.held {
                 return;
             }
-            p.body.step(w, G_BODY, dt, None, &mut imps);
+            pre = p.body.vel(CHEST);
+            p.body.step(w, G_BODY * w.grav_k, dt, None, &mut imps);
             p.down_t += dt;
         }
         // Hard landings and wall slams.
@@ -496,10 +589,22 @@ impl People {
                     w.crack(im.at, im.dir, im.speed * 0.25);
                     w.splat(im.at, 3.0 + im.speed / 160.0, 140);
                     cues.push(Cue::Slam(im.at));
-                    if im.speed > 760.0 {
-                        // Through the wall.
-                        let r = (im.speed / 110.0).min(14.0);
-                        w.blast(im.at.x + im.dir.x * 3.0, im.at.y + im.dir.y * 3.0, r, im.speed * 0.24, im.dir * im.speed * 0.3);
+                    let thrown = self.list[i].thrown > 0.0 && self.list[i].pierced < 4;
+                    if im.speed > 760.0 || thrown && im.speed > 600.0 {
+                        // Through the wall. A thrown body keeps most of its speed and goes on
+                        // into the next one.
+                        let r = (im.speed / 110.0).clamp(8.0, 14.0);
+                        let n = w.blast(im.at.x + im.dir.x * 3.0, im.at.y + im.dir.y * 3.0, r, im.speed * 0.28, im.dir * im.speed * 0.3);
+                        // Only sideways: a body thrown at the ground stops there.
+                        if thrown && n > 0 && im.dir.x.abs() > im.dir.y.abs() {
+                            let p = &mut self.list[i];
+                            p.pierced += 1;
+                            p.thrown = p.thrown.max(0.6);
+                            for k in 0..p.body.p.len() {
+                                p.body.o[k] = p.body.p[k] - pre * 0.8 * dt;
+                            }
+                            _out.push(PEvent::Through { at: im.at, n: p.pierced });
+                        }
                     }
                 }
                 let imp = -im.dir * im.speed * 0.1;
@@ -694,7 +799,7 @@ impl People {
             }
             _ => {
                 // Forces.
-                let seen = ctx.monster && sees(w);
+                let seen = ctx.hostile && sees(w) && !p.disarmed;
                 if seen {
                     out.push(PEvent::Spotted { at: ctx.player });
                 }
@@ -703,7 +808,41 @@ impl People {
                     p.t = 5.0;
                     cues.push(Cue::Scream(me, p.female));
                 }
+                // Police between fights mend the road: find a hole, walk to it, plate it.
+                if p.role == Role::Police && !seen && !p.disarmed && matches!(p.act, Act::Pursue) && ctx.target.map(|t| (t.x - p.x).abs() > 420.0).unwrap_or(true) {
+                    if p.job.is_none() && p.cool <= 0.0 {
+                        p.cool = 1.0;
+                        p.job = road_damage(w, p.x, 260.0);
+                    }
+                    if let Some(jx) = p.job {
+                        let d = jx - p.x;
+                        if d.abs() < 14.0 {
+                            p.act = Act::Repair;
+                            p.t = 1.6;
+                        } else {
+                            p.facing = d.signum();
+                            speed = 70.0;
+                            pose = Pose::Run;
+                        }
+                    }
+                }
                 match p.act {
+                    Act::Repair => {
+                        pose = Pose::Cower;
+                        if p.t <= 0.0 {
+                            if let Some(jx) = p.job.take() {
+                                if mend_road(w, jx) > 0 {
+                                    cues.push(Cue::CarHit(vec2(jx, w.ground_y as f32)));
+                                }
+                            }
+                            p.act = Act::Pursue;
+                            p.cool = 0.5;
+                        }
+                        if seen {
+                            p.job = None;
+                            p.act = Act::Pursue;
+                        }
+                    }
                     Act::Flee => {
                         speed = 100.0;
                         pose = Pose::Panic;
@@ -782,7 +921,7 @@ impl People {
                 }
             }
         }
-        if matches!(p.act, Act::Shoot) && !(ctx.monster && pd < 420.0) {
+        if matches!(p.act, Act::Shoot) && !(ctx.hostile && pd < 420.0 && !p.disarmed) {
             p.act = Act::Pursue;
         }
         // Move.
@@ -801,6 +940,27 @@ impl People {
                     blocked = true;
                     break;
                 }
+            }
+        }
+        // The forces climb rubble and walls up to about a storey: up the face, then over the lip.
+        let was_climbing = p.climbing;
+        p.climbing = false;
+        let mut lip = false;
+        if (blocked || was_climbing) && p.role.is_force() && speed.abs() > 0.0 && !p.indoors {
+            let probe = (p.x + p.facing * 4.0) as i32;
+            let here = p.x as i32;
+            let hh = h as i32 - 2;
+            let feet = p.y as i32;
+            let free = |lift: i32| (1..hh).all(|k| !w.walk_blocked(probe, feet - lift - k));
+            if was_climbing && free(0) {
+                lip = true;
+                blocked = false;
+            } else if let Some(top) = (1..48).find(|yy| free(*yy)).filter(|top| (1..(*top + hh)).all(|k| !w.walk_blocked(here, feet - k))) {
+                p.climbing = true;
+                blocked = true;
+                p.y -= (90.0 * dt).min(top as f32);
+                pose = Pose::Run;
+                p.phase += dt * 12.0;
             }
         }
         if p.indoors && (nx < p.xmin || nx > p.xmax) {
@@ -822,10 +982,10 @@ impl People {
             if step_up > 0 {
                 p.y -= step_up as f32;
             }
-            p.x = nx;
+            p.x = if lip { p.x + p.facing * 5.0 } else { nx };
         }
         // Ground.
-        if !w.walk_blocked(p.x as i32, p.y as i32) {
+        if !p.climbing && !w.walk_blocked(p.x as i32, p.y as i32) {
             if let Some(g) = w.surface_below(p.x as i32, p.y as i32, 5) {
                 p.y = g as f32;
             } else {

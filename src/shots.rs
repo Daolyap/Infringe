@@ -22,12 +22,15 @@ pub fn make(name: &str) -> Game {
         "estate" => District::Estate,
         "seafront" => District::Seafront,
         "civic" => District::Civic,
+        "moon" => District::Moon,
+        "works" => District::Works,
+        "sprawl" => District::Sprawl,
         _ => District::High,
     });
-    let hour = env_f("HOUR", if name == "night" { 23.0 } else { 16.5 });
+    let hour = env_f("HOUR", if name == "night" { 23.0 } else if district.off_world() { 13.0 } else { 16.5 });
     let cfg = GameCfg {
         seed: env_f("SEED", 7.0) as u64,
-        width: env_f("WIDTH", 7680.0) as i32,
+        width: env_f("WIDTH", district.width() as f32) as i32,
         district,
         hour,
         directive: None,
@@ -38,6 +41,7 @@ pub fn make(name: &str) -> Game {
         difficulty: 1,
         hunters: env_f("HUNTERS", 0.0) as u8,
         tips: !0,
+        power_tiers: [0; 9],
         rules: Default::default(),
     };
     let mut g = Game::new(cfg);
@@ -154,6 +158,27 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
             i.up = (14..50).contains(&tick);
             i.slam_p = tick == 70;
         }
+        "gas" => {
+            if tick == 1 {
+                use crate::sim::gen::{GAS_DEPTH, WATER_DEPTH};
+                let x = g.player.m.pos.x;
+                g.world.blast(x + 160.0, (GROUND_Y + GAS_DEPTH) as f32, 6.0, 400.0, vec2(0.0, 0.0));
+                g.world.blast(x - 140.0, (GROUND_Y + WATER_DEPTH + 1) as f32, 5.0, 400.0, vec2(0.0, 0.0));
+            }
+        }
+        "jets" => {
+            if tick == 1 {
+                g.events = true;
+                g.heat.add(STARS[4] + 5.0, g.player.chest());
+            }
+            if tick == 2 {
+                g.heat.jet_t = 0.0;
+                let x = g.player.m.pos.x - 400.0;
+                let k = g.vehicles.spawn(crate::sim::vehicles::VKind::Jet, x, 140.0, 1.0);
+                g.vehicles.list[k].state = crate::sim::vehicles::VState::Drive;
+            }
+            i.aim = g.vehicles.list.iter().find(|v| v.kind == crate::sim::vehicles::VKind::Jet).map(|v| v.pos).unwrap_or(i.aim);
+        }
         "police" | "army" => {
             if tick == 1 {
                 g.events = true;
@@ -209,13 +234,7 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
         }
         _ if name.starts_with("rival_") => {
             if tick == 1 {
-                let k = match &name[6..] {
-                    "bulwark" => RKind::Bulwark,
-                    "blitz" => RKind::Blitz,
-                    "lumen" => RKind::Lumen,
-                    "prime" => RKind::Prime,
-                    _ => RKind::Paragon,
-                };
+                let k = RKind::from_str(&name[6..]).unwrap_or(RKind::Paragon);
                 g.spawn_rival(k);
             }
             i.aim = g.rivals.first().map(|r| r.chest()).unwrap_or(i.aim);

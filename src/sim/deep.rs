@@ -174,14 +174,15 @@ pub fn escalation(depth: u32) -> f32 {
 pub fn floor(depth: u32, seed: u64) -> Directive {
     let mut rng = Rng::new(seed ^ (depth as u64).wrapping_mul(0xD1B5_4A32_D192_ED03));
     let d = depth;
-    let districts = ["high", "estate", "docks", "seafront", "civic"];
-    let district = districts[rng.int(0, 5) as usize].to_string();
+    // Deeper floors reach the gasworks, then the Moon.
+    let districts: &[&str] = if d >= 10 { &["high", "estate", "docks", "seafront", "civic", "works", "moon"] } else if d >= 4 { &["high", "estate", "docks", "seafront", "civic", "works"] } else { &["high", "estate", "docks", "seafront", "civic"] };
+    let district = districts[rng.int(0, districts.len() as i32) as usize].to_string();
     let hour = *rng.pick(&[9.0, 13.0, 18.5, 21.0, 23.5, 2.0]);
     let boss = d % 3 == 0;
     let mut goals = Vec::new();
     let mut rival = None;
     if boss {
-        let kind = if d % 9 == 0 { "prime" } else { *rng.pick(&["paragon", "bulwark", "blitz", "lumen"]) };
+        let kind = if d % 9 == 0 { "prime" } else { *rng.pick(&["paragon", "bulwark", "blitz", "lumen", "gravitas", "static", "riptide", "regal", "pontifex"]) };
         rival = Some(kind.to_string());
         goals.push(Goal::Absorb { kind: kind.into() });
     } else {
@@ -196,6 +197,9 @@ pub fn floor(depth: u32, seed: u64) -> Directive {
         ];
         if d >= 2 {
             pool.push(Goal::Hunters { n: 3 + d });
+        }
+        if district == "moon" {
+            pool.retain(|g| !matches!(g, Goal::Cars { .. }));
         }
         if d >= 4 {
             pool.push(Goal::Wardens { n: 1 + d / 6 });
@@ -234,5 +238,8 @@ pub fn floor(depth: u32, seed: u64) -> Directive {
         start_stars: ((d.saturating_sub(1)) / 2).min(4) as u8,
         tower: false,
         par: None,
+        cut_in: None,
+        cut_out: None,
+        epilogue: None,
     }
 }
