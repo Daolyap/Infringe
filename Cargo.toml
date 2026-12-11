@@ -13,7 +13,7 @@ lewton = "0.9"
 hound = "3.5"
 
 [target.'cfg(windows)'.dependencies]
-winapi = { version = "0.3.9", features = ["ksmedia", "audioclient", "audiosessiontypes", "combaseapi", "mmdeviceapi", "objbase", "synchapi", "winbase", "unknwnbase", "winerror"] }
+winapi = { version = "0.3.9", features = ["ksmedia", "audioclient", "audiosessiontypes", "combaseapi", "mmdeviceapi", "objbase", "synchapi", "winbase", "unknwnbase", "winerror", "xinput"] }
 
 [profile.dev]
 opt-level = 1

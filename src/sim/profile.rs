@@ -81,13 +81,24 @@ pub struct Settings {
     /// 0 Easy, 1 Normal, 2 Hard, 3 Brutal.
     pub difficulty: u8,
     pub music: f32,
+    /// Rebound keys, by action id (only those changed from the default).
+    pub keys: BTreeMap<String, String>,
+    /// Text size for menus, captions and the HUD (1.0, 1.15, 1.3).
+    pub text: f32,
+    /// Screen flashes (hits, blasts, low-vitae pulse).
+    pub flashes: bool,
+    /// Hold the button instead of mashing it in QTEs.
+    pub qte_hold: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { shake: 1.0, volume: 0.8, fullscreen: false, difficulty: 1, music: 0.6 }
+        Settings { shake: 1.0, volume: 0.8, fullscreen: false, difficulty: 1, music: 0.6, keys: BTreeMap::new(), text: 1.0, flashes: true, qte_hold: false }
     }
 }
+
+/// Number of save slots.
+pub const SLOTS: u8 = 3;
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 #[serde(default)]
@@ -128,6 +139,9 @@ pub struct Profile {
     pub seen: Vec<String>,
     /// Controls card shown on the first descent.
     pub controls_seen: bool,
+    /// Which save slot this is (not saved in the file itself).
+    #[serde(skip)]
+    pub slot: u8,
 }
 
 impl Profile {
@@ -167,7 +181,7 @@ impl Profile {
     /// Wipe all progress, keeping the settings.
     pub fn reset(&mut self) {
         let settings = self.settings.clone();
-        *self = Profile { settings, ..Default::default() };
+        *self = Profile { settings, slot: self.slot, ..Default::default() };
     }
 
     pub fn mods(&self) -> Mods {
@@ -194,18 +208,48 @@ impl Profile {
         self.absorbed.contains(&k)
     }
 
-    fn path() -> std::path::PathBuf {
+    fn dir() -> std::path::PathBuf {
         let base = std::env::var("APPDATA").or_else(|_| std::env::var("XDG_DATA_HOME")).or_else(|_| std::env::var("HOME").map(|h| format!("{}/.local/share", h))).unwrap_or_else(|_| ".".into());
-        std::path::Path::new(&base).join("Infringe").join("profile.json")
+        std::path::Path::new(&base).join("Infringe")
+    }
+
+    /// Slot 0 is the original `profile.json`, so older saves land in it.
+    fn path_of(slot: u8) -> std::path::PathBuf {
+        Self::dir().join(if slot == 0 { "profile.json".to_string() } else { format!("profile_{}.json", slot + 1) })
+    }
+
+    fn path(&self) -> std::path::PathBuf {
+        Self::path_of(self.slot)
+    }
+
+    /// The slot last played.
+    pub fn last_slot() -> u8 {
+        std::fs::read_to_string(Self::dir().join("slot.txt")).ok().and_then(|s| s.trim().parse().ok()).filter(|s| *s < SLOTS).unwrap_or(0)
+    }
+
+    /// What's in a slot, if anything.
+    pub fn peek(slot: u8) -> Option<Profile> {
+        std::fs::read_to_string(Self::path_of(slot)).ok().and_then(|s| serde_json::from_str::<Profile>(&s).ok()).map(|mut p| {
+            p.slot = slot;
+            p
+        })
     }
 
     pub fn load() -> Profile {
-        let p = Self::path();
-        std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        Self::load_slot(Self::last_slot())
+    }
+
+    /// Load a slot (a fresh profile if it's empty) and remember it as the one in use.
+    pub fn load_slot(slot: u8) -> Profile {
+        let mut p = Self::peek(slot).unwrap_or_default();
+        p.slot = slot;
+        let _ = std::fs::create_dir_all(Self::dir());
+        let _ = std::fs::write(Self::dir().join("slot.txt"), slot.to_string());
+        p
     }
 
     pub fn save(&self) {
-        let p = Self::path();
+        let p = self.path();
         if let Some(dir) = p.parent() {
             let _ = std::fs::create_dir_all(dir);
         }

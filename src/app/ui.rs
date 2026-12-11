@@ -15,6 +15,8 @@ pub struct Ui {
     pub med: Font,
     pub s: f32,
     pub t: f32,
+    /// Accessibility: body text (26 and under) is drawn this much larger.
+    pub ts: f32,
 }
 
 impl Ui {
@@ -22,7 +24,7 @@ impl Ui {
         let bold = load_ttf_font_from_bytes(include_bytes!("../../assets/fonts/BarlowCondensed-Bold.ttf")).unwrap();
         let semi = load_ttf_font_from_bytes(include_bytes!("../../assets/fonts/BarlowCondensed-SemiBold.ttf")).unwrap();
         let med = load_ttf_font_from_bytes(include_bytes!("../../assets/fonts/BarlowCondensed-Medium.ttf")).unwrap();
-        Ui { bold, semi, med, s: 1.0, t: 0.0 }
+        Ui { bold, semi, med, s: 1.0, t: 0.0, ts: 1.0 }
     }
 
     pub fn begin(&mut self, t: f32) {
@@ -39,14 +41,18 @@ impl Ui {
         (b, px / b as f32)
     }
 
+    fn px(&self, size: f32) -> f32 {
+        size * self.s * if size <= 26.0 { self.ts } else { 1.0 }
+    }
+
     pub fn text(&self, s: &str, x: f32, y: f32, size: f32, c: Color, font: &Font) -> f32 {
-        let (fs, k) = Self::baked(size * self.s);
+        let (fs, k) = Self::baked(self.px(size));
         draw_text_ex(s, x, y, TextParams { font: Some(font), font_size: fs, font_scale: k, color: c, ..Default::default() });
         measure_text(s, Some(font), fs, k).width
     }
 
     pub fn measure(&self, s: &str, size: f32, font: &Font) -> f32 {
-        let (fs, k) = Self::baked(size * self.s);
+        let (fs, k) = Self::baked(self.px(size));
         measure_text(s, Some(font), fs, k).width
     }
 
@@ -109,11 +115,11 @@ impl Menu {
         if n == 0 {
             return false;
         }
-        if is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S) {
+        if is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S) || super::pad::menu_down() {
             self.sel = (self.sel + 1) % n;
             return true;
         }
-        if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W) {
+        if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W) || super::pad::menu_up() {
             self.sel = (self.sel + n - 1) % n;
             return true;
         }
@@ -179,7 +185,7 @@ impl Menu {
                 draw_rectangle(x - 16.0 * ui.s, yy - size * 0.55 * ui.s, 6.0 * ui.s, 6.0 * ui.s, Color::new(TEAL.r, TEAL.g, TEAL.b, 0.6 + 0.4 * pulse));
             }
             ui.shadow_text(label, x + if on { 6.0 * ui.s } else { 0.0 }, yy, size, col, &ui.bold);
-            if *enabled && on && (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) || (hover && is_mouse_button_pressed(MouseButton::Left))) {
+            if *enabled && on && (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) || super::pad::menu_ok() || (hover && is_mouse_button_pressed(MouseButton::Left))) {
                 chosen = Some(i);
             }
         }

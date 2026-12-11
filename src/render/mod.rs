@@ -778,7 +778,7 @@ impl Frame {
                 Fx::Flash { at, r, t: ft } => {
                     let s = self.c.to_screen(*at);
                     self.add_light(s.x, s.y, 0xffe0a0, 900.0 * ft.min(0.15) / 0.15, r * 3.0);
-                    let ri = (*r * 0.4) as i32;
+                    let ri = if g.flashes { (*r * 0.4) as i32 } else { -1 };
                     for dy in -ri..=ri {
                         for dx in -ri..=ri {
                             if dx * dx + dy * dy <= ri * ri {

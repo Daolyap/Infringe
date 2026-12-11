@@ -190,6 +190,9 @@ pub struct Player {
     pub wall_dive: bool,
     /// Wall slams with the person you're holding.
     pub wall_slams: u8,
+    /// Accessibility: holding a button counts as mashing it.
+    pub qte_hold: bool,
+    mash_k: f32,
     pub punch_hold: f32,
     pub boosting: bool,
     pub trail: Vec<(Vec2, f32)>,
@@ -244,6 +247,8 @@ impl Player {
             kick_t: 9.0,
             wall_dive: false,
             wall_slams: 0,
+            qte_hold: false,
+            mash_k: 0.0,
             punch_hold: 0.0,
             boosting: false,
             trail: Vec::new(),
@@ -377,7 +382,13 @@ impl Player {
         // A net holds you until you tear out of it.
         if self.net > 0.0 {
             self.net -= dt * 0.25;
-            if inp.punch_p || inp.jump_p || inp.dash_p {
+            // With hold-to-mash on, holding a button tears at it about eight times a second.
+            self.mash_k += dt;
+            let held = self.qte_hold && (inp.punch_h || inp.jump_h || inp.dash_h) && self.mash_k > 0.12;
+            if held {
+                self.mash_k = 0.0;
+            }
+            if inp.punch_p || inp.jump_p || inp.dash_p || held {
                 self.net -= 0.22;
             }
             self.flying = false;

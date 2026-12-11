@@ -56,7 +56,7 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
     let p = &g.player;
     // Low health vignette.
     let hk = (p.hp / p.max_hp).clamp(0.0, 1.0);
-    if hk < 0.35 && p.alive() {
+    if hk < 0.35 && p.alive() && g.flashes {
         let a = (0.35 - hk) / 0.35 * (0.4 + 0.2 * (t * 6.0).sin());
         for i in 0..12 {
             let f = i as f32 / 12.0;
@@ -68,7 +68,7 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
             draw_rectangle(sw - th, 0.0, th, sh, c);
         }
     }
-    if p.hit_flash > 0.0 {
+    if p.hit_flash > 0.0 && g.flashes {
         draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.6, 0.0, 0.0, p.hit_flash * 1.2));
     }
     // Health and energy.

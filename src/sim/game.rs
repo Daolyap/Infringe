@@ -283,6 +283,8 @@ pub struct Game {
     pub exposed_t: f32,
     /// Gas blasts waiting to go off: (where, seconds left, the gasholder?).
     pub gas_q: Vec<(Vec2, f32, bool)>,
+    /// Accessibility: draw bright flashes (blasts) at full strength.
+    pub flashes: bool,
     /// Recent gas blasts, so one break doesn't go off twice: (where, age).
     gas_done: Vec<(Vec2, f32)>,
     prev_hp: f32,
@@ -392,6 +394,7 @@ impl Game {
             pickups: Vec::new(),
             exposed_t: 0.0,
             gas_q: Vec::new(),
+            flashes: true,
             gas_done: Vec::new(),
             prev_hp: 0.0,
             prev_net: 0.0,
@@ -2417,7 +2420,8 @@ impl Game {
         let mut result = None;
         match &mut q.kind {
             rival::QteKind::Mash { need, got } => {
-                if inp.punch_p || inp.jump_p || inp.use_p {
+                let held = self.player.qte_hold && (inp.punch_h || inp.jump_h) && self.tick % 7 == 0;
+                if inp.punch_p || inp.jump_p || inp.use_p || held {
                     *got += 1;
                     self.cues.push(Cue::QteBeep);
                     self.trauma = (self.trauma + 0.06).min(1.0);

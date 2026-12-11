@@ -792,3 +792,58 @@ fn you_can_run_up_a_wall() {
     // A plain jump peaks well under 100 cells; the run carries you higher.
     assert!(gy as f32 - top > 110.0, "only rose {}", gy as f32 - top);
 }
+
+#[test]
+fn save_slots_keep_apart_and_reset_keeps_the_slot() {
+    use infringe::sim::profile::Profile;
+    let dir = std::env::temp_dir().join(format!("infringe_slots_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::env::set_var("APPDATA", &dir);
+    let mut p = Profile::load_slot(1);
+    assert_eq!(p.slot, 1);
+    assert!(Profile::peek(1).is_none());
+    p.souls = 321;
+    p.save();
+    assert_eq!(Profile::peek(1).map(|p| p.souls), Some(321));
+    assert!(Profile::peek(0).is_none() && Profile::peek(2).is_none());
+    assert_eq!(Profile::last_slot(), 1);
+    assert_eq!(Profile::load().souls, 321);
+    p.reset();
+    assert_eq!(p.slot, 1, "reset moved the slot");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn rebound_keys_round_trip() {
+    use infringe::app::keys::{Binds, JUMP, SLAM};
+    use macroquad::input::KeyCode;
+    let mut saved = std::collections::BTreeMap::new();
+    saved.insert("jump".to_string(), "J".to_string());
+    let b = Binds::from_settings(&saved);
+    assert_eq!(b.key(JUMP), KeyCode::J);
+    assert_eq!(b.key(SLAM), KeyCode::Q);
+    let again = Binds::from_settings(&b.save());
+    assert_eq!(again.key(JUMP), KeyCode::J);
+    assert_eq!(b.save().len(), 1, "only changes are saved");
+}
+
+#[test]
+fn holding_tears_out_of_a_net_when_qtes_are_set_to_hold() {
+    let escape = |hold: bool| {
+        let mut g = game(2000);
+        for _ in 0..30 {
+            g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        }
+        g.player.qte_hold = hold;
+        g.player.net = 1.0;
+        let mut t = 0;
+        while g.player.net > 0.0 && t < 600 {
+            g.step(&Input { punch_h: true, aim: g.player.chest(), ..Default::default() });
+            t += 1;
+        }
+        t
+    };
+    let held = escape(true);
+    let plain = escape(false);
+    assert!(held < plain / 2, "holding took {} ticks vs {} without", held, plain);
+}

@@ -4,6 +4,8 @@
 pub mod audio;
 mod music;
 pub mod hud;
+pub mod keys;
+pub mod pad;
 pub mod ui;
 mod sfx_list;
 
@@ -22,6 +24,16 @@ use ui::*;
 
 pub fn conf() -> Conf {
     Conf { window_title: "Infringe".into(), window_width: 1280, window_height: 720, window_resizable: true, high_dpi: false, sample_count: 1, ..Default::default() }
+}
+
+/// Space, Enter, a click or the pad's A: go on.
+fn go() -> bool {
+    is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) || pad::menu_ok()
+}
+
+/// Escape or the pad's B: back out or skip.
+fn esc() -> bool {
+    is_key_pressed(KeyCode::Escape) || pad::menu_back()
 }
 
 #[derive(Default, Clone, Copy)]
@@ -93,12 +105,13 @@ enum ShipView {
 
 /// Every control, grouped, for the controls screen and the in-game card (F1).
 pub const CONTROLS: &[(&str, &[(&str, &str)])] = &[
-    ("MOVE", &[("A / D", "walk (hold SHIFT to sprint and smash through)"), ("SPACE", "jump; again in the air to fly"), ("SPACE by a wall", "kick off it; hold SPACE into it to run up"), ("SPACE held / W", "climb while flying"), ("S", "drop through a floor; land while flying"), ("SHIFT tap", "dash (untouchable for a moment)"), ("SHIFT held", "sprint on the ground, boost in the air")]),
-    ("FIGHT", &[("LMB", "punch (tap again to chain three)"), ("LMB held", "wind up a smash; aim with the mouse"), ("Q", "stomp; in the air, dive and slam (off a wall: harder)"), ("RMB", "grab a person or a car, or tear out a wall")]),
-    ("HOLDING", &[("RMB / LMB", "throw where you aim (hard enough: through walls)"), ("E", "eat them (harvest: heals, feeds)"), ("Q", "slam them down; facing a wall, into it (x3)"), ("sprint / fly", "drag them along a wall to grind them")]),
-    ("POWERS", &[("1-9", "choose an absorbed power"), ("F", "use it (hold F for the Lance)"), ("E", "absorb a broken supe")]),
-    ("DISGUISE", &[("H", "put on or drop the human shape"), ("E", "take a gun from a body, or snatch one from a cop's hands"), ("LMB", "fire the gun (disguised only)"), ("G", "drop the gun")]),
-    ("THE STREET", &[("hold R", "recall to the ship"), ("ESC", "pause"), ("F1", "this card")]),
+    ("MOVE", &[("{left} / {right}", "walk (hold {dash} to sprint and smash through)"), ("{jump}", "jump; again in the air to fly"), ("{jump} by a wall", "kick off it; hold {jump} into it to run up"), ("{jump} held / {up}", "climb while flying"), ("{down}", "drop through a floor; land while flying"), ("{dash} tap", "dash (untouchable for a moment)"), ("{dash} held", "sprint on the ground, boost in the air")]),
+    ("FIGHT", &[("LMB", "punch (tap again to chain three)"), ("LMB held", "wind up a smash; aim with the mouse"), ("{slam}", "stomp; in the air, dive and slam (off a wall: harder)"), ("RMB", "grab a person or a car, or tear out a wall")]),
+    ("HOLDING", &[("RMB / LMB", "throw where you aim (hard enough: through walls)"), ("{use}", "eat them (harvest: heals, feeds)"), ("{slam}", "slam them down; facing a wall, into it (x3)"), ("sprint / fly", "drag them along a wall to grind them")]),
+    ("POWERS", &[("1-9", "choose an absorbed power"), ("{power}", "use it (hold {power} for the Lance)"), ("{use}", "absorb a broken supe")]),
+    ("DISGUISE", &[("{disguise}", "put on or drop the human shape"), ("{use}", "take a gun from a body, or snatch one from a cop's hands"), ("LMB", "fire the gun (disguised only)"), ("{drop}", "drop the gun")]),
+    ("THE STREET", &[("hold {recall}", "recall to the ship"), ("ESC", "pause (rebind keys in Settings)"), ("{controls}", "this card")]),
+    ("CONTROLLER", &[("sticks", "move / aim"), ("A  X  B  Y", "jump, punch (hold: smash), grab / throw, slam"), ("RB  LB", "dash / sprint, power (hold for the Lance)"), ("LT  RT", "eat / absorb / take, punch"), ("d-pad", "up disguise, down drop gun, left / right power"), ("Back held  Start", "recall, pause")]),
 ];
 
 enum Scene {
@@ -146,6 +159,15 @@ struct App {
     reset_arm: bool,
     /// The archive lists scenes instead of memories.
     archive_scenes: bool,
+    binds: keys::Binds,
+    /// The key-binding list is open; waiting for a key for this action.
+    keys_open: bool,
+    keys_wait: Option<usize>,
+    keys_menu: Menu,
+    /// The title screen: its menu, and the save-slot list.
+    title_menu: Menu,
+    slots_open: bool,
+    slot_peek: Vec<Option<Profile>>,
 }
 
 fn typed(s: &str, t: f32) -> String {
@@ -365,6 +387,16 @@ impl App {
         draw_texture_ex(&self.tex, (sw - w) * 0.5, (sh - h) * 0.5, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
     }
 
+    fn world_to_screen(&self, g: &Game, a: Vec2, zoom: f32) -> Vec2 {
+        let sw = screen_width();
+        let sh = screen_height();
+        let scale = (sw / VIEW_W as f32).min(sh / VIEW_H as f32) * (1.0 + zoom);
+        let ox = (sw - VIEW_W as f32 * scale) * 0.5;
+        let oy = (sh - VIEW_H as f32 * scale) * 0.5;
+        let (wx, wy) = crate::render::origin(g, Vec2::ZERO);
+        vec2(ox + (a.x - wx as f32) * scale, oy + (a.y - wy as f32) * scale)
+    }
+
     fn screen_to_world(&self, g: &Game, m: Vec2, zoom: f32) -> Vec2 {
         let sw = screen_width();
         let sh = screen_height();
@@ -388,6 +420,10 @@ impl App {
                 },
                 true,
             ),
+            (format!("Text size: {:.0}%", self.profile.settings.text * 100.0), true),
+            (format!("Screen flashes: {}", if self.profile.settings.flashes { "on" } else { "off" }), true),
+            (format!("QTEs: {}", if self.profile.settings.qte_hold { "hold the button" } else { "mash the button" }), true),
+            ("Keys: rebind...".to_string(), true),
         ];
         if ship {
             v.push((if self.reset_arm { "RESET PROGRESS: click again to wipe it all".to_string() } else { "Reset progress".to_string() }, true));
@@ -398,11 +434,23 @@ impl App {
 
     /// Returns true when Back is chosen.
     fn settings_choose(&mut self, i: usize, ship: bool) -> bool {
-        if i != 5 || !ship {
+        if i != 9 || !ship {
             self.reset_arm = false;
         }
         match i {
-            5 if ship => {
+            5 => {
+                let t = self.profile.settings.text;
+                self.profile.settings.text = if t < 1.1 { 1.15 } else if t < 1.25 { 1.3 } else { 1.0 };
+            }
+            6 => self.profile.settings.flashes = !self.profile.settings.flashes,
+            7 => self.profile.settings.qte_hold = !self.profile.settings.qte_hold,
+            8 => {
+                self.keys_open = true;
+                self.keys_wait = None;
+                self.keys_menu = Menu::new();
+                return false;
+            }
+            9 if ship => {
                 if self.reset_arm {
                     self.reset_arm = false;
                     self.profile.reset();
@@ -446,39 +494,99 @@ impl App {
     }
 }
 
-fn gather(latch: &mut Latch) {
-    latch.jump |= is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::W) && false;
-    latch.dash |= is_key_pressed(KeyCode::LeftShift) || is_key_pressed(KeyCode::RightShift);
-    latch.punch |= is_mouse_button_pressed(MouseButton::Left);
-    latch.grab |= is_mouse_button_pressed(MouseButton::Right);
-    latch.slam |= is_key_pressed(KeyCode::Q);
-    latch.power |= is_key_pressed(KeyCode::F);
-    latch.use_ |= is_key_pressed(KeyCode::E);
-    latch.disguise |= is_key_pressed(KeyCode::H);
-    latch.drop |= is_key_pressed(KeyCode::G);
-    for (k, i) in [(KeyCode::Key1, 0), (KeyCode::Key2, 1), (KeyCode::Key3, 2), (KeyCode::Key4, 3), (KeyCode::Key5, 4), (KeyCode::Key6, 5), (KeyCode::Key7, 6), (KeyCode::Key8, 7), (KeyCode::Key9, 8)] {
-        if is_key_pressed(k) {
+/// The key-binding list. Returns true when it's closed.
+fn keys_screen(app: &mut App, x: f32, y: f32) -> bool {
+    let s = app.ui.s;
+    if let Some(i) = app.keys_wait {
+        app.ui.shadow_text(&format!("Press a key for: {}   (Esc cancels)", keys::ACTIONS[i].label), x, y - 30.0 * s, 20.0, TEAL, &app.ui.semi);
+        if is_key_pressed(KeyCode::Escape) {
+            app.keys_wait = None;
+        } else if let Some(k) = get_last_key_pressed() {
+            if keys::bindable(k) {
+                // A key does one thing: whatever had it gets this action's old key.
+                let old = app.binds.0[i];
+                for j in 0..app.binds.0.len() {
+                    if app.binds.0[j] == k {
+                        app.binds.0[j] = old;
+                    }
+                }
+                app.binds.0[i] = k;
+                app.profile.settings.keys = app.binds.save();
+                app.profile.save();
+                app.keys_wait = None;
+            }
+        }
+        return false;
+    }
+    let mut items: Vec<(String, bool)> = keys::ACTIONS.iter().map(|a| (a.label.to_string(), true)).collect();
+    items.push(("Reset to defaults".into(), true));
+    items.push(("Back".into(), true));
+    app.keys_menu.nav(items.len());
+    let rows = 11;
+    let chosen = app.keys_menu.draw_rows(&app.ui, &items, x, y, 20.0, 26.0, rows);
+    // The keys, in their own column.
+    for r in 0..rows {
+        let i = app.keys_menu.top + r;
+        if i < keys::ACTIONS.len() {
+            let on = app.keys_menu.sel == i;
+            app.ui.shadow_text(app.binds.label(i), x + 240.0 * s, y + r as f32 * 26.0 * s, 20.0, if on { TEAL } else { Color::new(0.75, 0.75, 0.75, 1.0) }, &app.ui.bold);
+        }
+    }
+    if let Some(i) = chosen {
+        if i < keys::ACTIONS.len() {
+            app.keys_wait = Some(i);
+        } else if i == keys::ACTIONS.len() {
+            app.binds = keys::Binds::from_settings(&Default::default());
+            app.profile.settings.keys.clear();
+            app.profile.save();
+        } else {
+            app.keys_open = false;
+            return true;
+        }
+    }
+    if esc() {
+        app.keys_open = false;
+        return true;
+    }
+    false
+}
+
+fn gather(latch: &mut Latch, b: &keys::Binds) {
+    use keys as k;
+    latch.jump |= is_key_pressed(b.key(k::JUMP)) || pad::pressed(pad::A);
+    latch.dash |= is_key_pressed(b.key(k::DASH)) || is_key_pressed(KeyCode::RightShift) && b.key(k::DASH) == KeyCode::LeftShift || pad::pressed(pad::RB);
+    latch.punch |= is_mouse_button_pressed(MouseButton::Left) || pad::pressed(pad::X) || pad::pressed(pad::RT);
+    latch.grab |= is_mouse_button_pressed(MouseButton::Right) || pad::pressed(pad::B);
+    latch.slam |= is_key_pressed(b.key(k::SLAM)) || pad::pressed(pad::Y);
+    latch.power |= is_key_pressed(b.key(k::POWER)) || pad::pressed(pad::LB);
+    latch.use_ |= is_key_pressed(b.key(k::USE)) || pad::pressed(pad::LT);
+    latch.disguise |= is_key_pressed(b.key(k::DISGUISE)) || pad::pressed(pad::UP);
+    latch.drop |= is_key_pressed(b.key(k::DROP)) || pad::pressed(pad::DOWN);
+    for (key, i) in [(KeyCode::Key1, 0), (KeyCode::Key2, 1), (KeyCode::Key3, 2), (KeyCode::Key4, 3), (KeyCode::Key5, 4), (KeyCode::Key6, 5), (KeyCode::Key7, 6), (KeyCode::Key8, 7), (KeyCode::Key9, 8)] {
+        if is_key_pressed(key) && !b.0.contains(&key) {
             latch.select = Some(i);
         }
     }
 }
 
-fn input_now(latch: &Latch, aim: Vec2) -> Input {
+fn input_now(latch: &Latch, aim: Vec2, b: &keys::Binds) -> Input {
+    use keys as k;
+    let ps = pad::state();
     Input {
-        left: is_key_down(KeyCode::A) || is_key_down(KeyCode::Left),
-        right: is_key_down(KeyCode::D) || is_key_down(KeyCode::Right),
-        up: is_key_down(KeyCode::W) || is_key_down(KeyCode::Up),
-        down: is_key_down(KeyCode::S) || is_key_down(KeyCode::Down),
+        left: is_key_down(b.key(k::LEFT)) || is_key_down(KeyCode::Left) || ps.l.x < -0.3 || pad::down(pad::LEFT),
+        right: is_key_down(b.key(k::RIGHT)) || is_key_down(KeyCode::Right) || ps.l.x > 0.3 || pad::down(pad::RIGHT),
+        up: is_key_down(b.key(k::UP)) || is_key_down(KeyCode::Up) || ps.l.y < -0.5,
+        down: is_key_down(b.key(k::DOWN)) || is_key_down(KeyCode::Down) || ps.l.y > 0.5,
         jump_p: latch.jump,
-        jump_h: is_key_down(KeyCode::Space),
+        jump_h: is_key_down(b.key(k::JUMP)) || pad::down(pad::A),
         dash_p: latch.dash,
-        dash_h: is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift),
+        dash_h: is_key_down(b.key(k::DASH)) || is_key_down(KeyCode::RightShift) && b.key(k::DASH) == KeyCode::LeftShift || pad::down(pad::RB),
         punch_p: latch.punch,
-        punch_h: is_mouse_button_down(MouseButton::Left),
+        punch_h: is_mouse_button_down(MouseButton::Left) || pad::down(pad::X) || pad::down(pad::RT),
         grab_p: latch.grab,
         slam_p: latch.slam,
         power_p: latch.power,
-        power_h: is_key_down(KeyCode::F),
+        power_h: is_key_down(b.key(k::POWER)) || pad::down(pad::LB),
         use_p: latch.use_,
         disguise_p: latch.disguise,
         drop_p: latch.drop,
@@ -508,6 +616,13 @@ pub async fn main() {
         run: None,
         reset_arm: false,
         archive_scenes: false,
+        binds: keys::Binds::from_settings(&profile.settings.keys),
+        keys_open: false,
+        keys_wait: None,
+        keys_menu: Menu::new(),
+        title_menu: Menu::new(),
+        slots_open: false,
+        slot_peek: Vec::new(),
         seed: (get_time() * 1e6) as u64 ^ 0x1F2E,
         profile,
     };
@@ -537,6 +652,16 @@ pub async fn main() {
         }
         match name.as_str() {
             "ship" => app.scene = Scene::Ship,
+            "title" => app.scene = Scene::Title,
+            "settings" => {
+                app.scene = Scene::Title;
+                app.view = ShipView::Settings;
+            }
+            "keys" => {
+                app.scene = Scene::Title;
+                app.view = ShipView::Settings;
+                app.keys_open = true;
+            }
             "controls" => {
                 let d = app.dirs.first().cloned();
                 app.descend(d, District::High, 17.5);
@@ -591,7 +716,9 @@ pub async fn main() {
     loop {
         let dt = if cap.is_some() { DT } else { get_frame_time().min(0.1) };
         app.t += dt;
+        pad::poll();
         app.ui.begin(app.t);
+        app.ui.ts = app.profile.settings.text;
         clear_background(BLACK);
         if !matches!(app.scene, Scene::Play(_)) {
             let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Intro { .. } | Scene::Cutscene { .. });
@@ -632,7 +759,16 @@ pub async fn main() {
 }
 
 /// The controls, in two columns of groups.
-pub fn draw_controls(ui: &Ui, x: f32, y: f32, w: f32) {
+/// Put the player's keys into a controls line ("{jump}" becomes "SPACE").
+fn bound(text: &str, b: &keys::Binds) -> String {
+    let mut out = text.to_string();
+    for (i, a) in keys::ACTIONS.iter().enumerate() {
+        out = out.replace(&format!("{{{}}}", a.id), b.label(i));
+    }
+    out
+}
+
+pub fn draw_controls(ui: &Ui, x: f32, y: f32, w: f32, b: &keys::Binds) {
     let s = ui.s;
     let col_w = w * 0.5;
     let mut cy = [y, y];
@@ -642,11 +778,22 @@ pub fn draw_controls(ui: &Ui, x: f32, y: f32, w: f32) {
         ui.shadow_text(head, cx, cy[c], 18.0, TEAL, &ui.bold);
         cy[c] += 24.0 * s;
         for (k, v) in rows.iter() {
-            ui.shadow_text(k, cx, cy[c], 17.0, BONE, &ui.bold);
-            ui.shadow_text(v, cx + 120.0 * s, cy[c], 17.0, Color::new(0.8, 0.8, 0.8, 1.0), &ui.med);
-            cy[c] += 21.0 * s;
+            ui.shadow_text(&bound(k, b), cx, cy[c], 16.0, BONE, &ui.bold);
+            ui.shadow_text(&bound(v, b), cx + 120.0 * s, cy[c], 16.0, Color::new(0.8, 0.8, 0.8, 1.0), &ui.med);
+            cy[c] += 19.0 * s;
         }
-        cy[c] += 12.0 * s;
+        cy[c] += 10.0 * s;
+    }
+}
+
+fn slot_line(p: &Option<Profile>, slot: u8) -> String {
+    match p {
+        None => format!("SLOT {}   empty", slot + 1),
+        Some(p) => {
+            let story = p.done.keys().filter(|k| !k.starts_with("deep_")).count();
+            let (lv, _) = p.infamy();
+            format!("SLOT {}   {} souls   {} directives   {}{}", slot + 1, p.souls, story, crate::sim::profile::INFAMY[lv].0, if p.ended { "   (ended)" } else { "" })
+        }
     }
 }
 
@@ -657,20 +804,104 @@ fn title(app: &mut App) -> Scene {
     let sh = screen_height();
     let s = app.ui.s;
     draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.45));
+    // The logo breathes, a pulse runs under it.
     let k = (app.t * 1.3).sin() * 0.5 + 0.5;
-    app.ui.center("INFRINGE", sw * 0.5, sh * 0.42, 120.0, Color::new(0.9, 0.88, 0.82, 1.0), &app.ui.bold);
-    app.ui.center("PEYLEOFSHIRE IS SOFT", sw * 0.5, sh * 0.42 + 44.0 * s, 24.0, TEAL, &app.ui.semi);
-    app.ui.center("press any key", sw * 0.5, sh * 0.78, 22.0, Color::new(0.8, 0.8, 0.8, 0.4 + 0.6 * k), &app.ui.med);
+    let beat = ((app.t * 1.1).fract() * 6.0).min(1.0);
+    let sub = app.slots_open || app.view == ShipView::Settings;
+    if !sub {
+        draw_rectangle(sw * 0.5 - 240.0 * s * beat, sh * 0.26 + 30.0 * s, 480.0 * s * beat, 2.0 * s, Color::new(TEAL.r, TEAL.g, TEAL.b, 0.6 * (1.0 - beat)));
+        app.ui.center("INFRINGE", sw * 0.5, sh * 0.26, 120.0, Color::new(0.9, 0.88, 0.82, 1.0), &app.ui.bold);
+        app.ui.center("PEYLEOFSHIRE IS SOFT", sw * 0.5, sh * 0.26 + 44.0 * s, 24.0, Color::new(TEAL.r, TEAL.g, TEAL.b, 0.7 + 0.3 * k), &app.ui.semi);
+    } else {
+        app.ui.center("INFRINGE", sw * 0.5, sh * 0.12, 44.0, Color::new(0.9, 0.88, 0.82, 1.0), &app.ui.bold);
+    }
     app.ui.text("A game about overwhelming power. Contains graphic violence and gore.", 20.0 * s, sh - 20.0 * s, 15.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
-    if get_last_key_pressed().is_some() || is_mouse_button_pressed(MouseButton::Left) {
+    let x = sw * 0.5 - 170.0 * s;
+    let y = if sub { sh * 0.26 } else { sh * 0.48 };
+    if app.slots_open {
+        if app.slot_peek.len() != crate::sim::profile::SLOTS as usize {
+            app.slot_peek = (0..crate::sim::profile::SLOTS).map(Profile::peek).collect();
+        }
+        app.ui.panel(x - 30.0 * s, y - 50.0 * s, 560.0 * s, 230.0 * s);
+        app.ui.shadow_text("SAVE SLOTS", x, y - 18.0 * s, 18.0, TEAL, &app.ui.semi);
+        let mut items: Vec<(String, bool)> = (0..crate::sim::profile::SLOTS).map(|i| (format!("{}{}", slot_line(&app.slot_peek[i as usize], i), if i == app.profile.slot { "   <" } else { "" }), true)).collect();
+        items.push(("BACK".into(), true));
+        app.title_menu.nav(items.len());
+        if let Some(i) = app.title_menu.draw(&app.ui, &items, x, y + 20.0 * s, 22.0, 34.0) {
+            if i < crate::sim::profile::SLOTS as usize {
+                // Change slot; your settings come with you.
+                app.profile.save();
+                let settings = app.profile.settings.clone();
+                app.profile = Profile::load_slot(i as u8);
+                app.profile.settings = settings;
+                app.profile.save();
+                app.run = None;
+                app.slot_peek.clear();
+            }
+            app.slots_open = false;
+            app.title_menu = Menu::new();
+        }
+        if esc() {
+            app.slots_open = false;
+            app.title_menu = Menu::new();
+        }
+        return Scene::Title;
+    }
+    if app.view == ShipView::Settings {
+        app.ui.panel(x - 30.0 * s, y - 50.0 * s, 560.0 * s, 440.0 * s);
+        if app.keys_open {
+            keys_screen(app, x, y + 10.0 * s);
+        } else {
+            let items = app.settings_items(false);
+            app.sub.nav(items.len());
+            if let Some(i) = app.sub.draw(&app.ui, &items, x, y, 22.0, 30.0) {
+                if app.settings_choose(i, false) {
+                    app.view = ShipView::Main;
+                }
+            }
+            if esc() {
+                app.view = ShipView::Main;
+            }
+        }
+        return Scene::Title;
+    }
+    let fresh = !app.profile.seen_intro && app.profile.totals.descents == 0;
+    let items = vec![
+        (if fresh { "NEW GAME".to_string() } else { "CONTINUE".to_string() }, true),
+        ("SAVE SLOTS".to_string(), true),
+        ("SETTINGS".to_string(), true),
+        ("QUIT".to_string(), true),
+    ];
+    app.ui.center(&slot_line(&if fresh { None } else { Some(app.profile.clone()) }, app.profile.slot), sw * 0.5, y - 14.0 * s, 17.0, Color::new(0.7, 0.7, 0.7, 1.0), &app.ui.med);
+    app.title_menu.nav(items.len());
+    if let Some(i) = app.title_menu.draw(&app.ui, &items, x + 100.0 * s, y + 30.0 * s, 30.0, 42.0) {
         if let Some(a) = &mut app.audio {
             a.cue(crate::sim::Cue::Ui, Vec2::ZERO);
         }
-        if !app.profile.seen_intro {
-            return Scene::Intro { i: 0, t: 0.0 };
+        match i {
+            0 => {
+                app.title_menu = Menu::new();
+                if !app.profile.seen_intro {
+                    return Scene::Intro { i: 0, t: 0.0 };
+                }
+                greet(app);
+                return Scene::Ship;
+            }
+            1 => {
+                app.slots_open = true;
+                app.slot_peek.clear();
+                app.title_menu = Menu::new();
+                app.title_menu.sel = app.profile.slot as usize;
+            }
+            2 => {
+                app.view = ShipView::Settings;
+                app.sub = Menu::new();
+            }
+            _ => {
+                app.profile.save();
+                std::process::exit(0);
+            }
         }
-        greet(app);
-        return Scene::Ship;
     }
     Scene::Title
 }
@@ -695,7 +926,7 @@ fn intro(app: &mut App, i: usize, t: f32) -> Scene {
         app.ui.center(l, sw * 0.5, sh * 0.74 + (32.0 + k as f32 * 30.0) * s, 26.0, BONE, &app.ui.med);
     }
     app.ui.text("click / space", sw - 140.0 * s, sh - 20.0 * s, 15.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
-    if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) {
+    if go() {
         if shown.len() < line.len() {
             return Scene::Intro { i, t: 100.0 };
         }
@@ -706,7 +937,7 @@ fn intro(app: &mut App, i: usize, t: f32) -> Scene {
         app.profile.save();
         return Scene::Ship;
     }
-    if is_key_pressed(KeyCode::Escape) {
+    if esc() {
         app.profile.seen_intro = true;
         app.profile.save();
         return Scene::Ship;
@@ -744,7 +975,7 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             app.ui.center(l, sw * 0.5, sh - 64.0 * s + k as f32 * 24.0 * s, 22.0, BONE, &app.ui.med);
         }
     }
-    let back = is_key_pressed(KeyCode::Escape) || is_mouse_button_pressed(MouseButton::Right);
+    let back = esc() || is_mouse_button_pressed(MouseButton::Right);
     match app.view {
         ShipView::Main => {
             app.ui.panel(x - 24.0 * s, 70.0 * s, 360.0 * s, 456.0 * s);
@@ -993,7 +1224,7 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
         ShipView::Controls => {
             app.ui.panel(x - 24.0 * s, 70.0 * s, sw - 2.0 * x + 24.0 * s, sh - 170.0 * s);
             app.ui.shadow_text("CONTROLS", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
-            draw_controls(&app.ui, x, 140.0 * s, sw - 2.0 * x);
+            draw_controls(&app.ui, x, 140.0 * s, sw - 2.0 * x, &app.binds);
             app.ui.shadow_text("ESC / RMB back.  F1 shows this card in the street.", x, sh - 110.0 * s, 16.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
             if back || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) {
                 app.view = ShipView::Main;
@@ -1053,17 +1284,21 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             }
         }
         ShipView::Settings => {
-            app.ui.panel(x - 24.0 * s, 70.0 * s, 520.0 * s, 330.0 * s);
-            app.ui.shadow_text("SETTINGS", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
-            let items = app.settings_items(true);
-            app.sub.nav(items.len());
-            if let Some(i) = app.sub.draw(&app.ui, &items, x, 150.0 * s, 26.0, 36.0) {
-                if app.settings_choose(i, true) {
+            app.ui.panel(x - 24.0 * s, 70.0 * s, 560.0 * s, 480.0 * s);
+            app.ui.shadow_text(if app.keys_open { "KEYS" } else { "SETTINGS" }, x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
+            if app.keys_open {
+                keys_screen(app, x, 160.0 * s);
+            } else {
+                let items = app.settings_items(true);
+                app.sub.nav(items.len());
+                if let Some(i) = app.sub.draw(&app.ui, &items, x, 150.0 * s, 24.0, 32.0) {
+                    if app.settings_choose(i, true) {
+                        app.view = ShipView::Main;
+                    }
+                }
+                if back {
                     app.view = ShipView::Main;
                 }
-            }
-            if back {
-                app.view = ShipView::Main;
             }
         }
     }
@@ -1074,14 +1309,16 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
 }
 
 fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
-    let mouse = vec2(mouse_position().0, mouse_position().1);
+    let mut mouse = vec2(mouse_position().0, mouse_position().1);
     p.t += dt;
-    if is_key_pressed(KeyCode::F1) {
+    p.g.player.qte_hold = app.profile.settings.qte_hold;
+    p.g.flashes = app.profile.settings.flashes;
+    if is_key_pressed(app.binds.key(keys::CONTROLS)) {
         p.controls = !p.controls;
-    } else if p.controls && (is_key_pressed(KeyCode::Escape) || is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) || is_mouse_button_pressed(MouseButton::Left)) {
+    } else if p.controls && (esc() || go()) {
         p.controls = false;
         p.latch = Latch::default();
-    } else if is_key_pressed(KeyCode::Escape) {
+    } else if (is_key_pressed(KeyCode::Escape) || pad::pressed(pad::START) || p.paused && pad::menu_back() && !p.settings) && !app.keys_open {
         p.paused = !p.paused;
         p.settings = false;
         p.pause_menu = Menu::new();
@@ -1089,12 +1326,28 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
     }
     let zoom = p.g.zoom;
     if !p.paused && !p.controls {
-        gather(&mut p.latch);
-        let aim = app.screen_to_world(&p.g, mouse, zoom);
+        gather(&mut p.latch, &app.binds);
+        // The d-pad's left and right cycle your powers.
+        let n = p.g.powers.len();
+        if n > 0 && (pad::pressed(pad::LEFT) || pad::pressed(pad::RIGHT)) {
+            let d = if pad::pressed(pad::RIGHT) { 1 } else { n - 1 };
+            p.latch.select = Some((p.g.power_sel + d) % n);
+        }
+        let aim = if pad::active() {
+            // Right stick aims; with it at rest, aim where you're moving or facing.
+            let ps = pad::state();
+            let c = p.g.player.chest();
+            let dir = if ps.r.length() > 0.2 { ps.r.normalize() } else if ps.l.length() > 0.4 { ps.l.normalize() } else { vec2(p.g.player.facing, 0.0) };
+            let a = c + dir * 140.0;
+            mouse = app.world_to_screen(&p.g, a, zoom);
+            a
+        } else {
+            app.screen_to_world(&p.g, mouse, zoom)
+        };
         p.acc += dt;
         let mut steps = 0;
         while p.acc >= DT && steps < 5 {
-            let inp = input_now(&p.latch, aim);
+            let inp = input_now(&p.latch, aim, &app.binds);
             p.latch = Latch::default();
             p.g.step(&inp);
             p.acc -= DT;
@@ -1104,7 +1357,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
             p.acc = 0.0;
         }
         // Recall.
-        if is_key_down(KeyCode::R) && p.g.player.alive() {
+        if (is_key_down(app.binds.key(keys::RECALL)) || pad::down(pad::BACK)) && p.g.player.alive() {
             p.recall += dt;
             if p.recall >= 1.0 && p.g.end.is_none() {
                 p.g.end = Some(End::Recall);
@@ -1150,8 +1403,8 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         let x = sw * 0.1;
         app.ui.panel(x - 24.0 * s, 60.0 * s, sw * 0.8 + 48.0 * s, sh - 120.0 * s);
         app.ui.shadow_text("CONTROLS", x, 96.0 * s, 22.0, TEAL, &app.ui.bold);
-        draw_controls(&app.ui, x, 132.0 * s, sw * 0.8);
-        app.ui.center("F1 any time to see this again.   Click or SPACE to go on.", sw * 0.5, sh - 80.0 * s, 17.0, BONE, &app.ui.semi);
+        draw_controls(&app.ui, x, 132.0 * s, sw * 0.8, &app.binds);
+        app.ui.center(&format!("{} any time to see this again.   Click, SPACE or A to go on.", app.binds.label(keys::CONTROLS)), sw * 0.5, sh - 80.0 * s, 17.0, BONE, &app.ui.semi);
     }
     if p.paused {
         let sw = screen_width();
@@ -1159,15 +1412,25 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         let s = app.ui.s;
         draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.55));
         let x = sw * 0.5 - 150.0 * s;
-        app.ui.panel(x - 30.0 * s, sh * 0.3 - 50.0 * s, 360.0 * s, 280.0 * s);
         if p.settings {
+            app.ui.panel(x - 30.0 * s, sh * 0.22 - 50.0 * s, 480.0 * s, 430.0 * s);
+        } else {
+            app.ui.panel(x - 30.0 * s, sh * 0.3 - 50.0 * s, 360.0 * s, 280.0 * s);
+        }
+        if p.settings && app.keys_open {
+            keys_screen(app, x, sh * 0.22);
+        } else if p.settings {
             let items = app.settings_items(false);
             p.pause_menu.nav(items.len());
-            if let Some(i) = p.pause_menu.draw(&app.ui, &items, x, sh * 0.3, 26.0, 38.0) {
+            if let Some(i) = p.pause_menu.draw(&app.ui, &items, x, sh * 0.22, 22.0, 30.0) {
                 if app.settings_choose(i, false) {
                     p.settings = false;
                     p.pause_menu = Menu::new();
                 }
+            }
+            if pad::menu_back() {
+                p.settings = false;
+                p.pause_menu = Menu::new();
             }
         } else {
             let items: Vec<(String, bool)> = vec![("RESUME".into(), true), ("SETTINGS".into(), true), ("CONTROLS".into(), true), ("RECALL TO THE SHIP".into(), true), ("QUIT GAME".into(), true)];
@@ -1254,7 +1517,7 @@ fn debrief(app: &mut App, mut d: Debrief, dt: f32) -> Scene {
             return std::mem::replace(&mut app.scene, Scene::Ship);
         }
     }
-    if d.t > 1.0 && (is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) || is_key_pressed(KeyCode::Escape)) {
+    if d.t > 1.0 && (go() || esc()) {
         if let Some(c) = d.cut.take() {
             let then = if d.ending { Then::Ending } else if let Some(m) = d.memory.take() { Then::Memory(m) } else { Then::Ship };
             return Scene::Cutscene { id: c, i: 0, t: 0.0, then: Box::new(then) };
@@ -1357,7 +1620,7 @@ fn memory(app: &mut App, id: String, i: usize, t: f32) -> Scene {
     for (k, l) in app.ui.wrap(&shown, sw * 0.6, 24.0, &app.ui.med).iter().enumerate() {
         app.ui.center(l, sw * 0.5, sh * 0.45 + k as f32 * 30.0 * s, 24.0, BONE, &app.ui.med);
     }
-    if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) {
+    if go() {
         if shown.len() < line.len() {
             return Scene::Memory { id, i, t: 100.0 };
         }
@@ -1367,7 +1630,7 @@ fn memory(app: &mut App, id: String, i: usize, t: f32) -> Scene {
         greet(app);
         return Scene::Ship;
     }
-    if is_key_pressed(KeyCode::Escape) {
+    if esc() {
         return Scene::Ship;
     }
     Scene::Memory { id, i, t }
@@ -1396,7 +1659,7 @@ fn cutscene(app: &mut App, id: String, i: usize, t: f32, then: Box<Then>) -> Sce
         app.ui.center(l, sw * 0.5, sh * 0.7 + (30.0 + k as f32 * 28.0) * s, 24.0, col, font);
     }
     app.ui.text("click / space    esc skips", sw - 220.0 * s, sh - 16.0 * s, 15.0, Color::new(0.55, 0.55, 0.55, 1.0), &app.ui.med);
-    if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) {
+    if go() {
         if shown.len() < line.len() {
             return Scene::Cutscene { id, i, t: 100.0, then };
         }
@@ -1405,7 +1668,7 @@ fn cutscene(app: &mut App, id: String, i: usize, t: f32, then: Box<Then>) -> Sce
         }
         return finish_cut(app, *then);
     }
-    if is_key_pressed(KeyCode::Escape) {
+    if esc() {
         return finish_cut(app, *then);
     }
     Scene::Cutscene { id, i, t, then }
@@ -1617,7 +1880,7 @@ fn ending(app: &mut App, i: usize, t: f32) -> Scene {
         for (k, l) in app.ui.wrap(&shown, sw * 0.6, 26.0, &app.ui.med).iter().enumerate() {
             app.ui.center(l, sw * 0.5, sh * 0.4 + k as f32 * 32.0 * s, 26.0, BONE, &app.ui.med);
         }
-        if is_key_pressed(KeyCode::Space) || is_key_pressed(KeyCode::Enter) || is_mouse_button_pressed(MouseButton::Left) {
+        if go() {
             if shown.len() < line.len() {
                 return Scene::Ending { i, t: 100.0 };
             }
