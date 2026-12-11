@@ -595,7 +595,8 @@ impl People {
                         // into the next one.
                         let r = (im.speed / 110.0).clamp(8.0, 14.0);
                         let n = w.blast(im.at.x + im.dir.x * 3.0, im.at.y + im.dir.y * 3.0, r, im.speed * 0.28, im.dir * im.speed * 0.3);
-                        if thrown && n > 0 {
+                        // Only sideways: a body thrown at the ground stops there.
+                        if thrown && n > 0 && im.dir.x.abs() > im.dir.y.abs() {
                             let p = &mut self.list[i];
                             p.pierced += 1;
                             p.thrown = p.thrown.max(0.6);

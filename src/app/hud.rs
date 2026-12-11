@@ -1,6 +1,7 @@
 //! The visor: a living HUD. Health is an organ that pulses faster as it empties; wanted stars
 //! are eyes that open; prompts are glyphs that grow in.
 
+use super::keys;
 use super::ui::*;
 use crate::sim::game::Game;
 use crate::sim::player::{Held, PState};
@@ -47,6 +48,8 @@ fn eye(ui: &Ui, cx: f32, cy: f32, r: f32, open: f32, col: Color) {
 pub struct HudState {
     pub recall: f32,
     pub news_x: f32,
+    /// The player's keys, by `keys::ACTIONS` index, for the hints.
+    pub keys: [&'static str; 13],
 }
 
 pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) {
@@ -125,11 +128,11 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
     // A stolen gun.
     if let Some((w, ammo)) = p.gun {
         let name = if w == crate::sim::people::Weapon::Rifle { "RIFLE" } else { "PISTOL" };
-        let line = if p.disguised { format!("{}  {}", name, ammo) } else { format!("{}  {} (holstered: H to fire as a human)", name, ammo) };
+        let line = if p.disguised { format!("{}  {}", name, ammo) } else { format!("{}  {} (holstered: {} to fire as a human)", name, ammo, hs.keys[keys::DISGUISE]) };
         ui.shadow_text(&line, 24.0 * s, sh - 64.0 * s, 18.0, if ammo > 0 { BONE } else { BLOOD }, &ui.semi);
     }
     if !g.powers.is_empty() {
-        ui.shadow_text("F", px, y + 70.0 * s, 15.0, Color::new(0.6, 0.6, 0.62, 1.0), &ui.med);
+        ui.shadow_text(hs.keys[keys::POWER], px, y + 70.0 * s, 15.0, Color::new(0.6, 0.6, 0.62, 1.0), &ui.med);
     }
     if g.time_bend > 0.0 {
         draw_rectangle_lines(4.0, 4.0, sw - 8.0, sh - 8.0, 3.0 * s, Color::new(0.95, 0.9, 0.3, 0.35));
@@ -243,27 +246,28 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
     let near_gun = p.disguised && g.pickups.iter().any(|k| (k.pos - c).length() < 26.0);
     let near_cop = p.disguised && p.gun.is_none() && g.people.list.iter().any(|q| q.standing() && !q.disarmed && matches!(q.role, crate::sim::people::Role::Police | crate::sim::people::Role::Armed | crate::sim::people::Role::Soldier) && (q.chest() - c).length() < 22.0);
     let broken = g.rivals.iter().any(|r| r.state == RState::Broken && (r.chest() - c).length() < 48.0);
+    let k = |i: usize| hs.keys[i];
     let hint = if broken {
-        "E  ABSORB"
+        format!("{}  ABSORB", k(keys::USE))
     } else if near_gun {
-        "E  take the gun"
+        format!("{}  take the gun", k(keys::USE))
     } else if near_cop {
-        "E  snatch their gun"
+        format!("{}  snatch their gun", k(keys::USE))
     } else if p.disguised && p.gun.is_some() {
-        "DISGUISED — LMB fire   G drop the gun   H drop the disguise"
+        format!("DISGUISED — LMB fire   {} drop the gun   {} drop the disguise", k(keys::DROP), k(keys::DISGUISE))
     } else if p.disguised {
-        "DISGUISED — H to drop it   F1 controls"
+        format!("DISGUISED — {} to drop it   {} controls", k(keys::DISGUISE), k(keys::CONTROLS))
     } else if matches!(p.held, Held::Person(_)) {
-        "LMB / RMB throw   E harvest   Q slam"
+        format!("LMB / RMB throw   {} harvest   {} slam", k(keys::USE), k(keys::SLAM))
     } else if matches!(p.held, Held::Car(_)) {
-        "LMB / RMB throw   Q smash down"
+        format!("LMB / RMB throw   {} smash down", k(keys::SLAM))
     } else if g.dir.as_ref().map(|d| d.done).unwrap_or(false) {
-        "Hold R to recall"
+        format!("Hold {} to recall", k(keys::RECALL))
     } else {
-        ""
+        String::new()
     };
     if !hint.is_empty() {
-        ui.shadow_text(hint, 24.0 * s, sh - 40.0 * s, 17.0, Color::new(0.75, 0.9, 0.88, 0.9), &ui.semi);
+        ui.shadow_text(&hint, 24.0 * s, sh - 40.0 * s, 17.0, Color::new(0.75, 0.9, 0.88, 0.9), &ui.semi);
     }
     // Style: the rank, the bar to the next, and how the last kill read.
     if g.style.meter > 1.0 {

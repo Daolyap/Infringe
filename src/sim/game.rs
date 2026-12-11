@@ -1226,6 +1226,9 @@ impl Game {
                 // Dragged along a wall or the road at speed: ground down.
                 let sp = self.player.speed();
                 let scrape = imps.iter().copied().max_by(|a, b| a.speed.partial_cmp(&b.speed).unwrap());
+                // Walls and ceilings grind; the floor under your feet only does in the air (so you
+                // can still sprint with someone in your hand).
+                let scrape = scrape.filter(|im| im.at.y < self.player.m.pos.y - 6.0 || !self.player.m.on_ground);
                 if let (Some(im), true) = (scrape, sp > RUN * 1.2 && !self.people.list[i].gone) {
                     let at = im.at;
                     let mut cues = std::mem::take(&mut self.cues);
@@ -1439,6 +1442,7 @@ impl Game {
         let mut at = from;
         let mut hit_people: Vec<usize> = Vec::new();
         let mut hit_rivals: Vec<usize> = Vec::new();
+        let mut hit_vehicles: Vec<usize> = Vec::new();
         let mut cues = std::mem::take(&mut self.cues);
         for hop in 0..hops {
             let reach = if hop == 0 { 190.0 } else { 100.0 };
@@ -1462,7 +1466,7 @@ impl Game {
                 }
             }
             for (i, v) in self.vehicles.list.iter().enumerate() {
-                if v.gone || v.exploded || v.state == VState::Held {
+                if v.gone || v.exploded || v.state == VState::Held || hit_vehicles.contains(&i) {
                     continue;
                 }
                 let d = (v.center() - at).length();
@@ -1489,6 +1493,7 @@ impl Game {
                     self.rivals[i].hurt(dmg * 1.4, (to - at).normalize_or_zero() * 300.0);
                 }
                 _ => {
+                    hit_vehicles.push(i);
                     self.vehicles.list[i].hurt(dmg * 1.5, vec2(0.0, -80.0), true);
                 }
             }

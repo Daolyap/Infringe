@@ -1083,7 +1083,9 @@ impl<'a> Gen<'a> {
             .collect();
         for (rx, top) in risers {
             if self.w.get(rx, gy + GAS_DEPTH) == GASPIPE {
-                self.rect(rx, top, rx + 2, gy + GAS_DEPTH, GASPIPE);
+                // Up from the main and on up through the room; the street surface stays whole.
+                self.rect(rx, gy + 4, rx + 2, gy + GAS_DEPTH, GASPIPE);
+                self.rect(rx, top, rx + 2, gy, GASPIPE);
                 // A meter box at head height.
                 self.rect(rx - 2, gy - 20, rx + 4, gy - 14, GASPIPE);
             }

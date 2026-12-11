@@ -186,6 +186,8 @@ pub struct Player {
     pub wall_run: f32,
     /// Time since the last wall kick (a dive soon after is a wall-run slam).
     pub kick_t: f32,
+    /// Time since you last ran up a wall.
+    pub run_t: f32,
     /// This dive started off a wall.
     pub wall_dive: bool,
     /// Wall slams with the person you're holding.
@@ -245,6 +247,7 @@ impl Player {
             hold_t: 0.0,
             wall_run: WALL_RUN,
             kick_t: 9.0,
+            run_t: 9.0,
             wall_dive: false,
             wall_slams: 0,
             qte_hold: false,
@@ -586,7 +589,7 @@ impl Player {
                 if !self.m.on_ground {
                     self.state = PState::Dive;
                     self.flying = false;
-                    self.wall_dive = self.kick_t < 0.8 || self.wall_run < WALL_RUN - 0.05;
+                    self.wall_dive = self.kick_t < 0.8 || self.run_t < 0.5;
                     cues.push(Cue::Whoosh(self.chest()));
                 } else {
                     strikes.push(Strike { at: self.m.pos, dir: vec2(0.0, 1.0), r: 70.0, cell_r: 9.0, cell_p: 150.0 * pw, dmg: 18.0 * pw, imp: 650.0, lift: 400.0, kind: SK::Stomp, radial: true });
@@ -717,6 +720,7 @@ impl Player {
                 let side = self.wall_side(w) as f32;
                 if side != 0.0 && axis.x * side > 0.0 {
                     self.wall_run -= dt;
+                    self.run_t = 0.0;
                     self.m.vel.y = -300.0 * speed_k.sqrt();
                     self.facing = side;
                     self.phase += dt * 14.0;
@@ -724,6 +728,7 @@ impl Player {
             }
         }
         self.kick_t += dt;
+        self.run_t += dt;
         if !self.m.on_ground && self.m.vel.y > 0.0 {
             self.peak_fall = self.peak_fall.max(self.m.vel.y);
         }

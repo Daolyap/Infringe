@@ -238,7 +238,7 @@ impl App {
             paused: false,
             pause_menu: Menu::new(),
             settings: false,
-            hud: HudState { recall: 0.0, news_x: screen_width() },
+            hud: HudState { recall: 0.0, news_x: screen_width(), keys: [""; 13] },
             recall: 0.0,
             dir_id: dir.map(|d| d.id),
             t: 0.0,
@@ -517,8 +517,8 @@ impl App {
 fn keys_screen(app: &mut App, x: f32, y: f32) -> bool {
     let s = app.ui.s;
     if let Some(i) = app.keys_wait {
-        app.ui.shadow_text(&format!("Press a key for: {}   (Esc cancels)", keys::ACTIONS[i].label), x, y - 30.0 * s, 20.0, TEAL, &app.ui.semi);
-        if is_key_pressed(KeyCode::Escape) {
+        app.ui.shadow_text(&format!("Press a key for: {}   (Esc or B cancels)", keys::ACTIONS[i].label), x, y - 30.0 * s, 20.0, TEAL, &app.ui.semi);
+        if is_key_pressed(KeyCode::Escape) || pad::menu_back() {
             app.keys_wait = None;
         } else if let Some(k) = get_last_key_pressed() {
             if keys::bindable(k) {
@@ -1333,7 +1333,12 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
         }
     }
     if app.view == ShipView::Main {
-        app.ui.text("WASD move · SPACE jump (again in the air to fly) · SHIFT dash/sprint · LMB punch (hold: smash) · RMB grab · Q slam · F power · H disguise · F1 all controls", 20.0 * s, sh - 16.0 * s, 14.0, Color::new(0.55, 0.55, 0.55, 1.0), &app.ui.med);
+        let b = &app.binds;
+        let line = format!(
+            "{}{}{}{} move · {} jump (again in the air to fly) · {} dash/sprint · LMB punch (hold: smash) · RMB grab · {} slam · {} power · {} disguise · {} all controls",
+            b.label(keys::UP), b.label(keys::LEFT), b.label(keys::DOWN), b.label(keys::RIGHT), b.label(keys::JUMP), b.label(keys::DASH), b.label(keys::SLAM), b.label(keys::POWER), b.label(keys::DISGUISE), b.label(keys::CONTROLS)
+        );
+        app.ui.text(&line, 20.0 * s, sh - 16.0 * s, 14.0, Color::new(0.55, 0.55, 0.55, 1.0), &app.ui.med);
     }
     Scene::Ship
 }
@@ -1424,6 +1429,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
     let shake = vec2(((tt * 61.0).sin() + (tt * 37.0).sin() * 0.6) * tr * 9.0, ((tt * 53.0).cos() + (tt * 29.0).sin() * 0.5) * tr * 7.0);
     app.frame.render(&p.g, shake, p.t);
     app.present(p.g.zoom, shake);
+    p.hud.keys = std::array::from_fn(|i| app.binds.label(i));
     hud::draw(&app.ui, &p.g, &mut p.hud, mouse, p.t, dt);
     if p.controls {
         let sw = screen_width();

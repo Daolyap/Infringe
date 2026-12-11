@@ -33,10 +33,10 @@ pub const SKILLS: &[Skill] = &[
 pub const POWER_UPS: [[&str; 3]; 9] = [
     ["Wider: the clap reaches 25 further, recharges 1s sooner.", "Concussion: armed men it reaches drop their guard (no fire for 2s).", "Thunder: 50 more reach, 40% more damage."],
     ["Aftershock: the fault lines run further, hit harder.", "Fault: 25% more damage, recharges sooner.", "Epicentre: the longest, deepest lines."],
-    ["Linger: Time Bend lasts a second longer.", "Second Hand: another second, recharges 2s sooner.", "Stopped Clock: five seconds of it."],
+    ["Linger: Time Bend lasts a second longer.", "Second Hand: another second, recharges 2s sooner.", "Stopped Clock: six seconds of it."],
     ["Heat Sink: the Lance runs 30% longer before it overheats.", "Focus: reaches further, cuts tougher walls, burns hotter.", "White Light: cuts steel."],
     ["Mass: the well reaches wider and drops harder.", "Pull: wider again, recharges sooner.", "Collapse: the heaviest drop."],
-    ["Conductor: one more jump per bolt.", "Live Wire: another jump, more damage.", "Sermon: a fifth jump, recharges in under 3s."],
+    ["Conductor: one more jump per bolt.", "Live Wire: another jump, more damage.", "Sermon: a sixth jump, recharges in about 3s."],
     ["Swell: a longer, wider surge.", "Rip: more water, harder push.", "Tsunami: the street floods."],
     ["Lineage: a second longer untouchable.", "Succession: another second, recharges sooner.", "Absolute: six seconds."],
     ["Kindling: a longer cone.", "Censer: longer, recharges sooner.", "Auto-da-fé: the longest cone."],
