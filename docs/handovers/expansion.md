@@ -62,3 +62,39 @@ They also turn up at five stars in Free Descent and as bosses in the Deep.
 ## Not done
 - I didn't add an orbital-platform map; the Moon covers off-planet for now.
 - New supes have no unique sounds yet: they reuse the existing hit, zap and boom sounds.
+
+---
+
+# Round two (2026-12-11): destruction, slams, polish, the epilogue, a review
+
+## Destruction
+- **Gas mains** run under every street (14 cells down) in runs of 360-560 with **valves** (gaps) between them. Break one, or let fire reach it, and it goes off in a chain along the run. **Risers** climb into every house, shop and pub (a yellow pipe and meter by the left wall), so the chain blows out their kitchens. A house that collapses onto the next run can carry the chain on past a valve, which is deliberate.
+- **The gasholder** at Peyle Gasworks goes up all at once: an 80-cell fireball, secondary blasts, slow motion.
+- **Water mains** (22 down) burst into springs that pour into craters and **cellars** (about half of houses, shops and pubs have one).
+- **Fire spreads** much faster through wood, furniture and fabric. People catch fire standing in it and spread it as they run; **rain** puts out fires in the open.
+
+## Throws and slams
+- A thrown body keeps 80% of its speed through each wall it breaks, up to about three (a "THROUGH THREE WALLS" bonus). It stops dead if thrown into the ground.
+- **Q facing a wall** while holding someone smashes them into it; you keep hold for three.
+- **Grind**: sprint or fly with someone pressed against a wall or ceiling (or the road, while airborne).
+- **Wall kick**: SPACE in the air by a wall. **Wall run**: hold SPACE and push into a wall. A dive within moments of either is a **WALL-RUN SLAM**, the hardest landing in the game.
+
+## Polish
+- **Title menu**: Continue / New game, **Save slots** (3; your old save is slot 1), Settings, Quit.
+- **Settings**: text size (100/115/130%), screen flashes on/off, QTEs mash or hold, and **Keys: rebind...** (every keyboard action; mouse buttons stay on the mouse).
+- **Controller** (XInput, Xbox-style pads): left stick moves, right stick aims, A jump, X punch, B grab/throw, Y slam, RB dash, LB power, LT eat/absorb, RT punch, d-pad up disguise, down drop gun, left/right cycle powers, Back held recalls, Start pauses. Menus work on the pad. **I can't test a pad here**, so please plug one in and try it.
+
+## The epilogue
+After the ending, J-RV7XBH makes an offer (you can say "not yet"):
+- **Obey**: YIELD DAY on Greater Peyle; hold the town while the ship drinks. Ending: THE YIELD.
+- **Turn**: THE CRADLE at the gasworks, against **J-RV7XBH's grown body** (a new boss with everyone's moves). Ending: THE LAST LIGHT.
+The choice is per save slot; use another slot to see the other path.
+
+## Code review
+A full review of the branch found 8 issues, all fixed with tests. The worst: the first version of the gas risers holed the street, so cars stopped at every house and people fell over there. Also fixed: chain lightning hit one car on every hop, a stale flag made any late dive count as a wall-run slam, carrying someone at a sprint ground them to death on the floor, thrown bodies tunnelled into the road, two upgrade texts gave the wrong numbers, hints ignored rebound keys, and B didn't cancel a rebind.
+
+## Check on your PC
+1. Gas chains and the gasholder: spectacular or too much? (`GAS_DEPTH` in `gen.rs`, chain delay in `Game::on_world`.)
+2. Wall kick and wall run feel (`WALL_RUN` and the kick velocity in `player.rs`).
+3. A controller, if you have one.
+4. Frame rate during a big fire.
