@@ -863,7 +863,11 @@ impl Game {
             SK::Smash => How::Smash,
             SK::Slam | SK::Stomp | SK::Land => How::Slam,
             SK::Ram => How::Ram,
+            SK::WallRun => How::WallRun,
         };
+        if s.kind == SK::WallRun {
+            self.text(s.at - vec2(0.0, 30.0), "WALL-RUN SLAM", 0xffd060);
+        }
         let mut hit_any = false;
         let mut broken = 0;
         if s.cell_r > 0.0 {
@@ -947,17 +951,18 @@ impl Game {
                 SK::Stomp => (0.04, 0.2),
                 SK::Land => (0.05, 0.35),
                 SK::Ram => (0.0, 0.08),
+                SK::WallRun => (0.13, 0.8),
             };
             if hit_any {
                 self.stop(stop);
                 self.cues.push(if matches!(s.kind, SK::Jab | SK::Cross) { Cue::Punch(s.at) } else { Cue::PunchHeavy(s.at) });
             }
             self.shake(tr * if hit_any { 1.0 } else { 0.5 });
-            if matches!(s.kind, SK::Smash | SK::Slam) {
+            if matches!(s.kind, SK::Smash | SK::Slam | SK::WallRun) {
                 self.zoom = 0.06;
             }
         }
-        if matches!(s.kind, SK::Slam | SK::Land | SK::Stomp) {
+        if matches!(s.kind, SK::Slam | SK::Land | SK::Stomp | SK::WallRun) {
             self.fx.push(Fx::Ring { at: s.at, r: 6.0, max: s.r, t: 0.35, col: 0xd8d0c0 });
             self.cues.push(Cue::Slam(s.at));
             // Dust skirt.
@@ -1016,6 +1021,7 @@ impl Game {
                 p.body.asleep = false;
                 p.by_player = true;
                 self.player.held = Held::Person(i);
+                self.player.wall_slams = 0;
                 if p.alive {
                     self.cues.push(Cue::Scream(p.chest(), p.female));
                 }
@@ -1045,6 +1051,7 @@ impl Game {
                     let p = &mut self.people.list[i];
                     p.held = false;
                     p.thrown = 1.4;
+                    p.pierced = 0;
                     let v = aim * 1150.0 * self.player.mods.power.sqrt() * self.player.mods.throw + pv * 0.5 + vec2(0.0, -80.0);
                     for k in 0..p.body.p.len() {
                         p.body.o[k] = p.body.p[k] - v * DT;
@@ -1078,10 +1085,43 @@ impl Game {
         }
         if self.player.slam_held_req {
             self.player.slam_held_req = false;
+            let f = self.player.facing;
+            let c = self.player.chest();
+            let wall = (6..26).map(|d| d as f32).find(|d| self.world.walk_blocked((c.x + f * d) as i32, c.y as i32));
             match self.player.held {
+                Held::Person(i) if wall.is_some() => {
+                    // Into the wall, and again, and again: you keep hold until the third.
+                    let at = vec2(c.x + f * (wall.unwrap() - 2.0), c.y);
+                    {
+                        let p = &mut self.people.list[i];
+                        for k in 0..p.body.p.len() {
+                            p.body.p[k] = at + (p.body.p[k] - p.body.p[CHEST]) * 0.7;
+                            p.body.o[k] = p.body.p[k] - vec2(f * 700.0, 0.0) * DT;
+                        }
+                    }
+                    let pw = self.player.mods.power;
+                    let mut cues = std::mem::take(&mut self.cues);
+                    self.people.method = How::Wall;
+                    self.people.hurt(i, at, vec2(f * 900.0, -100.0), 110.0 * pw, &mut self.world, &mut cues, true);
+                    self.cues = cues;
+                    self.world.blast(at.x + f * 4.0, at.y, 7.0, 130.0 * pw, vec2(f * 300.0, 0.0));
+                    self.world.crack(at + vec2(f * 6.0, 0.0), vec2(-f, 0.0), 300.0);
+                    self.world.splat(at + vec2(f * 4.0, 0.0), 10.0, 220);
+                    self.cues.push(Cue::Slam(at));
+                    self.stop(0.1);
+                    self.shake(0.5);
+                    self.zoom = 0.05;
+                    self.fx.push(Fx::Ring { at, r: 4.0, max: 50.0, t: 0.25, col: 0xb02020 });
+                    self.incident(at, 2.0);
+                    self.player.wall_slams += 1;
+                    if self.player.wall_slams >= 3 || self.people.list[i].gone {
+                        self.people.list[i].held = false;
+                        self.player.held = Held::None;
+                        self.player.wall_slams = 0;
+                    }
+                }
                 Held::Person(i) => {
                     // Overhead and down into the ground.
-                    let f = self.player.facing;
                     let at = self.player.m.pos + vec2(f * 14.0, -2.0);
                     {
                         let p = &mut self.people.list[i];
@@ -1179,6 +1219,30 @@ impl Game {
                     self.player.held = Held::None;
                 } else {
                     p.body.step(&self.world, G_BODY * self.world.grav_k, dt, Some((NECK, hand)), &mut imps);
+                }
+                // Dragged along a wall or the road at speed: ground down.
+                let sp = self.player.speed();
+                let scrape = imps.iter().copied().max_by(|a, b| a.speed.partial_cmp(&b.speed).unwrap());
+                if let (Some(im), true) = (scrape, sp > RUN * 1.2 && !self.people.list[i].gone) {
+                    let at = im.at;
+                    let mut cues = std::mem::take(&mut self.cues);
+                    self.people.method = How::Grind;
+                    let dmg = sp * 0.55 * dt * self.player.mods.power;
+                    self.people.hurt(i, at, self.player.m.vel * 0.05, dmg, &mut self.world, &mut cues, true);
+                    self.cues = cues;
+                    self.world.splat(at, 2.5, 90);
+                    self.world.blast(at.x - im.dir.x * 2.0, at.y - im.dir.y * 2.0, 2.5, 95.0, Vec2::ZERO);
+                    self.world.spray_blood(at, -self.player.m.vel.normalize_or_zero(), 2, 120.0);
+                    if self.tick % 6 == 0 {
+                        self.cues.push(Cue::Smash(at, 0.25));
+                        self.shake(0.05);
+                    }
+                    if self.tick % 30 == 0 {
+                        self.text(at - vec2(0.0, 12.0), "GRIND", 0xe06040);
+                    }
+                }
+                let p = &mut self.people.list[i];
+                if !p.gone {
                     // Struggle.
                     if p.alive && self.rng.chance(0.1) {
                         let k = self.rng.int(LKNEE as i32, NP as i32) as usize;
@@ -1750,6 +1814,15 @@ impl Game {
 
     fn on_people(&mut self, e: PEvent) {
         match e {
+            PEvent::Through { at, n } => {
+                self.shake(0.15 + 0.05 * n as f32);
+                self.stop(0.03);
+                if n >= 2 {
+                    let s = if n >= 3 { "THROUGH THREE WALLS" } else { "THROUGH TWO WALLS" };
+                    self.text(at - vec2(0.0, 18.0), s, 0xffd060);
+                    self.style.add_bonus(60.0 * n as f32);
+                }
+            }
             PEvent::Shot { from, dir, weapon } => {
                 let (vel, kind, cue) = match weapon {
                     Weapon::Pistol => (1500.0, ProjK::Bullet { dmg: 3.0 }, Cue::Pistol(from)),

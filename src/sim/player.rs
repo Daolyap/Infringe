@@ -51,6 +51,9 @@ impl Input {
     }
 }
 
+/// Seconds you can run up a wall per jump.
+pub const WALL_RUN: f32 = 0.7;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum PState {
     Free,
@@ -83,6 +86,8 @@ pub enum SK {
     Stomp,
     Land,
     Ram,
+    /// A dive off a wall run or a wall kick.
+    WallRun,
 }
 
 /// A blow for the game to resolve against cells, people, cars and supes.
@@ -177,6 +182,14 @@ pub struct Player {
     pub parasite_used: bool,
     pub peak_fall: f32,
     pub hold_t: f32,
+    /// Seconds of running up a wall left this jump.
+    pub wall_run: f32,
+    /// Time since the last wall kick (a dive soon after is a wall-run slam).
+    pub kick_t: f32,
+    /// This dive started off a wall.
+    pub wall_dive: bool,
+    /// Wall slams with the person you're holding.
+    pub wall_slams: u8,
     pub punch_hold: f32,
     pub boosting: bool,
     pub trail: Vec<(Vec2, f32)>,
@@ -227,10 +240,28 @@ impl Player {
             parasite_used: false,
             peak_fall: 0.0,
             hold_t: 0.0,
+            wall_run: WALL_RUN,
+            kick_t: 9.0,
+            wall_dive: false,
+            wall_slams: 0,
             punch_hold: 0.0,
             boosting: false,
             trail: Vec::new(),
         }
+    }
+
+    /// Which side a wall is touching you on in the air (-1, 1), or 0.
+    pub fn wall_side(&self, w: &World) -> i32 {
+        let (x, y) = (self.m.pos.x as i32, self.m.pos.y as i32);
+        let hw = self.m.hw;
+        for side in [-1, 1] {
+            let cx = if side < 0 { x - hw - 1 } else { x + hw };
+            let rows = [y - self.m.h / 3, y - self.m.h * 2 / 3];
+            if rows.iter().all(|yy| w.walk_blocked(cx, *yy)) {
+                return side;
+            }
+        }
+        0
     }
 
     pub fn pos(&self) -> Vec2 {
@@ -544,6 +575,7 @@ impl Player {
                 if !self.m.on_ground {
                     self.state = PState::Dive;
                     self.flying = false;
+                    self.wall_dive = self.kick_t < 0.8 || self.wall_run < WALL_RUN - 0.05;
                     cues.push(Cue::Whoosh(self.chest()));
                 } else {
                     strikes.push(Strike { at: self.m.pos, dir: vec2(0.0, 1.0), r: 70.0, cell_r: 9.0, cell_p: 150.0 * pw, dmg: 18.0 * pw, imp: 650.0, lift: 400.0, kind: SK::Stomp, radial: true });
@@ -635,6 +667,18 @@ impl Player {
                 self.jump_cut = false;
                 self.land_k = -0.5;
                 self.m.on_ground = false;
+            } else if inp.jump_p && !self.m.on_ground && self.coyote <= 0.0 && !disg && control > 0.3 && self.state != PState::Dive && self.wall_side(w) != 0 {
+                // Kick off the wall.
+                let side = self.wall_side(w) as f32;
+                self.m.vel = vec2(-side * 360.0, -JUMP_V * 0.9 * speed_k.sqrt());
+                self.facing = -side;
+                self.kick_t = 0.0;
+                self.wall_run = 0.0;
+                self.flying = false;
+                self.jump_cut = true;
+                let at = self.chest() + vec2(side * 8.0, 0.0);
+                w.crack(at, vec2(-side, 0.0), 120.0);
+                cues.push(Cue::Land(at, 0.4));
             } else if inp.jump_p && !self.m.on_ground && self.coyote <= 0.0 && !disg && control > 0.3 && self.state != PState::Dive {
                 // Take off.
                 self.flying = true;
@@ -655,7 +699,20 @@ impl Player {
             if !matches!(self.state, PState::Dive) {
                 self.m.vel.y = (self.m.vel.y + g * dt).min(FALL_MAX);
             }
+            // Run up a wall: in the air, pushing into it with jump held.
+            if self.m.on_ground {
+                self.wall_run = WALL_RUN;
+            } else if inp.jump_h && !disg && self.wall_run > 0.0 && self.state == PState::Free {
+                let side = self.wall_side(w) as f32;
+                if side != 0.0 && axis.x * side > 0.0 {
+                    self.wall_run -= dt;
+                    self.m.vel.y = -300.0 * speed_k.sqrt();
+                    self.facing = side;
+                    self.phase += dt * 14.0;
+                }
+            }
         }
+        self.kick_t += dt;
         if !self.m.on_ground && self.m.vel.y > 0.0 {
             self.peak_fall = self.peak_fall.max(self.m.vel.y);
         }
@@ -683,7 +740,8 @@ impl Player {
             if self.state == PState::Dive || v > 700.0 {
                 let k = ((v - 500.0) / 600.0).clamp(0.2, 1.0);
                 let dive = self.state == PState::Dive;
-                let k = if dive { k.max(0.6) } else { k };
+                let off_wall = dive && self.wall_dive;
+                let k = if off_wall { 1.15 } else if dive { k.max(0.6) } else { k };
                 strikes.push(Strike {
                     at: self.m.pos,
                     dir: vec2(0.0, 1.0),
@@ -693,13 +751,14 @@ impl Player {
                     dmg: (30.0 + 50.0 * k) * pw,
                     imp: 700.0 + 800.0 * k,
                     lift: 500.0,
-                    kind: if dive { SK::Slam } else { SK::Land },
+                    kind: if off_wall { SK::WallRun } else if dive { SK::Slam } else { SK::Land },
                     radial: true,
                 });
                 self.land_k = 1.0;
                 if dive {
                     self.state = PState::Stun { t: 0.12 };
                 }
+                self.wall_dive = false;
             } else if v > 200.0 {
                 self.land_k = (v / 900.0).min(0.6);
                 cues.push(Cue::Land(self.m.pos, v / 900.0));

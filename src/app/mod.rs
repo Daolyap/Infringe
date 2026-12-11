@@ -93,9 +93,9 @@ enum ShipView {
 
 /// Every control, grouped, for the controls screen and the in-game card (F1).
 pub const CONTROLS: &[(&str, &[(&str, &str)])] = &[
-    ("MOVE", &[("A / D", "walk (hold SHIFT to sprint and smash through)"), ("SPACE", "jump; again in the air to fly"), ("SPACE held / W", "climb while flying"), ("S", "drop through a floor; land while flying"), ("SHIFT tap", "dash (untouchable for a moment)"), ("SHIFT held", "sprint on the ground, boost in the air")]),
-    ("FIGHT", &[("LMB", "punch (tap again to chain three)"), ("LMB held", "wind up a smash; aim with the mouse"), ("Q", "stomp; in the air, dive and slam"), ("RMB", "grab a person or a car, or tear out a wall")]),
-    ("HOLDING", &[("RMB / LMB", "throw where you aim"), ("E", "eat them (harvest: heals, feeds)"), ("Q", "slam them into the ground")]),
+    ("MOVE", &[("A / D", "walk (hold SHIFT to sprint and smash through)"), ("SPACE", "jump; again in the air to fly"), ("SPACE by a wall", "kick off it; hold SPACE into it to run up"), ("SPACE held / W", "climb while flying"), ("S", "drop through a floor; land while flying"), ("SHIFT tap", "dash (untouchable for a moment)"), ("SHIFT held", "sprint on the ground, boost in the air")]),
+    ("FIGHT", &[("LMB", "punch (tap again to chain three)"), ("LMB held", "wind up a smash; aim with the mouse"), ("Q", "stomp; in the air, dive and slam (off a wall: harder)"), ("RMB", "grab a person or a car, or tear out a wall")]),
+    ("HOLDING", &[("RMB / LMB", "throw where you aim (hard enough: through walls)"), ("E", "eat them (harvest: heals, feeds)"), ("Q", "slam them down; facing a wall, into it (x3)"), ("sprint / fly", "drag them along a wall to grind them")]),
     ("POWERS", &[("1-9", "choose an absorbed power"), ("F", "use it (hold F for the Lance)"), ("E", "absorb a broken supe")]),
     ("DISGUISE", &[("H", "put on or drop the human shape"), ("E", "take a gun from a body, or snatch one from a cop's hands"), ("LMB", "fire the gun (disguised only)"), ("G", "drop the gun")]),
     ("THE STREET", &[("hold R", "recall to the ship"), ("ESC", "pause"), ("F1", "this card")]),

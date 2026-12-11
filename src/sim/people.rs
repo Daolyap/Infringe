@@ -71,6 +71,10 @@ pub enum How {
     Fire,
     /// Shot with a stolen gun.
     Gun,
+    /// Dragged along a wall or the road while you hold them.
+    Grind,
+    /// Under a dive off a wall run.
+    WallRun,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -118,6 +122,8 @@ pub struct Person {
     pub hairstyle: u8,
     pub held: bool,
     pub thrown: f32,
+    /// Walls this throw has gone through.
+    pub pierced: u8,
     pub how: How,
     pub down_t: f32,
     pub by_player: bool,
@@ -187,6 +193,7 @@ impl Person {
             hairstyle: rng.int(0, 4) as u8,
             held: false,
             thrown: 0.0,
+            pierced: 0,
             how: How::Other,
             down_t: 0.0,
             by_player: false,
@@ -301,6 +308,8 @@ pub enum PEvent {
     Killed { role: Role, by_player: bool, at: Vec2, how: How },
     /// An officer saw the player.
     Spotted { at: Vec2 },
+    /// A thrown body went through its `n`th wall.
+    Through { at: Vec2, n: u8 },
 }
 
 pub struct People {
@@ -555,11 +564,13 @@ impl People {
         let dt = ctx.dt;
         self.impacts.clear();
         let mut imps = std::mem::take(&mut self.impacts);
+        let pre;
         {
             let p = &mut self.list[i];
             if p.held {
                 return;
             }
+            pre = p.body.vel(CHEST);
             p.body.step(w, G_BODY * w.grav_k, dt, None, &mut imps);
             p.down_t += dt;
         }
@@ -578,10 +589,21 @@ impl People {
                     w.crack(im.at, im.dir, im.speed * 0.25);
                     w.splat(im.at, 3.0 + im.speed / 160.0, 140);
                     cues.push(Cue::Slam(im.at));
-                    if im.speed > 760.0 {
-                        // Through the wall.
-                        let r = (im.speed / 110.0).min(14.0);
-                        w.blast(im.at.x + im.dir.x * 3.0, im.at.y + im.dir.y * 3.0, r, im.speed * 0.24, im.dir * im.speed * 0.3);
+                    let thrown = self.list[i].thrown > 0.0 && self.list[i].pierced < 4;
+                    if im.speed > 760.0 || thrown && im.speed > 600.0 {
+                        // Through the wall. A thrown body keeps most of its speed and goes on
+                        // into the next one.
+                        let r = (im.speed / 110.0).clamp(8.0, 14.0);
+                        let n = w.blast(im.at.x + im.dir.x * 3.0, im.at.y + im.dir.y * 3.0, r, im.speed * 0.28, im.dir * im.speed * 0.3);
+                        if thrown && n > 0 {
+                            let p = &mut self.list[i];
+                            p.pierced += 1;
+                            p.thrown = p.thrown.max(0.6);
+                            for k in 0..p.body.p.len() {
+                                p.body.o[k] = p.body.p[k] - pre * 0.8 * dt;
+                            }
+                            _out.push(PEvent::Through { at: im.at, n: p.pierced });
+                        }
                     }
                 }
                 let imp = -im.dir * im.speed * 0.1;

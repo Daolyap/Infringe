@@ -35,6 +35,8 @@ impl How {
             How::Ram => "RUN DOWN",
             How::Fire => "BURNED",
             How::Gun => "GUNNED DOWN",
+            How::Grind => "GROUND DOWN",
+            How::WallRun => "WALL-RUN SLAM",
         }
     }
     fn worth(self) -> f32 {
@@ -52,6 +54,8 @@ impl How {
             How::Ram => 0.9,
             How::Fire => 1.0,
             How::Gun => 0.9,
+            How::Grind => 1.4,
+            How::WallRun => 1.5,
         }
     }
 }
@@ -98,6 +102,13 @@ impl Style {
         self.last = Some((how, fresh, 0.0));
         self.best = self.best.max(self.rank());
         fresh
+    }
+
+    /// A flourish that isn't a kill (a body through several walls).
+    pub fn add_bonus(&mut self, v: f32) {
+        self.meter = (self.meter + v).min(CAP);
+        self.total += v;
+        self.best = self.best.max(self.rank());
     }
 
     pub fn hit_taken(&mut self, dmg: f32) {

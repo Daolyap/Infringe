@@ -686,3 +686,109 @@ fn the_gasholder_goes_up_all_at_once() {
     }
     assert_eq!(count(&g.world, GASTANK, x - 10, x + 200), 0, "the tank survived");
 }
+
+/// Clear a block of air in front of the player and stand walls in it; returns the player x.
+fn open_air(g: &mut Game, x0: i32, len: i32) {
+    let gy = g.world.ground_y;
+    for x in x0..x0 + len {
+        for y in gy - 300..gy {
+            g.world.set(x, y, AIR);
+        }
+    }
+    g.people.list.retain(|p| (p.x as i32) < x0 - 40 || (p.x as i32) > x0 + len + 40);
+}
+
+fn grab_someone(g: &mut Game) -> usize {
+    let c = g.player.chest();
+    let i = g.people.spawn(Role::Civ, c.x + 10.0, g.player.m.pos.y);
+    g.step(&Input { aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    g.step(&Input { grab_p: true, aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    for _ in 0..5 {
+        g.step(&Input { aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    }
+    assert!(matches!(g.player.held, infringe::sim::player::Held::Person(_)), "didn't grab");
+    i
+}
+
+#[test]
+fn a_thrown_body_goes_through_several_walls() {
+    let mut g = game(3000);
+    open_air(&mut g, 1000, 500);
+    g.player.m.pos = vec2(1050.0, g.world.ground_y as f32);
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let gy = g.world.ground_y;
+    for wx in [1130, 1180, 1230] {
+        for x in wx..wx + 6 {
+            for y in gy - 70..gy {
+                g.world.set(x, y, BRICK);
+            }
+        }
+    }
+    let i = grab_someone(&mut g);
+    let aim = g.player.chest() + vec2(200.0, -6.0);
+    g.step(&Input { punch_p: true, aim, ..Default::default() });
+    for _ in 0..120 {
+        g.step(&Input { aim, ..Default::default() });
+    }
+    let p = &g.people.list[i];
+    assert!(p.pierced >= 2, "went through {} walls (x {})", p.pierced, p.body.p[infringe::sim::body::CHEST].x);
+}
+
+#[test]
+fn a_wall_slam_keeps_hold_and_a_wall_kick_springs_off() {
+    let mut g = game(3000);
+    open_air(&mut g, 1000, 500);
+    g.player.m.pos = vec2(1100.0, g.world.ground_y as f32);
+    let gy = g.world.ground_y;
+    for x in 1120..1140 {
+        for y in gy - 120..gy {
+            g.world.set(x, y, BRICK);
+        }
+    }
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let i = grab_someone(&mut g);
+    let hp0 = g.people.list[i].hp;
+    g.step(&Input { slam_p: true, aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    for _ in 0..10 {
+        g.step(&Input { aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    }
+    assert!(g.people.list[i].hp < hp0, "the wall slam did nothing");
+    assert!(matches!(g.player.held, infringe::sim::player::Held::Person(_)) || g.people.list[i].gone, "let go after one wall slam");
+    assert_eq!(g.player.wall_slams, 1);
+    // Drop them; jump at the wall and kick off it.
+    g.player.held = infringe::sim::player::Held::None;
+    g.people.list[i].held = false;
+    for t in 0..12 {
+        g.step(&Input { right: true, jump_p: t == 0, jump_h: true, aim: g.player.chest(), ..Default::default() });
+    }
+    assert_ne!(g.player.wall_side(&g.world), 0, "not against the wall");
+    g.step(&Input { jump_p: true, jump_h: true, aim: g.player.chest(), ..Default::default() });
+    assert!(g.player.m.vel.x < -200.0, "no kick off the wall: vx {}", g.player.m.vel.x);
+}
+
+#[test]
+fn you_can_run_up_a_wall() {
+    let mut g = game(3000);
+    open_air(&mut g, 1000, 500);
+    g.player.m.pos = vec2(1100.0, g.world.ground_y as f32);
+    let gy = g.world.ground_y;
+    for x in 1120..1140 {
+        for y in gy - 160..gy {
+            g.world.set(x, y, BRICK);
+        }
+    }
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let mut top = g.player.m.pos.y;
+    for t in 0..60 {
+        g.step(&Input { right: true, jump_p: t == 0, jump_h: true, aim: g.player.chest(), ..Default::default() });
+        top = top.min(g.player.m.pos.y);
+    }
+    // A plain jump peaks well under 100 cells; the run carries you higher.
+    assert!(gy as f32 - top > 110.0, "only rose {}", gy as f32 - top);
+}
