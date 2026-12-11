@@ -335,8 +335,8 @@ impl<'a> Gen<'a> {
                 (Style::Pub, _) => {
                     self.rect(cx, floor - 16, cx + 26, floor - 14, PROP);
                     self.rect(cx + 2, floor - 14, cx + 24, floor, PROP);
-                    self.rect(cx + 4, floor - 20, cx + 6, floor - 16, GLASS);
-                    self.rect(cx + 14, floor - 20, cx + 16, floor - 16, GLASS);
+                    self.rect(cx + 4, floor - 20, cx + 6, floor - 16, PINT);
+                    self.rect(cx + 14, floor - 20, cx + 16, floor - 16, PINT);
                 }
                 (Style::Church, _) => {
                     // Pews.
@@ -1058,8 +1058,8 @@ fn moon(mut world: World, seed: u64, width: i32) -> Town {
 }
 
 /// Depth of the gas main and the water main below the street surface.
-pub const GAS_DEPTH: i32 = 10;
-pub const WATER_DEPTH: i32 = 17;
+pub const GAS_DEPTH: i32 = 14;
+pub const WATER_DEPTH: i32 = 22;
 
 impl<'a> Gen<'a> {
     /// Gas and water mains under the street, in runs with valves (gaps) between them so a

@@ -465,7 +465,10 @@ fn police_plate_a_crater_in_the_road() {
     let mut g = game(3000);
     let gy = g.world.ground_y;
     let x = 1500.0;
-    g.world.blast(x, gy as f32 + 2.0, 14.0, 400.0, vec2(0.0, 0.0));
+    // Nobody hostile in sight: they mend roads when they're not chasing you.
+    g.player.disguised = true;
+    // Shallow enough to miss the gas main.
+    g.world.blast(x, gy as f32, 10.0, 400.0, vec2(0.0, 0.0));
     assert!(!g.world.walk_blocked(x as i32, gy), "no crater");
     let i = g.people.spawn(Role::Police, x - 120.0, gy as f32);
     g.people.list[i].act = infringe::sim::people::Act::Pursue;

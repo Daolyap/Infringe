@@ -74,12 +74,14 @@ pub const GASPIPE: u8 = 35;
 pub const GASTANK: u8 = 36;
 /// A water main: breaking it opens a spring that floods the street.
 pub const WATERPIPE: u8 = 37;
+/// Pint glasses and bottles: furniture, so walkers pass in front.
+pub const PINT: u8 = 38;
 
 const fn m(name: &'static str, kind: Kind, tough: f32, color: [u8; 3], vary: u8, burn: u8, rubble: u8, glow: bool) -> Mat {
     Mat { name, kind, tough, color, vary, burn, rubble, glow }
 }
 
-pub static MATS: [Mat; 38] = [
+pub static MATS: [Mat; 39] = [
     m("air", Kind::Empty, 0.0, [0, 0, 0], 0, 0, AIR, false),
     m("bedrock", Kind::Solid, f32::INFINITY, [28, 24, 26], 6, 0, AIR, false),
     m("dirt", Kind::Solid, 55.0, [74, 54, 40], 14, 0, DIRT, false),
@@ -115,9 +117,10 @@ pub static MATS: [Mat; 38] = [
     m("road plate", Kind::Solid, 150.0, [170, 150, 60], 10, 0, AIR, false),
     m("regolith", Kind::Solid, 50.0, [120, 118, 114], 16, 0, SAND, false),
     m("hull", Kind::Solid, 130.0, [176, 180, 186], 6, 0, AIR, false),
-    m("gas main", Kind::Solid, 60.0, [196, 164, 40], 8, 0, AIR, false),
+    m("gas main", Kind::Prop, 60.0, [196, 164, 40], 8, 0, AIR, false),
     m("gas tank", Kind::Solid, 70.0, [86, 108, 98], 10, 0, AIR, false),
     m("water main", Kind::Solid, 60.0, [70, 86, 110], 8, 0, AIR, false),
+    m("pint", Kind::Prop, 4.0, [196, 150, 64], 10, 0, AIR, false),
 ];
 
 #[inline]

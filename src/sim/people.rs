@@ -258,7 +258,7 @@ pub fn road_damage(w: &World, x: f32, r: f32) -> Option<f32> {
     let mut best: Option<f32> = None;
     let mut xx = (x - r).max(8.0) as i32;
     while (xx as f32) < (x + r).min(end) {
-        let hole = !w.walk_blocked(xx, gy) && !w.walk_blocked(xx, gy + 1);
+        let hole = !w.body_blocked(xx, gy) && !w.body_blocked(xx, gy + 1);
         let heap = matches!(w.get(xx, gy - 3), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE) && matches!(w.get(xx, gy - 1), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE);
         if (hole || heap) && best.map(|b| (xx as f32 - x).abs() < (b - x).abs()).unwrap_or(true) {
             best = Some(xx as f32);
@@ -278,7 +278,7 @@ pub fn mend_road(w: &mut World, x: f32) -> u32 {
         }
         for y in gy..gy + 3 {
             let m = w.get(xx, y);
-            if !blocks_walk(m) || kind(m) == Kind::Powder {
+            if (!blocks_walk(m) || kind(m) == Kind::Powder) && m != GASPIPE {
                 w.set(xx, y, PLATE);
                 n += 1;
             }
