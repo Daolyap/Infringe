@@ -68,12 +68,18 @@ pub const PLATE: u8 = 32;
 pub const REGOLITH: u8 = 33;
 /// Station hull panels.
 pub const HULL: u8 = 34;
+/// A gas main or riser: breaking it, or fire reaching it, sets it off.
+pub const GASPIPE: u8 = 35;
+/// The gasholder's skin: break it and the whole tank goes up.
+pub const GASTANK: u8 = 36;
+/// A water main: breaking it opens a spring that floods the street.
+pub const WATERPIPE: u8 = 37;
 
 const fn m(name: &'static str, kind: Kind, tough: f32, color: [u8; 3], vary: u8, burn: u8, rubble: u8, glow: bool) -> Mat {
     Mat { name, kind, tough, color, vary, burn, rubble, glow }
 }
 
-pub static MATS: [Mat; 35] = [
+pub static MATS: [Mat; 38] = [
     m("air", Kind::Empty, 0.0, [0, 0, 0], 0, 0, AIR, false),
     m("bedrock", Kind::Solid, f32::INFINITY, [28, 24, 26], 6, 0, AIR, false),
     m("dirt", Kind::Solid, 55.0, [74, 54, 40], 14, 0, DIRT, false),
@@ -82,33 +88,36 @@ pub static MATS: [Mat; 35] = [
     m("brick", Kind::Solid, 85.0, [138, 62, 46], 16, 0, BRICK_RUBBLE, false),
     m("glass", Kind::Solid, 6.0, [150, 200, 220], 8, 0, AIR, false),
     m("steel", Kind::Solid, 190.0, [92, 98, 108], 8, 0, AIR, false),
-    m("wood", Kind::Solid, 40.0, [120, 82, 50], 14, 6, SPLINTERS, false),
+    m("wood", Kind::Solid, 40.0, [120, 82, 50], 14, 16, SPLINTERS, false),
     m("plaster", Kind::Solid, 24.0, [196, 188, 172], 6, 0, RUBBLE, false),
     m("slate", Kind::Solid, 48.0, [58, 62, 74], 8, 0, RUBBLE, false),
     m("rubble", Kind::Powder, 14.0, [112, 108, 102], 18, 0, RUBBLE, false),
     m("brick rubble", Kind::Powder, 14.0, [124, 66, 50], 18, 0, BRICK_RUBBLE, false),
-    m("splinters", Kind::Powder, 10.0, [112, 80, 52], 16, 10, SPLINTERS, false),
+    m("splinters", Kind::Powder, 10.0, [112, 80, 52], 16, 24, SPLINTERS, false),
     m("blood", Kind::Liquid, 0.0, [118, 8, 12], 10, 0, AIR, false),
     m("water", Kind::Liquid, 0.0, [40, 90, 130], 6, 0, AIR, false),
     m("fire", Kind::Fire, 0.0, [255, 140, 40], 30, 0, AIR, true),
     m("smoke", Kind::Gas, 0.0, [60, 58, 60], 10, 0, AIR, false),
-    m("furniture", Kind::Prop, 16.0, [104, 78, 64], 22, 5, SPLINTERS, false),
+    m("furniture", Kind::Prop, 16.0, [104, 78, 64], 22, 18, SPLINTERS, false),
     m("gore", Kind::Powder, 8.0, [130, 24, 30], 20, 0, GORE, false),
     m("sheet steel", Kind::Solid, 70.0, [84, 104, 110], 10, 0, AIR, false),
-    m("foliage", Kind::Solid, 6.0, [44, 84, 46], 20, 3, AIR, false),
+    m("foliage", Kind::Solid, 6.0, [44, 84, 46], 20, 8, AIR, false),
     m("lamp", Kind::Solid, 30.0, [255, 226, 160], 4, 0, AIR, true),
     m("paving", Kind::Solid, 95.0, [104, 102, 100], 10, 0, RUBBLE, false),
     m("sand", Kind::Powder, 12.0, [196, 176, 128], 12, 0, SAND, false),
     m("stone", Kind::Solid, 140.0, [150, 142, 128], 12, 0, RUBBLE, false),
-    m("fabric", Kind::Prop, 8.0, [120, 52, 60], 18, 12, SPLINTERS, false),
+    m("fabric", Kind::Prop, 8.0, [120, 52, 60], 18, 40, SPLINTERS, false),
     m("screen", Kind::Prop, 10.0, [40, 70, 90], 6, 0, AIR, true),
     m("sign", Kind::Solid, 20.0, [200, 60, 60], 10, 0, AIR, true),
     m("grass", Kind::Solid, 50.0, [58, 92, 44], 14, 2, DIRT, false),
     m("ash", Kind::Powder, 4.0, [50, 48, 48], 12, 0, ASH, false),
-    m("door", Kind::Prop, 30.0, [92, 60, 40], 10, 6, SPLINTERS, false),
+    m("door", Kind::Prop, 30.0, [92, 60, 40], 10, 16, SPLINTERS, false),
     m("road plate", Kind::Solid, 150.0, [170, 150, 60], 10, 0, AIR, false),
     m("regolith", Kind::Solid, 50.0, [120, 118, 114], 16, 0, SAND, false),
     m("hull", Kind::Solid, 130.0, [176, 180, 186], 6, 0, AIR, false),
+    m("gas main", Kind::Solid, 60.0, [196, 164, 40], 8, 0, AIR, false),
+    m("gas tank", Kind::Solid, 70.0, [86, 108, 98], 10, 0, AIR, false),
+    m("water main", Kind::Solid, 60.0, [70, 86, 110], 8, 0, AIR, false),
 ];
 
 #[inline]

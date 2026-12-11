@@ -412,6 +412,21 @@ impl<'a> Gen<'a> {
             Style::Module => (HULL, STEEL, [196, 200, 206]),
         };
         let t = 4; // wall thickness
+        // A cellar under some houses, shops and pubs: somewhere for floors and floods to go.
+        if matches!(style, Style::Terrace | Style::Shop | Style::Pub) && g == GROUND_Y && self.rng.chance(0.5) {
+            let (cy0, cy1) = (g + 4, g + 34);
+            self.rect(x0, cy0, x1 + 1, cy1 + 3, CONCRETE);
+            for y in cy0..cy1 {
+                for x in x0 + t..x1 + 1 - t {
+                    let i = self.w.idx(x, y);
+                    self.w.mat[i] = AIR;
+                    self.w.bg[i] = 15;
+                }
+            }
+            // Crates down there.
+            let cx = x0 + t + self.rng.int(6, (width - 30).max(7));
+            self.rect(cx, cy1 - 10, cx + 12, cy1, PROP);
+        }
         // Back wall per storey.
         for s in 0..storeys {
             let fy = g - s * sh; // floor surface of storey s
@@ -939,6 +954,7 @@ pub fn town(seed: u64, width: i32, district: District, hour: f32) -> Town {
             x += bw;
         }
     }
+    g.utilities(sea_x);
     let lamps = std::mem::take(&mut g.lamps);
     let spawns = std::mem::take(&mut g.spawns);
     let landmarks = std::mem::take(&mut g.landmarks);
@@ -1041,7 +1057,39 @@ fn moon(mut world: World, seed: u64, width: i32) -> Town {
     Town { world, spawns, lamps, player_spawn, district: District::Moon, landmarks, road: (0.0, width as f32) }
 }
 
+/// Depth of the gas main and the water main below the street surface.
+pub const GAS_DEPTH: i32 = 10;
+pub const WATER_DEPTH: i32 = 17;
+
 impl<'a> Gen<'a> {
+    /// Gas and water mains under the street, in runs with valves (gaps) between them so a
+    /// chain of gas explosions stops somewhere. Gas risers climb into houses, shops and pubs.
+    fn utilities(&mut self, end: i32) {
+        let gy = self.w.ground_y;
+        let mut x = 40;
+        while x < end - 40 {
+            let run = self.rng.int(360, 560);
+            let x1 = (x + run).min(end - 40);
+            self.rect(x, gy + GAS_DEPTH, x1, gy + GAS_DEPTH + 2, GASPIPE);
+            self.rect(x, gy + WATER_DEPTH, x1, gy + WATER_DEPTH + 3, WATERPIPE);
+            x = x1 + 24;
+        }
+        let risers: Vec<(i32, i32)> = self
+            .w
+            .buildings
+            .iter()
+            .filter(|b| matches!(Style::from_u8(b.style), Style::Terrace | Style::Shop | Style::Pub) && b.ground == gy)
+            .map(|b| (b.x0 + 8, b.ground - b.storey_h + 8))
+            .collect();
+        for (rx, top) in risers {
+            if self.w.get(rx, gy + GAS_DEPTH) == GASPIPE {
+                self.rect(rx, top, rx + 2, gy + GAS_DEPTH, GASPIPE);
+                // A meter box at head height.
+                self.rect(rx - 2, gy - 20, rx + 4, gy - 14, GASPIPE);
+            }
+        }
+    }
+
     /// The gasholder: a steel lattice frame round a tall tank.
     fn gasholder(&mut self, x: i32) -> i32 {
         let gy = self.w.ground_y;
@@ -1051,7 +1099,7 @@ impl<'a> Gen<'a> {
         for y in gy - h + 30..gy {
             for xx in x + 14..x + w - 14 {
                 let s = if (y - gy).rem_euclid(24) < 2 { 80 } else { 110 + ((xx - x) * 30 / w) as u8 };
-                self.put_s(xx, y, SHEET, s);
+                self.put_s(xx, y, GASTANK, s);
             }
         }
         // Frame: columns and rings.

@@ -281,6 +281,10 @@ pub struct Game {
     pub pickups: Vec<Pickup>,
     /// The forces know you for what you are (a gunman, or they saw you change) even disguised.
     pub exposed_t: f32,
+    /// Gas blasts waiting to go off: (where, seconds left, the gasholder?).
+    pub gas_q: Vec<(Vec2, f32, bool)>,
+    /// Recent gas blasts, so one break doesn't go off twice: (where, age).
+    gas_done: Vec<(Vec2, f32)>,
     prev_hp: f32,
     prev_net: f32,
     prev_rank: usize,
@@ -387,6 +391,8 @@ impl Game {
             divine_t: 0.0,
             pickups: Vec::new(),
             exposed_t: 0.0,
+            gas_q: Vec::new(),
+            gas_done: Vec::new(),
             prev_hp: 0.0,
             prev_net: 0.0,
             prev_rank: 0,
@@ -589,8 +595,10 @@ impl Game {
         self.step_beams(wdt);
         self.step_waves(wdt);
         self.step_wells(wdt);
+        self.step_gas(wdt);
 
         // The world itself (cells move on the fixed step only when time runs).
+        self.world.rain = self.rain;
         if world_k >= 0.99 || self.tick % ((1.0 / world_k).round().max(1.0) as u64) == 0 {
             self.world.step();
         } else {
@@ -1552,6 +1560,60 @@ impl Game {
     }
 
     /// Gravity wells: lift, hold, then drop.
+    /// Gas mains go off in a chain: each blast breaks the pipe further along, which queues the
+    /// next. Valves (gaps in the main) stop it. The gasholder goes up all at once.
+    fn step_gas(&mut self, dt: f32) {
+        for d in self.gas_done.iter_mut() {
+            d.1 += dt;
+        }
+        self.gas_done.retain(|d| d.1 < 4.0);
+        let mut due = Vec::new();
+        self.gas_q.retain_mut(|q| {
+            q.1 -= dt;
+            if q.1 <= 0.0 {
+                due.push((q.0, q.2));
+                false
+            } else {
+                true
+            }
+        });
+        for (at, big) in due {
+            if big {
+                // Burn away the whole tank so it only goes once, then the fireball.
+                let (ax, ay) = (at.x as i32, at.y as i32);
+                let mut sum = Vec2::ZERO;
+                let mut n = 0.0;
+                for y in (ay - 260).max(0)..(ay + 260).min(self.world.h) {
+                    for x in (ax - 200).max(0)..(ax + 200).min(self.world.w) {
+                        if self.world.get(x, y) == GASTANK {
+                            sum += vec2(x as f32, y as f32);
+                            n += 1.0;
+                            let i = self.world.idx(x, y);
+                            self.world.mat[i] = if self.rng.chance(0.3) { FIRE } else { AIR };
+                            self.world.shade[i] = 200;
+                            self.world.wake(x, y);
+                        }
+                    }
+                }
+                let c = if n > 0.0 { sum / n } else { at };
+                self.explode(c, 80.0, 700.0, true);
+                for k in 0..6 {
+                    let off = vec2(self.rng.sym() * 70.0, self.rng.sym() * 90.0);
+                    self.gas_q.push((c + off, 0.25 + k as f32 * 0.18, false));
+                }
+                self.gas_done.push((c, 0.0));
+                self.slowmo = self.slowmo.max(0.8);
+                self.banner = Some(("THE GASHOLDER GOES UP".into(), "Somebody will call this a leak.".into(), 3.0));
+                self.news_once("gasholder", "GASWORKS FIREBALL SEEN FROM SPACE: 'ROUTINE', SAYS COUNCIL");
+                self.heat.add(60.0, c);
+            } else {
+                self.explode(at, 18.0, 300.0, true);
+                self.world.ignite(at.x as i32, at.y as i32 - 10, 6);
+                self.news_once("gas", "STREET EXPLODES: 'DEFINITELY A GAS LEAK', SAY ENGINEERS");
+            }
+        }
+    }
+
     fn step_wells(&mut self, dt: f32) {
         if self.wells.is_empty() {
             return;
@@ -1956,6 +2018,19 @@ impl Game {
 
     fn on_world(&mut self, e: WEvent) {
         match e {
+            WEvent::Gas { x, y, big } => {
+                let at = vec2(x, y);
+                let near = |p: &Vec2| (*p - at).length() < if big { 300.0 } else { 12.0 };
+                if self.gas_done.iter().any(|d| near(&d.0)) || self.gas_q.iter().any(|q| near(&q.0)) || self.gas_q.len() > 40 {
+                    return;
+                }
+                self.gas_done.push((at, 0.0));
+                let delay = if big { 0.5 } else { 0.08 + self.rng.f() * 0.08 };
+                self.gas_q.push((at, delay, big));
+            }
+            WEvent::Burst { .. } => {
+                self.news_once("water", "WATER MAIN BURSTS, FLOODING CELLARS ON HIGH STREET");
+            }
             WEvent::Crash { x, y, speed, mass } => {
                 let at = vec2(x, y);
                 let r = (mass.sqrt() * 0.8).clamp(12.0, 90.0);

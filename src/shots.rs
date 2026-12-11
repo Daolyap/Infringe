@@ -158,6 +158,14 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
             i.up = (14..50).contains(&tick);
             i.slam_p = tick == 70;
         }
+        "gas" => {
+            if tick == 1 {
+                use crate::sim::gen::{GAS_DEPTH, WATER_DEPTH};
+                let x = g.player.m.pos.x;
+                g.world.blast(x + 160.0, (GROUND_Y + GAS_DEPTH) as f32, 6.0, 400.0, vec2(0.0, 0.0));
+                g.world.blast(x - 140.0, (GROUND_Y + WATER_DEPTH + 1) as f32, 5.0, 400.0, vec2(0.0, 0.0));
+            }
+        }
         "jets" => {
             if tick == 1 {
                 g.events = true;

@@ -482,6 +482,18 @@ impl People {
                     w.spray_blood(from, dir, 1 + (k * 2.0) as usize, 60.0 + 120.0 * k);
                 }
             }
+            // Fire catches whoever stands in it; the burning carry it with them.
+            {
+                let p = &self.list[i];
+                let (fx, fy, cy) = (p.x as i32, p.y as i32 - 2, p.chest().y as i32);
+                if !p.gone && (w.get(fx, fy) == FIRE || w.get(fx, cy) == FIRE) {
+                    self.list[i].burning = self.list[i].burning.max(3.0);
+                }
+            }
+            if self.list[i].burning > 0.0 && self.rng.chance(0.04) {
+                let c = self.list[i].chest();
+                w.ignite(c.x as i32, c.y as i32, 2);
+            }
             if self.list[i].burning > 0.0 {
                 let p = &mut self.list[i];
                 p.burning -= dt;

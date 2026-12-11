@@ -589,3 +589,97 @@ fn jets_come_at_five_stars_and_the_lance_brings_aircraft_down() {
     }
     assert!(g.vehicles.list[i].hp < hp0 * 0.5 || g.vehicles.list[i].exploded, "the lance barely touched the helicopter: {} of {}", g.vehicles.list[i].hp, hp0);
 }
+
+fn count(w: &World, m: u8, x0: i32, x1: i32) -> usize {
+    (x0..x1).map(|x| (0..w.h).filter(|y| w.get(x, *y) == m).count()).sum()
+}
+
+#[test]
+fn a_broken_gas_main_goes_off_in_a_chain_and_stops_at_a_valve() {
+    use infringe::sim::gen::{GAS_DEPTH, GROUND_Y};
+    let mut g = game(3000);
+    let y = GROUND_Y + GAS_DEPTH;
+    // Find a run of main at least 200 long and the valve that ends it.
+    let mut x = 300;
+    while g.world.get(x, y) != GASPIPE {
+        x += 1;
+    }
+    let mut end = x;
+    while g.world.get(end, y) == GASPIPE {
+        end += 1;
+    }
+    assert!(end - x > 200, "gas run too short: {}", end - x);
+    let beyond = count(&g.world, GASPIPE, end + 30, end + 80);
+    assert!(beyond > 0, "no next run after the valve");
+    let before = count(&g.world, GASPIPE, x, end);
+    g.world.blast((x + 20) as f32, y as f32, 6.0, 400.0, vec2(0.0, 0.0));
+    for _ in 0..60 * 8 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let left = count(&g.world, GASPIPE, x, end);
+    assert!(left < before / 3, "the chain didn't run: {} of {} left", left, before);
+    assert_eq!(count(&g.world, GASPIPE, end + 30, end + 80), beyond, "the chain jumped the valve");
+}
+
+#[test]
+fn a_burst_water_main_floods() {
+    use infringe::sim::gen::{GROUND_Y, WATER_DEPTH};
+    let mut g = game(3000);
+    let y = GROUND_Y + WATER_DEPTH + 1;
+    let x = (600..2400).find(|x| g.world.get(*x, y) == WATERPIPE && g.world.get(*x, GROUND_Y + infringe::sim::gen::GAS_DEPTH) != GASPIPE).unwrap_or(1000);
+    g.world.blast(x as f32, y as f32, 5.0, 400.0, vec2(0.0, 0.0));
+    assert!(!g.world.springs.is_empty(), "no spring");
+    let w0 = count(&g.world, WATER, 0, 3000);
+    for _ in 0..60 * 4 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let w1 = count(&g.world, WATER, 0, 3000);
+    assert!(w1 > w0 + 300, "only {} water cells", w1 - w0);
+}
+
+#[test]
+fn fire_spreads_through_wood_and_rain_puts_it_out() {
+    let burn = |rain: f32| {
+        let mut w = World::new(300, 200, 180, 1);
+        for y in 100..180 {
+            for x in 100..200 {
+                w.set(x, y, WOOD);
+            }
+        }
+        w.rain = rain;
+        w.ignite(100, 140, 3);
+        let before = count(&w, WOOD, 0, 300);
+        for _ in 0..60 * 12 {
+            w.step();
+        }
+        before - count(&w, WOOD, 0, 300)
+    };
+    let dry = burn(0.0);
+    assert!(dry > 1500, "fire only took {} cells of wood", dry);
+    let wet = burn(1.0);
+    assert!(wet * 2 < dry, "rain didn't help: {} wet vs {} dry", wet, dry);
+}
+
+#[test]
+fn the_gasholder_goes_up_all_at_once() {
+    let mut g = Game::new(GameCfg { seed: 5, width: 7680, district: District::Works, hour: 13.0, directive: None, disguised: false, events: false, ..Default::default() });
+    let w = &g.world;
+    let mut at = None;
+    'f: for x in 0..w.w {
+        for y in 200..infringe::sim::gen::GROUND_Y {
+            if w.get(x, y) == GASTANK {
+                at = Some((x, y));
+                break 'f;
+            }
+        }
+    }
+    let (x, y) = at.expect("no gasholder");
+    g.player.m.pos.x = x as f32 - 300.0;
+    let before = count(&g.world, GASTANK, x - 10, x + 200);
+    assert!(before > 1000);
+    g.world.blast(x as f32, y as f32 + 20.0, 4.0, 400.0, vec2(0.0, 0.0));
+    for _ in 0..90 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert_eq!(count(&g.world, GASTANK, x - 10, x + 200), 0, "the tank survived");
+}
