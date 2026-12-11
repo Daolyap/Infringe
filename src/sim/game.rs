@@ -1286,7 +1286,7 @@ impl Game {
             RKind::Riptide => (45.0, 9.0 - t),
             RKind::Regal => (60.0, 22.0 - 3.0 * t),
             RKind::Pontifex => (40.0, 8.0 - t),
-            RKind::Prime | RKind::Warden | RKind::Hale => (60.0, 10.0),
+            RKind::Prime | RKind::Warden | RKind::Hale | RKind::Handler => (60.0, 10.0),
         }
     }
 
@@ -1301,7 +1301,7 @@ impl Game {
 
     fn use_power(&mut self, k: RKind) {
         self.people.method = How::Power;
-        if matches!(k, RKind::Warden | RKind::Hale | RKind::Prime | RKind::Lumen) {
+        if matches!(k, RKind::Warden | RKind::Hale | RKind::Prime | RKind::Lumen | RKind::Handler) {
             return;
         }
         let tier = self.tier(k);
@@ -1429,7 +1429,7 @@ impl Game {
                 self.fx.push(Fx::Flash { at: c + dir * 30.0, r: 30.0, t: 0.15 });
                 self.cues.push(Cue::Explosion(c + dir * 40.0, 0.3));
             }
-            RKind::Lumen | RKind::Prime | RKind::Warden | RKind::Hale => {}
+            RKind::Lumen | RKind::Prime | RKind::Warden | RKind::Hale | RKind::Handler => {}
         }
     }
 
@@ -1738,7 +1738,7 @@ impl Game {
 
     fn absorb(&mut self, ri: usize) {
         let k = self.rivals[ri].kind;
-        if k == RKind::Hale {
+        if matches!(k, RKind::Hale | RKind::Handler) {
             let at = self.rivals[ri].chest();
             self.rivals[ri].state = RState::Dead;
             self.rivals[ri].gone = true;

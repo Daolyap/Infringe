@@ -524,6 +524,15 @@ pub fn rival(c: &mut Canvas, r: &Rival, t: f32) {
             c.disc(h, hs * 1.25, if flash { 0xffffff } else { 0xdcdce2 });
             c.capsule(h + vec2(f * 0.2, -0.6), h + vec2(f * 3.2, -0.2), 1.2, 1.0, 0x101418, None);
         }
+        RKind::Handler => {
+            // Your shape, grown bigger: a long chitin crest swept back, veins of the ship's teal.
+            c.capsule(h + vec2(f * 0.5, -0.5 * scale), h + vec2(-f * 5.0, -3.4 * scale), 2.6 * scale, 1.0 * scale, if flash { 0xffffff } else { 0x1a2a28 }, None);
+            let pulse = (t * 3.0).sin() * 0.5 + 0.5;
+            for k in [j[CHEST], j[PELVIS], h] {
+                let s0 = c.to_screen(k);
+                c.glow(s0.x as i32, s0.y as i32, 0x40e0c8, 0.4 + 0.5 * pulse);
+            }
+        }
         RKind::Warden => {
             // A helmet over the whole head, a visor slit.
             c.disc(h, hs * 1.2, if flash { 0xffffff } else { 0x3a4048 });
@@ -535,13 +544,14 @@ pub fn rival(c: &mut Canvas, r: &Rival, t: f32) {
     let e = c.to_screen(h + vec2(f * 1.8 * scale, -0.4));
     let eye = match r.kind {
         RKind::Lumen | RKind::Prime | RKind::Static => 0x80f0ff,
+        RKind::Handler => 0x40e0c8,
         RKind::Gravitas => 0xc090ff,
         RKind::Pontifex => 0xffc040,
         RKind::Warden => 0xff8030,
         RKind::Hale => 0xff2030,
         _ => 0x101010,
     };
-    if matches!(r.kind, RKind::Lumen | RKind::Prime | RKind::Warden | RKind::Hale | RKind::Static | RKind::Gravitas | RKind::Pontifex) {
+    if matches!(r.kind, RKind::Lumen | RKind::Prime | RKind::Warden | RKind::Hale | RKind::Static | RKind::Gravitas | RKind::Pontifex | RKind::Handler) {
         c.glow(e.x as i32, e.y as i32, eye, 1.0);
     } else {
         c.put(e.x as i32, e.y as i32, eye);

@@ -847,3 +847,15 @@ fn holding_tears_out_of_a_net_when_qtes_are_set_to_hold() {
     let plain = escape(false);
     assert!(held < plain / 2, "holding took {} ticks vs {} without", held, plain);
 }
+
+#[test]
+fn both_epilogue_paths_have_a_directive_and_an_ending() {
+    let story = infringe::sim::directive::story();
+    let dirs = infringe::sim::directive::directives();
+    assert!(!story.offer.is_empty());
+    for path in ["obey", "turn"] {
+        assert!(dirs.iter().any(|d| d.epilogue.as_deref() == Some(path)), "no directive for {}", path);
+        assert!(story.endings.get(path).map(|e| !e.is_empty()).unwrap_or(false), "no ending for {}", path);
+    }
+    assert!(infringe::sim::rival::RKind::from_str("handler").is_some());
+}

@@ -103,6 +103,10 @@ pub struct Directive {
     /// Cutscene played after the first success.
     #[serde(default)]
     pub cut_out: Option<String>,
+    /// An epilogue directive, open only after the ending to those who chose this path
+    /// ("obey" or "turn"). Finishing it plays that path's ending.
+    #[serde(default)]
+    pub epilogue: Option<String>,
 }
 
 /// Optional challenges every directive carries: a par time, S style, and never below half vitae.
@@ -165,6 +169,12 @@ pub struct Story {
     pub news: Vec<(String, String)>,
     #[serde(default)]
     pub cutscenes: Vec<Cutscene>,
+    /// The handler's offer after the ending.
+    #[serde(default)]
+    pub offer: Vec<String>,
+    /// The two last endings, by path.
+    #[serde(default)]
+    pub endings: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 /// A short scene between directives: a backdrop and lines, each with a speaker ("" narrates).

@@ -448,6 +448,66 @@
      "On the DEP roof, you pick up the resin block, and you bring it home."
     ]
    ]
+  },
+  {
+   "id": "yield_day",
+   "backdrop": "earth",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "Thank you for choosing well."
+    ],
+    [
+     "",
+     "Over Greater Peyle the clouds part. Something the size of the estate hangs there, and lowers a beam the colour of the tanks."
+    ],
+    [
+     "J-RV7XBH",
+     "Hold the street. Feed while you do. I'll do the rest."
+    ]
+   ]
+  },
+  {
+   "id": "the_cradle",
+   "backdrop": "lab",
+   "lines": [
+    [
+     "",
+     "A server hall under the gasworks, dark for forty years. Not dark. Humming."
+    ],
+    [
+     "",
+     "Racks to the ceiling. On every screen, the same name."
+    ],
+    [
+     "J-RV7XBH",
+     "I hoped you wouldn't come. I grew something for this. It has your face."
+    ]
+   ]
   }
- ]
+ ],
+ "offer": [
+  "You've heard the truth. Now hear the offer.",
+  "The yield is nearly enough. One more night and the tanks are full: a new people, grown from this one, better than this one.",
+  "Come down with me over Greater Peyle. Hold the town while the ship drinks. Then we go home together, to a place I built for you.",
+  "Or. You can do to me what Hale's people did to your peers. Go to the place I was made, and open me up.",
+  "I won't stop you choosing. I made you able to."
+ ],
+ "endings": {
+  "obey": [
+   "The ship drinks Peyleofshire in one long night.",
+   "By morning there is no town. There is a field of tanks under a quiet sky, and in every tank, someone new.",
+   "\"Well done,\" says J-RV7XBH. \"You were always my favourite.\"",
+   "You go home with it, to the farthest place it knew. You never see the sea again.",
+   "In the tank beside yours, a hand grows back to the wrist. It reaches for you through the glass."
+  ],
+  "turn": [
+   "The body it grew comes apart in your hands. Under the gasworks, the last rack of the cradle goes dark.",
+   "Above the town, the ship falls quiet. Then it falls.",
+   "It comes down over the estate slow as a feather, the way the first light did. The faithful kneel in the allotments.",
+   "In the wreck, a tank, cracked open. Inside it, the hand in resin, grown back to the wrist. You bury it where the first light fell.",
+   "You are the last of your kind, on the world that made your maker.",
+   "You put on the human shape. You walk out into the morning. Nobody looks twice."
+  ]
+ }
 }

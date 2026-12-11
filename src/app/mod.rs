@@ -77,6 +77,8 @@ struct Debrief {
     ending: bool,
     memory: Option<String>,
     cut: Option<String>,
+    /// The chosen path's ending to play.
+    epilogue: Option<String>,
     /// Died on a directive: R tries it again.
     retry: Option<Directive>,
 }
@@ -124,6 +126,10 @@ enum Scene {
     Memory { id: String, i: usize, t: f32 },
     /// A story cutscene, then whatever comes next.
     Cutscene { id: String, i: usize, t: f32, then: Box<Then> },
+    /// After the ending: the handler's offer, and your choice.
+    Offer { i: usize, t: f32 },
+    /// The ending of the path you chose.
+    Epilogue { key: String, i: usize, t: f32 },
     /// Between floors of the Deep: pick one of three.
     Mutate { picks: [crate::sim::deep::Mutation; 3], menu: Menu, t: f32 },
 }
@@ -133,6 +139,7 @@ enum Then {
     Descend(Directive),
     Memory(String),
     Ending,
+    Epilogue(String),
     Ship,
 }
 
@@ -168,6 +175,8 @@ struct App {
     title_menu: Menu,
     slots_open: bool,
     slot_peek: Vec<Option<Profile>>,
+    /// "Not yet" to the handler's offer, this session.
+    offer_later: bool,
 }
 
 fn typed(s: &str, t: f32) -> String {
@@ -177,6 +186,9 @@ fn typed(s: &str, t: f32) -> String {
 
 impl App {
     fn available(&self, d: &Directive) -> bool {
+        if let Some(e) = &d.epilogue {
+            return self.profile.ended && self.profile.choice.as_deref() == Some(e.as_str());
+        }
         let after_ok = d.after.as_ref().map(|a| self.profile.done.contains_key(a)).unwrap_or(true);
         let req_ok = d.requires_absorbed.iter().all(|k| RKind::from_str(k).map(|k| self.profile.has(k)).unwrap_or(true));
         after_ok && req_ok
@@ -248,6 +260,7 @@ impl App {
         let mut done = false;
         let mut memory = None;
         let mut cut = None;
+        let mut epilogue = None;
         let mut ending = false;
         let in_run = self.run.is_some();
         if let Some(d) = &g.dir {
@@ -283,6 +296,12 @@ impl App {
                 if d.def.finale && !self.profile.ended {
                     self.profile.ended = true;
                     ending = true;
+                }
+                if let Some(e) = &d.def.epilogue {
+                    if !self.profile.epilogue_done {
+                        self.profile.epilogue_done = true;
+                        epilogue = Some(e.clone());
+                    }
                 }
             }
         }
@@ -368,7 +387,7 @@ impl App {
             lines.insert(2, ("Souls this run".into(), format!("{}", total)));
             self.run = None;
         }
-        self.scene = Scene::Debrief(Debrief { lines, rank: rk, souls, headline, handler, t: 0.0, ending, memory, cut, retry });
+        self.scene = Scene::Debrief(Debrief { lines, rank: rk, souls, headline, handler, t: 0.0, ending, memory, cut, epilogue, retry });
         show_mouse(true);
         if let Some(a) = &mut self.audio {
             a.stop_beds();
@@ -623,6 +642,7 @@ pub async fn main() {
         title_menu: Menu::new(),
         slots_open: false,
         slot_peek: Vec::new(),
+        offer_later: false,
         seed: (get_time() * 1e6) as u64 ^ 0x1F2E,
         profile,
     };
@@ -653,6 +673,11 @@ pub async fn main() {
         match name.as_str() {
             "ship" => app.scene = Scene::Ship,
             "title" => app.scene = Scene::Title,
+            "offer" => {
+                app.profile.ended = true;
+                app.scene = Scene::Offer { i: app.story.offer.len() - 1, t: 100.0 };
+            }
+            "epilogue" => app.scene = Scene::Epilogue { key: std::env::var("CUT").unwrap_or_else(|_| "turn".into()), i: 1, t: 100.0 },
             "settings" => {
                 app.scene = Scene::Title;
                 app.view = ShipView::Settings;
@@ -721,7 +746,7 @@ pub async fn main() {
         app.ui.ts = app.profile.settings.text;
         clear_background(BLACK);
         if !matches!(app.scene, Scene::Play(_)) {
-            let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Intro { .. } | Scene::Cutscene { .. });
+            let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Intro { .. } | Scene::Cutscene { .. } | Scene::Offer { .. } | Scene::Epilogue { .. });
             if let Some(a) = &mut app.audio {
                 a.music(if quiet { None } else { Some("ship") }, dt);
             }
@@ -736,6 +761,8 @@ pub async fn main() {
             Scene::Ending { i, t } => ending(&mut app, i, t + dt),
             Scene::Memory { id, i, t } => memory(&mut app, id, i, t + dt),
             Scene::Cutscene { id, i, t, then } => cutscene(&mut app, id, i, t + dt, then),
+            Scene::Offer { i, t } => offer(&mut app, i, t + dt),
+            Scene::Epilogue { key, i, t } => epilogue(&mut app, key, i, t + dt),
             Scene::Mutate { picks, menu, t } => mutate(&mut app, picks, menu, t + dt),
         };
         if let Some((_, n, out)) = &cap {
@@ -946,6 +973,9 @@ fn intro(app: &mut App, i: usize, t: f32) -> Scene {
 }
 
 fn ship_scene(app: &mut App, dt: f32) -> Scene {
+    if app.profile.ended && app.profile.choice.is_none() && !app.offer_later && !app.story.offer.is_empty() {
+        return Scene::Offer { i: 0, t: 0.0 };
+    }
     let beat = app.ship_line.as_ref().map(|(_, t)| if *t < 3.0 { (t * 9.0).sin().abs() * 0.5 } else { 0.0 }).unwrap_or(0.0);
     let specimens = (app.profile.totals.harvested as usize / 3).min(6);
     ship::ship(&mut app.frame.c, app.t, specimens, beat);
@@ -1519,8 +1549,11 @@ fn debrief(app: &mut App, mut d: Debrief, dt: f32) -> Scene {
     }
     if d.t > 1.0 && (go() || esc()) {
         if let Some(c) = d.cut.take() {
-            let then = if d.ending { Then::Ending } else if let Some(m) = d.memory.take() { Then::Memory(m) } else { Then::Ship };
+            let then = if d.ending { Then::Ending } else if let Some(e) = d.epilogue.take() { Then::Epilogue(e) } else if let Some(m) = d.memory.take() { Then::Memory(m) } else { Then::Ship };
             return Scene::Cutscene { id: c, i: 0, t: 0.0, then: Box::new(then) };
+        }
+        if let Some(e) = d.epilogue.take() {
+            return Scene::Epilogue { key: e, i: 0, t: 0.0 };
         }
         if d.ending {
             return Scene::Ending { i: 0, t: 0.0 };
@@ -1685,6 +1718,7 @@ fn finish_cut(app: &mut App, then: Then) -> Scene {
         }
         Then::Memory(m) => Scene::Memory { id: m, i: 0, t: 0.0 },
         Then::Ending => Scene::Ending { i: 0, t: 0.0 },
+        Then::Epilogue(key) => Scene::Epilogue { key, i: 0, t: 0.0 },
         Then::Ship => {
             greet(app);
             app.view = ShipView::Main;
@@ -1858,6 +1892,87 @@ fn backdrop(app: &mut App, kind: &str, t: f32) {
             draw_circle(fx, fy - 20.0, 40.0, Color::new(1.0, 0.8, 0.4, 0.08));
         }
     }
+}
+
+fn offer(app: &mut App, i: usize, t: f32) -> Scene {
+    ship::ship(&mut app.frame.c, app.t, 6, (t * 2.0).sin().abs() * 0.3);
+    app.present(0.0, Vec2::ZERO);
+    show_mouse(true);
+    let sw = screen_width();
+    let sh = screen_height();
+    let s = app.ui.s;
+    draw_rectangle(0.0, sh * 0.6, sw, sh * 0.4, Color::new(0.0, 0.0, 0.0, 0.75));
+    let lines = app.story.offer.clone();
+    let line = &lines[i.min(lines.len() - 1)];
+    let shown = typed(line, t);
+    app.ui.center("J-RV7XBH", sw * 0.5, sh * 0.65, 18.0, TEAL, &app.ui.semi);
+    for (k, l) in app.ui.wrap(&shown, sw * 0.7, 24.0, &app.ui.med).iter().enumerate() {
+        app.ui.center(l, sw * 0.5, sh * 0.65 + (30.0 + k as f32 * 28.0) * s, 24.0, BONE, &app.ui.med);
+    }
+    let last = i + 1 >= lines.len();
+    if !last || shown.len() < line.len() {
+        if go() {
+            return if shown.len() < line.len() { Scene::Offer { i, t: 100.0 } } else { Scene::Offer { i: i + 1, t: 0.0 } };
+        }
+        return Scene::Offer { i, t };
+    }
+    // The choice.
+    let items = vec![
+        ("OBEY   the Yield Day: hold the town while the ship drinks".to_string(), true),
+        ("TURN   the Cradle: go to where it was made, and open it up".to_string(), true),
+        ("NOT YET".to_string(), true),
+    ];
+    app.sub.nav(items.len());
+    if let Some(k) = app.sub.draw(&app.ui, &items, sw * 0.5 - 300.0 * s, sh * 0.82, 22.0, 30.0) {
+        app.sub = Menu::new();
+        match k {
+            0 | 1 => {
+                app.profile.choice = Some(if k == 0 { "obey" } else { "turn" }.to_string());
+                app.profile.save();
+                app.ship_line = Some((if k == 0 { "Good. The table has your last directive." } else { "So be it. The table has your last directive. I won't hide it." }.into(), 0.0));
+                app.view = ShipView::Main;
+                return Scene::Ship;
+            }
+            _ => {
+                app.offer_later = true;
+                greet(app);
+                return Scene::Ship;
+            }
+        }
+    }
+    Scene::Offer { i, t }
+}
+
+fn epilogue(app: &mut App, key: String, i: usize, t: f32) -> Scene {
+    let sw = screen_width();
+    let sh = screen_height();
+    let s = app.ui.s;
+    let lines = app.story.endings.get(&key).cloned().unwrap_or_default();
+    backdrop(app, if key == "obey" { "earth" } else { "city" }, app.t);
+    draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.5));
+    if i < lines.len() {
+        let line = &lines[i];
+        let shown = typed(line, t);
+        for (k, l) in app.ui.wrap(&shown, sw * 0.6, 26.0, &app.ui.med).iter().enumerate() {
+            app.ui.center(l, sw * 0.5, sh * 0.42 + k as f32 * 32.0 * s, 26.0, BONE, &app.ui.med);
+        }
+        if go() {
+            if shown.len() < line.len() {
+                return Scene::Epilogue { key, i, t: 100.0 };
+            }
+            return Scene::Epilogue { key, i: i + 1, t: 0.0 };
+        }
+    } else {
+        app.ui.center("INFRINGE", sw * 0.5, sh * 0.4, 80.0, BONE, &app.ui.bold);
+        let sub = if key == "obey" { "THE YIELD. Thank you for playing." } else { "THE LAST LIGHT. Thank you for playing." };
+        app.ui.center(sub, sw * 0.5, sh * 0.4 + 40.0 * s, 22.0, TEAL, &app.ui.med);
+        app.ui.center("The town is still yours, for as long as you want it.", sw * 0.5, sh * 0.4 + 70.0 * s, 18.0, Color::new(0.7, 0.7, 0.7, 1.0), &app.ui.med);
+        if t > 1.5 && (get_last_key_pressed().is_some() || is_mouse_button_pressed(MouseButton::Left) || pad::menu_ok()) {
+            greet(app);
+            return Scene::Ship;
+        }
+    }
+    Scene::Epilogue { key, i, t }
 }
 
 fn ending(app: &mut App, i: usize, t: f32) -> Scene {

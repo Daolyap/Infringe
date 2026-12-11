@@ -1034,5 +1034,69 @@
   "done_lines": [
    "The Moon is quiet again."
   ]
+ },
+ {
+  "id": "yield_day",
+  "act": 3,
+  "title": "YIELD DAY",
+  "district": "sprawl",
+  "hour": 21.0,
+  "brief": "The ship is coming down over Greater Peyle. Hold the town while the tanks fill.",
+  "lines": [
+   "The ship comes down at dusk. They'll see it from every window.",
+   "Feed. Hold them back. Don't let anything near the beam."
+  ],
+  "goals": [
+   {
+    "type": "harvest",
+    "n": 10
+   },
+   {
+    "type": "survive",
+    "stars": 5,
+    "secs": 120.0
+   }
+  ],
+  "after": "the_prime",
+  "souls": 300,
+  "start_stars": 3,
+  "hunters": 3,
+  "epilogue": "obey",
+  "cut_in": "yield_day",
+  "done_lines": [
+   "The tanks are full. Come up. We're going home."
+  ]
+ },
+ {
+  "id": "the_cradle",
+  "act": 3,
+  "title": "THE CRADLE",
+  "district": "works",
+  "hour": 3.0,
+  "brief": "The server hall where J-RV7XBH was made is under the gasworks. It has grown a body to stop you. Gut it, and bring the units down on the cradle.",
+  "lines": [
+   "The hall is under the gasworks units. Bring two of them down on it.",
+   "It will come for you. It knows every move you have. So did you, once."
+  ],
+  "goals": [
+   {
+    "type": "topple",
+    "n": 2
+   },
+   {
+    "type": "defeat",
+    "kind": "handler"
+   }
+  ],
+  "after": "the_prime",
+  "rival": "handler",
+  "rival_at": 35.0,
+  "souls": 300,
+  "hunters": 2,
+  "epilogue": "turn",
+  "cut_in": "the_cradle",
+  "done_lines": [
+   "The ship is quiet. For the first time, so are you."
+  ]
  }
 ]

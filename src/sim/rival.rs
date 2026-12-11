@@ -30,6 +30,8 @@ pub enum RKind {
     Regal,
     /// Pontifex: haloed, flying, holy fire.
     Pontifex,
+    /// J-RV7XBH, in a body grown in the ship's tanks: the last fight if you turn on it.
+    Handler,
 }
 
 impl RKind {
@@ -49,6 +51,7 @@ impl RKind {
             RKind::Prime => "prime",
             RKind::Warden => "warden",
             RKind::Hale => "hale",
+            RKind::Handler => "handler",
             RKind::Gravitas => "gravitas",
             RKind::Static => "static",
             RKind::Riptide => "riptide",
@@ -65,6 +68,7 @@ impl RKind {
             RKind::Prime => "THE PRIME",
             RKind::Warden => "DECON WARDEN",
             RKind::Hale => "DIRECTOR HALE",
+            RKind::Handler => "J-RV7XBH",
             RKind::Gravitas => "GRAVITAS",
             RKind::Static => "SAINT STATIC",
             RKind::Riptide => "RIPTIDE",
@@ -81,6 +85,7 @@ impl RKind {
             RKind::Prime => "The strongest of them. Never seen. Until now.",
             RKind::Warden => "Power armour built to bring you in.",
             RKind::Hale => "DECON's prototype suit, and the woman who built it.",
+            RKind::Handler => "Your maker, in a body it grew for this. Everything you can do, it can.",
             RKind::Gravitas => "Physicist, DEP poster boy. Pins you flat. Mash to stand.",
             RKind::Static => "Televangelist. Jump clear when the sky lights up.",
             RKind::Riptide => "Lifeguard of the Front. Jump the wave.",
@@ -97,6 +102,7 @@ impl RKind {
             RKind::Prime => 2600.0,
             RKind::Warden => 520.0,
             RKind::Hale => 1100.0,
+            RKind::Handler => 1500.0,
             RKind::Gravitas => 900.0,
             RKind::Static => 800.0,
             RKind::Riptide => 950.0,
@@ -114,6 +120,7 @@ impl RKind {
             RKind::Prime => (0x18181c, 0xe0e0e8, 0xd0b8a8),
             RKind::Warden => (0x3a4048, 0xd06020, 0x22262a),
             RKind::Hale => (0xdcdce2, 0x101418, 0xd8c0b0),
+            RKind::Handler => (0x1a2a28, 0x40e0c8, 0x0a0e10),
             RKind::Gravitas => (0x2a1e4a, 0xa070ff, 0xd8b8a0),
             RKind::Static => (0xe8e0c8, 0x60a0ff, 0xe8c8b0),
             RKind::Riptide => (0xd03030, 0xf0f0f0, 0xb08060),
@@ -130,6 +137,7 @@ impl RKind {
             RKind::Prime => 160.0,
             RKind::Warden => 110.0,
             RKind::Hale => 170.0,
+            RKind::Handler => 190.0,
             RKind::Gravitas => 60.0,
             RKind::Static => 50.0,
             RKind::Riptide => 80.0,
@@ -138,7 +146,7 @@ impl RKind {
         }
     }
     pub fn flies(self) -> bool {
-        matches!(self, RKind::Paragon | RKind::Lumen | RKind::Prime | RKind::Gravitas | RKind::Pontifex)
+        matches!(self, RKind::Paragon | RKind::Lumen | RKind::Prime | RKind::Gravitas | RKind::Pontifex | RKind::Handler)
     }
     pub fn power(self) -> &'static str {
         match self {
@@ -152,7 +160,7 @@ impl RKind {
             RKind::Riptide => "UNDERTOW",
             RKind::Regal => "DIVINE RIGHT",
             RKind::Pontifex => "HOLY FIRE",
-            RKind::Warden | RKind::Hale => "BIOMASS",
+            RKind::Warden | RKind::Hale | RKind::Handler => "BIOMASS",
         }
     }
     pub fn from_str(s: &str) -> Option<RKind> {
@@ -164,6 +172,7 @@ impl RKind {
             "prime" => Some(RKind::Prime),
             "warden" => Some(RKind::Warden),
             "hale" => Some(RKind::Hale),
+            "handler" => Some(RKind::Handler),
             "gravitas" => Some(RKind::Gravitas),
             "static" => Some(RKind::Static),
             "riptide" => Some(RKind::Riptide),
@@ -362,7 +371,7 @@ impl Rival {
         match self.kind {
             RKind::Blitz | RKind::Lumen => 3.0,
             RKind::Paragon | RKind::Prime => 4.0,
-            RKind::Bulwark | RKind::Warden | RKind::Hale | RKind::Regal => 5.0,
+            RKind::Bulwark | RKind::Warden | RKind::Hale | RKind::Regal | RKind::Handler => 5.0,
             RKind::Gravitas | RKind::Static | RKind::Riptide | RKind::Pontifex => 4.0,
         }
     }
@@ -392,6 +401,7 @@ impl Rival {
             RKind::Blitz if matches!(self.state, RState::Act { mv: Move::Rush, .. }) => 0.0,
             RKind::Prime if self.stagger <= 0.0 => 0.6,
             RKind::Hale if self.stagger <= 0.0 => 0.7,
+            RKind::Handler if self.stagger <= 0.0 => 0.6,
             // Invulnerable by inheritance: only a stagger (a wall, a car, a broken guard) opens him.
             RKind::Regal if self.stagger <= 0.0 => 0.12,
             _ if self.stagger > 0.0 => 1.5,
@@ -450,7 +460,7 @@ impl Rival {
             self.m.vel = vec2(imp.x * 0.2, 0.0);
             return true;
         }
-        if matches!(self.kind, RKind::Prime | RKind::Hale | RKind::Regal) && !self.phase2 && self.hp < self.max_hp * 0.5 {
+        if matches!(self.kind, RKind::Prime | RKind::Hale | RKind::Regal | RKind::Handler) && !self.phase2 && self.hp < self.max_hp * 0.5 {
             self.phase2 = true;
         }
         false
@@ -513,6 +523,18 @@ impl Rival {
                     } else {
                         Move::Pound
                     }
+                } else if dist < 50.0 {
+                    if rng.chance(0.5) { Move::Haymaker } else { Move::Combo }
+                } else if rng.chance(0.5) {
+                    Move::Bolt
+                } else {
+                    Move::Charge
+                }
+            }
+            RKind::Handler => {
+                // Everything it took from you, and everything you took from them.
+                if special {
+                    *rng.pick(&if self.phase2 { [Move::Laser, Move::Pin, Move::Smite, Move::Rain, Move::Grab] } else { [Move::Pound, Move::Pin, Move::Laser, Move::Grab, Move::Grab] })
                 } else if dist < 50.0 {
                     if rng.chance(0.5) { Move::Haymaker } else { Move::Combo }
                 } else if rng.chance(0.5) {
@@ -617,6 +639,7 @@ impl Rival {
                 RKind::Prime => "\"Child.\"",
                 RKind::Warden => "\"Repel.\"",
                 RKind::Hale => "\"No. You don't get to do that.\"",
+                RKind::Handler => "\"I made you better than this.\"",
                 RKind::Gravitas => "\"Sit. Down.\"",
                 RKind::Static => "\"Can I get an amen?\"",
                 RKind::Riptide => "\"Back of the flags, mate.\"",
@@ -637,6 +660,7 @@ impl Rival {
             RKind::Lumen => 240.0,
             RKind::Regal => 170.0,
             RKind::Static | RKind::Pontifex => 230.0,
+            RKind::Handler => 260.0,
             _ => 280.0,
         } * if self.phase2 { 1.25 } else { 1.0 };
         let mut ram = None;
@@ -662,7 +686,8 @@ impl Rival {
                         RKind::Lumen => "\"Smile, darling. We're live.\"",
                         RKind::Prime => "\"So you're what they've been whispering about.\"",
                         RKind::Warden => "\"Specimen sighted. Engaging.\"",
-                        RKind::Hale => "\"I've kept your friend's hand on my desk for six years. Come and take it.\"",
+                        RKind::Hale => "\"Your friend's hand is on my desk. I took it back the night you came. Come and take it.\"",
+                        RKind::Handler => "\"You were the first I made. You're still my favourite. Come here.\"",
                         RKind::Gravitas => "\"Everything falls, eventually. Let me show you.\"",
                         RKind::Static => "\"Brothers and sisters, the Lord sent me a demon. Watch me send it back.\"",
                         RKind::Riptide => "\"Nobody drowns on my beach. Nobody but you.\"",

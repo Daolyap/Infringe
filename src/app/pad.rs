@@ -7,7 +7,9 @@
 //! LT eat / absorb / take, d-pad up disguise, d-pad down drop the gun, Back (hold) recall,
 //! Start pause. Menus: d-pad or left stick, A chooses, B backs out.
 
-use macroquad::math::{vec2, Vec2};
+#[cfg(windows)]
+use macroquad::math::vec2;
+use macroquad::math::Vec2;
 use std::cell::RefCell;
 
 pub const UP: u32 = 0x0001;

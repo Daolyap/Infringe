@@ -139,6 +139,10 @@ pub struct Profile {
     pub seen: Vec<String>,
     /// Controls card shown on the first descent.
     pub controls_seen: bool,
+    /// After the ending: "obey" or "turn".
+    pub choice: Option<String>,
+    /// The chosen path's last directive is done.
+    pub epilogue_done: bool,
     /// Which save slot this is (not saved in the file itself).
     #[serde(skip)]
     pub slot: u8,

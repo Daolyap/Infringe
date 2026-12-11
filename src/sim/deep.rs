@@ -240,5 +240,6 @@ pub fn floor(depth: u32, seed: u64) -> Directive {
         par: None,
         cut_in: None,
         cut_out: None,
+        epilogue: None,
     }
 }
