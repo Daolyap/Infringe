@@ -1242,3 +1242,46 @@ fn the_practice_descent_teaches_every_lesson_in_order() {
     run(&mut g, 5, &|_, g| Input { aim: g.player.chest(), ..Default::default() });
     assert!(g.dir.as_ref().unwrap().done, "every lesson done should finish the directive");
 }
+
+#[test]
+fn achievements_have_unique_ids_and_unlock_once() {
+    use infringe::sim::achieve::{earned, unlock, RunFacts, ALL};
+    use infringe::sim::profile::Profile;
+    use infringe::sim::rival::RKind;
+    let dirs = infringe::sim::directive::directives();
+    let mut ids: Vec<&str> = ALL.iter().map(|a| a.id).collect();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), ALL.len(), "duplicate achievement id");
+    // A profile that has done everything earns every one of them.
+    let mut p = Profile::default();
+    for d in dirs.iter() {
+        p.done.insert(d.id.clone(), "S".into());
+        p.challenges.insert(d.id.clone(), 7);
+    }
+    p.done.insert("cold_open".into(), "S".into());
+    p.absorbed = RKind::POWERS.to_vec();
+    p.ended = true;
+    p.epilogue_done = true;
+    p.choice = Some("turn".into());
+    p.best_depth = 20;
+    p.arena.insert("paragon".into(), 3);
+    p.rush_board.push(Default::default());
+    p.earned = u64::MAX / 2;
+    p.totals.kills = 5000;
+    p.totals.harvested = 500;
+    p.totals.toppled = 80;
+    p.totals.deaths = 3;
+    let run = RunFacts { best_style: 6, max_stars: 5, spaced: 12, kills: 150 };
+    let got = earned(&p, &dirs, Some(run));
+    for a in ALL.iter() {
+        if a.id != "obey" {
+            assert!(got.contains(&a.id), "{} not earned by a complete profile", a.id);
+        }
+    }
+    let first = unlock(&mut p, &dirs, Some(run));
+    assert_eq!(first.len(), ALL.len() - 1);
+    assert!(unlock(&mut p, &dirs, Some(run)).is_empty(), "achievements unlocked twice");
+    // A new profile has none.
+    assert!(earned(&Profile::default(), &dirs, None).is_empty());
+}

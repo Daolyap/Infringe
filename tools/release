@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Package a release: build/release/Infringe-<version>-<windows|linux>/ and a zip of each.
+# Each folder is what a Steam depot (or an itch.io upload) would hold: the game, its music,
+# the credits. Nothing is uploaded; see docs/STEAM.md for that, which needs the owner.
+#
+#   tools/release            both platforms
+#   tools/release linux      just one
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ver=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+want=${1:-all}
+out=build/release
+mkdir -p "$out"
+
+stage() { # stage <platform> <binary> <name in the folder>
+  local dir="$out/Infringe-$ver-$1"
+  rm -rf "$dir" "$dir.zip"
+  mkdir -p "$dir/assets"
+  cp "$2" "$dir/$3"
+  cp -r assets/music "$dir/assets/music"
+  cp docs/CREDITS.md "$dir/CREDITS.md"
+  cp LICENSE "$dir/LICENSE.txt"
+  cat > "$dir/README.txt" <<TXT
+INFRINGE $ver
+
+Run $3. Saves go to your user data folder (%APPDATA%\\Infringe on Windows,
+~/.local/share/Infringe on Linux), so this folder can be replaced on update.
+F1 in game shows every control. Music and sound credits are in CREDITS.md.
+TXT
+  (cd "$out" && zip -qr "Infringe-$ver-$1.zip" "Infringe-$ver-$1")
+  echo "$dir.zip  $(du -h "$dir.zip" | cut -f1)  $(sha256sum "$dir.zip" | cut -c1-16)"
+}
+
+cargo test --release --quiet
+if [[ $want == all || $want == linux ]]; then
+  cargo build --release
+  strip -o build/infringe.stripped target/release/infringe
+  stage linux build/infringe.stripped infringe
+fi
+if [[ $want == all || $want == windows ]]; then
+  CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --release --target x86_64-pc-windows-gnu
+  x86_64-w64-mingw32-strip -o build/Infringe.stripped.exe target/x86_64-pc-windows-gnu/release/infringe.exe
+  stage windows build/Infringe.stripped.exe Infringe.exe
+fi

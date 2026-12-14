@@ -23,7 +23,10 @@ use macroquad::prelude::*;
 use ui::*;
 
 pub fn conf() -> Conf {
-    Conf { window_title: "Infringe".into(), window_width: 1280, window_height: 720, window_resizable: true, high_dpi: false, sample_count: 1, ..Default::default() }
+    // Open at the saved size, and fullscreen from the start if that was the setting.
+    let st = if std::env::args().any(|a| a == "--capture") { Default::default() } else { Profile::load().settings };
+    let (w, h) = crate::sim::profile::WINDOW_SIZES[st.window as usize % crate::sim::profile::WINDOW_SIZES.len()];
+    Conf { window_title: "Infringe".into(), window_width: w, window_height: h, fullscreen: st.fullscreen, window_resizable: true, high_dpi: false, sample_count: 1, ..Default::default() }
 }
 
 /// Space, Enter, a click or the pad's A: go on.
@@ -171,6 +174,8 @@ struct App {
     reset_arm: bool,
     /// The archive lists scenes instead of memories.
     archive_scenes: bool,
+    /// The archive shows achievements.
+    archive_ach: bool,
     binds: keys::Binds,
     /// The key-binding list is open; waiting for a key for this action.
     keys_open: bool,
@@ -441,6 +446,11 @@ impl App {
             lines.insert(2, ("Souls this run".into(), format!("{}", total)));
             self.run = None;
         }
+        let facts = (!sandbox).then(|| crate::sim::achieve::RunFacts { best_style: st.best_style, max_stars: g.heat.max_stars, spaced: st.spaced, kills: st.civ_kills + st.force_kills });
+        for a in crate::sim::achieve::unlock(&mut self.profile, &self.dirs, facts) {
+            lines.insert(1, ("ACHIEVEMENT".into(), a.name.into()));
+        }
+        self.profile.save();
         self.scene = Scene::Debrief(Debrief { lines, rank: rk, souls, headline, handler, t: 0.0, ending, memory, cut, epilogue, retry });
         show_mouse(true);
         if let Some(a) = &mut self.audio {
@@ -497,6 +507,10 @@ impl App {
             (format!("Screen flashes: {}", if self.profile.settings.flashes { "on" } else { "off" }), true),
             (format!("QTEs: {}", if self.profile.settings.qte_hold { "hold the button" } else { "mash the button" }), true),
             ("Keys: rebind...".to_string(), true),
+            ({
+                let (w, h) = crate::sim::profile::WINDOW_SIZES[self.profile.settings.window as usize % crate::sim::profile::WINDOW_SIZES.len()];
+                format!("Window: {} x {}{}", w, h, if self.profile.settings.fullscreen { " (when not fullscreen)" } else { "" })
+            }, true),
         ];
         if ship {
             v.push((if self.reset_arm { "RESET PROGRESS: click again to wipe it all".to_string() } else { "Reset progress".to_string() }, true));
@@ -507,7 +521,7 @@ impl App {
 
     /// Returns true when Back is chosen.
     fn settings_choose(&mut self, i: usize, ship: bool) -> bool {
-        if i != 9 || !ship {
+        if i != 10 || !ship {
             self.reset_arm = false;
         }
         match i {
@@ -523,7 +537,15 @@ impl App {
                 self.keys_menu = Menu::new();
                 return false;
             }
-            9 if ship => {
+            9 => {
+                let n = crate::sim::profile::WINDOW_SIZES.len();
+                self.profile.settings.window = ((self.profile.settings.window as usize + 1) % n) as u8;
+                if !self.profile.settings.fullscreen {
+                    let (w, h) = crate::sim::profile::WINDOW_SIZES[self.profile.settings.window as usize];
+                    request_new_screen_size(w as f32, h as f32);
+                }
+            }
+            10 if ship => {
                 if self.reset_arm {
                     self.reset_arm = false;
                     self.profile.reset();
@@ -732,6 +754,7 @@ pub async fn main() {
         run: None,
         reset_arm: false,
         archive_scenes: false,
+        archive_ach: false,
         binds: keys::Binds::from_settings(&profile.settings.keys),
         keys_open: false,
         keys_wait: None,
@@ -794,6 +817,14 @@ pub async fn main() {
             "evolve" => {
                 app.scene = Scene::Ship;
                 app.view = ShipView::Evolve;
+            }
+            "achievements" => {
+                app.scene = Scene::Ship;
+                app.view = ShipView::Archive;
+                app.archive_ach = true;
+                for id in ["practice", "landfall", "first_power", "planned", "most_wanted", "deep_5"] {
+                    app.profile.achievements.push(id.into());
+                }
             }
             "arena" => {
                 app.scene = Scene::Ship;
@@ -1448,12 +1479,42 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             app.ui.panel(x - 24.0 * s, 70.0 * s, sw - 2.0 * x + 24.0 * s, sh - 200.0 * s);
             app.ui.shadow_text("ARCHIVE", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
             // Memories, or the scenes you've seen; the first item flips between them.
+            if app.archive_ach {
+                use crate::sim::achieve::ALL;
+                let have = |id: &str| app.profile.achievements.iter().any(|a| a == id);
+                let n = ALL.iter().filter(|a| have(a.id)).count();
+                app.ui.shadow_text(&format!("ACHIEVEMENTS  {} / {}", n, ALL.len()), x + 140.0 * s, 104.0 * s, 20.0, BONE, &app.ui.semi);
+                let items: Vec<(String, bool)> = std::iter::once(("< MEMORIES".to_string(), true)).chain(std::iter::once(("BACK".to_string(), true))).collect();
+                app.sub.nav(items.len());
+                let chosen = app.sub.draw(&app.ui, &items, x, 150.0 * s, 20.0, 26.0);
+                let rows = (ALL.len() + 1) / 2;
+                for (i, a) in ALL.iter().enumerate() {
+                    let (cx, cy) = (x + if i < rows { 0.0 } else { (sw - 2.0 * x) * 0.5 }, 206.0 * s + (i % rows) as f32 * 30.0 * s);
+                    let got = have(a.id);
+                    let c = if got { GOLD } else { Color::new(0.45, 0.45, 0.45, 1.0) };
+                    let (name, desc) = if a.secret && !got { ("???", "A story achievement.") } else { (a.name, a.desc) };
+                    app.ui.shadow_text(name, cx, cy, 17.0, c, &app.ui.semi);
+                    app.ui.shadow_text(desc, cx, cy + 14.0 * s, 14.0, if got { BONE } else { Color::new(0.4, 0.4, 0.4, 1.0) }, &app.ui.med);
+                }
+                if let Some(i) = chosen {
+                    if i == 0 {
+                        app.archive_ach = false;
+                        app.archive_scenes = false;
+                    } else {
+                        app.view = ShipView::Main;
+                    }
+                }
+                if back {
+                    app.view = ShipView::Main;
+                }
+                return Scene::Ship;
+            }
             let mems: Vec<(String, String)> = if app.archive_scenes {
                 app.story.cutscenes.iter().filter(|c| app.profile.seen.contains(&c.id)).map(|c| (c.id.clone(), c.id.replace('_', " ").to_uppercase())).collect()
             } else {
                 app.story.memories.iter().filter(|m| app.profile.memories.contains(&m.id)).map(|m| (m.id.clone(), m.title.clone())).collect()
             };
-            let flip = if app.archive_scenes { "< MEMORIES".to_string() } else { format!("SCENES ({}) >", app.profile.seen.len()) };
+            let flip = if app.archive_scenes { format!("ACHIEVEMENTS ({}) >", app.profile.achievements.len()) } else { format!("SCENES ({}) >", app.profile.seen.len()) };
             let items: Vec<(String, bool)> = std::iter::once((flip, true)).chain(mems.iter().map(|m| (m.1.clone(), true))).chain(std::iter::once(("BACK".into(), true))).collect();
             app.sub.nav(items.len());
             let chosen = app.sub.draw(&app.ui, &items, x, 150.0 * s, 20.0, 26.0);
@@ -1482,6 +1543,9 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             }
             if let Some(i) = chosen {
                 if i == 0 {
+                    if app.archive_scenes {
+                        app.archive_ach = true;
+                    }
                     app.archive_scenes = !app.archive_scenes;
                 } else if i <= mems.len() {
                     let id = mems[i - 1].0.clone();

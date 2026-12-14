@@ -1,0 +1,11 @@
+"DepotBuild"
+{
+	// Template: replace the depot ID and version. Content comes from tools/release.
+	"DepotID"	"WINDOWS_DEPOT_ID"
+	"FileMapping"
+	{
+		"LocalPath"	"Infringe-VERSION-windows/*"
+		"DepotPath"	"."
+		"Recursive"	"1"
+	}
+}

@@ -89,11 +89,16 @@ pub struct Settings {
     pub flashes: bool,
     /// Hold the button instead of mashing it in QTEs.
     pub qte_hold: bool,
+    /// Windowed size, as an index into `WINDOW_SIZES`.
+    pub window: u8,
 }
+
+/// Window sizes offered in Settings (the game itself always draws 640x360 and scales up).
+pub const WINDOW_SIZES: [(i32, i32); 5] = [(1280, 720), (1600, 900), (1920, 1080), (2560, 1440), (960, 540)];
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { shake: 1.0, volume: 0.8, fullscreen: false, difficulty: 1, music: 0.6, keys: BTreeMap::new(), text: 1.0, flashes: true, qte_hold: false }
+        Settings { shake: 1.0, volume: 0.8, fullscreen: false, difficulty: 1, music: 0.6, keys: BTreeMap::new(), text: 1.0, flashes: true, qte_hold: false, window: 0 }
     }
 }
 
@@ -146,6 +151,8 @@ pub struct Profile {
     /// Arena: the highest rematch tier beaten per supe (1-3), and the boss-rush board.
     pub arena: BTreeMap<String, u8>,
     pub rush_board: Vec<RushTime>,
+    /// Achievements earned, by `achieve::ALL` id.
+    pub achievements: Vec<String>,
     /// Which save slot this is (not saved in the file itself).
     #[serde(skip)]
     pub slot: u8,
