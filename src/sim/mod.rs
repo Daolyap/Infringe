@@ -13,6 +13,7 @@ pub mod style;
 pub mod deep;
 pub mod directive;
 pub mod profile;
+pub mod toys;
 
 use macroquad::math::Vec2;
 

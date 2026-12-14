@@ -187,6 +187,8 @@ pub struct GameCfg {
     pub rules: Rules,
     /// Upgrade tier of each power (indexed by `RKind::slot`).
     pub power_tiers: [u8; 9],
+    /// Sandbox: the toys are out, with these supes to drop.
+    pub sandbox: Option<Vec<RKind>>,
 }
 
 /// Mutations that change the rules rather than the numbers.
@@ -220,7 +222,7 @@ pub mod tip {
 
 impl Default for GameCfg {
     fn default() -> Self {
-        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true, difficulty: 1, hunters: 0, tips: 0, rules: Rules::default(), power_tiers: [0; 9] }
+        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true, difficulty: 1, hunters: 0, tips: 0, rules: Rules::default(), power_tiers: [0; 9], sandbox: None }
     }
 }
 
@@ -297,6 +299,9 @@ pub struct Game {
     /// The Lance heats as it burns; at 1 it locks until it has cooled right down.
     pub lance_heat: f32,
     pub overheat: bool,
+    /// Sandbox: the supes you can drop (None outside the sandbox), and god mode.
+    pub sandbox: Option<Vec<RKind>>,
+    pub god: bool,
     pub wells: Vec<Well>,
     /// Divine Right: untouchable.
     pub divine_t: f32,
@@ -418,6 +423,8 @@ impl Game {
             power_cd: [0.0; 9],
             lance_heat: 0.0,
             overheat: false,
+            sandbox: cfg.sandbox,
+            god: false,
             wells: Vec::new(),
             divine_t: 0.0,
             pickups: Vec::new(),
@@ -507,6 +514,10 @@ impl Game {
 
     pub fn step(&mut self, inp: &Input) {
         self.tick += 1;
+        if self.god {
+            self.player.hp = self.player.max_hp;
+            self.player.biomass = self.player.biomass.max(60.0);
+        }
         // Feedback decays in real time.
         self.trauma = (self.trauma - DT * 1.6).max(0.0);
         self.flash = (self.flash - DT * 4.0).max(0.0);

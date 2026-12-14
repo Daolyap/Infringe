@@ -65,6 +65,10 @@ struct Play {
     leaving: f32,
     /// The controls card (F1), shown by itself on the first descent.
     controls: bool,
+    /// Sandbox: the toy in hand, which supe it drops, and the last thing it did.
+    toy: usize,
+    pick: usize,
+    toy_msg: (String, f32),
 }
 
 struct Debrief {
@@ -181,6 +185,8 @@ struct App {
     /// F3: frame timings over the game.
     perf: bool,
     perf_ms: [f32; 3],
+    /// Free descent with the toys out (sandbox).
+    toys: bool,
 }
 
 fn typed(s: &str, t: f32) -> String {
@@ -196,6 +202,17 @@ impl App {
         let after_ok = d.after.as_ref().map(|a| self.profile.done.contains_key(a)).unwrap_or(true);
         let req_ok = d.requires_absorbed.iter().all(|k| RKind::from_str(k).map(|k| self.profile.has(k)).unwrap_or(true));
         after_ok && req_ok
+    }
+
+    /// Supes the sandbox can drop: the ones you have taken, Wardens, and after the ending Hale and the Prime.
+    fn sandbox_supes(&self) -> Vec<RKind> {
+        let mut v = self.powers();
+        v.push(RKind::Warden);
+        if self.profile.ended {
+            v.push(RKind::Hale);
+            v.push(RKind::Prime);
+        }
+        v
     }
 
     fn powers(&self) -> Vec<RKind> {
@@ -220,6 +237,7 @@ impl App {
             tips: self.profile.tips,
             power_tiers: self.profile.power_tiers(),
             rules: self.run.as_ref().map(|r| crate::sim::deep::run_mods(Default::default(), &r.taken).rules).unwrap_or_default(),
+            sandbox: if self.toys && dir.is_none() { Some(self.sandbox_supes()) } else { None },
         };
         let deep = self.run.as_ref().map(|r| (crate::sim::deep::run_mods(cfg.mods, &r.taken), crate::sim::deep::escalation(r.depth), r.biomass, r.hp));
         let mut cfg = cfg;
@@ -248,6 +266,9 @@ impl App {
             t: 0.0,
             leaving: 0.0,
             controls: !self.profile.controls_seen,
+            toy: 0,
+            pick: 0,
+            toy_msg: (String::new(), 0.0),
         }));
         self.profile.controls_seen = true;
         show_mouse(false);
@@ -332,7 +353,12 @@ impl App {
             }
             self.profile.totals.deaths += 1;
         }
-        for k in st.absorbed.iter() {
+        // The sandbox is for play: nothing in it is kept.
+        let sandbox = g.sandbox.is_some();
+        if sandbox {
+            souls = 0;
+        }
+        for k in st.absorbed.iter().filter(|_| !sandbox) {
             if !self.profile.absorbed.contains(k) && *k != RKind::Prime {
                 self.profile.absorbed.push(*k);
             }
@@ -598,6 +624,31 @@ fn keys_screen(app: &mut App, x: f32, y: f32) -> bool {
     false
 }
 
+/// The sandbox's toy strip, bottom centre.
+fn toy_bar(ui: &Ui, p: &Play, list: &[RKind]) {
+    use crate::sim::toys::Toy;
+    let s = ui.s;
+    let (sw, sh) = (screen_width(), screen_height());
+    let t = Toy::ALL[p.toy];
+    let mut name = t.name().to_string();
+    if t == Toy::Supe {
+        name = format!("{}: {}", name, list.get(p.pick % list.len().max(1)).map(|k| k.name()).unwrap_or("none"));
+    }
+    if t == Toy::God && p.g.god {
+        name.push_str(" (on)");
+    }
+    let w = 400.0 * s;
+    let (x, y) = (sw - w - 16.0 * s, sh - 58.0 * s);
+    ui.panel(x, y, w, 48.0 * s);
+    ui.shadow_text(&format!("TOY {}/{}  {}", p.toy + 1, Toy::ALL.len(), name), x + 12.0 * s, y + 20.0 * s, 17.0, TEAL, &ui.semi);
+    let hint = if t == Toy::Supe { "TAB/wheel: toy   C: which supe   T/middle: use" } else { "TAB/wheel: toy   T/middle click: use at the cursor" };
+    ui.shadow_text(hint, x + 12.0 * s, y + 40.0 * s, 14.0, Color::new(0.7, 0.7, 0.7, 1.0), &ui.med);
+    if p.toy_msg.1 > 0.0 {
+        let a = p.toy_msg.1.min(1.0);
+        ui.shadow_text(&p.toy_msg.0, x + 12.0 * s, y - 10.0 * s, 18.0, Color::new(0.9, 0.87, 0.8, a), &ui.semi);
+    }
+}
+
 fn gather(latch: &mut Latch, b: &keys::Binds) {
     use keys as k;
     latch.jump |= is_key_pressed(b.key(k::JUMP)) || pad::pressed(pad::A);
@@ -673,6 +724,7 @@ pub async fn main() {
         offer_later: false,
         perf: false,
         perf_ms: [0.0; 3],
+        toys: false,
         seed: (get_time() * 1e6) as u64 ^ 0x1F2E,
         profile,
     };
@@ -761,6 +813,17 @@ pub async fn main() {
                         p.g.style.kill(h, false, true);
                     }
                     p.g.player.biomass = 14.0;
+                }
+            }
+            "sandbox" => {
+                app.toys = true;
+                app.profile.absorbed = vec![RKind::Paragon, RKind::Blitz];
+                app.descend(None, District::High, 17.5);
+                if let Scene::Play(p) = &mut app.scene {
+                    let at = p.g.player.chest() + vec2(120.0, -60.0);
+                    p.g.toy(crate::sim::toys::Toy::Crowd, at, 0);
+                    p.g.toy(crate::sim::toys::Toy::Supe, at + vec2(80.0, 0.0), 1);
+                    p.toy_msg = ("Blitz dropped".into(), 2.0);
                 }
             }
             "play" | "rival" | "debrief" => {
@@ -1213,7 +1276,7 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             }
         }
         ShipView::Free => {
-            app.ui.panel(x - 24.0 * s, 70.0 * s, 420.0 * s, 300.0 * s);
+            app.ui.panel(x - 24.0 * s, 70.0 * s, 460.0 * s, 340.0 * s);
             app.ui.shadow_text("FREE DESCENT", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
             let moon_open = app.profile.done.contains_key("dark_side") || app.profile.ended;
             let orbit_open = app.profile.done.contains_key("cold_open") || app.profile.ended;
@@ -1227,6 +1290,7 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             let items = vec![
                 (format!("Where: {}", districts[app.free_district].name()), true),
                 (format!("When: {}", hours[app.free_hour].0), true),
+                (format!("Toys: {}", if app.toys { "OUT (sandbox, nothing kept)" } else { "away" }), true),
                 ("DESCEND".into(), true),
                 ("BACK".into(), true),
             ];
@@ -1235,16 +1299,17 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 match i {
                     0 => app.free_district = (app.free_district + 1) % districts.len(),
                     1 => app.free_hour = (app.free_hour + 1) % hours.len(),
-                    2 => {
+                    2 => app.toys = !app.toys,
+                    3 => {
                         app.descend(None, districts[app.free_district], hours[app.free_hour].1);
                         return std::mem::replace(&mut app.scene, Scene::Ship);
                     }
                     _ => app.view = ShipView::Main,
                 }
             }
-            app.ui.shadow_text("No directive. At five stars the DEP sends a supe.", x, 330.0 * s, 16.0, Color::new(0.7, 0.7, 0.7, 1.0), &app.ui.med);
+            app.ui.shadow_text(if app.toys { "Toys out: drop supes, crowds, gas, weather. Nothing is kept." } else { "No directive. At five stars the DEP sends a supe." }, x, 360.0 * s, 16.0, Color::new(0.7, 0.7, 0.7, 1.0), &app.ui.med);
             if !orbit_open {
-                app.ui.shadow_text(if moon_open { "The Halo opens after COLD OPEN." } else { "The Moon opens after DARK SIDE." }, x, 352.0 * s, 16.0, Color::new(0.6, 0.6, 0.7, 1.0), &app.ui.med);
+                app.ui.shadow_text(if moon_open { "The Halo opens after COLD OPEN." } else { "The Moon opens after DARK SIDE." }, x, 382.0 * s, 16.0, Color::new(0.6, 0.6, 0.7, 1.0), &app.ui.med);
             }
             if back {
                 app.view = ShipView::Main;
@@ -1476,6 +1541,25 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         } else {
             app.screen_to_world(&p.g, mouse, zoom)
         };
+        // Sandbox: Tab or the wheel picks a toy, C picks the supe, T or the middle button uses it.
+        if let Some(list) = p.g.sandbox.clone() {
+            use crate::sim::toys::{next_pick, Toy};
+            let n = Toy::ALL.len();
+            let wheel = mouse_wheel().1;
+            if is_key_pressed(KeyCode::Tab) || wheel < 0.0 {
+                p.toy = (p.toy + 1) % n;
+            } else if wheel > 0.0 {
+                p.toy = (p.toy + n - 1) % n;
+            }
+            if is_key_pressed(KeyCode::C) && !app.binds.0.contains(&KeyCode::C) {
+                p.pick = next_pick(p.pick, &list);
+            }
+            if (is_key_pressed(KeyCode::T) && !app.binds.0.contains(&KeyCode::T)) || is_mouse_button_pressed(MouseButton::Middle) {
+                let msg = p.g.toy(Toy::ALL[p.toy], aim, p.pick);
+                p.toy_msg = (msg, 2.0);
+            }
+            p.toy_msg.1 -= dt;
+        }
         p.acc += dt;
         let t_sim = get_time();
         let mut steps = 0;
@@ -1539,6 +1623,9 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
     app.present(p.g.zoom, shake);
     p.hud.keys = std::array::from_fn(|i| app.binds.label(i));
     hud::draw(&app.ui, &p.g, &mut p.hud, mouse, p.t, dt);
+    if let Some(list) = &p.g.sandbox {
+        toy_bar(&app.ui, &p, list);
+    }
     if app.perf {
         let g = &p.g;
         let lines = [

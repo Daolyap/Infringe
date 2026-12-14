@@ -1133,3 +1133,42 @@ fn a_boss_rush_sends_each_supe_after_the_last_and_rematches_are_stronger() {
     let i = g.spawn_rival_at(RKind::Bulwark, vec2(400.0, 440.0));
     assert!(g.rivals[i].pow > story.0 * 2.0 && g.rivals[i].max_hp > story.1 * 1.4, "merciless is not much stronger");
 }
+
+#[test]
+fn sandbox_toys_spawn_what_they_say() {
+    use infringe::sim::rival::RKind;
+    use infringe::sim::toys::Toy;
+    let mut g = Game::new(GameCfg { seed: 4, width: 3000, district: District::High, hour: 14.0, events: false, sandbox: Some(vec![RKind::Blitz, RKind::Warden]), ..Default::default() });
+    let step = |g: &mut Game, n: i32| {
+        for _ in 0..n {
+            let aim = g.player.chest();
+            g.step(&Input { aim, ..Default::default() });
+        }
+    };
+    step(&mut g, 30);
+    let at = vec2(g.player.m.pos.x + 200.0, 300.0);
+    let n0 = g.people.list.len();
+    g.toy(Toy::Crowd, at, 0);
+    assert_eq!(g.people.list.len(), n0 + 10);
+    // They land on a floor, not in the air or in the ground.
+    step(&mut g, 60);
+    let standing = g.people.list[n0..].iter().filter(|p| p.standing()).count();
+    assert!(standing >= 8, "only {} of the crowd are on their feet", standing);
+    g.toy(Toy::Supe, at, 1);
+    assert_eq!(g.rivals.last().map(|r| r.kind), Some(RKind::Warden));
+    g.toy(Toy::Heat, at, 0);
+    g.toy(Toy::Heat, at, 0);
+    assert_eq!(g.heat.stars, 2);
+    g.toy(Toy::Calm, at, 0);
+    assert_eq!(g.heat.stars, 0);
+    // The gas main goes off in a chain along the street.
+    let before = g.world.broken_total;
+    g.toy(Toy::Gas, vec2(g.player.m.pos.x - 400.0, 0.0), 0);
+    step(&mut g, 120);
+    assert!(g.world.broken_total > before + 400, "the gas toy broke only {} cells", g.world.broken_total - before);
+    // God mode: nothing kills you.
+    g.toy(Toy::God, at, 0);
+    g.player.hp = 1.0;
+    step(&mut g, 2);
+    assert_eq!(g.player.hp, g.player.max_hp);
+}

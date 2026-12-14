@@ -44,6 +44,7 @@ pub fn make(name: &str) -> Game {
         tips: !0,
         power_tiers: [0; 9],
         rules: Default::default(),
+        sandbox: None,
     };
     let mut g = Game::new(cfg);
     g.rain = env_f("RAIN", 0.0);
