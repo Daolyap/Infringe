@@ -97,6 +97,36 @@ fn synth(kind: &str) -> Vec<f32> {
                 out.push(((ph * 6.283).sin().signum() * 0.25 + (ph * 3.1).sin() * 0.2) * env * 0.6);
             }
         }
+        "jet" => {
+            // A low pass overhead: roaring noise swelling to a peak, the whine dropping through it.
+            let len = 2.4;
+            let n = (len * rate) as usize;
+            let (mut lp, mut lp2) = (0.0f32, 0.0f32);
+            let mut ph = 0.0f32;
+            for i in 0..n {
+                let t = i as f32 / rate;
+                let k = t / len;
+                let env = (1.0 - ((k - 0.45) / 0.45).abs()).max(0.0).powf(1.6);
+                let noise = rng.sym();
+                lp += (noise - lp) * (0.05 + 0.25 * env);
+                lp2 += (lp - lp2) * 0.3;
+                let f = 900.0 - 500.0 * (1.0 / (1.0 + (-(k - 0.45) * 18.0).exp()));
+                ph += f / rate;
+                out.push((lp2 * 2.6 + (ph * 6.283).sin() * 0.12) * env * 0.8);
+            }
+        }
+        "cannon" => {
+            // Brrt: a fast run of cracks.
+            let n = (0.32 * rate) as usize;
+            let mut lp = 0.0f32;
+            for i in 0..n {
+                let t = i as f32 / rate;
+                let pulse = (t * 38.0).fract();
+                let crack = (-pulse * 60.0).exp();
+                lp += (rng.sym() - lp) * 0.5;
+                out.push((lp * crack * 1.4 + (t * 90.0 * 6.283).sin() * crack * 0.4) * (1.0 - t / 0.32));
+            }
+        }
         "sonic" => {
             let n = (1.1 * rate) as usize;
             let mut lp = 0.0f32;
@@ -260,7 +290,7 @@ impl Audio {
             }
         }
         let mut synthd = HashMap::new();
-        for k in ["laser", "sonic", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "heart"] {
+        for k in ["jet", "cannon", "laser", "sonic", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "heart"] {
             if let Ok(s) = load_sound_from_bytes(&wav(&synth(k))).await {
                 synthd.insert(k, s);
             }
@@ -402,6 +432,20 @@ impl Audio {
             }
             Cue::StyleUp(r) => self.play_bank(if r >= 5 { "rank_hi" } else if r >= 3 { "rank_mid" } else { "rank_lo" }, 0.55, 0.15),
             Cue::StyleDown => self.play_bank("rank_down", 0.45, 0.5),
+            Cue::Lightning(p) => {
+                self.play_bank("lightning", at(p), 0.12);
+                self.play_bank("sonic", at(p) * 0.3, 0.3);
+            }
+            Cue::Water(p) => self.play_bank("water", at(p) * 0.8, 0.12),
+            Cue::Fire(p) => self.play_bank("fire", at(p) * 0.7, 0.25),
+            Cue::Grind(p) => self.play_bank("grind", at(p) * 0.8, 0.12),
+            Cue::GasLeak(p) => self.play_bank("gas_leak", at(p) * 0.8, 1.0),
+            Cue::Jet(p) => self.play_bank("jet", (at(p) * 1.4).min(1.0), 1.2),
+            Cue::Cannon(p) => self.play_bank("cannon", at(p) * 0.8, 0.25),
+            Cue::Kick(p) => {
+                self.play_bank("impact_heavy", at(p) * 0.5, 0.1);
+                self.play_bank("swing", at(p) * 0.5, 0.05);
+            }
         }
     }
 

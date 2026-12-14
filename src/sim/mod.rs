@@ -55,4 +55,20 @@ pub enum Cue {
     StyleUp(u8),
     /// The style rank fell.
     StyleDown,
+    /// A bolt from the sky, or chain lightning.
+    Lightning(Vec2),
+    /// A wave, a flood, a burst main.
+    Water(Vec2),
+    /// Something catching fire.
+    Fire(Vec2),
+    /// A body dragged along a wall.
+    Grind(Vec2),
+    /// Gas escaping just before it goes.
+    GasLeak(Vec2),
+    /// A jet passing low.
+    Jet(Vec2),
+    /// A jet's cannon.
+    Cannon(Vec2),
+    /// Kicking off a wall.
+    Kick(Vec2),
 }

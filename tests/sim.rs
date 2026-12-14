@@ -966,3 +966,15 @@ fn a_body_thrown_at_the_ground_stops_there() {
     assert_eq!(p.pierced, 0, "the body tunnelled into the road");
     assert!(p.body.p[infringe::sim::body::CHEST].y < (g.world.ground_y + infringe::sim::gen::GAS_DEPTH) as f32, "the body reached the gas main");
 }
+
+#[test]
+fn every_embedded_sound_decodes() {
+    for (ev, bytes) in infringe::app::sfx_list::SFX {
+        let mut r = lewton::inside_ogg::OggStreamReader::new(std::io::Cursor::new(*bytes)).unwrap_or_else(|e| panic!("{}: {:?}", ev, e));
+        let mut n = 0;
+        while let Some(p) = r.read_dec_packet_itl().unwrap_or_else(|e| panic!("{}: {:?}", ev, e)) {
+            n += p.len();
+        }
+        assert!(n > 1000, "{} is nearly empty", ev);
+    }
+}

@@ -7,7 +7,7 @@ pub mod hud;
 pub mod keys;
 pub mod pad;
 pub mod ui;
-mod sfx_list;
+pub mod sfx_list;
 
 use crate::render::{ship, Frame};
 use crate::sim::directive::{self, Directive, Story};

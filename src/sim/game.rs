@@ -1240,7 +1240,7 @@ impl Game {
                     self.world.blast(at.x - im.dir.x * 2.0, at.y - im.dir.y * 2.0, 2.5, 95.0, Vec2::ZERO);
                     self.world.spray_blood(at, -self.player.m.vel.normalize_or_zero(), 2, 120.0);
                     if self.tick % 6 == 0 {
-                        self.cues.push(Cue::Smash(at, 0.25));
+                        self.cues.push(Cue::Grind(at));
                         self.shake(0.05);
                     }
                     if self.tick % 30 == 0 {
@@ -1389,7 +1389,7 @@ impl Game {
                 let f = self.player.facing;
                 self.waves.push(Wave { x: self.player.m.pos.x + f * 10.0, y: self.player.m.pos.y, dir: f, t: 0.0, life: 0.35 + 0.07 * tf, kind: 1 });
                 self.flood(self.player.m.pos + vec2(f * 16.0, -3.0), f, 160 + 40 * tier as usize);
-                self.cues.push(Cue::Splat(c));
+                self.cues.push(Cue::Water(c));
             }
             RKind::Regal => {
                 self.divine_t = 3.0 + tf;
@@ -1430,7 +1430,7 @@ impl Game {
                     }
                 }
                 self.fx.push(Fx::Flash { at: c + dir * 30.0, r: 30.0, t: 0.15 });
-                self.cues.push(Cue::Explosion(c + dir * 40.0, 0.3));
+                self.cues.push(Cue::Fire(c + dir * 40.0));
             }
             RKind::Lumen | RKind::Prime | RKind::Warden | RKind::Hale | RKind::Handler => {}
         }
@@ -1497,7 +1497,7 @@ impl Game {
                     self.vehicles.list[i].hurt(dmg * 1.5, vec2(0.0, -80.0), true);
                 }
             }
-            cues.push(Cue::Laser(to));
+            cues.push(Cue::Lightning(to));
             at = to;
         }
         self.cues = cues;
@@ -1975,12 +1975,12 @@ impl Game {
             }
             VEvent::Cannon { from, dir } => {
                 self.proj.push(Proj { pos: from, vel: dir * 2200.0, kind: ProjK::Bullet { dmg: 6.0 }, life: 1.2 });
-                self.cues.push(Cue::Rifle(from));
+                self.cues.push(Cue::Cannon(from));
                 self.fx.push(Fx::Tracer { a: from, b: from + dir * 60.0, t: 0.05, col: 0xffe080 });
             }
             VEvent::Bomb { from, vel } => {
                 self.proj.push(Proj { pos: from, vel, kind: ProjK::Bomb, life: 4.0 });
-                self.cues.push(Cue::Whoosh(from));
+                self.cues.push(Cue::Jet(from));
             }
             VEvent::HeliShot { from, dir } => {
                 self.proj.push(Proj { pos: from, vel: dir * 1800.0, kind: ProjK::Bullet { dmg: 4.0 }, life: 1.5 });
@@ -2106,10 +2106,12 @@ impl Game {
                     return;
                 }
                 self.gas_done.push((at, 0.0));
+                self.cues.push(Cue::GasLeak(at));
                 let delay = if big { 0.5 } else { 0.08 + self.rng.f() * 0.08 };
                 self.gas_q.push((at, delay, big));
             }
-            WEvent::Burst { .. } => {
+            WEvent::Burst { x, y } => {
+                self.cues.push(Cue::Water(vec2(x, y)));
                 self.news_once("water", "WATER MAIN BURSTS, FLOODING CELLARS ON HIGH STREET");
             }
             WEvent::Crash { x, y, speed, mass } => {
@@ -2398,7 +2400,7 @@ impl Game {
                     }
                     ROut::Flood { at, dir } => {
                         self.flood(at, dir, 420);
-                        cues.push(Cue::Splat(at));
+                        cues.push(Cue::Water(at));
                     }
                     ROut::Fire { at } => {
                         let gy = self.world.surface_below(at.x as i32, at.y as i32 - 40, 120).unwrap_or(at.y as i32);
@@ -2406,6 +2408,7 @@ impl Game {
                         self.fx.push(Fx::Tracer { a: p - vec2(0.0, 300.0), b: p, t: 0.5, col: 0xffb030 });
                         self.fx.push(Fx::Flash { at: p, r: 14.0, t: 0.3 });
                         self.world.ignite(p.x as i32, gy - 1, 2);
+                        cues.push(Cue::Fire(p));
                     }
                     ROut::Say(s) => {
                         let name = self.rivals[ri].kind.name().to_string();
@@ -2626,7 +2629,7 @@ impl Game {
             self.fx.push(Fx::Tracer { a, b, t: 0.25, col: 0xc0d8ff });
             a = b;
         }
-        self.cues.push(Cue::Explosion(at, 0.3));
+        self.cues.push(Cue::Lightning(at));
         self.world.blast(at.x, at.y + 1.0, 6.0, 120.0, vec2(0.0, 100.0));
     }
 

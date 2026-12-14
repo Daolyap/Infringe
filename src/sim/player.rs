@@ -692,7 +692,7 @@ impl Player {
                 self.jump_cut = true;
                 let at = self.chest() + vec2(side * 8.0, 0.0);
                 w.crack(at, vec2(-side, 0.0), 120.0);
-                cues.push(Cue::Land(at, 0.4));
+                cues.push(Cue::Kick(at));
             } else if inp.jump_p && !self.m.on_ground && self.coyote <= 0.0 && !disg && control > 0.3 && self.state != PState::Dive {
                 // Take off.
                 self.flying = true;
