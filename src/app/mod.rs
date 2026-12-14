@@ -8,6 +8,7 @@ pub mod keys;
 pub mod pad;
 pub mod ui;
 pub mod sfx_list;
+mod record;
 
 use crate::render::{ship, Frame};
 use crate::sim::directive::{self, Directive, Story};
@@ -192,6 +193,9 @@ struct App {
     perf_ms: [f32; 3],
     /// Free descent with the toys out (sandbox).
     toys: bool,
+    /// Trailer tools: F2 hides the HUD, F6 records frames.
+    clean: bool,
+    rec: record::Recorder,
 }
 
 fn typed(s: &str, t: f32) -> String {
@@ -766,6 +770,8 @@ pub async fn main() {
         perf: false,
         perf_ms: [0.0; 3],
         toys: false,
+        clean: false,
+        rec: record::Recorder::new(),
         seed: (get_time() * 1e6) as u64 ^ 0x1F2E,
         profile,
     };
@@ -892,6 +898,11 @@ pub async fn main() {
                 }
             }
             _ => {}
+        }
+        // TRAILER=1: record the capture's frames and hide the HUD (checks the trailer tools).
+        if std::env::var("TRAILER").is_ok() {
+            app.clean = true;
+            app.rec.start(VIEW_W as u32, VIEW_H as u32);
         }
     }
     loop {
@@ -1707,13 +1718,31 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         app.perf = !app.perf;
     }
     app.present(p.g.zoom, shake);
-    p.hud.keys = std::array::from_fn(|i| app.binds.label(i));
-    hud::draw(&app.ui, &p.g, &mut p.hud, mouse, p.t, dt);
-    if let Some(list) = &p.g.sandbox {
-        toy_bar(&app.ui, &p, list);
+    // Trailer tools: F2 clean screen, F6 record the game's own frames.
+    if is_key_pressed(KeyCode::F2) {
+        app.clean = !app.clean;
     }
-    if let Some(tu) = &p.g.tutor {
-        lesson_card(&app.ui, tu, &app.binds);
+    if is_key_pressed(KeyCode::F6) {
+        if app.rec.on() {
+            app.rec.stop();
+        } else {
+            app.rec.start(VIEW_W as u32, VIEW_H as u32);
+        }
+    }
+    if app.rec.on() && !p.paused {
+        app.rec.push(&app.img.bytes);
+        let s = app.ui.s;
+        draw_circle(screen_width() - 18.0 * s, 18.0 * s, 6.0 * s, Color::new(0.9, 0.1, 0.1, if (p.t * 2.0).fract() < 0.5 { 1.0 } else { 0.4 }));
+    }
+    p.hud.keys = std::array::from_fn(|i| app.binds.label(i));
+    if !app.clean || p.paused {
+        hud::draw(&app.ui, &p.g, &mut p.hud, mouse, p.t, dt);
+        if let Some(list) = &p.g.sandbox {
+            toy_bar(&app.ui, &p, list);
+        }
+        if let Some(tu) = &p.g.tutor {
+            lesson_card(&app.ui, tu, &app.binds);
+        }
     }
     if app.perf {
         let g = &p.g;

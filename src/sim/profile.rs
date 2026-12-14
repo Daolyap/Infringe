@@ -94,7 +94,7 @@ pub struct Settings {
 }
 
 /// Window sizes offered in Settings (the game itself always draws 640x360 and scales up).
-pub const WINDOW_SIZES: [(i32, i32); 5] = [(1280, 720), (1600, 900), (1920, 1080), (2560, 1440), (960, 540)];
+pub const WINDOW_SIZES: [(i32, i32); 6] = [(1280, 720), (1600, 900), (1920, 1080), (2560, 1440), (1280, 800), (960, 540)];
 
 impl Default for Settings {
     fn default() -> Self {

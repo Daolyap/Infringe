@@ -47,7 +47,7 @@ Add a line to `docs/CREDITS.md` for every kept Freesound sound: title, author, F
 The rest are CC0 (credit anyway, as a courtesy): AudioPapkin (648890, 755054), kingsrow (194688, 194687), magnuswaker (522098, 522099), Squirrel_404 (829103), InMotionAudio (699743), brunoboselli (469363), LanDub (184623), RutgerMuller (835729), MathewHenry (636877, 636879), nomiqbomi (578363). Exact titles and URLs: `docs/sound-candidates-freesound.json`.
 
 ## Done means
-- `cargo test --release` passes and `tools/build` produces the Windows exe.
+- `cargo test --release` passes and `tools/release` produces the Windows package.
 - Listening isn't possible in the container: check by loading the bank under `xvfb-run -a target/release/infringe` (no panic) and checking `sfx_files.rs` lists every keep.
 - The picks page shows the new files as "in game" and has a siren-loops strip for the owner.
 - Commit with the session trailer and push to the session branch and `main`.
