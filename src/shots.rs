@@ -158,6 +158,48 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
             i.up = (14..50).contains(&tick);
             i.slam_p = tick == 70;
         }
+        "inferno" => {
+            // Every house in a screen and a half alight at once, and three brought down.
+            let x = g.player.m.pos.x as i32;
+            if tick == 1 {
+                g.events = true;
+                for yy in 0..GROUND_Y {
+                    for xx in (x - 500).max(0)..(x + 500).min(g.world.w) {
+                        let m = g.world.get(xx, yy);
+                        if crate::sim::mat::mat(m).burn > 0 && (xx + yy) % 9 == 0 {
+                            g.world.ignite(xx, yy, 1);
+                        }
+                    }
+                }
+                let bs: Vec<(i32, i32)> = g.world.buildings.iter().filter(|b| (b.x0 - x).abs() < 500).take(3).map(|b| (b.x0, b.x1)).collect();
+                for (x0, x1) in bs {
+                    for k in 0..((x1 - x0) / 10) {
+                        g.world.blast((x0 + k * 10) as f32, GROUND_Y as f32 - 8.0, 9.0, 500.0, vec2(0.0, 0.0));
+                    }
+                }
+            }
+        }
+        "stress" => {
+            // Everything at once: gas chains both ways, fire in the houses, five stars, a crowd.
+            use crate::sim::gen::GAS_DEPTH;
+            let x = g.player.m.pos.x;
+            if tick == 1 {
+                g.events = true;
+                g.heat.add(STARS[4] + 30.0, g.player.chest());
+                for k in 0..6 {
+                    g.world.blast(x - 600.0 + k as f32 * 240.0, (GROUND_Y + GAS_DEPTH) as f32, 6.0, 400.0, vec2(0.0, 0.0));
+                }
+                for k in 0..10 {
+                    g.world.ignite((x - 400.0 + k as f32 * 90.0) as i32, GROUND_Y - 60, 8);
+                }
+            }
+            if tick % 40 == 0 {
+                i.slam_p = true;
+            }
+            i.right = (tick / 120) % 2 == 0;
+            i.left = !i.right;
+            i.dash_h = true;
+        }
         "gas" => {
             if tick == 1 {
                 use crate::sim::gen::{GAS_DEPTH, WATER_DEPTH};
@@ -242,6 +284,40 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
         _ => {}
     }
     i
+}
+
+/// Time every tick of a scenario (sim step and render) and print the spread. For tuning:
+/// `infringe --bench stress --ticks 900`.
+pub fn bench(name: &str, ticks: u32) {
+    let mut frame = Frame::new();
+    let mut g = make(name);
+    let mut step = Vec::with_capacity(ticks as usize);
+    let mut draw = Vec::with_capacity(ticks as usize);
+    let mut worst = (0.0f64, 0u32);
+    for t in 0..ticks {
+        let inp = scripted(name, &mut g, t);
+        let a = std::time::Instant::now();
+        g.step(&inp);
+        let b = std::time::Instant::now();
+        frame.render(&g, vec2(0.0, 0.0), t as f32 * DT);
+        let c = std::time::Instant::now();
+        let s = (b - a).as_secs_f64() * 1000.0;
+        step.push(s);
+        draw.push((c - b).as_secs_f64() * 1000.0);
+        if s > worst.0 {
+            worst = (s, t);
+        }
+    }
+    let stat = |v: &mut Vec<f64>| {
+        let avg = v.iter().sum::<f64>() / v.len().max(1) as f64;
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let p99 = v[(v.len() * 99 / 100).min(v.len() - 1)];
+        (avg, p99, *v.last().unwrap_or(&0.0))
+    };
+    let (sa, sp, sm) = stat(&mut step);
+    let (da, dp, dm) = stat(&mut draw);
+    eprintln!("bench {} ({} ticks): step avg {:.2} ms, p99 {:.2}, max {:.2} (tick {}) | render avg {:.2}, p99 {:.2}, max {:.2} | budget 16.7", name, ticks, sa, sp, sm, worst.1, da, dp, dm);
+    eprintln!("  end: {} people, {} parts, {} pieces, {} awake chunks, {} fire cells", g.people.list.len(), g.world.parts.len(), g.world.pieces.len(), g.world.awake_chunks(), g.world.mat.iter().filter(|m| **m == crate::sim::mat::FIRE).count());
 }
 
 pub fn run(name: &str, ticks: u32, out: &str, scale: u32) {

@@ -10,5 +10,10 @@ fn main() {
         infringe::shots::run(&name, ticks, &out, scale);
         return;
     }
+    if let Some(name) = arg("--bench") {
+        let ticks = arg("--ticks").and_then(|s| s.parse().ok()).unwrap_or(600);
+        infringe::shots::bench(&name, ticks);
+        return;
+    }
     macroquad::Window::from_config(infringe::app::conf(), infringe::app::main());
 }

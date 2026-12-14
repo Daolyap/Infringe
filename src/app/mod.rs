@@ -177,6 +177,9 @@ struct App {
     slot_peek: Vec<Option<Profile>>,
     /// "Not yet" to the handler's offer, this session.
     offer_later: bool,
+    /// F3: frame timings over the game.
+    perf: bool,
+    perf_ms: [f32; 3],
 }
 
 fn typed(s: &str, t: f32) -> String {
@@ -643,6 +646,8 @@ pub async fn main() {
         slots_open: false,
         slot_peek: Vec::new(),
         offer_later: false,
+        perf: false,
+        perf_ms: [0.0; 3],
         seed: (get_time() * 1e6) as u64 ^ 0x1F2E,
         profile,
     };
@@ -1380,6 +1385,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
             app.screen_to_world(&p.g, mouse, zoom)
         };
         p.acc += dt;
+        let t_sim = get_time();
         let mut steps = 0;
         while p.acc >= DT && steps < 5 {
             let inp = input_now(&p.latch, aim, &app.binds);
@@ -1391,6 +1397,8 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         if steps == 5 {
             p.acc = 0.0;
         }
+        let sim_ms = ((get_time() - t_sim) * 1000.0) as f32;
+        app.perf_ms[1] += (sim_ms - app.perf_ms[1]) * 0.1;
         // Recall.
         if (is_key_down(app.binds.key(keys::RECALL)) || pad::down(pad::BACK)) && p.g.player.alive() {
             p.recall += dt;
@@ -1427,10 +1435,28 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
     let tr = p.g.trauma * p.g.trauma * app.profile.settings.shake;
     let tt = p.t;
     let shake = vec2(((tt * 61.0).sin() + (tt * 37.0).sin() * 0.6) * tr * 9.0, ((tt * 53.0).cos() + (tt * 29.0).sin() * 0.5) * tr * 7.0);
+    let t_draw = get_time();
     app.frame.render(&p.g, shake, p.t);
+    let draw_ms = ((get_time() - t_draw) * 1000.0) as f32;
+    app.perf_ms[2] += (draw_ms - app.perf_ms[2]) * 0.1;
+    app.perf_ms[0] += (dt * 1000.0 - app.perf_ms[0]) * 0.1;
+    if is_key_pressed(KeyCode::F3) {
+        app.perf = !app.perf;
+    }
     app.present(p.g.zoom, shake);
     p.hud.keys = std::array::from_fn(|i| app.binds.label(i));
     hud::draw(&app.ui, &p.g, &mut p.hud, mouse, p.t, dt);
+    if app.perf {
+        let g = &p.g;
+        let lines = [
+            format!("{:.0} fps   frame {:.1} ms   sim {:.1} ms   draw {:.1} ms", 1000.0 / app.perf_ms[0].max(0.1), app.perf_ms[0], app.perf_ms[1], app.perf_ms[2]),
+            format!("people {}   parts {}   pieces {}   awake chunks {}   vehicles {}", g.people.list.len(), g.world.parts.len(), g.world.pieces.len(), g.world.awake_chunks(), g.vehicles.list.len()),
+        ];
+        let s = app.ui.s;
+        for (k, l) in lines.iter().enumerate() {
+            app.ui.shadow_text(l, screen_width() - 520.0 * s, 120.0 * s + k as f32 * 18.0 * s, 15.0, Color::new(0.9, 0.9, 0.5, 1.0), &app.ui.med);
+        }
+    }
     if p.controls {
         let sw = screen_width();
         let sh = screen_height();
