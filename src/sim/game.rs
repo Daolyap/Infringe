@@ -121,6 +121,27 @@ pub struct RunStats {
     pub style_points: f32,
     pub convoy: u32,
     pub relic: bool,
+    /// People you vented into space.
+    pub spaced: u32,
+}
+
+/// A hole through the Halo's hull, venting the deck. `out` points into space.
+#[derive(Clone, Copy, Debug)]
+pub struct Breach {
+    pub at: Vec2,
+    pub out: Vec2,
+    pub t: f32,
+}
+
+impl Breach {
+    /// How hard it pulls: full for five seconds, then the deck runs out of air.
+    pub fn k(&self) -> f32 {
+        if self.t < 5.0 {
+            1.0
+        } else {
+            (1.0 - (self.t - 5.0) / 7.0).max(0.0)
+        }
+    }
 }
 
 impl RunStats {
@@ -283,6 +304,8 @@ pub struct Game {
     pub exposed_t: f32,
     /// Gas blasts waiting to go off: (where, seconds left, the gasholder?).
     pub gas_q: Vec<(Vec2, f32, bool)>,
+    /// Hull breaches venting (the Halo).
+    pub breaches: Vec<Breach>,
     /// Accessibility: draw bright flashes (blasts) at full strength.
     pub flashes: bool,
     /// Recent gas blasts, so one break doesn't go off twice: (where, age).
@@ -394,6 +417,7 @@ impl Game {
             pickups: Vec::new(),
             exposed_t: 0.0,
             gas_q: Vec::new(),
+            breaches: Vec::new(),
             flashes: true,
             gas_done: Vec::new(),
             prev_hp: 0.0,
@@ -599,6 +623,7 @@ impl Game {
         self.step_waves(wdt);
         self.step_wells(wdt);
         self.step_gas(wdt);
+        self.step_breaches(wdt);
 
         // The world itself (cells move on the fixed step only when time runs).
         self.world.rain = self.rain;
@@ -1686,6 +1711,122 @@ impl Game {
         }
     }
 
+    /// After cells break near the Halo's skin: is there now a hole right through it?
+    fn check_breach(&mut self, at: Vec2) {
+        let Some((top, bottom)) = self.world.space else { return };
+        let gy = self.world.ground_y;
+        let skins = [(top, top + gen::HALO_SKIN, vec2(0.0, -1.0)), (gy, bottom, vec2(0.0, 1.0))];
+        for (y0, y1, out) in skins {
+            if (at.y - (y0 + y1) as f32 * 0.5).abs() > 40.0 {
+                continue;
+            }
+            let hole = (-30..=30).map(|dx| at.x as i32 + dx).find(|x| (y0..y1).all(|y| !self.world.body_blocked(*x, y)));
+            if let Some(x) = hole {
+                let p = vec2(x as f32, (y0 + y1) as f32 * 0.5);
+                if self.breaches.iter().any(|b| (b.at - p).length() < 80.0) {
+                    continue;
+                }
+                self.breaches.push(Breach { at: p, out, t: 0.0 });
+                self.cues.push(Cue::GasLeak(p));
+                self.cues.push(Cue::Explosion(p, 0.4));
+                self.fx.push(Fx::Ring { at: p, r: 120.0, max: 4.0, t: 0.5, col: 0xc0d8ff });
+                self.banner = Some(("HULL BREACH".into(), "Everything goes out the hole.".into(), 2.5));
+                self.shake(0.5);
+                self.news_once("breach", "DECON PLATFORM 'EXPERIENCING TECHNICAL DIFFICULTIES'");
+                self.heat.add(25.0, p);
+            }
+        }
+    }
+
+    /// Breaches drag everything loose toward them and out; anyone past the hull is spaced.
+    fn step_breaches(&mut self, dt: f32) {
+        let Some((top, bottom)) = self.world.space else { return };
+        for b in self.breaches.iter_mut() {
+            b.t += dt;
+        }
+        self.breaches.retain(|b| b.k() > 0.0);
+        let bs = self.breaches.clone();
+        for b in bs.iter() {
+            let k = b.k();
+            // People: off their feet, then down the pipe.
+            for p in self.people.list.iter_mut().filter(|p| !p.gone && !p.held) {
+                let c = p.chest();
+                let d = b.at - c;
+                let len = d.length();
+                if len > 320.0 {
+                    continue;
+                }
+                if !p.ragdoll {
+                    if len < 220.0 * k {
+                        p.ragdoll = true;
+                        p.down_t = 0.0;
+                        p.by_player = true;
+                    } else {
+                        continue;
+                    }
+                }
+                // Close to the hole the rush squeezes them through it, even pinned to the hull beside it.
+                let squeeze = if len < 60.0 { b.out * 3600.0 * k * (1.0 - len / 60.0).max(0.3) } else { Vec2::ZERO };
+                let pull = d.normalize_or_zero() * k * 5200.0 / (1.0 + len / 90.0) + squeeze;
+                for i in 0..p.body.p.len() {
+                    p.body.o[i] -= pull * dt * DT;
+                }
+            }
+            // Debris and spray.
+            for q in self.world.parts.iter_mut() {
+                let d = b.at - vec2(q.x, q.y);
+                let len = d.length();
+                if len < 260.0 {
+                    let v = d.normalize_or_zero() * k * 1800.0 / (1.0 + len / 50.0) * dt;
+                    q.vx += v.x;
+                    q.vy += v.y;
+                }
+            }
+            // You (you're strong, but not that strong) and the supes.
+            let d = b.at - self.player.chest();
+            if d.length() < 260.0 && self.player.alive() {
+                self.player.m.vel += d.normalize_or_zero() * k * 2200.0 / (1.0 + d.length() / 70.0) * dt;
+            }
+            for r in self.rivals.iter_mut().filter(|r| r.fighting()) {
+                let d = b.at - r.chest();
+                if d.length() < 260.0 {
+                    r.m.vel += d.normalize_or_zero() * k * 800.0 / (1.0 + d.length() / 60.0) * dt;
+                }
+            }
+            // Loose rubble near the hole goes too.
+            if self.rng.chance(0.5 * k) {
+                let x = b.at.x as i32 + self.rng.int(-20, 21);
+                for y in (b.at.y as i32 - 30)..(b.at.y as i32 + 30) {
+                    let m = self.world.get(x, y);
+                    if kind(m) == Kind::Powder || kind(m) == Kind::Liquid {
+                        self.world.set(x, y, AIR);
+                        self.world.parts_push(Particle { x: x as f32, y: y as f32, vx: self.rng.sym() * 40.0, vy: 0.0, col: rgb(mat(m).color), kind: PK::Debris, mat: AIR, life: 3.0, size: 1 });
+                        break;
+                    }
+                }
+            }
+        }
+        // Past the hull: no air, no way back.
+        let mut cues = std::mem::take(&mut self.cues);
+        for i in 0..self.people.list.len() {
+            let p = &self.people.list[i];
+            if p.gone || !p.alive {
+                continue;
+            }
+            let c = if p.ragdoll { p.body.p[CHEST] } else { p.chest() };
+            if c.y < top as f32 - 4.0 || c.y > bottom as f32 + 4.0 {
+                let by = p.by_player;
+                self.people.method = How::Spaced;
+                self.people.hurt(i, c, Vec2::ZERO, 9999.0, &mut self.world, &mut cues, by);
+                if by {
+                    self.stats.spaced += 1;
+                    self.text(c, "SPACED", 0xc0d8ff);
+                }
+            }
+        }
+        self.cues = cues;
+    }
+
     fn step_wells(&mut self, dt: f32) {
         if self.wells.is_empty() {
             return;
@@ -2142,8 +2283,11 @@ impl Game {
                     self.people.alarm(&self.world, at, 400.0, 1.5);
                 }
             }
-            WEvent::Glass { x, y } => self.cues.push(Cue::Glass(vec2(x, y))),
-            WEvent::Broke { .. } => {}
+            WEvent::Glass { x, y } => {
+                self.cues.push(Cue::Glass(vec2(x, y)));
+                self.check_breach(vec2(x, y));
+            }
+            WEvent::Broke { x, y, .. } => self.check_breach(vec2(x, y)),
             WEvent::Toppled { b } => {
                 let bd = &self.world.buildings[b];
                 let at = vec2((bd.x0 + bd.x1) as f32 * 0.5, bd.ground as f32 - 60.0);
@@ -2893,6 +3037,7 @@ impl Game {
                 Goal::Hunters { .. } => self.stats.hunters as f32,
                 Goal::Wardens { .. } => self.stats.wardens as f32,
                 Goal::Style { .. } => self.stats.best_style as f32,
+                Goal::Spaced { .. } => self.stats.spaced as f32,
                 Goal::Defeat { kind } => {
                     if RKind::from_str(kind).map(|k| self.stats.defeated.contains(&k)).unwrap_or(false) {
                         1.0

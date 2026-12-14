@@ -427,14 +427,14 @@ impl Player {
             PState::Dead { t } => {
                 self.state = PState::Dead { t: t + dt };
                 self.m.vel.x *= 0.9;
-                self.m.vel.y = (self.m.vel.y + GRAV * w.grav_k * dt).min(FALL_MAX);
+                self.m.vel.y = (self.m.vel.y + GRAV * w.grav_at(self.m.pos.y - 10.0) * dt).min(FALL_MAX);
                 self.m.step(w, dt, None);
                 return;
             }
             PState::Knocked { t } => {
                 control = 0.0;
                 let t = t - dt;
-                self.m.vel.y = (self.m.vel.y + GRAV * 0.7 * w.grav_k * dt).min(FALL_MAX);
+                self.m.vel.y = (self.m.vel.y + GRAV * 0.7 * w.grav_at(self.m.pos.y - 10.0) * dt).min(FALL_MAX);
                 self.m.vel.x *= 1.0 - dt * 0.8;
                 if self.speed() > 300.0 {
                     ram = Some(Ram { power: 120.0 + self.speed() * 0.25, radius: 14.0 });
@@ -699,7 +699,7 @@ impl Player {
                 self.m.vel.y = self.m.vel.y.min(-80.0);
                 cues.push(Cue::Whoosh(self.chest()));
             }
-            let mut g = GRAV * w.grav_k;
+            let mut g = GRAV * w.grav_at(self.m.pos.y - 10.0);
             if self.m.vel.y.abs() < 90.0 && inp.jump_h {
                 g *= 0.5;
             }

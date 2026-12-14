@@ -23,6 +23,7 @@ pub fn make(name: &str) -> Game {
         "seafront" => District::Seafront,
         "civic" => District::Civic,
         "moon" => District::Moon,
+        "orbit" | "breach" => District::Orbit,
         "works" => District::Works,
         "sprawl" => District::Sprawl,
         _ => District::High,
@@ -157,6 +158,23 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
             i.jump_h = tick < 50;
             i.up = (14..50).contains(&tick);
             i.slam_p = tick == 70;
+        }
+        "breach" => {
+            // Punch a hole in the Halo's ceiling over a crowd.
+            if tick == 1 {
+                // Into the open corridor between modules.
+                let x = (g.player.m.pos.x as i32..g.player.m.pos.x as i32 + 600).find(|x| !g.world.buildings.iter().any(|b| b.x0 - 70 < *x && b.x1 + 70 > *x)).unwrap_or(400) as f32;
+                g.player.m.pos.x = x - 120.0;
+                for k in 0..8 {
+                    let i = g.people.spawn(crate::sim::people::Role::Civ, x - 60.0 + k as f32 * 16.0, GROUND_Y as f32);
+                    g.people.list[i].xmin = 0.0;
+                    g.people.list[i].xmax = g.world.w as f32;
+                }
+            }
+            if tick == 20 {
+                let top = crate::sim::gen::HALO_CEIL as f32;
+                g.world.blast(g.player.m.pos.x + 120.0, top + 3.0, 12.0, 600.0, vec2(0.0, -200.0));
+            }
         }
         "inferno" => {
             // Every house in a screen and a half alight at once, and three brought down.

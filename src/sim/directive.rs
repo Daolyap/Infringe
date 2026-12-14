@@ -23,6 +23,8 @@ pub enum Goal {
     Style { rank: u8 },
     /// Break and gut a named boss (Hale).
     Defeat { kind: String },
+    /// Vent people into space (the Halo).
+    Spaced { n: u32 },
 }
 
 impl Goal {
@@ -41,11 +43,12 @@ impl Goal {
             Goal::Wardens { n } => format!("Gut {} Warden{}", n, if *n == 1 { "" } else { "s" }),
             Goal::Style { rank } => format!("Reach {} style", super::style::RANKS[(*rank as usize).min(6)].0),
             Goal::Defeat { kind } => format!("Gut {}", RKind::from_str(kind).map(|k| k.name()).unwrap_or("?")),
+            Goal::Spaced { n } => format!("Vent {} into space", n),
         }
     }
     pub fn target(&self) -> f32 {
         match self {
-            Goal::Harvest { n } | Goal::Kill { n } | Goal::KillForces { n } | Goal::Topple { n } | Goal::Convoy { n } | Goal::Cars { n } | Goal::Hunters { n } | Goal::Wardens { n } => *n as f32,
+            Goal::Harvest { n } | Goal::Kill { n } | Goal::KillForces { n } | Goal::Topple { n } | Goal::Convoy { n } | Goal::Cars { n } | Goal::Hunters { n } | Goal::Wardens { n } | Goal::Spaced { n } => *n as f32,
             Goal::Style { rank } => *rank as f32,
             Goal::Stars { n } => *n as f32,
             Goal::Survive { secs, .. } => *secs,

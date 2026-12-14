@@ -978,3 +978,34 @@ fn every_embedded_sound_decodes() {
         assert!(n > 1000, "{} is nearly empty", ev);
     }
 }
+
+#[test]
+fn a_hull_breach_vents_people_into_space() {
+    use infringe::sim::gen::{GROUND_Y, HALO_CEIL};
+    let mut g = Game::new(GameCfg { seed: 4, width: 5120, district: District::Orbit, hour: 13.0, directive: None, disguised: false, events: false, ..Default::default() });
+    // A clear stretch of deck.
+    let x0 = 1400;
+    for x in x0..x0 + 500 {
+        for y in HALO_CEIL + 6..GROUND_Y {
+            g.world.set(x, y, AIR);
+        }
+    }
+    g.people.list.retain(|p| (p.x as i32) < x0 - 60 || (p.x as i32) > x0 + 560);
+    g.world.buildings.retain(|b| b.x1 < x0 || b.x0 > x0 + 500);
+    g.player.m.pos = vec2(x0 as f32 + 40.0, GROUND_Y as f32);
+    let mut ids = Vec::new();
+    for k in 0..6 {
+        ids.push(g.people.spawn(Role::Civ, x0 as f32 + 200.0 + k as f32 * 14.0, GROUND_Y as f32));
+    }
+    for _ in 0..20 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.breaches.is_empty());
+    g.world.blast(x0 as f32 + 240.0, HALO_CEIL as f32 + 3.0, 12.0, 600.0, vec2(0.0, -200.0));
+    for _ in 0..240 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.stats.spaced >= 3, "only {} spaced", g.stats.spaced);
+    // Out there, nothing falls.
+    assert_eq!(g.world.grav_at(HALO_CEIL as f32 - 50.0), 0.0);
+}

@@ -990,7 +990,7 @@ impl Rival {
             }
         }
         if gravity {
-            self.m.vel.y = (self.m.vel.y + 1400.0 * w.grav_k * dt).min(1100.0);
+            self.m.vel.y = (self.m.vel.y + 1400.0 * w.grav_at(self.m.pos.y - 10.0) * dt).min(1100.0);
         }
         let out_m = self.m.step(w, dt, ram);
         if out_m.rammed > 0 {

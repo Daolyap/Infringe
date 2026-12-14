@@ -753,6 +753,7 @@ pub async fn main() {
         if !matches!(app.scene, Scene::Play(_)) {
             let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Intro { .. } | Scene::Cutscene { .. } | Scene::Offer { .. } | Scene::Epilogue { .. });
             if let Some(a) = &mut app.audio {
+                a.hum(false);
                 a.music(if quiet { None } else { Some("ship") }, dt);
             }
         }
@@ -1129,7 +1130,12 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             app.ui.panel(x - 24.0 * s, 70.0 * s, 420.0 * s, 300.0 * s);
             app.ui.shadow_text("FREE DESCENT", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
             let moon_open = app.profile.done.contains_key("dark_side") || app.profile.ended;
-            let districts: Vec<District> = District::ALL.into_iter().filter(|d| moon_open || !d.off_world()).collect();
+            let orbit_open = app.profile.done.contains_key("cold_open") || app.profile.ended;
+            let districts: Vec<District> = District::ALL.into_iter().filter(|d| match d {
+                District::Moon => moon_open,
+                District::Orbit => orbit_open,
+                _ => true,
+            }).collect();
             app.free_district %= districts.len();
             let hours = [("Morning", 9.0), ("Dusk", 18.5), ("Night", 23.0)];
             let items = vec![
@@ -1151,8 +1157,8 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 }
             }
             app.ui.shadow_text("No directive. At five stars the DEP sends a supe.", x, 330.0 * s, 16.0, Color::new(0.7, 0.7, 0.7, 1.0), &app.ui.med);
-            if !moon_open {
-                app.ui.shadow_text("The Moon opens after DARK SIDE.", x, 352.0 * s, 16.0, Color::new(0.6, 0.6, 0.7, 1.0), &app.ui.med);
+            if !orbit_open {
+                app.ui.shadow_text(if moon_open { "The Halo opens after COLD OPEN." } else { "The Moon opens after DARK SIDE." }, x, 352.0 * s, 16.0, Color::new(0.6, 0.6, 0.7, 1.0), &app.ui.med);
             }
             if back {
                 app.view = ShipView::Main;
@@ -1418,6 +1424,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
             let siren = p.g.vehicles.list.iter().any(|v| v.siren && (v.pos.x - listener.x).abs() < 900.0);
             a.beds(p.g.rain, siren, p.g.heat.stars == 0);
             a.heart(p.g.player.starving() && p.g.player.alive());
+            a.hum(p.g.district == District::Orbit);
             let boss = p.g.rivals.iter().any(|r| r.fighting() && r.dormant.is_none());
             let layer = if boss {
                 "boss"

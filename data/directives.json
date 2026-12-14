@@ -1098,5 +1098,35 @@
   "done_lines": [
    "The ship is quiet. For the first time, so are you."
   ]
+ },
+ {
+  "id": "cold_open",
+  "act": 3,
+  "title": "COLD OPEN",
+  "district": "orbit",
+  "hour": 13.0,
+  "side": true,
+  "brief": "DECON's platform, the Halo, watches the town from orbit. Open it to space.",
+  "lines": [
+   "The Halo. One long deck of air between two skins of hull. Space above, space below.",
+   "Break the hull and everything loose goes out the hole. Don't stand too close yourself."
+  ],
+  "goals": [
+   {
+    "type": "spaced",
+    "n": 8
+   },
+   {
+    "type": "kill_forces",
+    "n": 10
+   }
+  ],
+  "after": "dark_side",
+  "souls": 140,
+  "hunters": 2,
+  "cut_in": "the_halo",
+  "done_lines": [
+   "They'll be finding bits of the Halo in orbit for a century. Come home."
+  ]
  }
 ]

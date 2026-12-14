@@ -79,6 +79,56 @@ fn sky(c: &mut Canvas, l: &Look, t: f32, cam_x: f32) {
     }
 }
 
+/// Orbit: black, hard stars, the Earth's limb curving across below, the Sun's glare.
+fn orbit_sky(c: &mut Canvas, t: f32, cam_x: f32, ground_screen: i32) {
+    for y in 0..c.h {
+        for x in 0..c.w {
+            c.px[(y * c.w + x) as usize] = 0x020208;
+        }
+    }
+    for i in 0..300 {
+        let h = hash2(i, 13, 71);
+        let x = ((h % 4000) as f32 - cam_x * 0.02).rem_euclid(c.w as f32) as i32;
+        let y = ((h / 4000) % c.h as u32) as i32;
+        c.blend(x, y, 0xffffff, 0.35 + (h % 9) as f32 * 0.07);
+    }
+    // The Earth: a huge disc whose top edge crosses the lower screen, drifting as you move.
+    let r = 1400.0f32;
+    let cx = c.w as f32 * 0.5 - cam_x * 0.03 % 400.0;
+    let cy = ground_screen as f32 + r - 40.0;
+    for y in 0..c.h {
+        let dy = y as f32 - cy;
+        if dy.abs() > r {
+            continue;
+        }
+        let half = (r * r - dy * dy).sqrt();
+        let (x0, x1) = (((cx - half) as i32).max(0), ((cx + half) as i32).min(c.w));
+        for x in x0..x1 {
+            let lx = x as f32 - cx;
+            let depth = (r - (lx * lx + dy * dy).sqrt()) / r;
+            // Continents and cloud bands from a few sines: smooth shapes, no noise.
+            let wx = x as f32 + cam_x * 0.03 + t * 2.0;
+            let wy = y as f32 * 3.0;
+            let land = (wx * 0.011).sin() + (wx * 0.027 + wy * 0.013).sin() * 0.7 + (wy * 0.021 - wx * 0.004).sin() * 0.5 > 0.9;
+            let cx2 = wx + t * 3.0;
+            let cloud = (cx2 * 0.019 + (wy * 0.06).sin() * 2.0).sin() * (wy * 0.035 + cx2 * 0.002).sin() > 0.55;
+            let base = if cloud { 0xe8eef4 } else if land { 0x3a6a40 } else { 0x1c4a8c };
+            let col = mix(0x6aa0ff, base, (depth * 30.0).min(1.0));
+            c.px[(y * c.w + x) as usize] = col;
+        }
+    }
+    // The Sun.
+    let (sx, sy) = (60 + (cam_x * 0.01) as i32 % 40, 40);
+    for dy in -26..=26 {
+        for dx in -26..=26 {
+            let d = ((dx * dx + dy * dy) as f32).sqrt();
+            if d < 26.0 {
+                c.blend(sx + dx, sy + dy, 0xfff6e0, if d < 7.0 { 1.0 } else { (1.0 - d / 26.0).powf(2.0) * 0.8 });
+            }
+        }
+    }
+}
+
 /// The Moon: black sky, hard stars, the Earth hanging over the horizon, grey hills.
 fn moon_sky(c: &mut Canvas, t: f32, cam_x: f32, ground_screen: i32) {
     for y in 0..c.h {
@@ -476,7 +526,9 @@ impl Frame {
         }
         self.light.iter_mut().for_each(|v| *v = 0.0);
         let ground_screen = g.world.ground_y - oy;
-        if g.district.off_world() {
+        if g.district == crate::sim::gen::District::Orbit {
+            orbit_sky(&mut self.c, t, g.cam.x, ground_screen);
+        } else if g.district.off_world() {
             moon_sky(&mut self.c, t, g.cam.x, ground_screen);
         } else {
             sky(&mut self.c, &l, t, g.cam.x);

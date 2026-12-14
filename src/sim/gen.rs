@@ -24,10 +24,12 @@ pub enum District {
     Sprawl,
     /// Tranquillity Relay: DECON's lunar base. Low gravity, no traffic, black sky.
     Moon,
+    /// The Halo: DECON's platform in orbit. One long pressurised deck; break the hull and it vents.
+    Orbit,
 }
 
 impl District {
-    pub const ALL: [District; 8] = [District::High, District::Estate, District::Docks, District::Seafront, District::Civic, District::Works, District::Sprawl, District::Moon];
+    pub const ALL: [District; 9] = [District::High, District::Estate, District::Docks, District::Seafront, District::Civic, District::Works, District::Sprawl, District::Moon, District::Orbit];
     pub fn id(self) -> &'static str {
         match self {
             District::High => "high",
@@ -38,6 +40,7 @@ impl District {
             District::Works => "works",
             District::Sprawl => "sprawl",
             District::Moon => "moon",
+            District::Orbit => "orbit",
         }
     }
     /// Map width in cells.
@@ -45,6 +48,7 @@ impl District {
         match self {
             District::Sprawl => 15360,
             District::Moon => 6400,
+            District::Orbit => 5120,
             _ => 7680,
         }
     }
@@ -52,13 +56,14 @@ impl District {
         if self == District::Moon { 0.3 } else { 1.0 }
     }
     pub fn off_world(self) -> bool {
-        self == District::Moon
+        matches!(self, District::Moon | District::Orbit)
     }
     pub fn name(self) -> &'static str {
         match self {
             District::Works => "Peyle Gasworks",
             District::Sprawl => "Greater Peyle",
             District::Moon => "Tranquillity Relay (Moon)",
+            District::Orbit => "The Halo (orbit)",
             District::High => "Notting Hell High Street",
             District::Estate => "St Ragnar's Estate",
             District::Docks => "Peyle Docks",
@@ -75,6 +80,7 @@ impl District {
             "works" => District::Works,
             "sprawl" => District::Sprawl,
             "moon" => District::Moon,
+            "orbit" => District::Orbit,
             _ => District::High,
         }
     }
@@ -803,6 +809,10 @@ pub fn town(seed: u64, width: i32, district: District, hour: f32) -> Town {
         drop(g);
         return moon(world, seed, width);
     }
+    if district == District::Orbit {
+        drop(g);
+        return orbit(world, seed, width);
+    }
     let sea_x = if matches!(district, District::Seafront | District::Docks | District::Sprawl) { width - 900 } else { width };
     g.ground(0, sea_x, ASPHALT);
     if sea_x < width {
@@ -893,7 +903,7 @@ pub fn town(seed: u64, width: i32, district: District, hour: f32) -> Town {
         if !landmark_done && x > si as i32 * seg_w + seg_w / 2 - 400 {
             landmark_seg[si] = true;
             let used = match district {
-                District::High | District::Seafront | District::Sprawl | District::Moon => g.clock_tower(x),
+                District::High | District::Seafront | District::Sprawl | District::Moon | District::Orbit => g.clock_tower(x),
                 District::Docks => g.crane(x),
                 District::Works => g.gasholder(x),
                 District::Estate => g.water_tower(x),
@@ -970,12 +980,78 @@ fn district_styles(d: District) -> &'static [(Style, i32)] {
         District::Seafront => &[(Style::Shop, 5), (Style::Terrace, 3), (Style::Pub, 2)],
         District::Civic => &[(Style::Office, 6), (Style::Shop, 2), (Style::Tower, 1)],
         District::Works => &[(Style::Warehouse, 7), (Style::Office, 2), (Style::Terrace, 1), (Style::Pub, 1)],
-        District::Moon => &[(Style::Module, 1)],
+        District::Moon | District::Orbit => &[(Style::Module, 1)],
     }
 }
 
 /// Tranquillity Relay: grey regolith, craters, a run of pressurised modules and the relay dish.
 /// No road: DECON staff indoors, security on foot.
+/// The Halo's hull: the skin of the deck (top of the floor) and of the ceiling.
+pub const HALO_CEIL: i32 = GROUND_Y - 190;
+pub const HALO_SKIN: i32 = 6;
+
+/// The Halo: a pressurised deck between two hull skins, open space above and below. Modules
+/// stand on the deck; viewports run along the ceiling. Crew in the corridor, security on foot.
+fn orbit(mut world: World, seed: u64, width: i32) -> Town {
+    let mut g = Gen { w: &mut world, rng: Rng::new(seed ^ 0x4A10), spawns: Vec::new(), lamps: Vec::new(), landmarks: Vec::new(), night_lit: 0.8 };
+    let gy = GROUND_Y;
+    let (c0, c1) = (HALO_CEIL, HALO_CEIL + HALO_SKIN);
+    // Floor skin, with ribs under it; below that, nothing.
+    for x in 0..width {
+        for y in gy..gy + HALO_SKIN {
+            g.put_s(x, y, HULL, if x % 24 < 2 { 90 } else { 130 });
+        }
+        if x % 48 < 4 {
+            g.rect(x, gy + HALO_SKIN, x + 1, gy + HALO_SKIN + 10, STEEL);
+        }
+        for y in c0..c1 {
+            // Viewports of glass in the ceiling, every so often.
+            let port = (x / 160) % 3 == 1 && x % 160 > 30 && x % 160 < 130;
+            g.put_s(x, y, if port { GLASS } else { HULL }, if x % 24 < 2 { 90 } else { 130 });
+        }
+        // The corridor's back wall.
+        for y in c1..gy {
+            let i = g.w.idx(x, y);
+            g.w.bg[i] = if (x / 60 + y / 40) % 2 == 0 { 15 } else { 9 };
+        }
+    }
+    // Bulkheads at the ends.
+    g.rect(0, c0, 10, gy + HALO_SKIN, HULL);
+    g.rect(width - 10, c0, width, gy + HALO_SKIN, HULL);
+    // Lights under the ceiling.
+    let mut x = 60;
+    while x < width - 60 {
+        g.rect(x, c1, x + 8, c1 + 2, LAMP);
+        g.lamps.push(vec2(x as f32 + 4.0, c1 as f32 + 2.0));
+        x += 140;
+    }
+    let player_spawn = vec2(160.0, gy as f32);
+    // Modules along the deck, gaps of open corridor between them.
+    let mut x = 320;
+    while x < width - 260 {
+        let bw = g.rng.int(130, 220).min(width - 200 - x);
+        if bw < 100 {
+            break;
+        }
+        let st = g.rng.int(1, 4);
+        let b = g.building(x, bw, st, Style::Module);
+        g.w.buildings.push(b);
+        x += bw + g.rng.int(50, 140);
+        // Crew in the corridor.
+        for _ in 0..g.rng.int(1, 3) {
+            let px = (x - g.rng.int(10, 40)) as f32;
+            g.spawns.push(Spawn { x: px, y: gy as f32, xmin: 20.0, xmax: width as f32 - 20.0, indoors: false, believer: false });
+        }
+    }
+    g.landmarks.push((width as f32 * 0.5, "The Halo".into()));
+    let lamps = std::mem::take(&mut g.lamps);
+    let spawns = std::mem::take(&mut g.spawns);
+    let landmarks = std::mem::take(&mut g.landmarks);
+    world.seal_buildings();
+    world.space = Some((HALO_CEIL, GROUND_Y + HALO_SKIN));
+    Town { world, spawns, lamps, player_spawn, district: District::Orbit, landmarks, road: (0.0, width as f32) }
+}
+
 fn moon(mut world: World, seed: u64, width: i32) -> Town {
     let mut g = Gen { w: &mut world, rng: Rng::new(seed ^ 0x300D), spawns: Vec::new(), lamps: Vec::new(), landmarks: Vec::new(), night_lit: 0.7 };
     let gy = GROUND_Y;

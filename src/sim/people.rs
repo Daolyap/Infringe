@@ -75,6 +75,8 @@ pub enum How {
     Grind,
     /// Under a dive off a wall run.
     WallRun,
+    /// Out through a hull breach.
+    Spaced,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -571,7 +573,8 @@ impl People {
                 return;
             }
             pre = p.body.vel(CHEST);
-            p.body.step(w, G_BODY * w.grav_k, dt, None, &mut imps);
+            let gk = w.grav_at(p.body.p[CHEST].y);
+            p.body.step(w, G_BODY * gk, dt, None, &mut imps);
             p.down_t += dt;
         }
         // Hard landings and wall slams.

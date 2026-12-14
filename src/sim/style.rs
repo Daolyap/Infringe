@@ -37,6 +37,7 @@ impl How {
             How::Gun => "GUNNED DOWN",
             How::Grind => "GROUND DOWN",
             How::WallRun => "WALL-RUN SLAM",
+            How::Spaced => "SPACED",
         }
     }
     fn worth(self) -> f32 {
@@ -56,6 +57,7 @@ impl How {
             How::Gun => 0.9,
             How::Grind => 1.4,
             How::WallRun => 1.5,
+            How::Spaced => 1.6,
         }
     }
 }

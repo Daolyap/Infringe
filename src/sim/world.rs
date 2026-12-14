@@ -141,6 +141,9 @@ pub struct World {
     pub springs: Vec<(i32, i32, f32)>,
     /// Rain (0-1): puts out fires open to the sky.
     pub rain: f32,
+    /// In orbit: (top of the ceiling skin, bottom of the floor skin). Outside them is vacuum and
+    /// nothing falls.
+    pub space: Option<(i32, i32)>,
 }
 
 impl World {
@@ -173,6 +176,7 @@ impl World {
             last_push: Vec2::ZERO,
             springs: Vec::new(),
             rain: 0.0,
+            space: None,
             broken_total: 0,
             grav_k: 1.0,
         }
@@ -273,6 +277,15 @@ impl World {
     }
 
     /// First cell at or below `y` that blocks walkers, within `maxd`.
+    /// Gravity scale at height `y` (none out in space).
+    #[inline]
+    pub fn grav_at(&self, y: f32) -> f32 {
+        match self.space {
+            Some((top, bottom)) if y < top as f32 || y > bottom as f32 => 0.0,
+            _ => self.grav_k,
+        }
+    }
+
     pub fn surface_below(&self, x: i32, y: i32, maxd: i32) -> Option<i32> {
         for d in 0..maxd {
             if self.walk_blocked(x, y + d) {
@@ -659,7 +672,7 @@ impl World {
                         p.y += p.vy * dt;
                     }
                     PK::Ember | PK::Spark => {
-                        p.vy += if p.kind == PK::Ember { -10.0 } else { G_DEBRIS * 0.6 * self.grav_k } * dt;
+                        p.vy += if p.kind == PK::Ember { -10.0 } else { G_DEBRIS * 0.6 * self.grav_at(p.y) } * dt;
                         let nx = p.x + p.vx * dt;
                         let ny = p.y + p.vy * dt;
                         if self.body_blocked(nx as i32, ny as i32) {
@@ -675,7 +688,7 @@ impl World {
                         p.y = ny;
                     }
                     _ => {
-                        p.vy += G_DEBRIS * self.grav_k * dt;
+                        p.vy += G_DEBRIS * self.grav_at(p.y) * dt;
                         p.vx *= 0.995;
                         let sp = (p.vx * p.vx + p.vy * p.vy).sqrt() * dt;
                         let steps = sp.ceil().max(1.0) as i32;
@@ -1214,10 +1227,11 @@ impl World {
         let dt = crate::DT;
         let mut i = 0;
         while i < self.pieces.len() {
+            let gk = self.grav_at(self.pieces[i].y);
             let crashed = {
                 let p = &mut self.pieces[i];
                 p.age += dt;
-                p.vy = (p.vy + G_PIECE * self.grav_k * dt).min(1400.0);
+                p.vy = (p.vy + G_PIECE * gk * dt).min(1400.0);
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
                 p.ang += p.av * dt;

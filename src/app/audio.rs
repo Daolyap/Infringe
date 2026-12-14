@@ -27,6 +27,7 @@ pub struct Audio {
     siren_on: bool,
     traffic_on: bool,
     heart_on: bool,
+    hum_on: bool,
     pub muted: bool,
     pub music_volume: f32,
     music: Vec<Layer>,
@@ -313,7 +314,7 @@ impl Audio {
         let out = if music.iter().any(|l| !l.paths.is_empty()) { super::music::Out::new() } else { None };
         // Seeded from the clock, so the first track differs from one run to the next.
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(42);
-        Audio { banks, synth: synthd, gaps: HashMap::new(), rng: Rng::new(seed | 1), volume: 0.8, rain, rain_on: false, siren, siren_on: false, traffic_on: false, heart_on: false, muted: false, music_volume: 0.6, music, out }
+        Audio { banks, synth: synthd, gaps: HashMap::new(), rng: Rng::new(seed | 1), volume: 0.8, rain, rain_on: false, siren, siren_on: false, traffic_on: false, heart_on: false, hum_on: false, muted: false, music_volume: 0.6, music, out }
     }
 
     /// How many music tracks were found (for the settings screen).
@@ -446,6 +447,21 @@ impl Audio {
                 self.play_bank("impact_heavy", at(p) * 0.5, 0.1);
                 self.play_bank("swing", at(p) * 0.5, 0.05);
             }
+        }
+    }
+
+    /// The Halo's engines, always under everything up there.
+    pub fn hum(&mut self, on: bool) {
+        let want = on && !self.muted;
+        if want != self.hum_on {
+            if let Some(s) = self.banks.get("station_hum").and_then(|b| b.first()) {
+                if want {
+                    play_sound(s, PlaySoundParams { looped: true, volume: 0.5 * self.volume });
+                } else {
+                    stop_sound(s);
+                }
+            }
+            self.hum_on = want;
         }
     }
 
