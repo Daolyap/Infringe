@@ -192,6 +192,10 @@ pub struct Player {
     pub wall_dive: bool,
     /// Wall slams with the person you're holding.
     pub wall_slams: u8,
+    /// Your human shape's clothes: coat, hair, trousers. Witnesses describe the coat.
+    pub coat: u32,
+    pub hair: u32,
+    pub pants: u32,
     /// Accessibility: holding a button counts as mashing it.
     pub qte_hold: bool,
     mash_k: f32,
@@ -250,6 +254,9 @@ impl Player {
             run_t: 9.0,
             wall_dive: false,
             wall_slams: 0,
+            coat: 0x4a4a52,
+            hair: 0x2a2018,
+            pants: 0x2a2a30,
             qte_hold: false,
             mash_k: 0.0,
             punch_hold: 0.0,

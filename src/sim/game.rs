@@ -215,6 +215,7 @@ pub mod tip {
     pub const COUNTER: u32 = 6;
     pub const HUNTERS: u32 = 7;
     pub const GORGED: u32 = 8;
+    pub const CLOTHES: u32 = 9;
 }
 
 impl Default for GameCfg {
@@ -306,6 +307,10 @@ pub struct Game {
     pub gas_q: Vec<(Vec2, f32, bool)>,
     /// Hull breaches venting (the Halo).
     pub breaches: Vec<Breach>,
+    /// Disguised in a knot of people: nobody picks you out, the heat cools faster.
+    pub in_crowd: bool,
+    /// How close the forces watching are to placing you (seconds of looking).
+    pub recog: f32,
     /// Accessibility: draw bright flashes (blasts) at full strength.
     pub flashes: bool,
     /// Recent gas blasts, so one break doesn't go off twice: (where, age).
@@ -418,6 +423,8 @@ impl Game {
             exposed_t: 0.0,
             gas_q: Vec::new(),
             breaches: Vec::new(),
+            in_crowd: false,
+            recog: 0.0,
             flashes: true,
             gas_done: Vec::new(),
             prev_hp: 0.0,
@@ -558,6 +565,7 @@ impl Game {
             inp
         };
         self.exposed_t = (self.exposed_t - DT).max(0.0);
+        self.step_recognition(DT);
         self.step_pickups(wdt);
         // You.
         let mut cues = std::mem::take(&mut self.cues);
@@ -684,6 +692,7 @@ impl Game {
                 if self.watched() {
                     self.exposed_t = 10.0;
                     self.heat.seen(self.player.chest());
+                    self.describe();
                     self.text(at, "SEEN CHANGING", 0xff5050);
                 } else {
                     self.text(at, "DISGUISED", 0x60e0d0);
@@ -725,6 +734,27 @@ impl Game {
                     self.heat.seen(c);
                     return;
                 }
+            }
+            // A body at your feet: their clothes, and somebody else's description.
+            let body = self.people.list.iter().position(|p| !p.gone && !p.held && (!p.alive || p.ragdoll) && p.role == Role::Civ && (p.body.p[CHEST] - c).length() < 28.0);
+            if let Some(i) = body {
+                let p = &mut self.people.list[i];
+                self.player.coat = p.shirt;
+                self.player.hair = p.hair;
+                self.player.pants = p.pants;
+                p.shirt = mul_rgb(p.skin, 0.95);
+                self.cues.push(Cue::Whoosh(c));
+                let at = self.player.head() - vec2(0.0, 10.0);
+                if self.watched() {
+                    self.describe();
+                    self.text(at, "SEEN STRIPPING A BODY", 0xff5050);
+                } else {
+                    self.text(at, "NEW CLOTHES", 0x60e0d0);
+                    if self.heat.wanted.is_some() {
+                        self.tip(tip::CLOTHES, "They're looking for a different coat now.");
+                    }
+                }
+                return;
             }
         }
         if let Some(s) = inp.select {
@@ -802,12 +832,58 @@ impl Game {
         if !self.player.disguised {
             return;
         }
+        if self.watched() {
+            self.describe();
+        }
         self.player.disguised = false;
         self.reveal_t = 0.6;
         let c = self.player.chest();
         self.cues.push(Cue::Reveal(c));
         self.fx.push(Fx::Ring { at: c, r: 4.0, max: 50.0, t: 0.35, col: 0x40e0c8 });
         self.people.alarm(&self.world, c, 220.0, 0.9);
+    }
+
+    /// Witnesses saw you: the police now have your coat.
+    fn describe(&mut self) {
+        let coat = self.player.coat;
+        if self.heat.wanted != Some(coat) {
+            self.heat.wanted = Some(coat);
+            let at = self.player.head() - vec2(0.0, 22.0);
+            self.text(at, &format!("DESCRIBED: {} COAT", colour_name(coat)), 0xffa060);
+            self.news.push(format!("POLICE SEEK SUSPECT IN A {} COAT", colour_name(coat)));
+        }
+    }
+
+    /// Disguised, the forces who can see you may place you from the description; a crowd hides you.
+    fn step_recognition(&mut self, dt: f32) {
+        let c = self.player.chest();
+        let civs = self.people.list.iter().filter(|p| p.standing() && !p.role.is_force() && (p.chest() - c).length() < 50.0).count();
+        self.in_crowd = self.player.disguised && civs >= 3 && self.player.speed() < 150.0;
+        if !self.player.disguised || self.heat.wanted != Some(self.player.coat) || self.in_crowd || self.exposed_t > 0.0 {
+            self.recog = (self.recog - dt).max(0.0);
+            if self.in_crowd && self.heat.unseen > 4.0 {
+                self.heat.points = (self.heat.points - dt * 6.0).max(0.0);
+            }
+            return;
+        }
+        let eyes = self
+            .people
+            .list
+            .iter()
+            .filter(|p| p.standing() && p.role.is_force() && !p.disarmed && (p.chest() - c).length() < 220.0 && self.world.line_of_sight(p.chest() - vec2(0.0, 8.0), c))
+            .count();
+        if eyes == 0 {
+            self.recog = (self.recog - dt * 0.5).max(0.0);
+            return;
+        }
+        self.recog += dt * (eyes as f32).min(2.0);
+        if self.recog > 1.5 {
+            self.recog = 0.0;
+            self.exposed_t = 12.0;
+            self.heat.seen(c);
+            self.text(self.player.head() - vec2(0.0, 10.0), "RECOGNISED", 0xff5050);
+            self.cues.push(Cue::QteBad);
+        }
     }
 
     /// Fire the stolen gun (disguised).
@@ -841,6 +917,7 @@ impl Game {
         self.people.alarm(&self.world, c, 320.0, 1.4);
         let witnessed = self.people.list.iter().any(|p| p.standing() && (p.chest() - c).length() < 320.0 && self.world.line_of_sight(p.chest() - vec2(0.0, 8.0), c));
         if witnessed {
+            self.describe();
             self.exposed_t = self.exposed_t.max(10.0);
             if self.heat.points < super::heat::STARS[2] {
                 self.heat.add(2.0, c);
@@ -3191,3 +3268,28 @@ impl Game {
 }
 
 use super::rival;
+
+/// A colour as a witness would say it.
+pub fn colour_name(c: u32) -> &'static str {
+    let (r, g, b) = (((c >> 16) & 255) as f32, ((c >> 8) & 255) as f32, (c & 255) as f32);
+    let mx = r.max(g).max(b);
+    let mn = r.min(g).min(b);
+    if mx < 60.0 {
+        return "BLACK";
+    }
+    if mx - mn < 24.0 {
+        return if mx > 190.0 { "WHITE" } else { "GREY" };
+    }
+    if r >= g && r >= b {
+        if g > b * 1.3 && g > r * 0.55 { if g > r * 0.8 { "YELLOW" } else { "ORANGE" } } else if b > g * 1.2 { "PURPLE" } else if mx < 140.0 && g > b { "BROWN" } else { "RED" }
+    } else if g >= r && g >= b {
+        "GREEN"
+    } else {
+        "BLUE"
+    }
+}
+
+fn mul_rgb(c: u32, k: f32) -> u32 {
+    let f = |s: u32| ((((c >> s) & 255) as f32 * k).min(255.0) as u32) << s;
+    f(16) | f(8) | f(0)
+}

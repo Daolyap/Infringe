@@ -246,6 +246,26 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
     let near_gun = p.disguised && g.pickups.iter().any(|k| (k.pos - c).length() < 26.0);
     let near_cop = p.disguised && p.gun.is_none() && g.people.list.iter().any(|q| q.standing() && !q.disarmed && matches!(q.role, crate::sim::people::Role::Police | crate::sim::people::Role::Armed | crate::sim::people::Role::Soldier) && (q.chest() - c).length() < 22.0);
     let broken = g.rivals.iter().any(|r| r.state == RState::Broken && (r.chest() - c).length() < 48.0);
+    let near_body = p.disguised && g.people.list.iter().any(|q| !q.gone && !q.held && (!q.alive || q.ragdoll) && q.role == crate::sim::people::Role::Civ && (q.body.p[crate::sim::body::CHEST] - c).length() < 28.0);
+    // What they're looking for, and whether they've seen through you.
+    if p.disguised {
+        let mut y = sh - 92.0 * s;
+        if let Some(coat) = g.heat.wanted {
+            let hot = coat == p.coat;
+            let line = format!("WANTED: {} COAT{}", crate::sim::game::colour_name(coat), if hot { "  (that's you)" } else { "  (not you any more)" });
+            ui.shadow_text(&line, 24.0 * s, y, 16.0, if hot { Color::new(1.0, 0.55, 0.35, 1.0) } else { Color::new(0.6, 0.8, 0.7, 1.0) }, &ui.semi);
+            y -= 20.0 * s;
+        }
+        if g.in_crowd {
+            ui.shadow_text("IN THE CROWD", 24.0 * s, y, 16.0, TEAL, &ui.semi);
+        }
+        if g.recog > 0.05 {
+            let w = 120.0 * s * (g.recog / 1.5).min(1.0);
+            draw_rectangle(sw * 0.5 - 60.0 * s, sh * 0.3, 120.0 * s, 6.0 * s, Color::new(0.2, 0.1, 0.1, 0.7));
+            draw_rectangle(sw * 0.5 - 60.0 * s, sh * 0.3, w, 6.0 * s, Color::new(1.0, 0.4, 0.3, 0.9));
+            ui.center("THEY'RE LOOKING AT YOU", sw * 0.5, sh * 0.3 - 6.0 * s, 15.0, Color::new(1.0, 0.5, 0.4, 1.0), &ui.semi);
+        }
+    }
     let k = |i: usize| hs.keys[i];
     let hint = if broken {
         format!("{}  ABSORB", k(keys::USE))
@@ -253,6 +273,8 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
         format!("{}  take the gun", k(keys::USE))
     } else if near_cop {
         format!("{}  snatch their gun", k(keys::USE))
+    } else if near_body {
+        format!("{}  take their clothes", k(keys::USE))
     } else if p.disguised && p.gun.is_some() {
         format!("DISGUISED — LMB fire   {} drop the gun   {} drop the disguise", k(keys::DROP), k(keys::DISGUISE))
     } else if p.disguised {

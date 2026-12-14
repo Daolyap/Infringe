@@ -1009,3 +1009,80 @@ fn a_hull_breach_vents_people_into_space() {
     // Out there, nothing falls.
     assert_eq!(g.world.grav_at(HALO_CEIL as f32 - 50.0), 0.0);
 }
+
+/// A disguised player, watched by a police officer, in an empty street.
+fn disguised_with_a_cop() -> (Game, usize) {
+    let mut g = game(3000);
+    open_air(&mut g, 900, 800);
+    g.people.list.retain(|p| (p.x as i32) < 860 || (p.x as i32) > 1740);
+    g.player.m.pos = vec2(1100.0, g.world.ground_y as f32);
+    g.player.disguised = true;
+    for _ in 0..20 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let cop = g.people.spawn(Role::Police, 1220.0, g.world.ground_y as f32);
+    (g, cop)
+}
+
+#[test]
+fn witnesses_describe_you_and_the_police_recognise_the_description() {
+    let (mut g, _cop) = disguised_with_a_cop();
+    // Seen changing: they now know the coat.
+    g.step(&Input { disguise_p: true, aim: g.player.chest(), ..Default::default() });
+    g.step(&Input { disguise_p: true, aim: g.player.chest(), ..Default::default() });
+    assert!(g.player.disguised);
+    assert_eq!(g.heat.wanted, Some(g.player.coat), "nobody wrote down the coat");
+    // Let the exposure wear off; the officer still looking will place you.
+    g.exposed_t = 0.0;
+    let mut recognised = false;
+    for _ in 0..240 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        recognised |= g.exposed_t > 0.0;
+    }
+    assert!(recognised, "the officer never recognised the described coat");
+}
+
+#[test]
+fn new_clothes_lose_the_description_and_a_crowd_hides_you() {
+    let (mut g, cop) = disguised_with_a_cop();
+    // Nobody watching while you change.
+    g.people.list[cop].gone = true;
+    g.heat.add(80.0, g.player.chest());
+    g.heat.wanted = Some(g.player.coat);
+    // A body at your feet: take its clothes.
+    let i = g.people.spawn(Role::Civ, g.player.m.pos.x + 6.0, g.world.ground_y as f32);
+    g.people.list[i].shirt = 0xa02020;
+    g.people.list[i].alive = false;
+    g.people.list[i].ragdoll = true;
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let old = g.player.coat;
+    g.step(&Input { use_p: true, aim: g.player.chest(), ..Default::default() });
+    for _ in 0..60 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.player.disguised, "taking clothes gave you away");
+    assert_ne!(g.player.coat, old, "the clothes didn't change");
+    assert_eq!(g.player.coat, 0xa02020);
+    assert_ne!(g.heat.wanted, Some(g.player.coat));
+    // Back in the described coat, but in a crowd: nobody can pick you out.
+    g.people.spawn(Role::Police, g.player.m.pos.x + 120.0, g.world.ground_y as f32);
+    g.heat.wanted = Some(g.player.coat);
+    g.exposed_t = 0.0;
+    for k in 0..4 {
+        let x = g.player.m.pos.x - 20.0 + k as f32 * 12.0;
+        let j = g.people.spawn(Role::Civ, x, g.world.ground_y as f32);
+        // Bystanders who stay put (a queue at a bus stop).
+        g.people.list[j].indoors = true;
+        g.people.list[j].xmin = x - 1.0;
+        g.people.list[j].xmax = x + 1.0;
+    }
+    let mut recognised = false;
+    for _ in 0..240 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        recognised |= g.exposed_t > 0.0;
+    }
+    assert!(g.in_crowd, "four people round you isn't a crowd");
+    assert!(!recognised, "recognised in a crowd");
+}

@@ -327,12 +327,12 @@ pub fn player(c: &mut Canvas, pl: &Player, t: f32, held_car: bool) {
     }
     if pl.disguised {
         // Their shape: a coat, a face. Only the eye gives it away.
-        let st = FigStyle { limb: 0x3a3a40, far: 0x2a2a30, torso: 0x4a4a52, rim: 0x6a6a74, head: 0xd8b898, thick: 0.85 };
+        let st = FigStyle { limb: mul(pl.coat, 0.82), far: pl.pants, torso: pl.coat, rim: mul(pl.coat, 1.4), head: 0xd8b898, thick: 0.85 };
         draw_fig(c, &j, &st, f, scale * 0.92);
         draw_near_arm(c, &j, &st, scale * 0.92);
         let h = j[HEAD];
         c.disc(h, 3.4 * scale * 0.92, st.head);
-        c.capsule(h + vec2(-f * 1.2, -1.4), h + vec2(f * 1.0, -2.4), 2.6, 2.0, 0x2a2018, None);
+        c.capsule(h + vec2(-f * 1.2, -1.4), h + vec2(f * 1.0, -2.4), 2.6, 2.0, pl.hair, None);
         let e = c.to_screen(h + vec2(f * 1.8, -0.4));
         c.glow(e.x as i32, e.y as i32, 0x40e0c8, 1.0);
         if let Some((w, _)) = pl.gun {
