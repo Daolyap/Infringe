@@ -25,6 +25,8 @@ pub enum Goal {
     Defeat { kind: String },
     /// Vent people into space (the Halo).
     Spaced { n: u32 },
+    /// Beat every supe in the rush, one after another.
+    Rush { n: u32 },
 }
 
 impl Goal {
@@ -44,11 +46,12 @@ impl Goal {
             Goal::Style { rank } => format!("Reach {} style", super::style::RANKS[(*rank as usize).min(6)].0),
             Goal::Defeat { kind } => format!("Gut {}", RKind::from_str(kind).map(|k| k.name()).unwrap_or("?")),
             Goal::Spaced { n } => format!("Vent {} into space", n),
+            Goal::Rush { n } => format!("Beat all {} supes in a row", n),
         }
     }
     pub fn target(&self) -> f32 {
         match self {
-            Goal::Harvest { n } | Goal::Kill { n } | Goal::KillForces { n } | Goal::Topple { n } | Goal::Convoy { n } | Goal::Cars { n } | Goal::Hunters { n } | Goal::Wardens { n } | Goal::Spaced { n } => *n as f32,
+            Goal::Harvest { n } | Goal::Kill { n } | Goal::KillForces { n } | Goal::Topple { n } | Goal::Convoy { n } | Goal::Cars { n } | Goal::Hunters { n } | Goal::Wardens { n } | Goal::Spaced { n } | Goal::Rush { n } => *n as f32,
             Goal::Style { rank } => *rank as f32,
             Goal::Stars { n } => *n as f32,
             Goal::Survive { secs, .. } => *secs,
@@ -110,6 +113,12 @@ pub struct Directive {
     /// ("obey" or "turn"). Finishing it plays that path's ending.
     #[serde(default)]
     pub epilogue: Option<String>,
+    /// A boss rush: these supes, one after another (the first comes at `rival_at`).
+    #[serde(default)]
+    pub rush: Vec<String>,
+    /// Rival strength for rematches and rushes (1.0 = as in the story).
+    #[serde(default)]
+    pub escalate: Option<f32>,
 }
 
 /// Optional challenges every directive carries: a par time, S style, and never below half vitae.
@@ -204,12 +213,82 @@ pub struct DirState {
     pub done: bool,
     pub announced: bool,
     pub rival_spawned: bool,
+    /// The next supe in a rush, and the pause before it drops.
+    pub rush_i: usize,
+    pub rush_wait: f32,
     pub convoy_spawned: bool,
 }
 
 impl DirState {
     pub fn new(def: Directive) -> DirState {
         let n = def.goals.len();
-        DirState { def, progress: vec![0.0; n], done: false, announced: false, rival_spawned: false, convoy_spawned: false }
+        DirState { def, progress: vec![0.0; n], done: false, announced: false, rival_spawned: false, convoy_spawned: false, rush_i: 0, rush_wait: 0.0 }
     }
+}
+
+/// Rematch tiers: name, rival strength, souls.
+pub const ARENA_TIERS: [(&str, f32, u32); 3] = [("RETURN", 1.3, 60), ("HUNGRY", 1.7, 100), ("MERCILESS", 2.2, 160)];
+
+/// Where each supe is fought again.
+fn home(k: RKind) -> &'static str {
+    match k {
+        RKind::Paragon | RKind::Regal => "high",
+        RKind::Bulwark => "docks",
+        RKind::Blitz => "estate",
+        RKind::Gravitas => "works",
+        RKind::Riptide => "seafront",
+        _ => "civic",
+    }
+}
+
+fn arena(id: String, title: String, district: &str, brief: String, rush: Vec<RKind>, esc: f32, souls: u32) -> Directive {
+    let n = rush.len() as u32;
+    Directive {
+        id,
+        act: 0,
+        title,
+        district: district.into(),
+        hour: 21.0,
+        brief,
+        lines: vec!["They grew it back. Take it again.".into()],
+        goals: vec![Goal::Rush { n }],
+        rival: None,
+        rival_at: 3.0,
+        after: None,
+        requires_absorbed: Vec::new(),
+        souls,
+        done_lines: vec!["Done. Hold R to rise.".into()],
+        memory: None,
+        finale: false,
+        rain: 0.0,
+        hunters: Some(0),
+        side: true,
+        start_stars: 0,
+        tower: false,
+        par: None,
+        cut_in: None,
+        cut_out: None,
+        epilogue: None,
+        rush: rush.iter().map(|k| k.id().to_string()).collect(),
+        escalate: Some(esc),
+    }
+}
+
+/// A rematch with one supe you have already taken, at tier 0-2.
+pub fn rematch(k: RKind, tier: usize) -> Directive {
+    let (name, esc, souls) = ARENA_TIERS[tier.min(2)];
+    arena(
+        format!("arena_{}_{}", k.id(), tier.min(2)),
+        format!("REMATCH: {} ({})", k.name(), name),
+        home(k),
+        format!("DECON cloned {} from what you left. Stronger this time.", k.name()),
+        vec![k],
+        esc,
+        souls,
+    )
+}
+
+/// Every supe you have taken, back to back, all at rematch strength. Timed for the leaderboard.
+pub fn boss_rush(ks: &[RKind]) -> Directive {
+    arena("arena_rush".into(), "BOSS RUSH".into(), "civic", format!("{} supes, one after another. The clock is running.", ks.len()), ks.to_vec(), 1.3, 40 * ks.len() as u32)
 }

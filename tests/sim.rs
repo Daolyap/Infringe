@@ -1086,3 +1086,50 @@ fn new_clothes_lose_the_description_and_a_crowd_hides_you() {
     assert!(g.in_crowd, "four people round you isn't a crowd");
     assert!(!recognised, "recognised in a crowd");
 }
+
+#[test]
+fn a_boss_rush_sends_each_supe_after_the_last_and_rematches_are_stronger() {
+    use infringe::sim::directive::{boss_rush, rematch};
+    use infringe::sim::rival::{RKind, RState};
+    let d = boss_rush(&[RKind::Paragon, RKind::Blitz]);
+    let mut g = Game::new(GameCfg { seed: 5, width: 3000, district: District::Civic, hour: 21.0, directive: Some(d), disguised: true, events: false, ..Default::default() });
+    let idle = |g: &mut Game, secs: f32| {
+        for _ in 0..(secs * 60.0) as i32 {
+            let aim = g.player.chest();
+            g.step(&Input { aim, ..Default::default() });
+            g.player.hp = g.player.max_hp;
+        }
+    };
+    idle(&mut g, 2.0);
+    assert!(g.rivals.iter().all(|r| r.kind == RKind::Warden), "nobody comes before rival_at");
+    idle(&mut g, 5.0);
+    let live: Vec<RKind> = g.rivals.iter().filter(|r| !r.gone).map(|r| r.kind).collect();
+    assert_eq!(live, vec![RKind::Paragon], "round one is Paragon alone");
+    // Paragon stays up: Blitz waits.
+    idle(&mut g, 5.0);
+    assert!(!g.rivals.iter().any(|r| r.kind == RKind::Blitz), "round two came before round one ended");
+    let beat = |g: &mut Game, k: RKind| {
+        for r in g.rivals.iter_mut().filter(|r| r.kind == k) {
+            r.state = RState::Absorbed;
+            r.gone = true;
+        }
+        g.stats.absorbed.push(k);
+    };
+    beat(&mut g, RKind::Paragon);
+    idle(&mut g, 4.0);
+    assert!(g.rivals.iter().any(|r| r.kind == RKind::Blitz && !r.gone), "round two never came");
+    assert!(!g.dir.as_ref().unwrap().done);
+    beat(&mut g, RKind::Blitz);
+    idle(&mut g, 0.5);
+    assert!(g.dir.as_ref().unwrap().done, "beating both should finish the rush");
+
+    // A rematch at the top tier hits harder than the story fight.
+    let story = {
+        let mut g = Game::new(GameCfg { seed: 5, width: 3000, district: District::Civic, hour: 21.0, events: false, ..Default::default() });
+        let i = g.spawn_rival_at(RKind::Bulwark, vec2(400.0, 440.0));
+        (g.rivals[i].pow, g.rivals[i].max_hp)
+    };
+    let mut g = Game::new(GameCfg { seed: 5, width: 3000, district: District::Civic, hour: 21.0, directive: Some(rematch(RKind::Bulwark, 2)), events: false, ..Default::default() });
+    let i = g.spawn_rival_at(RKind::Bulwark, vec2(400.0, 440.0));
+    assert!(g.rivals[i].pow > story.0 * 2.0 && g.rivals[i].max_hp > story.1 * 1.4, "merciless is not much stronger");
+}

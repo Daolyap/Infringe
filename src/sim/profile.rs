@@ -143,12 +143,33 @@ pub struct Profile {
     pub choice: Option<String>,
     /// The chosen path's last directive is done.
     pub epilogue_done: bool,
+    /// Arena: the highest rematch tier beaten per supe (1-3), and the boss-rush board.
+    pub arena: BTreeMap<String, u8>,
+    pub rush_board: Vec<RushTime>,
     /// Which save slot this is (not saved in the file itself).
     #[serde(skip)]
     pub slot: u8,
 }
 
+/// One boss-rush finish: how many supes, how long, and when (descent number).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct RushTime {
+    pub supes: u32,
+    pub secs: f32,
+    pub descent: u64,
+}
+
 impl Profile {
+    /// Put a finished boss rush on the board (more supes first, then the faster time; ten kept).
+    /// Returns its place (0 = best) if it made the board.
+    pub fn post_rush(&mut self, t: RushTime) -> Option<usize> {
+        self.rush_board.push(t.clone());
+        self.rush_board.sort_by(|a, b| b.supes.cmp(&a.supes).then(a.secs.total_cmp(&b.secs)));
+        self.rush_board.truncate(10);
+        self.rush_board.iter().position(|x| *x == t)
+    }
+
     pub fn tier(&self, id: &str) -> u8 {
         *self.skills.get(id).unwrap_or(&0)
     }

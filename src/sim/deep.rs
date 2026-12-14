@@ -241,5 +241,7 @@ pub fn floor(depth: u32, seed: u64) -> Directive {
         cut_in: None,
         cut_out: None,
         epilogue: None,
+        rush: Vec::new(),
+        escalate: None,
     }
 }

@@ -103,6 +103,7 @@ enum ShipView {
     Settings,
     Powers,
     Controls,
+    Arena,
 }
 
 /// Every control, grouped, for the controls screen and the in-game card (F1).
@@ -266,10 +267,27 @@ impl App {
         let mut epilogue = None;
         let mut ending = false;
         let in_run = self.run.is_some();
+        let arena = g.dir.as_ref().map(|d| d.def.id.starts_with("arena_")).unwrap_or(false);
+        let mut arena_lines: Vec<(String, String)> = Vec::new();
         if let Some(d) = &g.dir {
             if d.done && in_run {
                 done = true;
                 souls += d.def.souls;
+            } else if d.done && arena {
+                done = true;
+                souls += d.def.souls;
+                if d.def.id == "arena_rush" {
+                    let t = crate::sim::profile::RushTime { supes: d.def.rush.len() as u32, secs: st.time, descent: self.profile.totals.descents };
+                    let place = self.profile.post_rush(t);
+                    arena_lines.push(("Rush time".into(), format!("{}:{:04.1}", st.time as i32 / 60, st.time % 60.0)));
+                    arena_lines.push(("Leaderboard".into(), place.map(|p| format!("#{}", p + 1)).unwrap_or_else(|| "off the board".into())));
+                } else if let (Some(k), Some(tier)) = (d.def.rush.first(), d.def.id.rsplit('_').next().and_then(|t| t.parse::<u8>().ok())) {
+                    let best = self.profile.arena.entry(k.clone()).or_insert(0);
+                    if tier + 1 > *best {
+                        *best = tier + 1;
+                        arena_lines.push(("New best tier".into(), crate::sim::directive::ARENA_TIERS[tier as usize].0.into()));
+                    }
+                }
             } else if d.done {
                 done = true;
                 let replay = self.profile.done.contains_key(&d.def.id);
@@ -343,7 +361,14 @@ impl App {
         let mut retry = None;
         if let Some(d) = &g.dir {
             lines.insert(0, (d.def.title.clone(), if done { "COMPLETE".into() } else { "UNFINISHED".into() }));
-            if !in_run {
+            for (i, l) in arena_lines.drain(..).enumerate() {
+                lines.insert(1 + i, l);
+            }
+            if arena {
+                if died {
+                    retry = Some(d.def.clone());
+                }
+            } else if !in_run {
                 if done {
                     let met = d.def.challenges_met(st.time, st.best_style, g.low_hp);
                     for (i, l) in d.def.challenge_labels().iter().enumerate() {
@@ -700,6 +725,16 @@ pub async fn main() {
                 app.scene = Scene::Ship;
                 app.view = ShipView::Evolve;
             }
+            "arena" => {
+                app.scene = Scene::Ship;
+                app.view = ShipView::Arena;
+                app.profile.absorbed = vec![RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen, RKind::Riptide];
+                app.profile.arena.insert("paragon".into(), 3);
+                app.profile.arena.insert("blitz".into(), 1);
+                for (n, t) in [(5, 402.5), (5, 431.0), (4, 300.2), (3, 288.9)] {
+                    app.profile.post_rush(crate::sim::profile::RushTime { supes: n, secs: t, descent: 1 });
+                }
+            }
             "directives" => {
                 app.scene = Scene::Ship;
                 app.view = ShipView::Directives;
@@ -1014,13 +1049,14 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
     let back = esc() || is_mouse_button_pressed(MouseButton::Right);
     match app.view {
         ShipView::Main => {
-            app.ui.panel(x - 24.0 * s, 70.0 * s, 360.0 * s, 456.0 * s);
+            app.ui.panel(x - 24.0 * s, 70.0 * s, 360.0 * s, 480.0 * s);
             app.ui.shadow_text("THE TABLE", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
             let self_deep_open = app.profile.ended || app.profile.done.contains_key("the_party");
             let items: Vec<(String, bool)> = vec![
                 ("DIRECTIVES".into(), true),
                 ("FREE DESCENT".into(), true),
                 (if self_deep_open { format!("THE DEEP  (best {})", app.profile.best_depth) } else { "THE DEEP  (after Act I)".into() }, self_deep_open),
+                (if app.powers().is_empty() { "ARENA  (take a supe first)".into() } else { "ARENA".into() }, !app.powers().is_empty()),
                 ("EVOLVE".into(), true),
                 (format!("POWERS  ({})", app.powers().len()), !app.powers().is_empty()),
                 ("ARCHIVE".into(), true),
@@ -1029,7 +1065,7 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 ("LEAVE".into(), true),
             ];
             app.menu.nav(items.len());
-            if let Some(i) = app.menu.draw(&app.ui, &items, x, 150.0 * s, 34.0, 42.0) {
+            if let Some(i) = app.menu.draw(&app.ui, &items, x, 146.0 * s, 32.0, 39.0) {
                 if let Some(a) = &mut app.audio {
                     a.cue(crate::sim::Cue::Ui, Vec2::ZERO);
                 }
@@ -1047,11 +1083,12 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                         app.descend(Some(d), district, hour);
                         return std::mem::replace(&mut app.scene, Scene::Ship);
                     }
-                    3 => app.view = ShipView::Evolve,
-                    4 => app.view = ShipView::Powers,
-                    5 => app.view = ShipView::Archive,
-                    6 => app.view = ShipView::Controls,
-                    7 => {
+                    3 => app.view = ShipView::Arena,
+                    4 => app.view = ShipView::Evolve,
+                    5 => app.view = ShipView::Powers,
+                    6 => app.view = ShipView::Archive,
+                    7 => app.view = ShipView::Controls,
+                    8 => {
                         app.reset_arm = false;
                         app.view = ShipView::Settings;
                     }
@@ -1121,6 +1158,55 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                     return std::mem::replace(&mut app.scene, Scene::Ship);
                 }
                 app.view = ShipView::Main;
+            }
+            if back {
+                app.view = ShipView::Main;
+            }
+        }
+        ShipView::Arena => {
+            use crate::sim::directive::{boss_rush, rematch, ARENA_TIERS};
+            app.ui.panel(x - 24.0 * s, 70.0 * s, sw - 2.0 * x + 24.0 * s, sh - 200.0 * s);
+            app.ui.shadow_text("ARENA — DECON grows them back", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
+            let ks = app.powers();
+            let mut items: Vec<(String, bool)> = ks
+                .iter()
+                .map(|k| {
+                    let best = app.profile.arena.get(k.id()).copied().unwrap_or(0) as usize;
+                    let pips: String = (0..3).map(|i| if i < best { '#' } else { '-' }).collect();
+                    let next = ARENA_TIERS[best.min(2)];
+                    (format!("{}  [{}]  next: {}  +{}", k.name(), pips, next.0, next.2), true)
+                })
+                .collect();
+            items.push((if ks.len() >= 2 { format!("BOSS RUSH  ({} supes)", ks.len()) } else { "BOSS RUSH  (take two supes)".into() }, ks.len() >= 2));
+            items.push(("BACK".into(), true));
+            app.sub.nav(items.len());
+            let chosen = app.sub.draw(&app.ui, &items, x, 150.0 * s, 22.0, 30.0);
+            let bx = sw * 0.58;
+            app.ui.shadow_text("BOSS RUSH BOARD", bx, 160.0 * s, 20.0, TEAL, &app.ui.semi);
+            if app.profile.rush_board.is_empty() {
+                app.ui.shadow_text("No times yet.", bx, 192.0 * s, 18.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
+            }
+            for (i, r) in app.profile.rush_board.iter().enumerate() {
+                let line = format!("{:>2}.  {} supes   {}:{:04.1}", i + 1, r.supes, r.secs as i32 / 60, r.secs % 60.0);
+                app.ui.shadow_text(&line, bx, 192.0 * s + i as f32 * 24.0 * s, 18.0, if i == 0 { GOLD } else { BONE }, &app.ui.med);
+            }
+            app.ui.shadow_text("Every win pays souls. Beat a tier to open the next.", x, sh - 150.0 * s, 16.0, Color::new(0.7, 0.7, 0.7, 1.0), &app.ui.med);
+            if let Some(i) = chosen {
+                let dir = if i < ks.len() {
+                    let best = app.profile.arena.get(ks[i].id()).copied().unwrap_or(0) as usize;
+                    Some(rematch(ks[i], best.min(2)))
+                } else if i == ks.len() {
+                    Some(boss_rush(&ks))
+                } else {
+                    app.view = ShipView::Main;
+                    None
+                };
+                if let Some(d) = dir {
+                    let district = District::from_str(&d.district);
+                    let hour = d.hour;
+                    app.descend(Some(d), district, hour);
+                    return std::mem::replace(&mut app.scene, Scene::Ship);
+                }
             }
             if back {
                 app.view = ShipView::Main;

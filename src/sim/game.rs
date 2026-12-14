@@ -358,6 +358,7 @@ impl Game {
         let (dmg_k, hunger_k, _, _) = difficulty_k(cfg.difficulty);
         player.dmg_taken = dmg_k;
         player.hunger_k = hunger_k;
+        let escalate = cfg.directive.as_ref().and_then(|d| d.escalate).unwrap_or(1.0);
         let mut g = Game {
             world,
             people,
@@ -410,7 +411,7 @@ impl Game {
             difficulty: cfg.difficulty,
             hunters: cfg.hunters,
             style: Style::default(),
-            escalate: 1.0,
+            escalate,
             tips: cfg.tips,
             rules: cfg.rules,
             power_tiers: cfg.power_tiers,
@@ -3068,6 +3069,22 @@ impl Game {
                 self.spawn_rival(k);
             }
         }
+        // A rush: the next supe drops in once the last is beaten.
+        if !d.def.rush.is_empty() && self.stats.time > d.def.rival_at {
+            let busy = self.rivals.iter().any(|r| r.kind != RKind::Warden && (r.fighting() || r.state == RState::Broken));
+            if !busy && d.rush_i < d.def.rush.len() {
+                d.rush_wait -= dt;
+                if d.rush_wait <= 0.0 {
+                    if let Some(k) = RKind::from_str(&d.def.rush[d.rush_i]) {
+                        self.spawn_rival(k);
+                        let (n, total) = (d.rush_i + 1, d.def.rush.len());
+                        self.banner = Some((format!("ROUND {} OF {}", n, total), k.name().into(), 2.5));
+                    }
+                    d.rush_i += 1;
+                    d.rush_wait = 3.0;
+                }
+            }
+        }
         // The convoy.
         for g in d.def.goals.clone().iter() {
             if let Goal::Convoy { n } = g {
@@ -3115,6 +3132,7 @@ impl Game {
                 Goal::Wardens { .. } => self.stats.wardens as f32,
                 Goal::Style { .. } => self.stats.best_style as f32,
                 Goal::Spaced { .. } => self.stats.spaced as f32,
+                Goal::Rush { .. } => (self.stats.absorbed.len() + self.stats.defeated.len()) as f32,
                 Goal::Defeat { kind } => {
                     if RKind::from_str(kind).map(|k| self.stats.defeated.contains(&k)).unwrap_or(false) {
                         1.0
