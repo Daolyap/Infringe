@@ -49,6 +49,9 @@ impl Game {
             tu.harvested = self.stats.harvested;
         }
         tu.t += dt;
+        // A safe afternoon: nobody calls the police until the lessons are done.
+        self.heat.points = 0.0;
+        self.heat.stars = 0;
         let p = &self.player;
         let held = matches!(p.held, Held::Person(_));
         let ok = tu.t > 0.8

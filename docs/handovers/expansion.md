@@ -98,3 +98,55 @@ A full review of the branch found 8 issues, all fixed with tests. The worst: the
 2. Wall kick and wall run feel (`WALL_RUN` and the kick velocity in `player.rs`).
 3. A controller, if you have one.
 4. Frame rate during a big fire.
+
+---
+
+# Round three (2026-12-14): sounds, the Halo, speed, disguise, arena, sandbox, practice, Steam prep
+
+## Sounds
+New CC0 sounds (credited in `docs/CREDITS.md`) for chain lightning, water (the flood, burst mains), fire, grinding, gas leaks and the station hum, plus synthesised jet and cannon sounds. A test decodes every embedded sound.
+
+## The Halo (orbit)
+A new map: a station corridor in orbit with viewports onto the Earth. Break the hull (a smash, a throw, a blast) and the **breach** pulls everyone loose toward the hole and out into space, you included if you're close; it weakens as the deck runs out of air. The side job **COLD OPEN** (after DARK SIDE) asks you to vent eight. It opens in Free Descent after that, and the Deep reaches it from floor 13.
+
+## Speed
+F3 in game shows frame, sim and draw times. `infringe --bench <scenario>` prints them headless. The worst scenes I could make (a gas chain with fires at five stars, a whole street burning, a breach) stay under 3 ms for the sim and under 5 ms to draw, against a 16.7 ms budget, so there was nothing worth optimising. **Your PC is the real test**: watch F3 in a big collapse on Greater Peyle.
+
+## Disguise
+- Witnesses **describe you**: the news and the HUD show "WANTED: RED COAT", and police who see that coat watch you; a bar fills ("THEY'RE LOOKING AT YOU") and at full they recognise you.
+- **Take clothes** from a body: E next to a dead or downed civilian, disguised. If nobody sees, the description no longer matches; if someone does, they describe the new clothes.
+- **Crowds hide you**: standing still among three or more people slows recognition right down ("IN THE CROWD").
+
+## Arena
+**ARENA** on the ship (once you've absorbed a supe):
+- **Rematches** against any supe you've taken, in three tiers: RETURN (1.3x), HUNGRY (1.7x), MERCILESS (2.2x). Each win pays souls, and beating a tier opens the next.
+- **Boss rush**: every supe you've taken, one after another, on a timer. A local top-ten board shows on the arena screen.
+
+## Sandbox
+In **Free Descent**, set **Toys: OUT**. In game, Tab or the mouse wheel picks a toy, T or the middle button uses it at the cursor, and C picks which supe to drop. The 14 toys:
+- any supe you've taken (plus Wardens, and Hale and the Prime after the ending)
+- a crowd, police, soldiers, DECON hunters, traffic
+- fire, ruptured gas mains, a bomb
+- heat up or down, the hour, rain, god mode
+
+Nothing earned in the sandbox is kept: no souls, no powers, no achievements.
+
+## Practice descent
+The first entry in DIRECTIVES. It has ten lessons: walk, take off the skin, fly, punch, grab, throw, feed, smash, slam, and dress again out of sight.
+- Each lesson moves on when you do it, and the card shows your own keys.
+- Police don't come until you've finished.
+- Souls are paid the first time only.
+
+## Steam preparation (nothing public)
+- **`tools/release`** runs the tests, then builds and packages Windows and Linux into `build/release/` with music, credits and a readme. It replaces `tools/build`, which left the music out. The CI Windows artifact now includes the music too.
+- **Achievements**: 24 in `src/sim/achieve.rs`, with stable ids that become the Steamworks API names. They unlock at the debrief and are listed under ARCHIVE → ACHIEVEMENTS; the six story ones stay hidden until earned.
+- **Window size** in Settings: 720p, 900p, 1080p, 1440p, 1280x800 (Steam Deck) or 540p. The window opens at the saved size, and fullscreen if that's set.
+- **Trailer tools**: F2 hides the HUD. F6 records the game's own frames to `trailer/take_<time>/`; the ffmpeg line is in `docs/STEAM.md`.
+- **`docs/STEAM.md`** is the checklist: what ships, Steam Cloud, the depot templates in `tools/steam/`, wiring achievements to Steam once there's an App ID, and capsule art sizes. Every step that needs your account or money is marked **OWNER**.
+
+## Check on your PC
+1. **Breaches**: is being sucked out satisfying, too strong, or too weak? The pull strength is in `Game::step_breaches`.
+2. **Recognition**: how fast police see through a matching coat. The rate is in `Game::step_recognition`.
+3. **MERCILESS** rematches: too hard, or not hard enough?
+4. **The practice descent** on a fresh save slot: is anything unclear?
+5. Play the sandbox for fun, and try F6 recording.

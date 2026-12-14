@@ -11,10 +11,12 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 
 ## Commands
 - Tests: `cargo test --release` (`tests/sim.rs`, headless).
-- Shots (no window): `target/release/infringe --shot <name> --ticks N --out build/shots/x.png --scale 2`, or `tools/shot <name> <ticks>`. Scenarios (`src/shots.rs`): street, night, walk, sprint, punch, smash, collapse, gore, slam, harvest, fly, dive, police, army, car, hunters, jets, gas, rival_<any RKind id>, ship. Env: HOUR, RAIN, SEED, DISTRICT (high, estate, docks, seafront, civic, works, sprawl, moon), AT, DISGUISE=1, WIDTH, HUNTERS.
-- Window captures (HUD and menus, real window): `infringe --capture <ship|evolve|directives|play|style|rival|debrief|mutate|cutscene|controls|title|settings|keys|offer|epilogue> <frames> out.png` (`CUT=<id>` picks the cutscene, or obey/turn for `epilogue`). On Linux, wrap it in `xvfb-run -a -s "-screen 0 1280x720x24"`. Shot `tower` (with DISTRICT=civic) puts you on the DEP Tower roof with Hale. Captures use a throwaway profile and never save.
+- Shots (no window): `target/release/infringe --shot <name> --ticks N --out build/shots/x.png --scale 2`, or `tools/shot <name> <ticks>`. Scenarios (`src/shots.rs`): street, night, walk, sprint, punch, smash, collapse, gore, slam, harvest, fly, dive, police, army, car, hunters, jets, gas, stress, inferno, breach, rival_<any RKind id>, ship. Env: HOUR, RAIN, SEED, DISTRICT (high, estate, docks, seafront, civic, works, sprawl, moon, orbit), AT, DISGUISE=1, WIDTH, HUNTERS.
+- Window captures (HUD and menus, real window): `infringe --capture <ship|evolve|directives|arena|achievements|play|sandbox|tutorial|style|rival|debrief|mutate|cutscene|controls|title|settings|keys|offer|epilogue> <frames> out.png` (`CUT=<id>` picks the cutscene, or obey/turn for `epilogue`; `TRAILER=1` records the frames to `trailer/` with the HUD hidden). On Linux, wrap it in `xvfb-run -a -s "-screen 0 1280x720x24"`. Shot `tower` (with DISTRICT=civic) puts you on the DEP Tower roof with Hale. Captures use a throwaway profile and never save.
 - Play: `cargo run --release`. `INFRINGE_MUTE=1` skips sound.
 - `cargo test` builds only the test binary: run `cargo build --release` before shots.
+- Timing: `infringe --bench <scenario> --ticks N` prints sim and render ms (avg, p99, max); F3 in game shows them live.
+- Release: `tools/release [linux|windows]` tests, builds and stages `build/release/Infringe-<ver>-<os>/` (+ zip) with music and credits. Steam steps are in `docs/STEAM.md`; nothing uploads.
 - Windows build from Linux (checks the XInput link): `rustup target add x86_64-pc-windows-gnu`, install `gcc-mingw-w64-x86-64`, then `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --release --target x86_64-pc-windows-gnu`.
 
 ## Layout
@@ -25,6 +27,7 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
   - `vehicles.rs`: traffic, units, the helicopter. `heat.rs`: stars and dispatch. `rival.rs`: supes, moves and QTEs.
   - `game.rs`: ties it all together (strikes, powers, beams, absorb, directives, news, camera, juice, difficulty, hunters). `directive.rs`: directives and story from `data/`. `profile.rs`: save, skills, settings (`#[serde(default)]`, so old saves load).
   - `style.rs`: the style meter (D to SSS); kills are tagged with a `How` and repeats are worth less. `deep.rs`: the endless mode (floors by depth, mutations).
+  - `toys.rs`: the sandbox's toys (`Game::toy`). `tutor.rs`: the practice descent's lessons. `achieve.rs`: achievements (ids are Steam API names: never rename).
 - `src/render/`: `draw.rs` (canvas, colour helpers, pixel font), `figs.rs` (people, you, supes, vehicles), `mod.rs` (`Frame::render`), `ship.rs` (the hub).
 - `src/app/`: `mod.rs` (scenes: Title, Intro, Ship, Play, Debrief, Memory, Ending, Mutate, Cutscene, Offer, Epilogue), `keys.rs`, `pad.rs`, `hud.rs`, `ui.rs` (Barlow font, menus), `audio.rs` (embedded CC0 sounds and synthesised ones), `sfx_list.rs` (generated: one line per file in `assets/sfx`).
 
@@ -39,6 +42,7 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 ## Maps
 - `gen::District`: High, Estate, Docks, Seafront, Civic, Works (gasworks), Sprawl (Greater Peyle, 15,360 wide, four districts end to end) and Moon. Use `District::width()` and `District::grav()`; `off_world()` (the Moon) means no traffic, no helicopter or jets, foot security and the Moon sky. `World::grav_k` scales every gravity.
 - The Moon is built in `gen::moon` from `Style::Module` buildings (HULL walls). It opens in Free Descent after `dark_side`.
+- The Halo (`District::Orbit`, `gen::orbit`): a hull corridor between `HALO_CEIL` and `GROUND_Y`. `World::space` marks where gravity is zero (`World::grav_at`); breaking the hull makes a `Breach` that pulls bodies out (`How::Spaced`). Opens after `cold_open`.
 
 ## Utilities and fire
 - Under every street: `GASPIPE` main at `gen::GAS_DEPTH` and `WATERPIPE` at `WATER_DEPTH`, in runs with valve gaps; gas risers into houses, shops and pubs (kept out of the street surface rows, or traffic stops and people fall). Pipes are `Kind::Prop` so walkers pass. Breaking gas (blast, fire) sends `WEvent::Gas` and `Game::step_gas` chains explosions; `GASTANK` is the gasholder (one big blast). Breaking water opens a `World::springs` entry.
@@ -62,6 +66,7 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 - Difficulty (Settings): `game::difficulty_k` scales damage taken, hunger, unit numbers and supe strength.
 - Hunger: `Player::biomass` burns (faster revealed, flying or sprinting). Below 20 you starve: no regen, weaker blows, then hp loss. Harvest and absorb feed you.
 - Style: set `people.method` before any harm you cause so kills get the right `How`.
+- Witnesses: `Game::describe` sets `Heat::wanted` (coat colour); police who see a match fill `Game::recog` and recognise you; `in_crowd` slows that. E on a civilian body, disguised, takes its clothes (`Player::coat/hair/pants`).
 - Disguise: H toggles any time (seen changing exposes you). Disguised, E takes or snatches a gun (`Player::gun`), LMB fires, G drops. Gunfire is a "gunman": heat capped below three stars, no reveal.
 - Police climb rubble (`Person::climbing`) and, unwatched, mend craters with `PLATE` (`people::mend_road`). Jets come at five stars (`heat.jet_t`); the Lance hits aircraft.
 - Hunters (DECON, not the DEP): `Role::Netter`, `Role::Sonic`, and `RKind::Warden` (gutted for biomass, never absorbed as a power). `GameCfg.hunters` 0-3; directives default by act.
@@ -69,6 +74,8 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 - Every directive has three challenges (`Directive::challenges_met`: par time, S style, never below half vitae); profile keeps bits in `challenges`. Dying on a directive offers R to retry.
 - `tower: true` on a directive stages the DEP Tower (`Game::stage_tower`): guards on each floor, the `rival` (Hale) dormant on the roof until you get close.
 - First-time tips: `Game::tip(bit, text)`, bits in `game::tip`, saved in `Profile::tips`.
+- Arena: `directive::rematch(kind, tier)` and `boss_rush(kinds)` build directives (`rush`, `escalate`, `Goal::Rush`); ids start `arena_`, and `App::finish` records `Profile::arena` and `rush_board` instead of `done`.
+- Sandbox: `GameCfg.sandbox` (supes to drop) turns the toys on; nothing earned is kept. Practice: a directive with `tutorial: true` runs `tutor::LESSONS` and holds heat at zero until done.
 - The Deep's rule-changers (`deep::RULES`) set `game::Rules`; one is always offered while any are left.
 - Music is never synthesised: CC0 OGG/WAV files in `assets/music/<ship|explore|chase|boss>/`, crossfaded by intensity (`Audio::music`). `app/music.rs` streams them on its own WASAPI thread: macroquad decodes a whole file on the main thread (a 0.4 s freeze), and rodio/cpal/tinyaudio won't link beside macroquad (`links = "alsa"`).
 
