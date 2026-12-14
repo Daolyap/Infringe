@@ -27,6 +27,8 @@ pub enum Goal {
     Spaced { n: u32 },
     /// Beat every supe in the rush, one after another.
     Rush { n: u32 },
+    /// The practice descent: finish its lessons.
+    Learn { n: u32 },
 }
 
 impl Goal {
@@ -47,11 +49,12 @@ impl Goal {
             Goal::Defeat { kind } => format!("Gut {}", RKind::from_str(kind).map(|k| k.name()).unwrap_or("?")),
             Goal::Spaced { n } => format!("Vent {} into space", n),
             Goal::Rush { n } => format!("Beat all {} supes in a row", n),
+            Goal::Learn { n } => format!("Finish the {} lessons", n),
         }
     }
     pub fn target(&self) -> f32 {
         match self {
-            Goal::Harvest { n } | Goal::Kill { n } | Goal::KillForces { n } | Goal::Topple { n } | Goal::Convoy { n } | Goal::Cars { n } | Goal::Hunters { n } | Goal::Wardens { n } | Goal::Spaced { n } | Goal::Rush { n } => *n as f32,
+            Goal::Harvest { n } | Goal::Kill { n } | Goal::KillForces { n } | Goal::Topple { n } | Goal::Convoy { n } | Goal::Cars { n } | Goal::Hunters { n } | Goal::Wardens { n } | Goal::Spaced { n } | Goal::Rush { n } | Goal::Learn { n } => *n as f32,
             Goal::Style { rank } => *rank as f32,
             Goal::Stars { n } => *n as f32,
             Goal::Survive { secs, .. } => *secs,
@@ -119,6 +122,9 @@ pub struct Directive {
     /// Rival strength for rematches and rushes (1.0 = as in the story).
     #[serde(default)]
     pub escalate: Option<f32>,
+    /// The practice descent: lessons on screen (`tutor::LESSONS`).
+    #[serde(default)]
+    pub tutorial: bool,
 }
 
 /// Optional challenges every directive carries: a par time, S style, and never below half vitae.
@@ -271,6 +277,7 @@ fn arena(id: String, title: String, district: &str, brief: String, rush: Vec<RKi
         epilogue: None,
         rush: rush.iter().map(|k| k.id().to_string()).collect(),
         escalate: Some(esc),
+        tutorial: false,
     }
 }
 

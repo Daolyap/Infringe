@@ -1,5 +1,29 @@
 [
  {
+  "id": "practice",
+  "act": 1,
+  "title": "PRACTICE DESCENT",
+  "district": "high",
+  "hour": 14.0,
+  "brief": "A quiet afternoon. Learn the body before you use it.",
+  "lines": [
+   "Before the real work: learn what this body does. Follow the card."
+  ],
+  "goals": [
+   {
+    "type": "learn",
+    "n": 10
+   }
+  ],
+  "souls": 20,
+  "side": true,
+  "hunters": 0,
+  "tutorial": true,
+  "done_lines": [
+   "Good. Now you know. Hold R to come home."
+  ]
+ },
+ {
   "id": "landfall",
   "act": 1,
   "title": "LANDFALL",

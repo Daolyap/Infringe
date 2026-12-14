@@ -312,7 +312,7 @@ impl App {
             } else if d.done {
                 done = true;
                 let replay = self.profile.done.contains_key(&d.def.id);
-                souls += if replay && !d.def.side { d.def.souls / 3 } else { d.def.souls };
+                souls += if replay && d.def.tutorial { 0 } else if replay && !d.def.side { d.def.souls / 3 } else { d.def.souls };
                 let order = |r: &str| "SABCDE".find(r).unwrap_or(9);
                 let best = self.profile.done.get(&d.def.id).cloned().unwrap_or_else(|| "E".into());
                 if order(&rk) < order(&best) || !replay {
@@ -624,7 +624,25 @@ fn keys_screen(app: &mut App, x: f32, y: f32) -> bool {
     false
 }
 
-/// The sandbox's toy strip, bottom centre.
+/// The practice descent's lesson card, upper middle.
+fn lesson_card(ui: &Ui, tu: &crate::sim::tutor::Tutor, b: &keys::Binds) {
+    use crate::sim::tutor::LESSONS;
+    let Some((title, text)) = LESSONS.get(tu.step) else { return };
+    let s = ui.s;
+    let sw = screen_width();
+    let a = (tu.t * 3.0).min(1.0);
+    let w = 600.0 * s;
+    let (x, y) = (sw * 0.5 - w * 0.5, 210.0 * s);
+    let lines = ui.wrap(&bound(text, b), w - 40.0 * s, 20.0, &ui.med);
+    let h = 52.0 * s + lines.len() as f32 * 24.0 * s;
+    ui.panel(x, y, w, h);
+    ui.shadow_text(&format!("LESSON {} OF {}   {}", tu.step + 1, LESSONS.len(), title), x + 20.0 * s, y + 30.0 * s, 20.0, Color::new(TEAL.r, TEAL.g, TEAL.b, a), &ui.semi);
+    for (i, l) in lines.iter().enumerate() {
+        ui.shadow_text(l, x + 20.0 * s, y + 58.0 * s + i as f32 * 24.0 * s, 20.0, Color::new(BONE.r, BONE.g, BONE.b, a), &ui.med);
+    }
+}
+
+/// The sandbox's toy strip, bottom right.
 fn toy_bar(ui: &Ui, p: &Play, list: &[RKind]) {
     use crate::sim::toys::Toy;
     let s = ui.s;
@@ -770,7 +788,7 @@ pub async fn main() {
                 app.keys_open = true;
             }
             "controls" => {
-                let d = app.dirs.first().cloned();
+                let d = app.dirs.iter().find(|d| d.id == "landfall").cloned();
                 app.descend(d, District::High, 17.5);
             }
             "evolve" => {
@@ -826,8 +844,12 @@ pub async fn main() {
                     p.toy_msg = ("Blitz dropped".into(), 2.0);
                 }
             }
+            "tutorial" => {
+                let d = app.dirs.iter().find(|d| d.tutorial).cloned();
+                app.descend(d, District::High, 14.0);
+            }
             "play" | "rival" | "debrief" => {
-                let d = app.dirs.first().cloned();
+                let d = app.dirs.iter().find(|d| d.id == "landfall").cloned();
                 app.descend(d, District::High, 17.5);
                 if let Scene::Play(p) = &mut app.scene {
                     if name == "rival" {
@@ -1625,6 +1647,9 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
     hud::draw(&app.ui, &p.g, &mut p.hud, mouse, p.t, dt);
     if let Some(list) = &p.g.sandbox {
         toy_bar(&app.ui, &p, list);
+    }
+    if let Some(tu) = &p.g.tutor {
+        lesson_card(&app.ui, tu, &app.binds);
     }
     if app.perf {
         let g = &p.g;

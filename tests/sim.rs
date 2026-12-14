@@ -1172,3 +1172,73 @@ fn sandbox_toys_spawn_what_they_say() {
     step(&mut g, 2);
     assert_eq!(g.player.hp, g.player.max_hp);
 }
+
+#[test]
+fn the_practice_descent_teaches_every_lesson_in_order() {
+    use infringe::sim::people::Role;
+    use infringe::sim::tutor::LESSONS;
+    let dirs = infringe::sim::directive::directives();
+    let d = dirs.iter().find(|d| d.tutorial).cloned().expect("no practice directive");
+    assert!(d.goals.iter().any(|g| matches!(g, infringe::sim::directive::Goal::Learn { n } if n.clone() as usize == LESSONS.len())), "the goal must count every lesson");
+    let mut g = Game::new(GameCfg { seed: 9, width: 3000, district: District::High, hour: 14.0, directive: Some(d), disguised: true, events: false, ..Default::default() });
+    // Clear the street so only the people we place are there.
+    for p in g.people.list.iter_mut() {
+        p.gone = true;
+    }
+    let run = |g: &mut Game, n: i32, f: &dyn Fn(i32, &Game) -> Input| {
+        for t in 0..n {
+            let inp = f(t, g);
+            g.step(&inp);
+            g.player.hp = g.player.max_hp;
+        }
+    };
+    let step = |g: &Game| g.tutor.as_ref().unwrap().step;
+    let aim_at = |g: &Game, dx: f32| g.player.chest() + vec2(dx, 0.0);
+    run(&mut g, 60, &|_, g| Input { aim: g.player.chest(), ..Default::default() });
+    // 1 walk.
+    let x0 = g.player.m.pos.x;
+    run(&mut g, 240, &|_, g| Input { right: true, aim: aim_at(g, 50.0), ..Default::default() });
+    assert_eq!(step(&g), 1, "walking");
+    // 2 the skin.
+    run(&mut g, 90, &|t, g| Input { disguise_p: t == 10, aim: g.player.chest(), ..Default::default() });
+    assert_eq!(step(&g), 2, "disguise off");
+    // 3 fly.
+    run(&mut g, 150, &|t, g| Input { jump_p: t == 1 || t == 12, jump_h: (1..120).contains(&t), aim: g.player.chest(), ..Default::default() });
+    assert_eq!(step(&g), 3, "flying");
+    run(&mut g, 200, &|_, g| Input { down: true, aim: g.player.chest(), ..Default::default() });
+    // 4 punch: someone right in front.
+    let put = |g: &mut Game| {
+        let x = g.player.m.pos.x + 14.0 * g.player.facing;
+        let y = g.player.m.pos.y;
+        let i = g.people.spawn(Role::Civ, x, y);
+        g.people.list[i].xmin = x - 1.0;
+        g.people.list[i].xmax = x + 1.0;
+    };
+    put(&mut g);
+    run(&mut g, 60, &|t, g| Input { punch_p: t == 5, aim: aim_at(g, 30.0 * g.player.facing), ..Default::default() });
+    assert_eq!(step(&g), 4, "punching someone");
+    // 5 grab, 6 throw.
+    put(&mut g);
+    run(&mut g, 60, &|t, g| Input { grab_p: t == 5, aim: aim_at(g, 30.0 * g.player.facing), ..Default::default() });
+    assert_eq!(step(&g), 5, "grabbing");
+    run(&mut g, 60, &|t, g| Input { grab_p: t == 5, aim: aim_at(g, 80.0 * g.player.facing), ..Default::default() });
+    assert_eq!(step(&g), 6, "throwing");
+    // 7 feed.
+    put(&mut g);
+    run(&mut g, 150, &|t, g| Input { grab_p: t == 5, use_p: t == 30, aim: aim_at(g, 30.0 * g.player.facing), ..Default::default() });
+    assert_eq!(step(&g), 7, "eating");
+    // 8 smash: hold, then let go.
+    run(&mut g, 90, &|t, g| Input { punch_p: t == 1, punch_h: t < 50, aim: aim_at(g, 60.0 * g.player.facing), ..Default::default() });
+    assert_eq!(step(&g), 8, "smashing");
+    // 9 slam.
+    run(&mut g, 90, &|t, g| Input { slam_p: t == 30, aim: g.player.chest(), ..Default::default() });
+    assert_eq!(step(&g), 9, "stomping");
+    // 10 dress, nobody watching.
+    for p in g.people.list.iter_mut() {
+        p.gone = true;
+    }
+    run(&mut g, 90, &|t, g| Input { disguise_p: t == 10, aim: g.player.chest(), ..Default::default() });
+    assert_eq!(step(&g), 10, "disguise back on");
+    run(&mut g, 5, &|_, g| Input { aim: g.player.chest(), ..Default::default() });
+    assert!(g.dir.as_ref().unwrap().done, "every lesson done should finish the directive");
+}

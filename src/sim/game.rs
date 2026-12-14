@@ -302,6 +302,8 @@ pub struct Game {
     /// Sandbox: the supes you can drop (None outside the sandbox), and god mode.
     pub sandbox: Option<Vec<RKind>>,
     pub god: bool,
+    /// The practice descent's lessons.
+    pub tutor: Option<super::tutor::Tutor>,
     pub wells: Vec<Well>,
     /// Divine Right: untouchable.
     pub divine_t: f32,
@@ -326,7 +328,7 @@ pub struct Game {
     /// The lowest vitae you fell to, as a fraction (for the "never below half" challenge).
     pub low_hp: f32,
     news_done: Vec<&'static str>,
-    strikes: Vec<Strike>,
+    pub(crate) strikes: Vec<Strike>,
     pev: Vec<PEvent>,
     vev: Vec<VEvent>,
     rout: Vec<ROut>,
@@ -364,6 +366,7 @@ impl Game {
         player.dmg_taken = dmg_k;
         player.hunger_k = hunger_k;
         let escalate = cfg.directive.as_ref().and_then(|d| d.escalate).unwrap_or(1.0);
+        let tutor = cfg.directive.as_ref().filter(|d| d.tutorial).map(|_| super::tutor::Tutor::default());
         let mut g = Game {
             world,
             people,
@@ -425,6 +428,7 @@ impl Game {
             overheat: false,
             sandbox: cfg.sandbox,
             god: false,
+            tutor,
             wells: Vec::new(),
             divine_t: 0.0,
             pickups: Vec::new(),
@@ -3072,6 +3076,7 @@ impl Game {
     // ------------------------------------------------------------ directive
 
     fn step_directive(&mut self, dt: f32) {
+        self.step_tutor(dt);
         let Some(mut d) = self.dir.take() else { return };
         // Rival on cue.
         if let Some(k) = d.def.rival.as_deref().and_then(RKind::from_str) {
@@ -3144,6 +3149,7 @@ impl Game {
                 Goal::Style { .. } => self.stats.best_style as f32,
                 Goal::Spaced { .. } => self.stats.spaced as f32,
                 Goal::Rush { .. } => (self.stats.absorbed.len() + self.stats.defeated.len()) as f32,
+                Goal::Learn { .. } => self.tutor.as_ref().map(|t| t.step as f32).unwrap_or(0.0),
                 Goal::Defeat { kind } => {
                     if RKind::from_str(kind).map(|k| self.stats.defeated.contains(&k)).unwrap_or(false) {
                         1.0
