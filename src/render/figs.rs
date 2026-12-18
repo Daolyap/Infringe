@@ -214,6 +214,41 @@ fn draw_near_arm(c: &mut Canvas, j: &[Vec2], st: &FigStyle, scale: f32) {
     c.disc(j[RHAND], 2.1 * s * th, mul(st.limb, 1.1));
 }
 
+/// Blood on a figure: hands and forearms first, then the mouth and chest, then everywhere.
+/// The pattern is fixed per spot on the body so it doesn't crawl as you move.
+fn blood_on(c: &mut Canvas, j: &[Vec2], k: f32, f: f32, scale: f32) {
+    if k <= 0.02 {
+        return;
+    }
+    // (from, to, how soon it reddens): hands, forearms, mouth, chest, upper arms, legs.
+    let parts: [(usize, usize, f32); 9] = [(RHAND, RELB, 0.0), (LHAND, LELB, 0.05), (HEAD, NECK, 0.15), (NECK, CHEST, 0.25), (RELB, NECK, 0.35), (LELB, NECK, 0.45), (CHEST, PELVIS, 0.55), (PELVIS, RKNEE, 0.7), (PELVIS, LKNEE, 0.8)];
+    for (pi, (a, b, from)) in parts.iter().enumerate() {
+        let amt = ((k - from) / 0.35).clamp(0.0, 1.0);
+        if amt <= 0.0 {
+            continue;
+        }
+        let (pa, pb) = (j[*a], j[*b]);
+        let n = ((pb - pa).length() * 1.6 * scale) as i32 + 3;
+        for i in 0..n {
+            let h = crate::rng::hash2(pi as i32 * 31 + i, 7, 3);
+            if (h % 100) as f32 >= amt * 85.0 {
+                continue;
+            }
+            let u = i as f32 / n as f32;
+            let side = ((h >> 8) % 5) as f32 - 2.0;
+            let p = pa + (pb - pa) * u + vec2(side * 0.5 * scale * f, ((h >> 12) % 3) as f32 - 1.0);
+            let col = if (h >> 4) % 3 == 0 { 0x5a0810 } else { 0x8a1018 };
+            c.wblend(p.x, p.y, col, 0.75 + amt * 0.25);
+        }
+    }
+    // A wet chin.
+    if k > 0.2 {
+        let m = j[HEAD] + vec2(f * 2.0, 1.6);
+        c.wblend(m.x, m.y, 0x9a1018, 0.9);
+        c.wblend(m.x, m.y + 1.0, 0x7a0c14, 0.8);
+    }
+}
+
 pub fn player(c: &mut Canvas, pl: &Player, t: f32, held_car: bool) {
     let f = pl.facing;
     let at = pl.m.pos;
@@ -335,6 +370,7 @@ pub fn player(c: &mut Canvas, pl: &Player, t: f32, held_car: bool) {
         c.capsule(h + vec2(-f * 1.2, -1.4), h + vec2(f * 1.0, -2.4), 2.6, 2.0, pl.hair, None);
         let e = c.to_screen(h + vec2(f * 1.8, -0.4));
         c.glow(e.x as i32, e.y as i32, 0x40e0c8, 1.0);
+        blood_on(c, &j, pl.bloody, f, scale * 0.92);
         if let Some((w, _)) = pl.gun {
             let hnd = j[RHAND];
             let len = if w == crate::sim::people::Weapon::Rifle { 9.0 } else { 4.5 };
@@ -362,6 +398,7 @@ pub fn player(c: &mut Canvas, pl: &Player, t: f32, held_car: bool) {
     draw_near_arm(c, &j, &st, scale);
     c.disc(j[RELB] * 0.3 + j[NECK] * 0.7 + vec2(0.0, 1.0), 2.6 * scale, if flash { 0xffffff } else { 0x2c3440 });
     c.sil_on = 0;
+    blood_on(c, &j, pl.bloody, f, scale);
     // The eye slit glows teal along where you look.
     let fwd = vec2(-back.x, -back.y);
     let e0 = h + fwd * 2.2 - up * 0.2;

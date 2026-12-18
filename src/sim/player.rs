@@ -192,6 +192,9 @@ pub struct Player {
     pub wall_dive: bool,
     /// Wall slams with the person you're holding.
     pub wall_slams: u8,
+    /// Blood on you (0-1): from eating, absorbing and killing up close. Shows on your figure,
+    /// fades slowly, washes off in rain or water; a bloody disguise draws looks.
+    pub bloody: f32,
     /// Your human shape's clothes: coat, hair, trousers. Witnesses describe the coat.
     pub coat: u32,
     pub hair: u32,
@@ -254,6 +257,7 @@ impl Player {
             run_t: 9.0,
             wall_dive: false,
             wall_slams: 0,
+            bloody: 0.0,
             coat: 0x4a4a52,
             hair: 0x2a2018,
             pants: 0x2a2a30,

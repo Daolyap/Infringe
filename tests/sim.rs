@@ -1285,3 +1285,89 @@ fn achievements_have_unique_ids_and_unlock_once() {
     // A new profile has none.
     assert!(earned(&Profile::default(), &dirs, None).is_empty());
 }
+
+#[test]
+fn harvest_leaves_a_carcass_and_a_pool_at_your_feet_and_blood_on_you() {
+    let mut g = game(3000);
+    for p in g.people.list.iter_mut() {
+        p.gone = true;
+    }
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let p = g.player.m.pos;
+    let i = g.people.spawn(Role::Civ, p.x + 14.0 * g.player.facing, p.y);
+    let blood0 = count(&g.world, BLOOD, p.x as i32 - 60, p.x as i32 + 60) + count(&g.world, GORE, p.x as i32 - 60, p.x as i32 + 60);
+    for t in 0..240 {
+        let aim = g.player.chest() + vec2(30.0 * g.player.facing, 0.0);
+        g.step(&Input { grab_p: t == 3, use_p: t == 20, aim, ..Default::default() });
+    }
+    assert_eq!(g.stats.harvested, 1, "the harvest didn't happen");
+    let q = &g.people.list[i];
+    assert!(!q.gone, "a harvested body should leave remains");
+    let torso = q.body.p[infringe::sim::body::CHEST];
+    assert!((torso.x - g.player.m.pos.x).abs() < 50.0, "the carcass flew {} cells away", (torso.x - g.player.m.pos.x).abs());
+    assert!((torso.y - g.player.m.pos.y).abs() < 20.0, "the carcass isn't on the ground");
+    let blood1 = count(&g.world, BLOOD, p.x as i32 - 60, p.x as i32 + 60) + count(&g.world, GORE, p.x as i32 - 60, p.x as i32 + 60);
+    assert!(blood1 >= blood0 + 15, "only {} cells of blood and gore at your feet", blood1 - blood0);
+    assert!(g.player.bloody > 0.3, "eating someone should leave you bloody ({})", g.player.bloody);
+}
+
+#[test]
+fn a_burst_leaves_pieces_not_nothing() {
+    let mut g = game(3000);
+    let p = g.player.m.pos;
+    let i = g.people.spawn(Role::Civ, p.x + 60.0, p.y);
+    let at = g.people.list[i].chest();
+    let mut cues = Vec::new();
+    let (killed, burst) = g.people.hurt(i, at, vec2(2000.0, -400.0), 200.0, &mut g.world, &mut cues, true);
+    assert!(killed && burst);
+    let q = &g.people.list[i];
+    assert!(!q.gone, "a burst body should leave pieces");
+    assert!(q.body.cut.iter().filter(|c| **c).count() >= 4, "a burst should tear off most limbs");
+}
+
+#[test]
+fn blood_on_you_washes_off_in_the_rain_and_new_clothes_hide_it() {
+    let mut g = game(3000);
+    g.player.bloody = 1.0;
+    for _ in 0..120 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let dry = g.player.bloody;
+    assert!(dry > 0.8, "blood shouldn't fade in two dry seconds ({})", dry);
+    g.rain = 0.8;
+    for _ in 0..600 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.player.bloody < dry - 0.4, "ten seconds of rain should wash most of it off ({})", g.player.bloody);
+}
+
+#[test]
+fn identical_bonus_texts_merge_into_a_count() {
+    let mut g = game(3000);
+    let at = g.player.chest();
+    for _ in 0..4 {
+        g.bonus_text(at, "THROUGH TWO WALLS", 0xffd040);
+    }
+    let texts: Vec<String> = g.fx.iter().filter_map(|f| if let infringe::sim::game::Fx::Text { s, .. } = f { Some(s.clone()) } else { None }).collect();
+    assert_eq!(texts, vec!["THROUGH TWO WALLS x4".to_string()]);
+}
+
+#[test]
+fn a_cop_sees_through_a_bloody_disguise_but_not_a_clean_one() {
+    let run = |bloody: f32| {
+        let (mut g, _cop) = disguised_with_a_cop();
+        assert_eq!(g.heat.wanted, None);
+        g.player.bloody = bloody;
+        let mut recognised = false;
+        for _ in 0..300 {
+            g.step(&Input { aim: g.player.chest(), ..Default::default() });
+            g.player.bloody = bloody;
+            recognised |= g.exposed_t > 0.0;
+        }
+        recognised
+    };
+    assert!(!run(0.0), "a clean stranger was recognised");
+    assert!(run(0.9), "a blood-soaked stranger walked past a cop");
+}

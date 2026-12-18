@@ -395,7 +395,27 @@ impl People {
             w.spray_blood(c, dir, 60, 320.0);
             w.spray_blood(c, -dir, 20, 160.0);
             w.splat(c, 9.0, 160);
-            p.gone = true;
+            // Torn to pieces, not vaporised: every limb goes its own way, sometimes the trunk splits,
+            // and the pieces land and bleed. Only a truly huge hit leaves nothing but the spray.
+            if dmg > 600.0 {
+                p.gone = true;
+            } else {
+                p.headless = true;
+                let mut bones = vec![0usize, 3, 5, 7, 9, 4, 6, 8, 10];
+                if rng.chance(0.5) {
+                    bones.push(2);
+                }
+                for b in bones {
+                    if p.body.sever(b) {
+                        let (k, ch) = p.body.ends[b];
+                        let v = imp * (0.35 + rng.f() * 0.35) + vec2(rng.sym() * 380.0, -rng.f() * 380.0);
+                        p.body.o[ch] = p.body.p[ch] - v * crate::DT;
+                        p.body.o[k] = p.body.p[k] - v * 0.9 * crate::DT;
+                    }
+                }
+                p.bleed = 12.0;
+                p.ragdoll = true;
+            }
             p.alive = false;
             p.hp = p.hp.min(0.0);
             cues.push(Cue::Splat(c));

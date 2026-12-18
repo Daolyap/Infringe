@@ -256,6 +256,10 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
             ui.shadow_text(&line, 24.0 * s, y, 16.0, if hot { Color::new(1.0, 0.55, 0.35, 1.0) } else { Color::new(0.6, 0.8, 0.7, 1.0) }, &ui.semi);
             y -= 20.0 * s;
         }
+        if p.bloody > 0.45 {
+            ui.shadow_text("BLOOD ON YOU: rain, water or new clothes", 24.0 * s, y, 16.0, Color::new(0.95, 0.3, 0.3, 1.0), &ui.semi);
+            y -= 20.0 * s;
+        }
         if g.in_crowd {
             ui.shadow_text("IN THE CROWD", 24.0 * s, y, 16.0, TEAL, &ui.semi);
         }

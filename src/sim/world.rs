@@ -578,6 +578,14 @@ impl World {
 
     // -------------------------------------------------------------- particles
 
+    /// Under a roof or inside a room: a back wall here, or something solid within 80 cells above.
+    pub fn indoors_at(&self, x: i32, y: i32) -> bool {
+        if self.inb(x, y) && self.bg[self.idx(x, y)] != 0 {
+            return true;
+        }
+        (1..80).any(|d| blocks_body(self.get(x, y - d)))
+    }
+
     pub fn parts_push(&mut self, p: Particle) {
         if self.parts.len() < MAX_PARTS {
             self.parts.push(p);
@@ -612,7 +620,8 @@ impl World {
 
     pub fn gibs(&mut self, at: Vec2, vel: Vec2, n: usize, skin: u32) {
         for i in 0..n {
-            let col = if i % 3 == 0 { skin } else if i % 3 == 1 { 0x8a1a22 } else { 0xb84850 };
+            // Skin, dark meat, pink meat, and the odd shard of bone.
+            let col = if i % 7 == 6 { 0xe4dccb } else if i % 3 == 0 { skin } else if i % 3 == 1 { 0x8a1a22 } else { 0xb84850 };
             { let pp = Particle {
                 x: at.x + self.rng.sym() * 4.0,
                 y: at.y + self.rng.sym() * 6.0,

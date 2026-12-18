@@ -506,8 +506,36 @@ impl Game {
         self.hitstop = self.hitstop.max(s);
     }
 
+    /// A floating text. The same text again nearby while the first still shows merges into a
+    /// count ("THROUGH TWO WALLS x3") instead of stacking up.
     fn text(&mut self, at: Vec2, s: &str, col: u32) {
+        for f in self.fx.iter_mut() {
+            if let Fx::Text { at: a, s: fs, t, .. } = f {
+                if *t < 0.25 || (*a - at).length() > 140.0 {
+                    continue;
+                }
+                let n = if fs == s {
+                    1
+                } else if let Some(rest) = fs.strip_prefix(s).and_then(|r| r.strip_prefix(" x")) {
+                    match rest.parse::<u32>() {
+                        Ok(n) => n,
+                        Err(_) => continue,
+                    }
+                } else {
+                    continue;
+                };
+                *fs = format!("{} x{}", s, n + 1);
+                *t = 1.2;
+                *a = *a * 0.5 + at * 0.5;
+                return;
+            }
+        }
         self.fx.push(Fx::Text { at, s: s.into(), t: 1.2, col });
+    }
+
+    /// `text`, for tests and tools.
+    pub fn bonus_text(&mut self, at: Vec2, s: &str, col: u32) {
+        self.text(at, s, col);
     }
 
     pub fn ground(&self) -> f32 {
@@ -582,6 +610,7 @@ impl Game {
         };
         self.exposed_t = (self.exposed_t - DT).max(0.0);
         self.step_recognition(DT);
+        self.step_blood(DT);
         self.step_pickups(wdt);
         // You.
         let mut cues = std::mem::take(&mut self.cues);
@@ -756,6 +785,8 @@ impl Game {
             if let Some(i) = body {
                 let p = &mut self.people.list[i];
                 self.player.coat = p.shirt;
+                // Clean clothes: only your hands stay red.
+                self.player.bloody *= 0.25;
                 self.player.hair = p.hair;
                 self.player.pants = p.pants;
                 p.shirt = mul_rgb(p.skin, 0.95);
@@ -875,7 +906,10 @@ impl Game {
         let c = self.player.chest();
         let civs = self.people.list.iter().filter(|p| p.standing() && !p.role.is_force() && (p.chest() - c).length() < 50.0).count();
         self.in_crowd = self.player.disguised && civs >= 3 && self.player.speed() < 150.0;
-        if !self.player.disguised || self.heat.wanted != Some(self.player.coat) || self.in_crowd || self.exposed_t > 0.0 {
+        // A matching coat, or blood all over you: either draws a long look.
+        let matches = self.heat.wanted == Some(self.player.coat);
+        let gory = self.player.bloody > 0.45;
+        if !self.player.disguised || !(matches || gory) || self.in_crowd || self.exposed_t > 0.0 {
             self.recog = (self.recog - dt).max(0.0);
             if self.in_crowd && self.heat.unseen > 4.0 {
                 self.heat.points = (self.heat.points - dt * 6.0).max(0.0);
@@ -892,7 +926,7 @@ impl Game {
             self.recog = (self.recog - dt * 0.5).max(0.0);
             return;
         }
-        self.recog += dt * (eyes as f32).min(2.0);
+        self.recog += dt * (eyes as f32).min(2.0) * if matches { 1.0 } else { 0.6 };
         if self.recog > 1.5 {
             self.recog = 0.0;
             self.exposed_t = 12.0;
@@ -1021,6 +1055,10 @@ impl Game {
             let (k, _) = self.people.hurt(i, near, imp, dmg, &mut self.world, &mut cues, true);
             if k {
                 killed += 1;
+            }
+            // Up close, it gets on you.
+            if dmg > 30.0 && (near - self.player.chest()).length() < 28.0 {
+                self.player.bloody = (self.player.bloody + 0.05).min(1.0);
             }
             hit_any = true;
             // Single-target blows stop at the first body.
@@ -1294,16 +1332,20 @@ impl Game {
         let c = p.body.p[CHEST];
         let f = self.player.facing;
         let mut cues = std::mem::take(&mut self.cues);
-        // Tear it apart: arms, legs, head.
+        // The killing bite, at the chest: no big shove, so what's left drops where you stand.
+        self.people.hurt(i, c, vec2(f * 60.0, 40.0), 70.0, &mut self.world, &mut cues, true);
+        // Then tear it apart: arms, legs, head. The limbs go a short way; the trunk stays.
         for b in [7usize, 9, 3, 5, 0] {
             if self.rng.chance(0.85) {
-                let at = self.people.list[i].body.p[BONES[b].1];
-                self.people.hurt(i, at, vec2(f * 300.0 + self.rng.sym() * 300.0, -300.0), 70.0, &mut self.world, &mut cues, true);
                 let p = &mut self.people.list[i];
                 if p.body.sever(b) {
-                    let (_, ch) = p.body.ends[b];
-                    let v = vec2(self.rng.sym() * 500.0, -300.0 - self.rng.f() * 300.0);
+                    let (k, ch) = p.body.ends[b];
+                    let v = vec2(f * (60.0 + self.rng.f() * 160.0) + self.rng.sym() * 120.0, -160.0 - self.rng.f() * 220.0);
                     p.body.o[ch] = p.body.p[ch] - v * DT;
+                    p.body.o[k] = p.body.p[k] - v * 0.8 * DT;
+                    let at = p.body.p[k];
+                    self.world.spray_blood(at, v.normalize_or(vec2(0.0, -1.0)), 14, 200.0);
+                    cues.push(Cue::Sever(at));
                 }
             }
         }
@@ -1311,9 +1353,28 @@ impl Game {
         let p = &mut self.people.list[i];
         p.alive = false;
         p.hp = -1.0;
-        p.bleed = 8.0;
+        p.bleed = 10.0;
+        // The trunk slumps at your feet.
+        for k in 0..p.body.p.len() {
+            if p.body.p[k].distance(c) < 14.0 {
+                let q = p.body.p[k];
+                p.body.o[k] = q - vec2(f * 20.0, 30.0) * DT;
+            }
+        }
+        // Opened: a pool and what was inside, on the ground where it happened.
+        let gx = (c.x + f * 4.0) as i32;
+        let gy = self.player.m.pos.y as i32 - 1;
+        for k in 0..36 {
+            let dx = self.rng.int(-10, 11);
+            let m = if k % 3 == 0 { GORE } else { BLOOD };
+            self.world.settle_cell(gx + dx, gy, m, 6);
+        }
+        self.world.gibs(c, vec2(f * 80.0, -120.0), 10, 0x8a1a22);
         self.world.spray_blood(c, vec2(0.0, -1.0), 70, 320.0);
-        self.world.splat(c, 12.0, 180);
+        self.world.spray_blood(c, vec2(-f, -0.3), 30, 260.0);
+        self.world.splat(c, 14.0, 200);
+        self.world.splat(vec2(c.x, gy as f32), 18.0, 160);
+        self.player.bloody = (self.player.bloody + 0.4).min(1.0);
         self.player.hp = (self.player.hp + 26.0 * self.player.mods.harvest).min(self.player.max_hp);
         self.player.feed(if was_alive { 32.0 } else { 16.0 } * self.player.mods.harvest.sqrt());
         self.player.energy = (self.player.energy + 15.0).min(100.0);
@@ -1324,9 +1385,22 @@ impl Game {
             self.text(c - vec2(0.0, 16.0), "+3 SOULS", 0x60e0d0);
         }
         self.cues.push(Cue::Splat(c));
-        self.stop(0.08);
-        self.shake(0.3);
+        self.stop(0.1);
+        self.shake(0.35);
         self.incident(c, 2.0);
+    }
+
+    /// Blood on you fades slowly, and washes off in rain or standing water.
+    fn step_blood(&mut self, dt: f32) {
+        let pl = &mut self.player;
+        if pl.bloody <= 0.0 {
+            return;
+        }
+        let c = pl.chest();
+        let wet = self.world.get(c.x as i32, c.y as i32 + 6) == WATER || self.world.get(pl.m.pos.x as i32, pl.m.pos.y as i32 - 3) == WATER;
+        let open_sky = self.rain > 0.05 && !self.world.indoors_at(c.x as i32, c.y as i32);
+        let k = 0.004 + if open_sky { self.rain * 0.12 } else { 0.0 } + if wet { 0.6 } else { 0.0 };
+        pl.bloody = (pl.bloody - k * dt).max(0.0);
     }
 
     fn step_held(&mut self, dt: f32) {
@@ -2013,6 +2087,7 @@ impl Game {
             self.cues.push(Cue::Splat(at));
             self.stats.souls += 15;
             self.stats.wardens += 1;
+            self.player.bloody = (self.player.bloody + 0.5).min(1.0);
             self.text(at - vec2(0.0, 20.0), "+15 SOULS", 0x60e0d0);
             self.stop(0.1);
             self.shake(0.5);
@@ -2039,6 +2114,7 @@ impl Game {
         self.player.hp = self.player.max_hp;
         self.player.energy = 100.0;
         self.stats.absorbed.push(k);
+        self.player.bloody = 1.0;
         self.stats.souls += 50;
         if !self.powers.contains(&k) && k != RKind::Prime {
             self.powers.push(k);
