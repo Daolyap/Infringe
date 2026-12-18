@@ -498,6 +498,106 @@
      "It is a corridor of air held in by a few inches of metal. You know what to do with things like that."
     ]
    ]
+  },
+  {
+   "id": "the_faithful",
+   "backdrop": "church",
+   "lines": [
+    [
+     "",
+     "St Ragnar's, after dark. Candles in jam jars along the allotment fence."
+    ],
+    [
+     "MOTHER AGNES",
+     "We saw you fall, on the television. Slow as a feather, like the first one."
+    ],
+    [
+     "MOTHER AGNES",
+     "I'm Agnes. I keep the Church of the Falling Light. We've kept it forty years, waiting."
+    ],
+    [
+     "MOTHER AGNES",
+     "Take whoever you need. We'll sing while you do."
+    ],
+    [
+     "J-RV7XBH",
+     "They're offering. I'd accept."
+    ]
+   ]
+  },
+  {
+   "id": "on_air",
+   "backdrop": "city",
+   "lines": [
+    [
+     "",
+     "The promenade. A satellite van, two lights on stands, a man rehearsing his face."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "Good evening, Peyleofshire. I'm Rolo Bancroft-Fry, and tonight: the so-called 'alien'."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "A man in a rubber suit, a gas main and a town that's forgotten how to keep calm. I say what you're all thinking."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "If it's real, let it come down here and say so. We're live till ten."
+    ],
+    [
+     "J-RV7XBH",
+     "He's asking for you. Not by name. He doesn't know you have one."
+    ]
+   ]
+  },
+  {
+   "id": "hale_calls",
+   "backdrop": "lab",
+   "lines": [
+    [
+     "",
+     "A DECON lab. Strip lights. Something under a sheet that was once one of you."
+    ],
+    [
+     "HALE",
+     "This is Director Ines Hale. I've found your frequency. It wasn't difficult; the last one used it too."
+    ],
+    [
+     "HALE",
+     "You took the Paragon from us. We have several things of yours. I thought we might compare."
+    ],
+    [
+     "HALE",
+     "My hunters are in the docks tonight. They've practised. Do come."
+    ],
+    [
+     "J-RV7XBH",
+     "She'll talk the whole time now. Let her. Every word tells you where she's standing."
+    ]
+   ]
+  },
+  {
+   "id": "the_pier",
+   "backdrop": "city",
+   "lines": [
+    [
+     "",
+     "The pier, an hour before you come. The satellite van has a hole in it. The presenter hasn't slept."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "This is Peyleofshire Tonight. Some of you have written in to ask if I still think it's a hoax."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "I went to St Ragnar's last night. I knelt. I'd like to apologise to it. Live, on air."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "If you're watching, love: the pier's yours. We'll leave the lights on."
+    ]
+   ]
   }
  ],
  "offer": [
@@ -523,5 +623,85 @@
    "You are the last of your kind, on the world that made your maker.",
    "You put on the human shape. You walk out into the morning. Nobody looks twice."
   ]
- }
+ },
+ "chatter": {
+  "reveal": [
+   [
+    "ROLO BANCROFT-FRY",
+    "Another sighting of the so-called visitor. The DEP says there's no cause for alarm, and that it's very busy."
+   ],
+   [
+    "ROLO BANCROFT-FRY",
+    "Reports of the tall dark figure again. Residents are advised to remain calm, indoors and, ideally, elsewhere."
+   ]
+  ],
+  "stars:3": [
+   [
+    "ROLO BANCROFT-FRY",
+    "Breaking news: it's back. I'm told it's back. Somebody get me a different tie."
+   ],
+   [
+    "ROLO BANCROFT-FRY",
+    "The DEP says the situation is contained. The situation has just eaten a police car."
+   ],
+   [
+    "MOTHER AGNES",
+    "It walks among us again. Go to your windows, faithful. Don't look away."
+   ]
+  ],
+  "stars:5": [
+   [
+    "ROLO BANCROFT-FRY",
+    "Jets over Peyleofshire. Jets. Over Peyleofshire. My mother lives here."
+   ],
+   [
+    "J-RV7XBH",
+    "Everything they have, in one street. Show them it isn't enough."
+   ]
+  ],
+  "topple:1": [
+   [
+    "ROLO BANCROFT-FRY",
+    "A building has come down. Engineers are blaming subsidence, then the council, then each other."
+   ],
+   [
+    "ROLO BANCROFT-FRY",
+    "Another building down. Estate agents describe the area as 'up and coming', and then 'down'."
+   ]
+  ],
+  "kills:40": [
+   [
+    "J-RV7XBH",
+    "They'll be counting for days. Let them run out of numbers."
+   ],
+   [
+    "MOTHER AGNES",
+    "So many going up into the light tonight. Bless you. Bless every one of you."
+   ]
+  ],
+  "absorb": [
+   [
+    "ROLO BANCROFT-FRY",
+    "The DEP has 'lost contact' with one of its Exceptional Persons. I'm being told to say 'lost contact'."
+   ]
+  ]
+ },
+ "acts": [
+  [
+   "ACT ONE: LANDFALL",
+   "A soft town on a soft world, guarded by people it made into gods."
+  ],
+  [
+   "ACT TWO: ESCALATION",
+   "They know you're here. They're ready. It doesn't help."
+  ],
+  [
+   "ACT THREE: THE YIELD",
+   "Everything they have left, all at once."
+  ],
+  [
+   "AFTER",
+   "You know what you are. Now choose what that means."
+  ]
+ ]
 }

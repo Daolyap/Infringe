@@ -1898,3 +1898,60 @@ fn with_a_supe_on_you_the_ship_snatches_you_from_its_last_blow() {
     assert!(wound_up, "the supe never went for the last blow");
     assert!(g.player.hp >= hp, "the blow landed: {} -> {}", hp, g.player.hp);
 }
+
+#[test]
+fn every_beat_and_chatter_line_waits_on_a_real_condition_and_has_a_speaker() {
+    use infringe::sim::directive::{chatter, directives, story, Beat, BEAT_WHENS, SPEAKERS};
+    let ok = |when: &str, who: &str, ctx: &str| {
+        let (k, _) = Beat::parse(when);
+        assert!(BEAT_WHENS.contains(&k), "{}: unknown condition '{}'", ctx, when);
+        assert!(SPEAKERS.contains(&who), "{}: '{}' has no portrait", ctx, who);
+    };
+    let ds = directives();
+    for d in ds.iter() {
+        assert!(d.beats.len() <= 64, "{} has too many beats", d.id);
+        for b in d.beats.iter() {
+            ok(&b.when, &b.who, &d.id);
+            assert!(!b.say.is_empty());
+        }
+        if !d.side && d.act > 0 {
+            assert!(d.beats.len() >= 3, "story directive {} has only {} beats", d.id, d.beats.len());
+        }
+    }
+    for (when, lines) in chatter().iter() {
+        for (who, _) in lines {
+            ok(when, who, "chatter");
+        }
+    }
+    // Everyone who speaks in a cutscene is on stage or has a portrait.
+    for c in story().cutscenes.iter() {
+        for (who, _) in c.lines.iter() {
+            assert!(who.is_empty() || who == "YOU" || SPEAKERS.contains(&who.as_str()), "cutscene {}: '{}' has no portrait", c.id, who);
+        }
+    }
+    assert_eq!(story().acts.len(), 4, "act cards for three acts and the epilogue");
+}
+
+#[test]
+fn story_beats_come_over_comms_when_their_moment_comes() {
+    use infringe::sim::directive::directives;
+    let d = directives().into_iter().find(|d| d.id == "landfall").unwrap();
+    let mut g = Game::new(GameCfg { seed: 3, width: 3000, district: District::High, hour: 18.5, directive: Some(d), disguised: true, events: false, ..Default::default() });
+    let said = |g: &Game, who: &str| g.lines.iter().any(|l| l.who == who);
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(!said(&g, "ROLO BANCROFT-FRY"), "the news reacted before anything happened");
+    // Drop the disguise: the news notices.
+    g.step(&Input { disguise_p: true, aim: g.player.chest(), ..Default::default() });
+    for _ in 0..5 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(said(&g, "ROLO BANCROFT-FRY"), "no reaction to the reveal: {:?}", g.lines.iter().map(|l| &l.who).collect::<Vec<_>>());
+    // And only once.
+    let n = g.lines.iter().filter(|l| l.who == "ROLO BANCROFT-FRY").count();
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.lines.iter().filter(|l| l.who == "ROLO BANCROFT-FRY").count() <= n);
+}

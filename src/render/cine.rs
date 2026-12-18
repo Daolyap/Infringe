@@ -60,6 +60,9 @@ fn plan(id: &str, backdrop: &str) -> Plan {
         "riptide" => p("world", District::Seafront, 19.0, 0.0, "The Pier Pavilion", false, true),
         "pontifex" => p("world", District::Estate, 20.5, 0.0, "St Ragnar's Church", false, true),
         "regal" => p("world", District::High, 15.5, 0.0, "", false, true),
+        "on_air" => p("world", District::Seafront, 19.0, 0.0, "The Pier Pavilion", false, false),
+        "the_pier" => p("world", District::Seafront, 20.5, 0.2, "The Pier Pavilion", false, false),
+        "the_faithful" => p("world", District::Estate, 22.0, 0.0, "St Ragnar's Church", false, true),
         "to_the_moon" | "the_reply" => p("world", District::Moon, 13.0, 0.0, "Tranquillity Relay", false, true),
         _ => match backdrop {
             "earth" => p("earth", District::High, 0.0, 0.0, "", false, false),
@@ -91,12 +94,25 @@ pub struct Stage {
     close: bool,
     /// Who is speaking (the camera leans their way).
     pub speaker: String,
+    /// People with lines (the presenter, the matriarch): name and index in the live world.
+    humans: Vec<(String, usize)>,
+}
+
+/// Speakers who are people, not supes: how they look on a stage.
+fn human_look(name: &str) -> Option<(crate::sim::people::Role, bool, u32, u32, u32, u32)> {
+    use crate::sim::people::Role;
+    // (role, female, skin, hair, shirt, pants)
+    match name {
+        "ROLO BANCROFT-FRY" => Some((Role::Civ, false, 0xf0b090, 0x5a3a22, 0x1c2440, 0x1c2440)),
+        "MOTHER AGNES" => Some((Role::Believer, true, 0xe0b898, 0x9a9690, 0xe8e2d0, 0xe8e2d0)),
+        _ => None,
+    }
 }
 
 impl Stage {
     pub fn new(id: &str, backdrop: &str, speakers: &[String], seed: u64) -> Stage {
         let pl = plan(id, backdrop);
-        let mut st = Stage { id: id.to_string(), set: Set::Ship, cam0: Vec2::ZERO, cam1: Vec2::ZERO, t: 0.0, heads: Vec::new(), you: None, cast: Vec::new(), talk: 0.0, close: false, speaker: String::new() };
+        let mut st = Stage { id: id.to_string(), set: Set::Ship, cam0: Vec2::ZERO, cam1: Vec2::ZERO, t: 0.0, heads: Vec::new(), you: None, cast: Vec::new(), talk: 0.0, close: false, speaker: String::new(), humans: Vec::new() };
         match pl.set {
             "earth" => st.set = Set::Earth,
             "lab" => st.set = Set::Lab,
@@ -109,6 +125,15 @@ impl Stage {
                 g.rain = pl.rain;
                 g.tips = !0;
                 let x = if pl.mark.is_empty() { g.player.m.pos.x } else { g.landmarks.iter().find(|(_, n)| n.starts_with(pl.mark)).map(|(x, _)| *x).unwrap_or(g.player.m.pos.x) };
+                // Street scenes stand on the pavement beside the landmark, not on its roof: the
+                // nearest stretch with open air up to head height and a little more.
+                let x = if pl.roof || pl.mark.is_empty() {
+                    x
+                } else {
+                    let gy = g.world.ground_y;
+                    let open = |xx: i32| (-40..=40).step_by(8).all(|dx| (gy - 70..gy - 1).all(|y| !g.world.walk_blocked(xx + dx, y)));
+                    (0..600).step_by(4).flat_map(|d| [x as i32 - d, x as i32 + d]).find(|xx| open(*xx)).map(|xx| xx as f32).unwrap_or(x)
+                };
                 // The floor to stand on: the street, or the highest roof near the mark.
                 let floor_at = |g: &Game, x: f32| -> f32 {
                     if pl.roof {
@@ -137,7 +162,8 @@ impl Stage {
                 };
                 let fy = floor_at(&g, x);
                 let rivals: Vec<RKind> = speakers.iter().filter_map(|s| actor_of(s)).collect();
-                let (you_x, them_x) = if rivals.is_empty() { (x, x) } else { (x - 34.0, x + 34.0) };
+                let people_too = speakers.iter().any(|s| human_look(s).is_some());
+                let (you_x, them_x) = if rivals.is_empty() && !people_too { (x, x) } else { (x - 34.0, x + 34.0) };
                 if pl.you {
                     g.player.m.pos = vec2(you_x, g.floor_below(vec2(you_x, fy - 24.0)));
                     g.player.facing = 1.0;
@@ -170,10 +196,35 @@ impl Stage {
                         p.gone = true;
                     }
                 }
+                // The people with lines, standing (or kneeling) by the mark.
+                let mut named: Vec<&String> = Vec::new();
+                for sp in speakers.iter() {
+                    if human_look(sp).is_some() && !named.contains(&sp) {
+                        named.push(sp);
+                    }
+                }
+                for (k, name) in named.iter().enumerate() {
+                    let (role, female, skin, hair, shirt, pants) = human_look(name).unwrap();
+                    let hx = if pl.you { them_x - 10.0 + k as f32 * 24.0 } else { x + k as f32 * 24.0 };
+                    let hy = g.floor_below(vec2(hx, fy - 24.0));
+                    let i = g.people.spawn(role, hx, hy);
+                    let p = &mut g.people.list[i];
+                    p.female = female;
+                    p.skin = skin;
+                    p.hair = hair;
+                    p.shirt = shirt;
+                    p.pants = pants;
+                    p.facing = -1.0;
+                    p.xmin = hx - 1.0;
+                    p.xmax = hx + 1.0;
+                    p.vx = 0.0;
+                    st.humans.push(((*name).clone(), i));
+                }
                 // Wide on the place first, then in close on whoever is there.
                 st.cam0 = vec2(x - 40.0, fy - 10.0);
-                st.cam1 = vec2(x, fy - 34.0);
-                st.close = pl.you;
+                // Close in, the pavement just above the dialogue bar.
+                st.cam1 = vec2(x, fy - 20.0);
+                st.close = pl.you || !st.humans.is_empty();
                 g.cam = st.cam0;
                 st.set = Set::World(Box::new(g));
             }
@@ -239,9 +290,14 @@ impl Stage {
                     let name = speaker_name(r.kind);
                     self.heads.push((name.into(), r.head() - vec2(ox, oy)));
                 }
+                for (name, i) in self.humans.iter() {
+                    if let Some(p) = g.people.list.get(*i) {
+                        self.heads.push((name.clone(), p.head() - vec2(ox, oy)));
+                    }
+                }
             }
             Set::Ship => {
-                ship::ship(&mut f.c, t, if self.id == "the_yield" { 8 } else { 4 }, self.talk * 0.6);
+                ship::ship(&mut f.c, t, if self.id == "the_yield" || self.id == "mem_first" { 8 } else { 4 }, self.talk * 0.6);
                 self.heads.push(("J-RV7XBH".into(), vec2(VIEW_W as f32 * 0.5, 150.0)));
             }
             Set::Earth => paint_earth(&mut f.c, t, &self.id),
@@ -273,6 +329,57 @@ impl Stage {
         }
         if let Some(p) = &self.you {
             figs::player(&mut f.c, p, t, false);
+        }
+    }
+}
+
+/// Where a memory is staged: (stage id, backdrop), as for a cutscene.
+pub fn memory_stage(id: &str) -> (&'static str, &'static str) {
+    match id {
+        "first" => ("mem_first", "ship"),
+        "the_hand" | "resin" | "regal" => ("the_hand", "lab"),
+        "convoy" | "second_peer" | "hale" => ("mem_table", "lab"),
+        "lumen" => ("mem_lumen", "city"),
+        "worship" => ("mem_worship", "church"),
+        "yield" => ("the_yield", "ship"),
+        "static" => ("saint_static", "city"),
+        "riptide" => ("riptide", "city"),
+        "pontifex" => ("pontifex", "church"),
+        "relay" => ("to_the_moon", "moon"),
+        _ => ("mem_table", "lab"),
+    }
+}
+
+/// A memory's look: someone else's recollection, recovered. Cold teal monochrome, grain, a dark
+/// vignette, a tracking band rolling down it and the odd dip in the signal.
+pub fn memory_look(c: &mut Canvas, t: f32) {
+    let (w, h) = (c.w, c.h);
+    let band = ((t * 0.35).fract() * (h as f32 + 60.0)) as i32 - 30;
+    let dip = if (t * 0.43).fract() < 0.04 { 0.35 } else { 0.0 };
+    let frame = (t * 24.0) as u32;
+    let src = c.px.clone();
+    for y in 0..h {
+        let in_band = (y - band).abs() < 6;
+        let shift = if in_band { 2 + ((y - band).abs() < 2) as i32 } else { 0 };
+        for x in 0..w {
+            let sx = (x - shift).clamp(0, w - 1);
+            let p = src[(y * w + sx) as usize];
+            let (r, g, b) = ((p >> 16) & 255, (p >> 8) & 255, p & 255);
+            let lum = (r * 3 + g * 6 + b) as f32 / 2550.0;
+            let mono = if lum < 0.4 { mix(0x020808, 0x245a56, lum / 0.4) } else { mix(0x245a56, 0xd8fff4, (lum - 0.4) / 0.6) };
+            let mut q = mix(p, mono, 0.82);
+            let (dx, dy) = (x as f32 / w as f32 - 0.5, y as f32 / h as f32 - 0.5);
+            let v = (dx * dx * 1.6 + dy * dy * 2.4).sqrt();
+            q = mix(q, 0x000202, ((v - 0.25) * 1.6).clamp(0.0, 0.85));
+            let n = (hash2(x, y, frame) % 100) as f32 / 100.0;
+            q = mix(q, if n > 0.5 { 0xffffff } else { 0x000000 }, (n - 0.5).abs() * 0.12);
+            if in_band {
+                q = mix(q, 0xc8fff0, 0.12);
+            }
+            if dip > 0.0 {
+                q = mix(q, 0x000000, dip);
+            }
+            c.px[(y * w + x) as usize] = q;
         }
     }
 }
@@ -566,6 +673,36 @@ mod tests {
                 assert!(h.x > 0.0 && h.x < VIEW_W as f32 && h.y > 0.0 && h.y < VIEW_H as f32, "{id}: {who} is off screen at {h:?}");
                 assert!(head_of(&s.heads, "YOU").is_some(), "{id}: you aren't on stage");
             }
+        }
+    }
+
+    #[test]
+    fn people_with_lines_stand_on_stage_in_view() {
+        let mut f = Frame::new();
+        for (id, bd, who) in [("on_air", "city", "ROLO BANCROFT-FRY"), ("the_faithful", "church", "MOTHER AGNES")] {
+            let sp = vec![who.to_string(), "J-RV7XBH".to_string()];
+            let mut s = Stage::new(id, bd, &sp, 3);
+            for _ in 0..120 {
+                s.step(1.0 / 60.0);
+            }
+            s.draw(&mut f);
+            let h = head_of(&s.heads, who).copied().unwrap_or_else(|| panic!("{id}: no {who} on stage"));
+            // In view, and inside the frame the cutscene's zoom keeps.
+            let z = 1.0 + s.zoom();
+            let (hw, hh) = (VIEW_W as f32 * 0.5 / z, VIEW_H as f32 * 0.5 / z);
+            assert!((h.x - VIEW_W as f32 * 0.5).abs() < hw && (h.y - VIEW_H as f32 * 0.5).abs() < hh, "{id}: {who} is out of shot at {h:?}");
+        }
+    }
+
+    #[test]
+    fn every_memory_has_a_stage() {
+        let mut f = Frame::new();
+        for m in crate::sim::directive::story().memories.iter() {
+            let (id, bd) = memory_stage(&m.id);
+            let mut s = Stage::new(id, bd, &[], 3);
+            s.step(1.0 / 60.0);
+            s.draw(&mut f);
+            memory_look(&mut f.c, 0.5);
         }
     }
 }

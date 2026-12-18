@@ -50,6 +50,63 @@ pub struct HudState {
     pub news_x: f32,
     /// The player's keys, by `keys::ACTIONS` index, for the hints.
     pub keys: [&'static str; 13],
+    /// The comms portrait's texture (made on first use).
+    pub face: Option<(Image, Texture2D)>,
+}
+
+/// The comms panel: who's talking, on what channel, their face, the line typing out.
+fn comms(ui: &Ui, g: &Game, hs: &mut HudState, t: f32, top: f32) {
+    use crate::render::portrait::{channel, portrait, PN};
+    let Some(l) = g.lines.first() else { return };
+    if g.banner.is_some() {
+        return;
+    }
+    let s = ui.s;
+    let sw = screen_width();
+    let sh = screen_height();
+    let (chan, cc) = channel(&l.who);
+    let col = Color::from_hex(cc);
+    let _ = sh;
+    // Up on the left under your vitals, clear of the street.
+    let w = (520.0 * s).min(sw * 0.44);
+    let ps = 64.0 * s;
+    let text_w = w - ps - 30.0 * s;
+    let shown: String = l.text.chars().take((l.age * 45.0) as usize).collect();
+    let typing = shown.chars().count() < l.text.chars().count();
+    let lines = ui.wrap(&l.text, text_w, 17.0, &ui.med);
+    let h = (ps + 14.0 * s).max(50.0 * s + lines.len() as f32 * 20.0 * s);
+    // Slides in from the left as it arrives, fades as it goes.
+    let a = (l.age / 0.15).min(1.0) * (l.t / 0.3).min(1.0);
+    let x = 16.0 * s - (1.0 - (l.age / 0.15).min(1.0)) * 30.0 * s;
+    let y = top;
+    draw_rectangle(x, y, w, h, Color::new(0.02, 0.025, 0.03, 0.86 * a));
+    draw_rectangle(x, y, w, 2.0 * s, Color::new(col.r, col.g, col.b, a));
+    // The face.
+    let talk = if typing { (t * 16.0).sin().abs() } else { 0.0 };
+    let px = portrait(&l.who, t, talk);
+    let (img, tex) = hs.face.get_or_insert_with(|| {
+        let img = Image::gen_image_color(PN as u16, PN as u16, BLACK);
+        let tex = Texture2D::from_image(&img);
+        tex.set_filter(FilterMode::Nearest);
+        (img, tex)
+    });
+    for (i, c) in px.iter().enumerate() {
+        img.bytes[i * 4] = (c >> 16) as u8;
+        img.bytes[i * 4 + 1] = (c >> 8) as u8;
+        img.bytes[i * 4 + 2] = *c as u8;
+        img.bytes[i * 4 + 3] = 255;
+    }
+    tex.update(img);
+    let (fx, fy) = (x + 8.0 * s, y + 8.0 * s);
+    draw_rectangle(fx - 2.0 * s, fy - 2.0 * s, ps + 4.0 * s, ps + 4.0 * s, Color::new(col.r, col.g, col.b, a));
+    draw_texture_ex(tex, fx, fy, Color::new(1.0, 1.0, 1.0, a), DrawTextureParams { dest_size: Some(vec2(ps, ps)), ..Default::default() });
+    // Who, on what, and what they're saying.
+    let tx = fx + ps + 14.0 * s;
+    ui.text(chan, tx, y + 18.0 * s, 12.0, Color::new(col.r, col.g, col.b, 0.8 * a), &ui.semi);
+    ui.shadow_text(&l.who, tx, y + 37.0 * s, 17.0, Color::new(col.r, col.g, col.b, a), &ui.semi);
+    for (i, line) in ui.wrap(&shown, text_w, 17.0, &ui.med).iter().enumerate() {
+        ui.shadow_text(line, tx, y + 58.0 * s + i as f32 * 20.0 * s, 17.0, Color::new(BONE.r, BONE.g, BONE.b, a), &ui.med);
+    }
 }
 
 pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) {
@@ -122,6 +179,8 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
     if g.overheat {
         ui.shadow_text("LANCE OVERHEATED", x + 52.0 * s, y + 96.0 * s, 15.0, BLOOD, &ui.semi);
     }
+    // Comms go under the vitals and powers (and under the power card while it shows).
+    let mut comms_top = y + if g.powers.is_empty() { 64.0 } else { 104.0 } * s;
     // The selected power, explained, for a few seconds after you switch to it or take it.
     if g.power_card > 0.0 && g.banner.is_none() {
         if let Some(k) = g.powers.get(g.power_sel) {
@@ -129,6 +188,7 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
             let (cx, cy, cw) = (x + 52.0 * s, y + 104.0 * s, 430.0 * s);
             let lines = ui.wrap(k.power_desc(), cw - 20.0 * s, 15.0, &ui.med);
             let ch = 40.0 * s + lines.len() as f32 * 18.0 * s;
+            comms_top = cy + ch + 10.0 * s;
             draw_rectangle(cx, cy, cw, ch, Color::new(0.02, 0.03, 0.04, 0.82 * a));
             draw_rectangle(cx, cy, 3.0 * s, ch, Color::new(TEAL.r, TEAL.g, TEAL.b, a));
             let (cost, cd) = Game::power_cost(*k, g.tier(*k));
@@ -232,17 +292,8 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
             ui.center(name, sw * 0.5, 40.0 * s, 22.0, Color::new(0.9, 0.85, 0.7, a), &ui.semi);
         }
     }
-    // Subtitles.
-    if let Some(l) = g.lines.first() {
-        let w = 760.0 * s;
-        let lines = ui.wrap(&l.text, w, 22.0, &ui.med);
-        let base = sh - 60.0 * s - lines.len() as f32 * 24.0 * s;
-        let who_col = if l.who.starts_with("J-") { TEAL } else { Color::new(1.0, 0.8, 0.5, 1.0) };
-        ui.center(&l.who, sw * 0.5, base - 4.0 * s, 15.0, who_col, &ui.semi);
-        for (i, line) in lines.iter().enumerate() {
-            ui.center(line, sw * 0.5, base + 22.0 * s + i as f32 * 24.0 * s, 22.0, BONE, &ui.med);
-        }
-    }
+    // Comms.
+    comms(ui, g, hs, t, comms_top);
     // News ticker.
     if !g.news.is_empty() {
         let by = sh - 26.0 * s;

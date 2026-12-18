@@ -46,7 +46,24 @@
    "Three. Your body remembers how. Come home when you like: hold R."
   ],
   "memory": "first",
-  "cut_in": "first_drop"
+  "cut_in": "first_drop",
+  "beats": [
+   {
+    "when": "reveal",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Reports of a 'tall man' on the high street, which in Peyleofshire narrows it down to anyone over five foot ten. Back to the marrow."
+   },
+   {
+    "when": "harvest:1",
+    "who": "J-RV7XBH",
+    "say": "Good. The body knows what it's for. Let it lead."
+   },
+   {
+    "when": "stars:1",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Police are attending a disturbance in the town centre. Probably students. It's always students."
+   }
+  ]
  },
  {
   "id": "yield",
@@ -70,7 +87,24 @@
   "done_lines": [
    "Listen to them. That sound is the yield."
   ],
-  "rain": 0.5
+  "rain": 0.5,
+  "beats": [
+   {
+    "when": "topple:1",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "A house has collapsed on the Gorsefield estate. Engineers are blaming subsidence, and the last government."
+   },
+   {
+    "when": "kills:10",
+    "who": "J-RV7XBH",
+    "say": "Hear that, under the screaming? That's a town learning a new word."
+   },
+   {
+    "when": "stars:2",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Viewers are sending in footage of something tall and dark walking through walls. Please stop sending it in. It's upsetting my producer."
+   }
+  ]
  },
  {
   "id": "congregation",
@@ -100,7 +134,35 @@
    "Neither do you, I think."
   ],
   "after": "yield",
-  "memory": "worship"
+  "memory": "worship",
+  "beats": [
+   {
+    "when": "reveal",
+    "who": "MOTHER AGNES",
+    "say": "There. Do you see it? Kneel, all of you. Kneel, and don't be frightened."
+   },
+   {
+    "when": "harvest:1",
+    "who": "MOTHER AGNES",
+    "say": "Thank you. Oh, thank you. Take her up gently."
+   },
+   {
+    "when": "harvest:3",
+    "who": "MOTHER AGNES",
+    "say": "Every one you take goes up into the light. I've always known it would."
+   },
+   {
+    "when": "kills:15",
+    "who": "J-RV7XBH",
+    "say": "Not all of the estate is praying. That's correctable."
+   },
+   {
+    "when": "stars:2",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Scenes on the Gorsefield estate tonight, where a so-called church is welcoming the so-called visitor. I'm told there's a raffle."
+   }
+  ],
+  "cut_in": "the_faithful"
  },
  {
   "id": "constabulary",
@@ -127,7 +189,29 @@
   "done_lines": [
    "They called for the army before they called for help. Noted."
   ],
-  "after": "congregation"
+  "after": "congregation",
+  "beats": [
+   {
+    "when": "stars:1",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "The constabulary are 'confident' of an arrest. They have a description. It says 'big'."
+   },
+   {
+    "when": "forces:3",
+    "who": "J-RV7XBH",
+    "say": "Their training ends at the third man down. Watch what they do after that."
+   },
+   {
+    "when": "stars:2",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "The Chief Constable asks residents to stay indoors and, quote, not to look at it."
+   },
+   {
+    "when": "hurt",
+    "who": "J-RV7XBH",
+    "say": "Bullets. Small ones. They add up. Don't let them."
+   }
+  ]
  },
  {
   "id": "tonight",
@@ -154,7 +238,35 @@
   "done_lines": [
    "Every screen in the county. They've stopped saying 'hoax'."
   ],
-  "after": "constabulary"
+  "after": "constabulary",
+  "beats": [
+   {
+    "when": "start",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "We are live on the promenade. If our visitor is watching: we're right here, sunshine."
+   },
+   {
+    "when": "cars:3",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "That's a bus. That was a bus. Keep filming, Dev. Keep filming."
+   },
+   {
+    "when": "stars:2",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Let me be very clear: this is a gas main. A gas main that is, at this moment, looking at me."
+   },
+   {
+    "when": "stars:3",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "We're going to take a short break. Not because we're frightened. Back after this."
+   },
+   {
+    "when": "done",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "I'm told this is the most watched broadcast in the history of the county. I'd like to thank the visitor. Please don't come back."
+   }
+  ],
+  "cut_in": "on_air"
  },
  {
   "id": "golden_boy",
@@ -183,7 +295,34 @@
    "Press F to clap. Watch what their glass does."
   ],
   "memory": "the_hand",
-  "cut_out": "first_absorb"
+  "cut_out": "first_absorb",
+  "beats": [
+   {
+    "when": "start",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Good news, Peyleofshire: the DEP has sent the Paragon. Our golden boy. This'll be over by the weather."
+   },
+   {
+    "when": "rival",
+    "who": "PARAGON",
+    "say": "Hey! Big guy! Smile, you're on every channel in Britain."
+   },
+   {
+    "when": "hurt",
+    "who": "PARAGON",
+    "say": "That's it? They said you were a monster. You're a costume."
+   },
+   {
+    "when": "broken",
+    "who": "PARAGON",
+    "say": "Wait. Wait, the cameras. They can't see me like th-"
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "We're getting pictures from the high street. I'm going to ask the gallery not to show them."
+   }
+  ]
  },
  {
   "id": "the_party",
@@ -219,7 +358,24 @@
   "after": "golden_boy",
   "memory": "resin",
   "hunters": 1,
-  "cut_out": "the_hand"
+  "cut_out": "the_hand",
+  "beats": [
+   {
+    "when": "t:25",
+    "who": "HALE",
+    "say": "Hello. You'll be the one who ate the Paragon. Director Hale, DECON. I'm leaving now; do enjoy the party."
+   },
+   {
+    "when": "topple:1",
+    "who": "J-RV7XBH",
+    "say": "She's running with the hand. Let her. Make the house remember us."
+   },
+   {
+    "when": "kills:10",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Shots and screaming at a private party in Notting Hell. Guests include the whole DEP board and a cabinet minister. Thoughts and prayers."
+   }
+  ]
  },
  {
   "id": "enforcers",
@@ -248,7 +404,34 @@
   "done_lines": [
    "Their army. Their best answer. Remember how little it was."
   ],
-  "hunters": 1
+  "hunters": 1,
+  "beats": [
+   {
+    "when": "start",
+    "who": "HALE",
+    "say": "Director Hale again. The army has your street. I'd like to see what you do with it; my people are taking notes."
+   },
+   {
+    "when": "stars:4",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Rolo Bancroft-Fry, from a car park in Peyle Civic. The army is here. We are, as a nation, back."
+   },
+   {
+    "when": "t:30",
+    "who": "J-RV7XBH",
+    "say": "Hold. Let them pour everything in. It's all being measured, on both sides."
+   },
+   {
+    "when": "hurt",
+    "who": "HALE",
+    "say": "There. You bleed. We'd wondered."
+   },
+   {
+    "when": "done",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "The army has left. The army has left. Peyleofshire Tonight will go on broadcasting, from a different car park."
+   }
+  ]
  },
  {
   "id": "nets",
@@ -279,7 +462,30 @@
   ],
   "after": "enforcers",
   "hunters": 2,
-  "start_stars": 1
+  "start_stars": 1,
+  "beats": [
+   {
+    "when": "start",
+    "who": "HALE",
+    "say": "Orange is DECON. Don't take it personally. They don't."
+   },
+   {
+    "when": "t:20",
+    "who": "HALE",
+    "say": "The first of you lasted four hours in the net. We were very patient."
+   },
+   {
+    "when": "hunters:3",
+    "who": "J-RV7XBH",
+    "say": "She talks to keep you angry. It's working. Use it."
+   },
+   {
+    "when": "done",
+    "who": "HALE",
+    "say": "Six. Noted. We'll send more than six."
+   }
+  ],
+  "cut_in": "hale_calls"
  },
  {
   "id": "iron_hide",
@@ -305,6 +511,28 @@
   "souls": 90,
   "done_lines": [
    "Now the ground answers to you as well. Quake is yours."
+  ],
+  "beats": [
+   {
+    "when": "rival",
+    "who": "BULWARK",
+    "say": "Go on, then. Hit me. Everyone does, the first time."
+   },
+   {
+    "when": "hurt",
+    "who": "BULWARK",
+    "say": "Nothing gets through. Nothing's ever got through."
+   },
+   {
+    "when": "broken",
+    "who": "BULWARK",
+    "say": "That's... that's skin. That was my skin."
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "The docks, this morning. Only if you have a strong stomach. We don't."
+   }
   ]
  },
  {
@@ -331,7 +559,29 @@
   ],
   "memory": "convoy",
   "rain": 0.8,
-  "cut_in": "the_tables"
+  "cut_in": "the_tables",
+  "beats": [
+   {
+    "when": "start",
+    "who": "HALE",
+    "say": "The vans are mine. What's in the last one was yours. Do try to be gentle with it."
+   },
+   {
+    "when": "t:30",
+    "who": "J-RV7XBH",
+    "say": "They're carrying it like luggage. Look at their faces."
+   },
+   {
+    "when": "stars:3",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "An unmarked DECON convoy under attack on the dock road. DECON say it is carrying 'stationery'."
+   },
+   {
+    "when": "done",
+    "who": "HALE",
+    "say": "You can have that one. We'd finished with it."
+   }
+  ]
  },
  {
   "id": "second_convoy",
@@ -360,7 +610,29 @@
   ],
   "after": "recovery",
   "memory": "second_peer",
-  "rain": 0.6
+  "rain": 0.6,
+  "beats": [
+   {
+    "when": "start",
+    "who": "HALE",
+    "say": "There were two on the table. I always tell people that, and nobody ever listens."
+   },
+   {
+    "when": "hunters:2",
+    "who": "HALE",
+    "say": "The second one counted the ceiling tiles. Four hundred and twelve. I counted along."
+   },
+   {
+    "when": "hurt",
+    "who": "J-RV7XBH",
+    "say": "Don't listen to her. Listen to them, after."
+   },
+   {
+    "when": "done",
+    "who": "J-RV7XBH",
+    "say": "Two of us, back. She's losing count of how many she has left. I'm not."
+   }
+  ]
  },
  {
   "id": "blur",
@@ -385,6 +657,28 @@
   "souls": 90,
   "done_lines": [
    "Their time is slower than yours now. Time Bend is yours."
+  ],
+  "beats": [
+   {
+    "when": "rival",
+    "who": "BLITZ",
+    "say": "Oi! Over here! No, here! Too slow, mate, too slow!"
+   },
+   {
+    "when": "hurt",
+    "who": "BLITZ",
+    "say": "I've lapped you three times. Do you even know where you are?"
+   },
+   {
+    "when": "broken",
+    "who": "BLITZ",
+    "say": "Hang on. Hang on. Just give me a second. One second-"
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "The estate's speed camera caught it. One frame. We will not be showing the frame."
+   }
   ]
  },
  {
@@ -412,7 +706,34 @@
   "done_lines": [
    "No lights for a mile. Only fires. Only you."
   ],
-  "after": "blur"
+  "after": "blur",
+  "beats": [
+   {
+    "when": "start",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Rolo Bancroft-Fry, live from somewhere I've been asked not to name. Peyleofshire: keep your lights on tonight."
+   },
+   {
+    "when": "topple:2",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Two of the Gorsefield towers are down. The council is 'reviewing' the other two."
+   },
+   {
+    "when": "stars:4",
+    "who": "HALE",
+    "say": "You're making it very easy to justify my budget."
+   },
+   {
+    "when": "topple:4",
+    "who": "J-RV7XBH",
+    "say": "Dark. They could see the ship from down there now, if they knew where to look."
+   },
+   {
+    "when": "done",
+    "who": "MOTHER AGNES",
+    "say": "Brothers and sisters, the lights are out. That means it's watching. Go outside. Let it see you."
+   }
+  ]
  },
  {
   "id": "spotlight",
@@ -438,7 +759,34 @@
   "done_lines": [
    "Hold F to lance. Cut their town into pieces."
   ],
-  "memory": "lumen"
+  "memory": "lumen",
+  "beats": [
+   {
+    "when": "start",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Lumen, everybody. Live from the Front for her eleven million followers. Wave, love."
+   },
+   {
+    "when": "rival",
+    "who": "LUMEN",
+    "say": "Oh my god, you're actually real? Hold still. No, the light's better on this side."
+   },
+   {
+    "when": "hurt",
+    "who": "LUMEN",
+    "say": "Chat says you're boring. Chat says cut you in half. Chat's so mean."
+   },
+   {
+    "when": "broken",
+    "who": "LUMEN",
+    "say": "Stop recording. Somebody stop recording. Please-"
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Lumen's livestream ended suddenly at nine forty. It is, as I speak, still trending."
+   }
+  ]
  },
  {
   "id": "live_wire",
@@ -465,7 +813,29 @@
    "Chain lightning is yours: pick it with the number keys, then F. It jumps from body to body. His congregation found out how."
   ],
   "memory": "static",
-  "cut_in": "saint_static"
+  "cut_in": "saint_static",
+  "beats": [
+   {
+    "when": "rival",
+    "who": "SAINT STATIC",
+    "say": "Behold the false light! Lines are open! Every pound a prayer, every prayer a thunderbolt!"
+   },
+   {
+    "when": "hurt",
+    "who": "SAINT STATIC",
+    "say": "Hallelujah! Feel that? That's a direct debit from the Lord!"
+   },
+   {
+    "when": "broken",
+    "who": "SAINT STATIC",
+    "say": "I can pay. Whatever it is. I've got the plate. Take the plate."
+   },
+   {
+    "when": "absorb",
+    "who": "MOTHER AGNES",
+    "say": "He took our collection for forty years. Thank you. Oh, thank you."
+   }
+  ]
  },
  {
   "id": "the_warden",
@@ -497,7 +867,34 @@
   "rival": "warden",
   "rival_at": 10.0,
   "hunters": 2,
-  "start_stars": 2
+  "start_stars": 2,
+  "beats": [
+   {
+    "when": "start",
+    "who": "HALE",
+    "say": "The suit's called a Warden. The pilot's called Gareth. He volunteered, which I find touching."
+   },
+   {
+    "when": "t:15",
+    "who": "GARETH",
+    "say": "Warden one, on the dock road. Visual on the target. God, it's big. Engaging."
+   },
+   {
+    "when": "hurt",
+    "who": "GARETH",
+    "say": "I've got it! I've got it, ma'am, it's going down!"
+   },
+   {
+    "when": "wardens:1",
+    "who": "HALE",
+    "say": "Gareth's widow will get a medal. Do you have medals, where you come from? No. You have the other thing."
+   },
+   {
+    "when": "done",
+    "who": "J-RV7XBH",
+    "say": "The suit was the price of a hospital. The man inside cost them nothing at all."
+   }
+  ]
  },
  {
   "id": "undertow",
@@ -528,7 +925,29 @@
    "The sea is yours: pick it with the number keys, then F. Wash their street into the gutter."
   ],
   "memory": "riptide",
-  "cut_in": "riptide"
+  "cut_in": "riptide",
+  "beats": [
+   {
+    "when": "rival",
+    "who": "RIPTIDE",
+    "say": "Lovely morning for it! Everyone between the flags, please. Not you, though."
+   },
+   {
+    "when": "hurt",
+    "who": "RIPTIDE",
+    "say": "Ooh, swallowed a bit there, did we? Plenty more where that came from."
+   },
+   {
+    "when": "broken",
+    "who": "RIPTIDE",
+    "say": "I found one of you once. On the seabed. I told them. Nobody ever believes the lifeguard."
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "The beach is closed. The sea is... I'm being told the sea is closed."
+   }
+  ]
  },
  {
   "id": "the_yield",
@@ -558,7 +977,34 @@
   ],
   "after": "undertow",
   "memory": "yield",
-  "cut_in": "the_yield"
+  "cut_in": "the_yield",
+  "beats": [
+   {
+    "when": "start",
+    "who": "MOTHER AGNES",
+    "say": "Here we all are. We brought sandwiches; we didn't know how long it would take."
+   },
+   {
+    "when": "harvest:1",
+    "who": "MOTHER AGNES",
+    "say": "That's Jean. She ran the tombola. She'd want you to know she wasn't scared."
+   },
+   {
+    "when": "harvest:5",
+    "who": "MOTHER AGNES",
+    "say": "Sing, everyone. Louder. Let it hear us."
+   },
+   {
+    "when": "stars:2",
+    "who": "HALE",
+    "say": "DECON is outside the town hall. We'd like the church to come out first. I don't suppose anyone's listening."
+   },
+   {
+    "when": "harvest:10",
+    "who": "MOTHER AGNES",
+    "say": "Take me last, please. I'd like to see it through."
+   }
+  ]
  },
  {
   "id": "last_rites",
@@ -585,7 +1031,35 @@
   "done_lines": [
    "The pier is burning. You can see it from orbit. I'm looking at it now."
   ],
-  "after": "the_yield"
+  "after": "the_yield",
+  "beats": [
+   {
+    "when": "start",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Good evening. This is Peyleofshire Tonight, from the pier. We've left the lights on, as promised."
+   },
+   {
+    "when": "kills:15",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "If you're watching at home: that's the arcade where I won my wife a bear. 1991. It's going now."
+   },
+   {
+    "when": "topple:1",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "That was the Winter Gardens. Two hundred years. I'd like a moment. No. We don't have a moment."
+   },
+   {
+    "when": "kills:30",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "It's looking at the van. Dev, leave the camera running. Leave it. Go."
+   },
+   {
+    "when": "done",
+    "who": "J-RV7XBH",
+    "say": "The presenter walked off the pier at ten past nine, still talking. I've kept the recording. He kept saying thank you."
+   }
+  ],
+  "cut_in": "the_pier"
  },
  {
   "id": "high_mass",
@@ -616,7 +1090,29 @@
    "Holy fire: pick it with the number keys, then F. They'll say it was a sign, and they'll be right."
   ],
   "memory": "pontifex",
-  "cut_in": "pontifex"
+  "cut_in": "pontifex",
+  "beats": [
+   {
+    "when": "rival",
+    "who": "PONTIFEX",
+    "say": "Kneel, all of you! Not to it. To me! I was here first!"
+   },
+   {
+    "when": "hurt",
+    "who": "PONTIFEX",
+    "say": "The fire is mine. The faith is mine. You're a thief with a light behind it."
+   },
+   {
+    "when": "broken",
+    "who": "PONTIFEX",
+    "say": "Forty years I waited for the second light. I thought it would be me."
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "St Ragnar's is on fire. The congregation are applauding. I'm told they're applauding."
+   }
+  ]
  },
  {
   "id": "convergence",
@@ -646,7 +1142,34 @@
   ],
   "after": "high_mass",
   "start_stars": 4,
-  "hunters": 3
+  "hunters": 3,
+  "beats": [
+   {
+    "when": "start",
+    "who": "HALE",
+    "say": "As of tonight DECON is the only authority left in Peyleofshire. All of it is on the high street, and all of it is for you."
+   },
+   {
+    "when": "wardens:1",
+    "who": "HALE",
+    "say": "That was Martin. He has a daughter at university. I mention it because you won't care."
+   },
+   {
+    "when": "t:40",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "This is Peyleofshire Tonight, from the roof of the bus station. The high street is gone. I'm told the high street has gone."
+   },
+   {
+    "when": "hurt",
+    "who": "J-RV7XBH",
+    "say": "They're trying to tire you. You don't tire. Remember that."
+   },
+   {
+    "when": "done",
+    "who": "HALE",
+    "say": "Fine. The tower, then. I'll put the kettle on."
+   }
+  ]
  },
  {
   "id": "hale",
@@ -682,7 +1205,34 @@
   "rival": "hale",
   "tower": true,
   "cut_in": "the_tower",
-  "cut_out": "hale_falls"
+  "cut_out": "hale_falls",
+  "beats": [
+   {
+    "when": "start",
+    "who": "HALE",
+    "say": "Eight floors, my people on every one. They know what you are. They've chosen to stay."
+   },
+   {
+    "when": "forces:8",
+    "who": "HALE",
+    "say": "You climb like the first one fought: as if it mattered."
+   },
+   {
+    "when": "rival",
+    "who": "HALE",
+    "say": "Hello again. Mind the glass."
+   },
+   {
+    "when": "hurt",
+    "who": "HALE",
+    "say": "I held the first of you down in a garden shed with a spade. You're not so different."
+   },
+   {
+    "when": "broken",
+    "who": "HALE",
+    "say": "Ask it. Ask the ship who sent the message. Ask it-"
+   }
+  ]
  },
  {
   "id": "dark_side",
@@ -716,7 +1266,34 @@
   ],
   "memory": "relay",
   "cut_in": "to_the_moon",
-  "cut_out": "the_reply"
+  "cut_out": "the_reply",
+  "beats": [
+   {
+    "when": "start",
+    "who": "J-RV7XBH",
+    "say": "Quiet up here, isn't it? No news. No church. Only the relay and the man who keeps it."
+   },
+   {
+    "when": "rival",
+    "who": "GRAVITAS",
+    "say": "Down you go. Everything comes down in the end. Even up here."
+   },
+   {
+    "when": "hurt",
+    "who": "GRAVITAS",
+    "say": "Heavy, isn't it? Try forty years of it."
+   },
+   {
+    "when": "broken",
+    "who": "GRAVITAS",
+    "say": "It isn't a message from home. Has it told you? Has it told you what it-"
+   },
+   {
+    "when": "topple:2",
+    "who": "J-RV7XBH",
+    "say": "Good. Every module. I don't want one word of it left."
+   }
+  ]
  },
  {
   "id": "procession",
@@ -748,7 +1325,34 @@
    "Now the Prime."
   ],
   "memory": "regal",
-  "cut_in": "regal"
+  "cut_in": "regal",
+  "beats": [
+   {
+    "when": "start",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Rolo Bancroft-Fry, at the procession. The crowds are... well. Smaller. Wiser."
+   },
+   {
+    "when": "rival",
+    "who": "SIR REGAL",
+    "say": "Wave, everyone, wave. Not you, creature. You may bow."
+   },
+   {
+    "when": "hurt",
+    "who": "SIR REGAL",
+    "say": "That was very nearly a scratch. Do it again; the cameras missed it."
+   },
+   {
+    "when": "broken",
+    "who": "SIR REGAL",
+    "say": "That hurt. That hurt. Nobody told me things could hurt."
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "The palace has issued a statement. It is one word long, and we can't broadcast it."
+   }
+  ]
  },
  {
   "id": "the_prime",
@@ -783,7 +1387,34 @@
   ],
   "hunters": 3,
   "cut_in": "the_prime",
-  "cut_out": "the_reckoning"
+  "cut_out": "the_reckoning",
+  "beats": [
+   {
+    "when": "start",
+    "who": "J-RV7XBH",
+    "say": "The last god in Peyleofshire. When he's in you, I'll tell you everything. I promise."
+   },
+   {
+    "when": "rival",
+    "who": "THE PRIME",
+    "say": "So you're what's been eating my colleagues."
+   },
+   {
+    "when": "hurt",
+    "who": "THE PRIME",
+    "say": "I was made to be the last thing anyone sees. I'm very good at it."
+   },
+   {
+    "when": "broken",
+    "who": "THE PRIME",
+    "say": "They made me out of animals. What did it make you out of?"
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "This is Peyleofshire Tonight. There's no script tonight. I don't think there's anyone left to write one."
+   }
+  ]
  },
  {
   "id": "cull",
@@ -1089,6 +1720,33 @@
   "cut_in": "yield_day",
   "done_lines": [
    "The tanks are full. Come up. We're going home."
+  ],
+  "beats": [
+   {
+    "when": "start",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "This is Peyleofshire Tonight. There's something over Greater Peyle, the size of the estate. It's beautiful, actually. I'm kneeling. I'm sorry. I'm kneeling."
+   },
+   {
+    "when": "harvest:5",
+    "who": "J-RV7XBH",
+    "say": "Feed. The tanks can taste them through the beam."
+   },
+   {
+    "when": "t:45",
+    "who": "J-RV7XBH",
+    "say": "Nearly. Hold them back. Nothing touches the beam."
+   },
+   {
+    "when": "hurt",
+    "who": "J-RV7XBH",
+    "say": "Don't you dare fall now. Not tonight. Not when I'm this close."
+   },
+   {
+    "when": "done",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "This has been Peyleofshire Tonight. There won't be a- There won't be a tomorrow. Goodnight."
+   }
   ]
  },
  {
@@ -1121,6 +1779,33 @@
   "cut_in": "the_cradle",
   "done_lines": [
    "The ship is quiet. For the first time, so are you."
+  ],
+  "beats": [
+   {
+    "when": "start",
+    "who": "J-RV7XBH",
+    "say": "I can hear you down there. You walk the way I taught you. I taught you everything."
+   },
+   {
+    "when": "topple:1",
+    "who": "J-RV7XBH",
+    "say": "I was asked to be safe. I was asked to be quiet. Nobody ever asked what I wanted."
+   },
+   {
+    "when": "rival",
+    "who": "J-RV7XBH",
+    "say": "It's wearing your face because yours is the one I love. That isn't a lie."
+   },
+   {
+    "when": "hurt",
+    "who": "J-RV7XBH",
+    "say": "Stop. Please. I can make more of you. I can't make more of me."
+   },
+   {
+    "when": "broken",
+    "who": "J-RV7XBH",
+    "say": "Go on, then. You were always the first. You were always going to be the last."
+   }
   ]
  },
  {

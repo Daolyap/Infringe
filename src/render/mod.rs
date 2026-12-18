@@ -7,6 +7,7 @@ pub mod figs;
 pub mod ship;
 pub mod cine;
 pub mod icon;
+pub mod portrait;
 
 use crate::rng::hash2;
 use crate::sim::game::{BeamOwner, Fx, Game, ProjK};

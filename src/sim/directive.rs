@@ -125,6 +125,35 @@ pub struct Directive {
     /// The practice descent: lessons on screen (`tutor::LESSONS`).
     #[serde(default)]
     pub tutorial: bool,
+    /// Story beats: lines that come over comms when something happens down there.
+    #[serde(default)]
+    pub beats: Vec<Beat>,
+}
+
+/// A line that comes over comms once, when its condition is first met during a directive.
+/// `when` is one of: start, t:SECS, reveal, kills:N, forces:N, harvest:N, topple:N, cars:N,
+/// stars:N, hunters:N, wardens:N, rival, broken, absorb, hurt, done.
+#[derive(Deserialize, Clone, Debug)]
+pub struct Beat {
+    pub when: String,
+    pub who: String,
+    pub say: String,
+}
+
+/// Every condition a beat (or a chatter line) can wait on.
+pub const BEAT_WHENS: [&str; 16] = ["start", "t", "reveal", "kills", "forces", "harvest", "topple", "cars", "stars", "hunters", "wardens", "rival", "broken", "absorb", "hurt", "done"];
+
+/// Who can speak over comms (and so has a portrait).
+pub const SPEAKERS: [&str; 15] = ["J-RV7XBH", "ROLO BANCROFT-FRY", "HALE", "MOTHER AGNES", "PARAGON", "BULWARK", "BLITZ", "LUMEN", "SAINT STATIC", "RIPTIDE", "PONTIFEX", "GRAVITAS", "SIR REGAL", "THE PRIME", "GARETH"];
+
+impl Beat {
+    /// The condition's name and its number (0 if it has none).
+    pub fn parse(when: &str) -> (&str, f32) {
+        match when.split_once(':') {
+            Some((k, n)) => (k, n.trim().parse().unwrap_or(0.0)),
+            None => (when, 0.0),
+        }
+    }
 }
 
 /// Optional challenges every directive carries: a par time, S style, and never below half vitae.
@@ -193,6 +222,13 @@ pub struct Story {
     /// The two last endings, by path.
     #[serde(default)]
     pub endings: std::collections::BTreeMap<String, Vec<String>>,
+    /// Comms chatter for descents without their own beats (side jobs, free roam, the Deep):
+    /// by condition (as in `Beat::when`), lines as [speaker, text]. One per condition a descent.
+    #[serde(default)]
+    pub chatter: std::collections::BTreeMap<String, Vec<(String, String)>>,
+    /// Act title cards: [title, line] for acts 1-3, then the epilogue.
+    #[serde(default)]
+    pub acts: Vec<(String, String)>,
 }
 
 /// A short scene between directives: a backdrop and lines, each with a speaker ("" narrates).
@@ -209,6 +245,12 @@ pub fn directives() -> Vec<Directive> {
 
 pub fn story() -> Story {
     serde_json::from_str(include_str!("../../data/story.json")).expect("data/story.json")
+}
+
+/// The chatter pool, parsed once.
+pub fn chatter() -> &'static std::collections::BTreeMap<String, Vec<(String, String)>> {
+    static C: std::sync::OnceLock<std::collections::BTreeMap<String, Vec<(String, String)>>> = std::sync::OnceLock::new();
+    C.get_or_init(|| story().chatter)
 }
 
 /// Live progress on a directive.
@@ -278,6 +320,7 @@ fn arena(id: String, title: String, district: &str, brief: String, rush: Vec<RKi
         rush: rush.iter().map(|k| k.id().to_string()).collect(),
         escalate: Some(esc),
         tutorial: false,
+        beats: Vec::new(),
     }
 }
 

@@ -77,6 +77,8 @@ struct Play {
     toy: usize,
     pick: usize,
     toy_msg: (String, f32),
+    /// Comms voices: how much of the current line had typed out last frame.
+    voiced: (f32, usize),
 }
 
 struct Debrief {
@@ -150,11 +152,15 @@ enum Scene {
     Credits { t: f32, title: bool },
     /// The content warning, once, on the first launch.
     Warning { t: f32 },
+    /// An act's title card (1-3, 4 the epilogue), then whatever comes next.
+    Act { n: usize, t: f32, then: Box<Then> },
 }
 
 /// Where a cutscene leads.
 enum Then {
     Descend(Directive),
+    /// A cutscene, then the rest.
+    Cut(String, Box<Then>),
     Memory(String),
     Ending,
     Epilogue(String),
@@ -291,7 +297,7 @@ impl App {
             paused: false,
             pause_menu: Menu::new(),
             settings: false,
-            hud: HudState { recall: 0.0, news_x: screen_width(), keys: [""; 13] },
+            hud: HudState { recall: 0.0, news_x: screen_width(), keys: [""; 13], face: None },
             recall: 0.0,
             dir_id: dir.map(|d| d.id),
             t: 0.0,
@@ -300,6 +306,7 @@ impl App {
             toy: 0,
             pick: 0,
             toy_msg: (String::new(), 0.0),
+            voiced: (0.0, 0),
         }));
         self.profile.controls_seen = true;
         show_mouse(false);
@@ -910,6 +917,14 @@ pub async fn main() {
                 }
                 app.profile.absorbed = vec![RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen];
             }
+            "act" => {
+                let n = std::env::var("ACT").ok().and_then(|s| s.parse().ok()).unwrap_or(2);
+                app.scene = Scene::Act { n, t: 2.4, then: Box::new(Then::Ship) };
+            }
+            "memory" => {
+                let id = std::env::var("MEM").unwrap_or_else(|_| "first".into());
+                app.scene = Scene::Memory { id, i: 1, t: 100.0 };
+            }
             "cutscene" => {
                 let id = std::env::var("CUT").unwrap_or_else(|_| "the_tower".into());
                 app.scene = Scene::Cutscene { id, i: 1, t: 100.0, then: Box::new(Then::Ship) };
@@ -1015,7 +1030,7 @@ pub async fn main() {
         app.ui.ts = app.profile.settings.text;
         clear_background(BLACK);
         if !matches!(app.scene, Scene::Play(_)) {
-            let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Cutscene { .. } | Scene::Offer { .. } | Scene::Epilogue { .. } | Scene::Credits { .. } | Scene::Warning { .. });
+            let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Cutscene { .. } | Scene::Offer { .. } | Scene::Epilogue { .. } | Scene::Credits { .. } | Scene::Warning { .. } | Scene::Act { .. });
             if let Some(a) = &mut app.audio {
                 a.hum(false);
                 a.music(if quiet { None } else { Some("ship") }, dt);
@@ -1035,6 +1050,7 @@ pub async fn main() {
             Scene::Offer { i, t } => offer(&mut app, i, t + dt),
             Scene::Epilogue { key, i, t } => epilogue(&mut app, key, i, t + dt),
             Scene::Mutate { picks, menu, t } => mutate(&mut app, picks, menu, t + dt),
+            Scene::Act { n, t, then } => act_card(&mut app, n, t + dt, then),
         };
         if let Some((_, n, out)) = &cap {
             frames += 1;
@@ -1408,14 +1424,19 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             if let Some(i) = chosen {
                 if i < list.len() {
                     let d = list[i].clone();
+                    // The act's title card the first time into it, then the cutscene, then down.
+                    let act = if d.epilogue.is_some() { 4 } else if !d.side && d.act >= 1 { d.act as usize } else { 0 };
+                    let card = format!("act_{}", act);
+                    let mut next = Then::Descend(d.clone());
                     if let Some(c) = d.cut_in.clone().filter(|c| !app.profile.seen.contains(c)) {
                         app.profile.seen.push(c.clone());
-                        return Scene::Cutscene { id: c, i: 0, t: 0.0, then: Box::new(Then::Descend(d)) };
+                        next = Then::Cut(c, Box::new(next));
                     }
-                    let district = District::from_str(&d.district);
-                    let hour = d.hour;
-                    app.descend(Some(d), district, hour);
-                    return std::mem::replace(&mut app.scene, Scene::Ship);
+                    if act > 0 && !app.profile.seen.contains(&card) {
+                        app.profile.seen.push(card);
+                        return Scene::Act { n: act, t: 0.0, then: Box::new(next) };
+                    }
+                    return finish_cut(app, next);
                 }
                 app.view = ShipView::Main;
             }
@@ -1829,6 +1850,17 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
             let siren = p.g.vehicles.list.iter().any(|v| v.siren && (v.pos.x - listener.x).abs() < 900.0);
             a.beds(p.g.rain, siren, p.g.heat.stars == 0);
             a.heart(p.g.player.starving() && p.g.player.alive());
+            // Comms: a blip every other letter as the line types out.
+            if let Some(l) = p.g.lines.first() {
+                let n = ((l.age * 45.0) as usize).min(l.text.chars().count());
+                if l.age < p.voiced.0 {
+                    p.voiced.1 = 0;
+                }
+                if n / 2 > p.voiced.1 / 2 && p.g.finisher.is_none() && p.g.banner.is_none() {
+                    a.blip(crate::render::portrait::voice(&l.who), n / 2);
+                }
+                p.voiced = (l.age, n);
+            }
             a.hum(p.g.district == District::Orbit);
             let boss = p.g.rivals.iter().any(|r| r.fighting() && r.dormant.is_none());
             let layer = if boss {
@@ -2166,14 +2198,41 @@ fn memory(app: &mut App, id: String, i: usize, t: f32) -> Scene {
     let sw = screen_width();
     let sh = screen_height();
     let s = app.ui.s;
-    clear_background(Color::new(0.01, 0.02, 0.02, 1.0));
+    let dt = app.dt;
     let Some(m) = app.story.memories.iter().find(|m| m.id == id).cloned() else { return Scene::Ship };
-    app.ui.center(&m.title, sw * 0.5, sh * 0.3, 34.0, TEAL, &app.ui.bold);
+    // Staged like a cutscene, then graded as somebody else's recollection.
+    let (stage_id, backdrop) = crate::render::cine::memory_stage(&id);
+    let fresh = i == 0 && t <= dt * 1.5;
+    if fresh || app.stage.as_ref().map(|st| st.id != stage_id).unwrap_or(true) {
+        app.stage = Some(crate::render::cine::Stage::new(stage_id, backdrop, &[], app.seed ^ 0x3e30));
+        app.skip_hold = 0.0;
+    }
+    let stage = app.stage.as_mut().unwrap();
+    stage.talk = 0.1;
+    stage.step(dt);
+    stage.draw(&mut app.frame);
+    let st_t = stage.t;
+    let zoom = stage.zoom();
+    crate::render::cine::memory_look(&mut app.frame.c, st_t);
+    app.present(zoom, Vec2::ZERO);
+    let ease = (st_t / 0.8).min(1.0);
+    let top = sh * 0.12 * ease;
+    let bot = sh * 0.24 * ease;
+    draw_rectangle(0.0, 0.0, sw, top, BLACK);
+    draw_rectangle(0.0, sh - bot, sw, bot, BLACK);
+    let fade = (1.0 - st_t / 1.2).max(0.0);
+    if fade > 0.0 {
+        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, fade));
+    }
+    app.ui.center("A MEMORY", sw * 0.5, top * 0.45 + 6.0 * s, 14.0, Color::new(TEAL.r, TEAL.g, TEAL.b, 0.6 * ease), &app.ui.semi);
+    app.ui.center(&m.title, sw * 0.5, top * 0.45 + 32.0 * s, 28.0, Color::new(TEAL.r, TEAL.g, TEAL.b, ease), &app.ui.bold);
     let line = &m.text[i.min(m.text.len() - 1)];
     let shown = typed(line, t);
-    for (k, l) in app.ui.wrap(&shown, sw * 0.6, 24.0, &app.ui.med).iter().enumerate() {
-        app.ui.center(l, sw * 0.5, sh * 0.45 + k as f32 * 30.0 * s, 24.0, BONE, &app.ui.med);
+    let box_y = sh - bot + 26.0 * s;
+    for (k, l) in app.ui.wrap(&shown, sw * 0.7, 24.0, &app.ui.med).iter().enumerate() {
+        app.ui.center(l, sw * 0.5, box_y + k as f32 * 30.0 * s, 24.0, BONE, &app.ui.med);
     }
+    app.ui.center(&format!("{} / {}", i + 1, m.text.len()), sw * 0.5, sh - 18.0 * s, 14.0, Color::new(0.5, 0.55, 0.55, 1.0), &app.ui.med);
     if go() {
         if shown.len() < line.len() {
             return Scene::Memory { id, i, t: 100.0 };
@@ -2181,10 +2240,15 @@ fn memory(app: &mut App, id: String, i: usize, t: f32) -> Scene {
         if i + 1 < m.text.len() {
             return Scene::Memory { id, i: i + 1, t: 0.0 };
         }
+        app.stage = None;
         greet(app);
         return Scene::Ship;
     }
-    if esc() {
+    // Hold to skip, as in a cutscene.
+    let holding = is_key_down(KeyCode::Escape) || pad::down(pad::BACK) || pad::down(pad::B);
+    app.skip_hold = if holding { app.skip_hold + dt } else { 0.0 };
+    if app.skip_hold > 0.8 {
+        app.stage = None;
         return Scene::Ship;
     }
     Scene::Memory { id, i, t }
@@ -2211,11 +2275,7 @@ fn cutscene(app: &mut App, id: String, i: usize, t: f32, then: Box<Then>) -> Sce
     if now > prev && !who.is_empty() {
         let letters = shown.chars().skip(prev).filter(|ch| ch.is_alphanumeric()).count();
         if letters > 0 && (now / 2 != prev / 2) {
-            let voice = match who.as_str() {
-                "J-RV7XBH" => 'm',
-                "HALE" => 'h',
-                _ => 'l',
-            };
+            let voice = crate::render::portrait::voice(&who);
             if let Some(a) = &mut app.audio {
                 a.blip(voice, now / 2);
             }
@@ -2246,6 +2306,7 @@ fn cutscene(app: &mut App, id: String, i: usize, t: f32, then: Box<Then>) -> Sce
         "J-RV7XBH" => TEAL,
         "HALE" => Color::new(0.95, 0.55, 0.35, 1.0),
         "THE PRIME" => Color::new(0.85, 0.8, 1.0, 1.0),
+        "ROLO BANCROFT-FRY" | "MOTHER AGNES" => Color::from_hex(crate::render::portrait::channel(&who).1),
         "" => Color::new(0.75, 0.75, 0.72, 1.0),
         _ => Color::new(0.98, 0.82, 0.35, 1.0),
     };
@@ -2276,6 +2337,24 @@ fn cutscene(app: &mut App, id: String, i: usize, t: f32, then: Box<Then>) -> Sce
             app.portrait_tex.set_filter(FilterMode::Nearest);
             let bob = if typing { (t * 14.0).sin() * 2.0 * s } else { 0.0 };
             draw_texture_ex(&app.portrait_tex, px0, box_y + bob, WHITE, DrawTextureParams { dest_size: Some(vec2(ps, ps)), source: Some(Rect::new(0.0, 0.0, n as f32, n as f32)), ..Default::default() });
+        } else if crate::sim::directive::SPEAKERS.contains(&who.as_str()) && who != "J-RV7XBH" {
+            // Not on this stage: their face as it comes over the channel.
+            use crate::render::portrait::{portrait, PN};
+            let talk = if typing { (t * 16.0).sin().abs() } else { 0.0 };
+            let px = portrait(&who, st_t, talk);
+            for y in 0..PN {
+                for x in 0..PN {
+                    let v = px[y * PN + x];
+                    let k = (y * 40 + x) * 4;
+                    app.portrait.bytes[k] = (v >> 16) as u8;
+                    app.portrait.bytes[k + 1] = (v >> 8) as u8;
+                    app.portrait.bytes[k + 2] = v as u8;
+                    app.portrait.bytes[k + 3] = 255;
+                }
+            }
+            app.portrait_tex.update(&app.portrait);
+            app.portrait_tex.set_filter(FilterMode::Nearest);
+            draw_texture_ex(&app.portrait_tex, px0, box_y, WHITE, DrawTextureParams { dest_size: Some(vec2(ps, ps)), source: Some(Rect::new(0.0, 0.0, PN as f32, PN as f32)), ..Default::default() });
         } else {
             // A voice: bars that move with the words.
             for k in 0..9 {
@@ -2327,10 +2406,42 @@ fn cutscene(app: &mut App, id: String, i: usize, t: f32, then: Box<Then>) -> Sce
     Scene::Cutscene { id, i, t, then }
 }
 
+/// An act's title card: the Earth turning in the dark, the act's name, a line under it.
+fn act_card(app: &mut App, n: usize, t: f32, then: Box<Then>) -> Scene {
+    let sw = screen_width();
+    let sh = screen_height();
+    let s = app.ui.s;
+    if app.stage.as_ref().map(|st| st.id != "act").unwrap_or(true) {
+        app.stage = Some(crate::render::cine::Stage::new("act", "earth", &[], app.seed));
+    }
+    let stage = app.stage.as_mut().unwrap();
+    stage.step(app.dt);
+    stage.draw(&mut app.frame);
+    for p in app.frame.c.px.iter_mut() {
+        *p = crate::render::draw::mix(*p, 0x000000, 0.68);
+    }
+    app.present(0.04 + t * 0.01, Vec2::ZERO);
+    let (title, line) = app.story.acts.get(n - 1).cloned().unwrap_or_default();
+    let a = (t / 0.8).min(1.0) * (1.0 - ((t - 4.6) / 0.6).clamp(0.0, 1.0));
+    draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 1.0 - a.max(0.25)));
+    let k = (t / 1.2).min(1.0);
+    let lw = sw * 0.4 * (1.0 - (1.0 - k).powi(3));
+    draw_rectangle(sw * 0.5 - lw * 0.5, sh * 0.5 - 2.0 * s, lw, 2.0 * s, Color::new(TEAL.r, TEAL.g, TEAL.b, a));
+    app.ui.center(&title, sw * 0.5, sh * 0.5 - 22.0 * s, 46.0, Color::new(BONE.r, BONE.g, BONE.b, a), &app.ui.bold);
+    let shown = typed(&line, (t - 1.0).max(0.0));
+    app.ui.center(&shown, sw * 0.5, sh * 0.5 + 40.0 * s, 22.0, Color::new(TEAL.r, TEAL.g, TEAL.b, a), &app.ui.med);
+    if t > 5.2 || (t > 0.8 && go()) {
+        app.stage = None;
+        return finish_cut(app, *then);
+    }
+    Scene::Act { n, t, then }
+}
+
 fn finish_cut(app: &mut App, then: Then) -> Scene {
     app.stage = None;
     app.profile.save();
     match then {
+        Then::Cut(id, then) => Scene::Cutscene { id, i: 0, t: 0.0, then },
         Then::Descend(d) => {
             let district = District::from_str(&d.district);
             let hour = d.hour;

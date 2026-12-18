@@ -241,7 +241,9 @@ pub fn rank(score: u32) -> &'static str {
 pub struct Line {
     pub who: String,
     pub text: String,
+    /// Seconds left on screen, and seconds it has been up (for the typing).
     pub t: f32,
+    pub age: f32,
 }
 
 pub struct GameCfg {
@@ -401,6 +403,9 @@ pub struct Game {
     pub fin_out: f32,
     /// The ship, on its way down for you.
     pub extract: Option<Extract>,
+    /// Which of the directive's story beats have come over comms (bits), and which chatter.
+    pub beats_fired: u64,
+    pub chatter_fired: u32,
     /// A cutscene stage: the supes stand where they're put and do nothing.
     pub cinematic: bool,
     pub wells: Vec<Well>,
@@ -540,6 +545,8 @@ impl Game {
             finisher: None,
             fin_out: 0.0,
             extract: None,
+            beats_fired: 0,
+            chatter_fired: 0,
             wells: Vec::new(),
             divine_t: 0.0,
             pickups: Vec::new(),
@@ -596,8 +603,69 @@ impl Game {
     }
 
     pub fn say(&mut self, who: &str, text: &str) {
-        let t = 2.2 + text.len() as f32 * 0.045;
-        self.lines.push(Line { who: who.into(), text: text.into(), t });
+        // Time to type it out (about 45 letters a second), then to read it.
+        let t = 2.6 + text.len() as f32 * 0.06;
+        // A backlog of chatter is worse than missing a line: keep the queue short.
+        if self.lines.len() >= 5 {
+            if let Some(i) = self.lines.iter().skip(1).position(|l| !l.who.starts_with("J-")) {
+                self.lines.remove(i + 1);
+            }
+        }
+        self.lines.push(Line { who: who.into(), text: text.into(), t, age: 0.0 });
+    }
+
+    /// Has a beat's condition been met yet?
+    fn beat_ready(&self, when: &str) -> bool {
+        let (k, n) = Beat::parse(when);
+        let s = &self.stats;
+        match k {
+            "start" => true,
+            "t" => s.time >= n,
+            "reveal" => !self.player.disguised && s.time > 0.5,
+            "kills" => (s.civ_kills + s.force_kills) as f32 >= n,
+            "forces" => s.force_kills as f32 >= n,
+            "harvest" => s.harvested as f32 >= n.max(1.0),
+            "topple" => s.toppled as f32 >= n.max(1.0),
+            "cars" => s.cars as f32 >= n.max(1.0),
+            "stars" => self.heat.stars as f32 >= n,
+            "hunters" => s.hunters as f32 >= n.max(1.0),
+            "wardens" => s.wardens as f32 >= n.max(1.0),
+            "rival" => self.rivals.iter().any(|r| r.fighting() && r.dormant.is_none() && !matches!(r.state, RState::Arrive { .. }) && r.kind != RKind::Warden),
+            "broken" => self.rivals.iter().any(|r| r.state == RState::Broken),
+            "absorb" => !s.absorbed.is_empty() || !s.defeated.is_empty(),
+            "hurt" => self.player.hp < self.player.max_hp * 0.5,
+            "done" => self.dir.as_ref().map(|d| d.done).unwrap_or(false),
+            _ => false,
+        }
+    }
+
+    /// Story beats and chatter: the cast reacting to what you do down there.
+    fn step_beats(&mut self) {
+        if self.cinematic || self.stats.time < 0.1 {
+            return;
+        }
+        let beats = self.dir.as_ref().map(|d| d.def.beats.clone()).unwrap_or_default();
+        if !beats.is_empty() {
+            for (i, b) in beats.iter().enumerate().take(64) {
+                if self.beats_fired & (1 << i) == 0 && self.beat_ready(&b.when) {
+                    self.beats_fired |= 1 << i;
+                    self.say(&b.who, &b.say);
+                }
+            }
+            return;
+        }
+        // No beats of its own: a little chatter, one line per condition.
+        if self.sandbox.is_some() || self.tutor.is_some() {
+            return;
+        }
+        for (i, (when, lines)) in super::directive::chatter().iter().enumerate().take(32) {
+            if self.chatter_fired & (1 << i) == 0 && !lines.is_empty() && self.beat_ready(when) {
+                self.chatter_fired |= 1 << i;
+                let (who, text) = &lines[self.rng.int(0, lines.len() as i32) as usize];
+                let (who, text) = (who.clone(), text.clone());
+                self.say(&who, &text);
+            }
+        }
     }
 
     /// Say a first-time tip once per profile.
@@ -606,7 +674,7 @@ impl Game {
             return;
         }
         self.tips |= 1 << bit;
-        self.lines.insert(0, Line { who: "J-RV7XBH".into(), text: text.into(), t: 2.6 + text.len() as f32 * 0.05 });
+        self.lines.insert(0, Line { who: "J-RV7XBH".into(), text: text.into(), t: 2.6 + text.len() as f32 * 0.05, age: 0.0 });
     }
 
     pub fn shake(&mut self, k: f32) {
@@ -679,8 +747,12 @@ impl Game {
         }
         self.boom_fx = (self.boom_fx - DT).max(0.0);
         self.lens_blood = (self.lens_blood - DT * 0.5).max(0.0);
-        for l in self.lines.iter_mut().take(1) {
-            l.t -= DT;
+        // Comms wait for a banner to clear, then speak.
+        if self.banner.is_none() {
+            for l in self.lines.iter_mut().take(1) {
+                l.t -= DT;
+                l.age += DT;
+            }
         }
         self.lines.retain(|l| l.t > 0.0);
         if let Some(b) = &mut self.banner {
@@ -838,6 +910,7 @@ impl Game {
         self.step_directive(wdt);
         self.step_fx(DT);
         self.landmark_banner();
+        self.step_beats();
         self.update_camera(DT);
         if self.player.hp < self.prev_hp - 2.0 && !self.player.starving() && !self.rules.showman {
             self.style.hit_taken(self.prev_hp - self.player.hp);
@@ -3405,7 +3478,7 @@ impl Game {
                         }
                         self.fx.push(Fx::Ring { at, r: 4.0, max: 70.0, t: 0.4, col: 0xe0c050 });
                         let name = self.rivals[ri].kind.name().to_string();
-                        self.lines.insert(0, Line { who: name, text: "\"Guards! GUARDS!\"".into(), t: 2.0 });
+                        self.lines.insert(0, Line { who: name, text: "\"Guards! GUARDS!\"".into(), t: 2.0, age: 0.0 });
                     }
                     ROut::Flood { at, dir } => {
                         self.flood(at, dir, 420);
@@ -3421,7 +3494,7 @@ impl Game {
                     }
                     ROut::Say(s) => {
                         let name = self.rivals[ri].kind.name().to_string();
-                        self.lines.insert(0, Line { who: name, text: s.into(), t: 3.0 });
+                        self.lines.insert(0, Line { who: name, text: s.into(), t: 3.0, age: 0.0 });
                     }
                 }
             }
@@ -3432,6 +3505,14 @@ impl Game {
 
     fn step_qte(&mut self, inp: &Input) {
         let Some(mut q) = self.qte else { return };
+        // Its supe is gone (absorbed, finished, taken away): the struggle is over.
+        if self.rivals.get(q.rival).map(|r| r.gone || !r.fighting()).unwrap_or(true) {
+            self.qte = None;
+            if matches!(self.player.state, PState::Clash) {
+                self.player.state = PState::Free;
+            }
+            return;
+        }
         q.t -= DT;
         q.shown += DT;
         let mut result = None;
