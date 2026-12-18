@@ -11,12 +11,13 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 
 ## Commands
 - Tests: `cargo test --release` (`tests/sim.rs`, headless).
-- Shots (no window): `target/release/infringe --shot <name> --ticks N --out build/shots/x.png --scale 2`, or `tools/shot <name> <ticks>`. Scenarios (`src/shots.rs`): street, night, walk, sprint, punch, smash, collapse, gore, slam, harvest, fly, dive, police, army, car, hunters, jets, gas, stress, inferno, breach, rival_<any RKind id>, ship. Env: HOUR, RAIN, SEED, DISTRICT (high, estate, docks, seafront, civic, works, sprawl, moon, orbit), AT, DISGUISE=1, WIDTH, HUNTERS.
-- Window captures (HUD and menus, real window): `infringe --capture <ship|evolve|directives|arena|achievements|play|sandbox|tutorial|style|rival|debrief|mutate|cutscene|controls|title|settings|keys|offer|epilogue> <frames> out.png` (`CUT=<id>` picks the cutscene, or obey/turn for `epilogue`; `TRAILER=1` records the frames to `trailer/` with the HUD hidden). On Linux, wrap it in `xvfb-run -a -s "-screen 0 1280x720x24"`. Shot `tower` (with DISTRICT=civic) puts you on the DEP Tower roof with Hale. Captures use a throwaway profile and never save.
+- Shots (no window): `target/release/infringe --shot <name> --ticks N --out build/shots/x.png --scale 2`, or `tools/shot <name> <ticks>`. Scenarios (`src/shots.rs`): street, night, walk, sprint, punch, smash, collapse, gore, slam, harvest, fly, dive, police, army, car, hunters, jets, gas, stress, inferno, breach, impact, rival_<any RKind id>, ship. Env: HOUR, RAIN, SEED, DISTRICT (high, estate, docks, seafront, civic, works, sprawl, moon, orbit), AT, DISGUISE=1, WIDTH, HUNTERS.
+- Window captures (HUD and menus, real window): `infringe --capture <ship|evolve|directives|arena|achievements|play|sandbox|tutorial|style|rival|debrief|mutate|cutscene|controls|title|warning|credits|settings|keys|offer|epilogue> <frames> out.png` (`CUT=<id>` picks the cutscene, or obey/turn for `epilogue`; `TRAILER=1` records the frames to `trailer/` with the HUD hidden). On Linux, wrap it in `xvfb-run -a -s "-screen 0 1280x720x24"`. Shot `tower` (with DISTRICT=civic) puts you on the DEP Tower roof with Hale. Captures use a throwaway profile and never save.
 - Play: `cargo run --release`. `INFRINGE_MUTE=1` skips sound.
 - `cargo test` builds only the test binary: run `cargo build --release` before shots.
 - Timing: `infringe --bench <scenario> --ticks N` prints sim and render ms (avg, p99, max); F3 in game shows them live.
 - Release: `tools/release [linux|windows]` tests, builds and stages `build/release/Infringe-<ver>-<os>/` (+ zip) with music and credits. Steam steps are in `docs/STEAM.md`; nothing uploads.
+- Store art: `tools/store` (window mode, `infringe --store <dir>`) renders the capsules and 1080p screenshots; framing in `src/app/store.rs`. Icon: `infringe --icon assets/icon` (PNGs and the `.ico` that `build.rs` embeds in the exe). `--crash-test` checks the crash log. NOTEXT=1 drops floating texts from shots.
 - Windows build from Linux (checks the XInput link): `rustup target add x86_64-pc-windows-gnu`, install `gcc-mingw-w64-x86-64`, then `CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --release --target x86_64-pc-windows-gnu`.
 
 ## Layout
@@ -28,8 +29,8 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
   - `game.rs`: ties it all together (strikes, powers, beams, absorb, directives, news, camera, juice, difficulty, hunters). `directive.rs`: directives and story from `data/`. `profile.rs`: save, skills, settings (`#[serde(default)]`, so old saves load).
   - `style.rs`: the style meter (D to SSS); kills are tagged with a `How` and repeats are worth less. `deep.rs`: the endless mode (floors by depth, mutations).
   - `toys.rs`: the sandbox's toys (`Game::toy`). `tutor.rs`: the practice descent's lessons. `achieve.rs`: achievements (ids are Steam API names: never rename).
-- `src/render/`: `draw.rs` (canvas, colour helpers, pixel font), `figs.rs` (people, you, supes, vehicles), `mod.rs` (`Frame::render`), `ship.rs` (the hub).
-- `src/app/`: `mod.rs` (scenes: Title, Intro, Ship, Play, Debrief, Memory, Ending, Mutate, Cutscene, Offer, Epilogue), `keys.rs`, `pad.rs`, `hud.rs`, `ui.rs` (Barlow font, menus), `audio.rs` (embedded CC0 sounds and synthesised ones), `sfx_list.rs` (generated: one line per file in `assets/sfx`).
+- `src/render/`: `draw.rs` (canvas, colour helpers, pixel font), `figs.rs` (people, you, supes, vehicles), `mod.rs` (`Frame::render`), `ship.rs` (the hub), `cine.rs` (cutscene stages), `icon.rs` (the icon, drawn in code).
+- `src/app/`: `mod.rs` (scenes: Title, Intro, Ship, Play, Debrief, Memory, Ending, Mutate, Cutscene, Offer, Epilogue), `keys.rs`, `pad.rs`, `hud.rs`, `ui.rs` (Barlow font, menus), `audio.rs` (embedded CC0 sounds and synthesised ones, cutscene voice blips), `sfx_list.rs` (generated: one line per file in `assets/sfx`), `credits.rs` (the roll, from `data/credits.txt` and `docs/CREDITS.md`), `store.rs` (store art), `record.rs` (F6 frames).
 
 ## Rules that bite
 - Every cell change must wake its chunk; `World::set` does this. Patterns use `set_shade`.
@@ -55,10 +56,11 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 ## Input and saves
 - `app/keys.rs`: rebindable actions (`Settings::keys`, only changes saved); UI hints read `Binds`. `app/pad.rs`: XInput controller on Windows (no-op elsewhere), polled once a frame; menus accept pad A/B.
 - Save slots: `Profile::slot` (0 is the original `profile.json`, then `profile_2.json`, `profile_3.json`); `slot.txt` remembers the last one. `Profile::reset` keeps the slot and settings.
-- Accessibility: `Settings::text` (Ui::ts for text 26 and under), `flashes` (`Game::flashes`), `qte_hold` (`Player::qte_hold`).
+- Accessibility: `Settings::text` (Ui::ts for text 26 and under), `flashes` (`Game::flashes`), `qte_hold` (`Player::qte_hold`). `Settings::warned`: the first-launch content warning has been shown.
+- Crashes: the panic hook in `main.rs` writes `crash.log` in `Profile::data_dir()` (a message box on Windows, main thread only).
 
 ## Story
-- Cutscenes live in `data/story.json` (`cutscenes`: id, backdrop, lines as [speaker, text]). Directives name them with `cut_in` (first start) and `cut_out` (first success); `Profile::seen` records them. Backdrops are drawn in `app::backdrop` (ship, earth, moon, lab, tower, church, and any other name gets the city).
+- Cutscenes live in `data/story.json` (`cutscenes`: id, backdrop, lines as [speaker, text]). Directives name them with `cut_in` (first start) and `cut_out` (first success); `Profile::seen` records them. `render::cine::Stage` stages them: `plan()` maps an id (or else its backdrop) to a live world (district, hour, landmark, roof) or a painted set (earth, lab, ship); speakers become actors via `actor_of`; `Game::cinematic` freezes the supes. The intro is a cutscene ("intro", built from `story.intro`).
 - A test checks that every cutscene, memory, `after` and rival a directive names exists, and that every power has a story directive.
 - Epilogue: after the ending, `Scene::Offer` (story.json `offer`) sets `Profile::choice` (obey/turn); directives with `epilogue` open only on that path, and finishing one plays `endings[path]`. `RKind::Handler` is the Turn boss (gutted like Hale, no power).
 
@@ -66,11 +68,12 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 - Difficulty (Settings): `game::difficulty_k` scales damage taken, hunger, unit numbers and supe strength.
 - Hunger: `Player::biomass` burns (faster revealed, flying or sprinting). Below 20 you starve: no regen, weaker blows, then hp loss. Harvest and absorb feed you.
 - Style: set `people.method` before any harm you cause so kills get the right `How`.
+- Gore: bursts (`People::hurt`, dmg > 150) sever every limb and keep the body; only dmg > 600 sets `gone`. Limp bodies pile (`People::pile`). `Player::bloody` (0-1) shows on the figure, washes off (`Game::step_blood`), and a bloody disguise fills `recog`. Impact frames: `Game::impact(at, secs)` (respects `flashes`). `Game::text` merges repeats.
 - Witnesses: `Game::describe` sets `Heat::wanted` (coat colour); police who see a match fill `Game::recog` and recognise you; `in_crowd` slows that. E on a civilian body, disguised, takes its clothes (`Player::coat/hair/pants`).
 - Disguise: H toggles any time (seen changing exposes you). Disguised, E takes or snatches a gun (`Player::gun`), LMB fires, G drops. Gunfire is a "gunman": heat capped below three stars, no reveal.
 - Police climb rubble (`Person::climbing`) and, unwatched, mend craters with `PLATE` (`people::mend_road`). Jets come at five stars (`heat.jet_t`); the Lance hits aircraft.
 - Hunters (DECON, not the DEP): `Role::Netter`, `Role::Sonic`, and `RKind::Warden` (gutted for biomass, never absorbed as a power). `GameCfg.hunters` 0-3; directives default by act.
-- Campaign: 26 story directives, 2 epilogue directives and 11 repeatable side jobs (`side: true`) in `data/directives.json`. The Deep unlocks after `the_party` or the ending.
+- Campaign: 26 story directives, 2 epilogue directives and 18 repeatable side jobs (`side: true`, one is the practice descent) in `data/directives.json`. The Deep and the daily descent (`deep::daily_seed(date)`, best per date in `Profile::daily`) unlock after `the_party` or the ending.
 - Every directive has three challenges (`Directive::challenges_met`: par time, S style, never below half vitae); profile keeps bits in `challenges`. Dying on a directive offers R to retry.
 - `tower: true` on a directive stages the DEP Tower (`Game::stage_tower`): guards on each floor, the `rival` (Hale) dormant on the roof until you get close.
 - First-time tips: `Game::tip(bit, text)`, bits in `game::tip`, saved in `Profile::tips`.

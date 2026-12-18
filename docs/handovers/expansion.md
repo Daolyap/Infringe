@@ -150,3 +150,53 @@ The first entry in DIRECTIVES. It has ten lessons: walk, take off the skin, fly,
 3. **MERCILESS** rematches: too hard, or not hard enough?
 4. **The practice descent** on a fresh save slot: is anything unclear?
 5. Play the sandbox for fun, and try F6 recording.
+
+---
+
+# Round four (2026-12-18): research, gore, feel, cutscenes, content, Steam polish
+
+The research behind this round is in `docs/RESEARCH.md`, with sources.
+
+## Gore
+- **Harvest** leaves the trunk at your feet in a pool, with the limbs torn a short way off. It used to throw the whole body across the street.
+- **Bursts** tear every limb off (sometimes the trunk in two) and leave the pieces to bleed. Only a truly huge hit still vaporises someone.
+- The gibs now include **bone shards**.
+- **Blood on you**: eating, absorbing, gutting and close kills redden your figure (hands first, then mouth, chest, arms).
+  - It fades slowly, and washes off in rain or water.
+  - Taking new clothes leaves only your hands red.
+  - While disguised and bloody, a cop who sees you starts to recognise you even without a description, and the HUD says so.
+- **Bonus texts merge** ("THROUGH TWO WALLS x6") instead of stacking up.
+
+## Feel and physics
+- **Impact frames**: a two-tone frame (your shape white on black, blood red, lines bursting from the hit). They fire on a killing smash, slam or wall-run slam, a supe breaking, or four kills at once. They're off when screen flashes are off.
+- Four or more kills at once also get a beat of slow motion.
+- **Bodies pile up**: the dead rest on each other instead of sharing cells.
+- I fixed a crash that was already there: fire on the world's top row wrote outside the grid.
+
+## Cutscenes
+All 18 cutscenes, plus the intro, the ending and both epilogues, are now staged in the game's own pixels.
+- Street, tower, Moon and church scenes are a live world at the right landmark and hour. You and the supe who is talking stand in it, and the camera opens wide, then cranes in close.
+- The Earth, the DECON lab and the ship are painted.
+- The dialogue sits in the letterbox, with a portrait taken from the frame and a voice blip per letter in three synthesised voices.
+- A tap finishes a line. Skipping needs a hold, so a stray tap can't throw a scene away.
+
+## Content
+- **Six side jobs**: LUNCH HOUR, RUSH HOUR, HIGH RISE, FIRST LIGHT, SUNDAY BEST and WRECKING CREW. That makes 18 side jobs in total.
+- **DAILY DESCENT** on the ship: a run of the Deep seeded by the date, so everyone gets the same floors and towns that day. Your best depth per day is kept.
+- **Credits** roll after the ending and the epilogues, and from CREDITS on the title. They're built from `data/credits.txt` and `docs/CREDITS.md`. **Edit `data/credits.txt`**: it says "The Infringe team" until you put your own name or studio in.
+
+## Steam polish
+- **Icon**: your crested head with the teal eye and a drip of blood. It's the window icon and is embedded in the Windows exe. `infringe --icon assets/icon` regenerates the files.
+- **Crash reports**: a crash writes `crash.log` beside the saves and shows a message box on Windows. `Infringe.exe --crash-test` checks it.
+- **First-launch content warning**, with the flash and shake settings on the same screen.
+- The version number is on the title screen.
+- **Store art**: `tools/store` renders every Steam capsule, the library hero and logo, the page background and eight 1080p screenshots into `build/store/`. Re-frame them in `src/app/store.rs`.
+- I also fixed save paths when APPDATA is set but empty: saves went to the working folder.
+
+## Check on your PC
+1. **Cutscenes**: play the intro on a new save slot, then reach THE TOWER. Is the camera crane too slow or too fast? Do the voice blips annoy you? The blip volume is in `Audio::blip`.
+2. **Impact frames**: too much, or the right punch? The trigger rules are at the end of `Game::resolve`.
+3. **Blood on you**: does washing it off in the rain feel worth doing?
+4. **Body piles** in a big massacre: watch F3 for the frame time.
+5. **The exe icon** in Explorer and the taskbar. If it's missing, look for an "exe icon was not embedded" warning in the build output.
+6. Look at the store art in `build/store/`: it's usable for a Coming Soon page, and you may want to re-frame it.
