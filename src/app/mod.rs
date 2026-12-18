@@ -10,6 +10,7 @@ pub mod ui;
 pub mod sfx_list;
 mod record;
 mod credits;
+mod store;
 
 use crate::render::{ship, Frame};
 use crate::sim::directive::{self, Directive, Story};
@@ -829,6 +830,11 @@ pub async fn main() {
     }
     // --capture <ship|play|rival|debrief|title> <frames> <out.png>: draw a scene and save the screen.
     let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--store") {
+        let dir = args.get(i + 1).cloned().unwrap_or_else(|| "build/store".into());
+        store::run(&app.ui, &dir).await;
+        return;
+    }
     let cap = args.iter().position(|a| a == "--capture").map(|i| {
         (args.get(i + 1).cloned().unwrap_or_default(), args.get(i + 2).and_then(|s| s.parse::<u32>().ok()).unwrap_or(60), args.get(i + 3).cloned().unwrap_or_else(|| "build/capture.png".into()))
     });

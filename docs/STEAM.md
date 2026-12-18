@@ -52,8 +52,16 @@ in the build yet.
   main, change the hour and the weather, god mode.
 - **Screenshots**: `--shot <scenario>` renders headless at any scale (see CLAUDE.md), e.g.
   `--scale 3` gives 1920x1080.
-- **Capsule art** (header 920x430, small 462x174, main 1232x706, vertical 748x896, library
-  600x900 and 3840x1240, logo): not made yet. It should come from in-game shots, not stock art.
+- **Capsule art and screenshots**: `tools/store` renders them from the engine into
+  `build/store/`: header 920x430, small 462x174, main 1232x706, vertical 748x896, library
+  capsule 600x900, library hero 3840x1240 (no text, as Steam asks), library logo 1280x720
+  (transparent), page background 1438x810, and eight 1920x1080 screenshots. Each capsule is a
+  scene from the game cropped close and scaled up with hard pixels, the logo over it. Change
+  the scenes and framing in `src/app/store.rs` (`ARTS`). Check Steamworks' current asset sizes
+  before uploading (**OWNER**).
+- **Icon**: `infringe --icon assets/icon` writes the PNGs and the `.ico` (the exe already
+  embeds it). Steam's client icon (32x32 `.ico`) and community icon (184x184) can be cut from
+  `assets/icon/`.
 - **Content survey**: the game has frequent, detailed gore and violence against civilians; no
   sexual content. Answer the Steam mature content survey honestly (**OWNER**); expect an adult
   content notice.
@@ -65,7 +73,13 @@ in the build yet.
   Input's Xbox layout. It needs testing on a Deck before claiming "Deck Verified".
 - Linux builds and runs; test it before ticking the Linux box.
 
-## 6. Before pressing anything public
+## 6. Crashes
+
+A crash writes `crash.log` beside the saves (`%APPDATA%\Infringe\crash.log`) with the version,
+the thread and a backtrace, and on Windows shows a message box saying where it is. Ask players
+to attach it to bug reports. `Infringe.exe --crash-test` checks it works.
+
+## 7. Before pressing anything public
 
 - `cargo test --release` passes and `tools/release` finishes.
 - Play the practice descent and the first act on a clean profile.

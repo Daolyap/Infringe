@@ -6,14 +6,16 @@ fn crash_reports() {
     std::panic::set_hook(Box::new(|info| {
         let bt = std::backtrace::Backtrace::force_capture();
         let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let report = format!("Infringe {} crashed ({} UTC, unix {})\n{}\n\n{}\n", env!("CARGO_PKG_VERSION"), infringe::sim::deep::date_of((secs / 86_400) as i64), secs, info, bt);
+        let thread = std::thread::current().name().unwrap_or("unnamed").to_string();
+        let report = format!("Infringe {} crashed ({} UTC, unix {}) on thread {}\n{}\n\n{}\n", env!("CARGO_PKG_VERSION"), infringe::sim::deep::date_of((secs / 86_400) as i64), secs, thread, info, bt);
         let dir = infringe::sim::profile::Profile::data_dir();
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("crash.log");
         let _ = std::fs::write(&path, &report);
         eprintln!("{}", report);
+        // Only the main thread going down ends the game; a helper thread's panic is just logged.
         #[cfg(windows)]
-        {
+        if thread == "main" {
             use std::os::windows::ffi::OsStrExt;
             let msg = format!("Infringe has crashed. Sorry.\n\nA report was saved to:\n{}\n\nPlease send it with your bug report.", path.display());
             let w = |s: &str| std::ffi::OsStr::new(s).encode_wide().chain(Some(0)).collect::<Vec<u16>>();

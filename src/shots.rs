@@ -350,6 +350,26 @@ pub fn bench(name: &str, ticks: u32) {
     eprintln!("  end: {} people, {} parts, {} pieces, {} awake chunks, {} fire cells", g.people.list.len(), g.world.parts.len(), g.world.pieces.len(), g.world.awake_chunks(), g.world.mat.iter().filter(|m| **m == crate::sim::mat::FIRE).count());
 }
 
+/// Render a scenario after `ticks` into a frame (env as for `--shot`; NOTEXT=1 drops the
+/// floating texts, for store art).
+pub fn frame_of(name: &str, ticks: u32) -> Frame {
+    let mut frame = Frame::new();
+    if name == "ship" {
+        ship::ship(&mut frame.c, ticks as f32 * DT, 3, 0.0);
+        return frame;
+    }
+    let mut g = make(name);
+    for t in 0..ticks {
+        let inp = scripted(name, &mut g, t);
+        g.step(&inp);
+    }
+    if std::env::var("NOTEXT").is_ok() {
+        g.fx.retain(|f| !matches!(f, crate::sim::game::Fx::Text { .. }));
+    }
+    frame.render(&g, vec2(0.0, 0.0), ticks as f32 * DT);
+    frame
+}
+
 pub fn run(name: &str, ticks: u32, out: &str, scale: u32) {
     let mut frame = Frame::new();
     if name == "ship" {
@@ -359,6 +379,9 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32) {
         for t in 0..ticks {
             let inp = scripted(name, &mut g, t);
             g.step(&inp);
+        }
+        if std::env::var("NOTEXT").is_ok() {
+            g.fx.retain(|f| !matches!(f, crate::sim::game::Fx::Text { .. }));
         }
         frame.render(&g, vec2(0.0, 0.0), ticks as f32 * DT);
         eprintln!(
