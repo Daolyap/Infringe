@@ -127,7 +127,6 @@ pub const CONTROLS: &[(&str, &[(&str, &str)])] = &[
 
 enum Scene {
     Title,
-    Intro { i: usize, t: f32 },
     Ship,
     Play(Box<Play>),
     Debrief(Debrief),
@@ -195,6 +194,13 @@ struct App {
     toys: bool,
     /// Trailer tools: F2 hides the HUD, F6 records frames.
     clean: bool,
+    /// This frame's time step (fixed in captures).
+    dt: f32,
+    /// The cutscene being played, its portrait image, and how long skip has been held.
+    stage: Option<crate::render::cine::Stage>,
+    portrait: Image,
+    portrait_tex: Texture2D,
+    skip_hold: f32,
     rec: record::Recorder,
 }
 
@@ -740,7 +746,12 @@ fn input_now(latch: &Latch, aim: Vec2, b: &keys::Binds) -> Input {
 pub async fn main() {
     let profile = Profile::load();
     let mut app = App {
-        story: directive::story(),
+        story: {
+            let mut st = directive::story();
+            let lines = st.intro.iter().map(|l| ("J-RV7XBH".to_string(), l.clone())).collect();
+            st.cutscenes.push(directive::Cutscene { id: "intro".into(), backdrop: "ship".into(), lines });
+            st
+        },
         dirs: directive::directives(),
         ui: Ui::new(),
         audio: None,
@@ -771,6 +782,11 @@ pub async fn main() {
         perf_ms: [0.0; 3],
         toys: false,
         clean: false,
+        dt: DT,
+        stage: None,
+        portrait: Image::gen_image_color(40, 40, BLACK),
+        portrait_tex: Texture2D::from_rgba8(40, 40, &vec![0u8; 40 * 40 * 4]),
+        skip_hold: 0.0,
         rec: record::Recorder::new(),
         seed: (get_time() * 1e6) as u64 ^ 0x1F2E,
         profile,
@@ -907,13 +923,14 @@ pub async fn main() {
     }
     loop {
         let dt = if cap.is_some() { DT } else { get_frame_time().min(0.1) };
+        app.dt = dt;
         app.t += dt;
         pad::poll();
         app.ui.begin(app.t);
         app.ui.ts = app.profile.settings.text;
         clear_background(BLACK);
         if !matches!(app.scene, Scene::Play(_)) {
-            let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Intro { .. } | Scene::Cutscene { .. } | Scene::Offer { .. } | Scene::Epilogue { .. });
+            let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Cutscene { .. } | Scene::Offer { .. } | Scene::Epilogue { .. });
             if let Some(a) = &mut app.audio {
                 a.hum(false);
                 a.music(if quiet { None } else { Some("ship") }, dt);
@@ -922,7 +939,6 @@ pub async fn main() {
         let scene = std::mem::replace(&mut app.scene, Scene::Title);
         app.scene = match scene {
             Scene::Title => title(&mut app),
-            Scene::Intro { i, t } => intro(&mut app, i, t + dt),
             Scene::Ship => ship_scene(&mut app, dt),
             Scene::Play(p) => play(&mut app, p, dt),
             Scene::Debrief(d) => debrief(&mut app, d, dt),
@@ -1077,7 +1093,10 @@ fn title(app: &mut App) -> Scene {
             0 => {
                 app.title_menu = Menu::new();
                 if !app.profile.seen_intro {
-                    return Scene::Intro { i: 0, t: 0.0 };
+                    // The handler wakes you: the intro, staged on the ship like any other scene.
+                    app.profile.seen_intro = true;
+                    app.profile.save();
+                    return Scene::Cutscene { id: "intro".into(), i: 0, t: 0.0, then: Box::new(Then::Ship) };
                 }
                 greet(app);
                 return Scene::Ship;
@@ -1105,39 +1124,6 @@ fn greet(app: &mut App) {
     let i = app.profile.greeted as usize % app.story.greetings.len();
     app.profile.greeted += 1;
     app.ship_line = Some((app.story.greetings[i].clone(), 0.0));
-}
-
-fn intro(app: &mut App, i: usize, t: f32) -> Scene {
-    ship::ship(&mut app.frame.c, app.t, 0, (t * 3.0).sin().abs() * 0.4);
-    app.present(0.0, Vec2::ZERO);
-    let sw = screen_width();
-    let sh = screen_height();
-    let s = app.ui.s;
-    draw_rectangle(0.0, sh * 0.68, sw, sh * 0.32, Color::new(0.0, 0.0, 0.0, 0.7));
-    let line = &app.story.intro[i];
-    let shown = typed(line, t);
-    app.ui.center("J-RV7XBH", sw * 0.5, sh * 0.74, 18.0, TEAL, &app.ui.semi);
-    for (k, l) in app.ui.wrap(&shown, sw * 0.7, 26.0, &app.ui.med).iter().enumerate() {
-        app.ui.center(l, sw * 0.5, sh * 0.74 + (32.0 + k as f32 * 30.0) * s, 26.0, BONE, &app.ui.med);
-    }
-    app.ui.text("click / space", sw - 140.0 * s, sh - 20.0 * s, 15.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
-    if go() {
-        if shown.len() < line.len() {
-            return Scene::Intro { i, t: 100.0 };
-        }
-        if i + 1 < app.story.intro.len() {
-            return Scene::Intro { i: i + 1, t: 0.0 };
-        }
-        app.profile.seen_intro = true;
-        app.profile.save();
-        return Scene::Ship;
-    }
-    if esc() {
-        app.profile.seen_intro = true;
-        app.profile.save();
-        return Scene::Ship;
-    }
-    Scene::Intro { i, t }
 }
 
 fn ship_scene(app: &mut App, dt: f32) -> Scene {
@@ -2004,26 +1990,128 @@ fn cutscene(app: &mut App, id: String, i: usize, t: f32, then: Box<Then>) -> Sce
     let sw = screen_width();
     let sh = screen_height();
     let s = app.ui.s;
-    backdrop(app, &c.backdrop, app.t);
-    // Letterbox bars, then the line.
-    let bar = sh * 0.12;
-    draw_rectangle(0.0, 0.0, sw, bar, BLACK);
-    draw_rectangle(0.0, sh - bar, sw, bar, BLACK);
-    draw_rectangle(0.0, sh * 0.66, sw, sh * 0.22, Color::new(0.0, 0.0, 0.0, 0.55));
-    let (who, line) = &c.lines[i.min(c.lines.len() - 1)];
-    let shown = typed(line, t);
-    if !who.is_empty() {
-        let col = if who == "J-RV7XBH" { TEAL } else { Color::new(0.95, 0.55, 0.35, 1.0) };
-        app.ui.center(who, sw * 0.5, sh * 0.7, 18.0, col, &app.ui.semi);
+    let dt = app.dt;
+    // The stage: built once per cutscene, then lived in.
+    if app.stage.as_ref().map(|st| st.id != id).unwrap_or(true) {
+        let speakers: Vec<String> = c.lines.iter().map(|l| l.0.clone()).collect();
+        app.stage = Some(crate::render::cine::Stage::new(&id, &c.backdrop, &speakers, app.seed ^ 0x5eed));
+        app.skip_hold = 0.0;
     }
-    let font = if who.is_empty() { &app.ui.med } else { &app.ui.med };
-    for (k, l) in app.ui.wrap(&shown, sw * 0.7, 24.0, font).iter().enumerate() {
-        let col = if who.is_empty() { Color::new(0.8, 0.8, 0.78, 1.0) } else { BONE };
-        app.ui.center(l, sw * 0.5, sh * 0.7 + (30.0 + k as f32 * 28.0) * s, 24.0, col, font);
+    let (who, line) = c.lines[i.min(c.lines.len() - 1)].clone();
+    let shown = typed(&line, t);
+    let typing = shown.len() < line.len();
+    // Voices: a blip every other letter as the line types out.
+    let prev = typed(&line, (t - dt).max(0.0)).chars().count();
+    let now = shown.chars().count();
+    if now > prev && !who.is_empty() {
+        let letters = shown.chars().skip(prev).filter(|ch| ch.is_alphanumeric()).count();
+        if letters > 0 && (now / 2 != prev / 2) {
+            let voice = match who.as_str() {
+                "J-RV7XBH" => 'm',
+                "HALE" => 'h',
+                _ => 'l',
+            };
+            if let Some(a) = &mut app.audio {
+                a.blip(voice, now / 2);
+            }
+        }
     }
-    app.ui.text("click / space    esc skips", sw - 220.0 * s, sh - 16.0 * s, 15.0, Color::new(0.55, 0.55, 0.55, 1.0), &app.ui.med);
-    if go() {
-        if shown.len() < line.len() {
+    let stage = app.stage.as_mut().unwrap();
+    stage.talk = if typing { 0.6 + (t * 18.0).sin().abs() * 0.4 } else { 0.15 };
+    stage.speaker = who.clone();
+    stage.step(dt);
+    stage.draw(&mut app.frame);
+    let st_t = stage.t;
+    let head = crate::render::cine::head_of(&stage.heads, &who).copied();
+    let zoom = stage.zoom();
+    app.present(zoom, Vec2::ZERO);
+    // Letterbox bars slide in; the scene fades up from black.
+    let ease = (st_t / 0.6).min(1.0);
+    let top = sh * 0.09 * ease;
+    let bot = sh * 0.25 * ease;
+    draw_rectangle(0.0, 0.0, sw, top, BLACK);
+    draw_rectangle(0.0, sh - bot, sw, bot, BLACK);
+    let fade = (1.0 - st_t / 0.8).max(0.0);
+    if fade > 0.0 {
+        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, fade));
+    }
+    // The portrait: the speaker's face, lifted from the frame; the handler away from the ship
+    // is a voice, drawn as one.
+    let col = match who.as_str() {
+        "J-RV7XBH" => TEAL,
+        "HALE" => Color::new(0.95, 0.55, 0.35, 1.0),
+        "THE PRIME" => Color::new(0.85, 0.8, 1.0, 1.0),
+        "" => Color::new(0.75, 0.75, 0.72, 1.0),
+        _ => Color::new(0.98, 0.82, 0.35, 1.0),
+    };
+    let box_y = sh - bot + 18.0 * s;
+    let ps = 104.0 * s;
+    let px0 = sw * 0.12;
+    let text_x = if who.is_empty() { sw * 0.5 } else { px0 + ps + 26.0 * s };
+    if !who.is_empty() && ease >= 1.0 {
+        draw_rectangle(px0 - 3.0, box_y - 3.0, ps + 6.0, ps + 6.0, col);
+        draw_rectangle(px0, box_y, ps, ps, Color::new(0.02, 0.02, 0.03, 1.0));
+        if let Some(h) = head {
+            // Head and shoulders: 24 canvas pixels, scaled up.
+            let n = 24i32;
+            let (cx, cy) = (h.x as i32 - n / 2, h.y as i32 - n / 2 + 5);
+            let c = &app.frame.c;
+            for y in 0..n {
+                for x in 0..n {
+                    let (sx, sy) = (cx + x, cy + y);
+                    let v = if sx >= 0 && sy >= 0 && sx < c.w && sy < c.h { c.px[(sy * c.w + sx) as usize] } else { 0 };
+                    let k = ((y * 40 + x) * 4) as usize;
+                    app.portrait.bytes[k] = (v >> 16) as u8;
+                    app.portrait.bytes[k + 1] = (v >> 8) as u8;
+                    app.portrait.bytes[k + 2] = v as u8;
+                    app.portrait.bytes[k + 3] = 255;
+                }
+            }
+            app.portrait_tex.update(&app.portrait);
+            app.portrait_tex.set_filter(FilterMode::Nearest);
+            let bob = if typing { (t * 14.0).sin() * 2.0 * s } else { 0.0 };
+            draw_texture_ex(&app.portrait_tex, px0, box_y + bob, WHITE, DrawTextureParams { dest_size: Some(vec2(ps, ps)), source: Some(Rect::new(0.0, 0.0, n as f32, n as f32)), ..Default::default() });
+        } else {
+            // A voice: bars that move with the words.
+            for k in 0..9 {
+                let amp = if typing { (t * 11.0 + k as f32 * 1.3).sin().abs() * 0.8 + 0.2 } else { 0.12 };
+                let hgt = ps * 0.7 * amp;
+                draw_rectangle(px0 + 10.0 * s + k as f32 * ps * 0.095, box_y + ps * 0.5 - hgt * 0.5, ps * 0.06, hgt, col);
+            }
+        }
+    }
+    if ease >= 1.0 {
+        if !who.is_empty() {
+            app.ui.shadow_text(&who, text_x, box_y + 18.0 * s, 20.0, col, &app.ui.semi);
+        }
+        let wrap_w = if who.is_empty() { sw * 0.7 } else { sw * 0.88 - text_x };
+        for (k, l) in app.ui.wrap(&shown, wrap_w, 24.0, &app.ui.med).iter().enumerate() {
+            let y = box_y + (if who.is_empty() { 30.0 } else { 50.0 } + k as f32 * 28.0) * s;
+            if who.is_empty() {
+                app.ui.center(l, text_x, y, 24.0, Color::new(0.8, 0.8, 0.78, 1.0), &app.ui.med);
+            } else {
+                app.ui.shadow_text(l, text_x, y, 24.0, BONE, &app.ui.med);
+            }
+        }
+        if !typing {
+            let blink = if (t * 2.0).fract() < 0.6 { 1.0 } else { 0.2 };
+            draw_triangle(vec2(sw * 0.9, sh - 26.0 * s), vec2(sw * 0.9 + 12.0 * s, sh - 26.0 * s), vec2(sw * 0.9 + 6.0 * s, sh - 18.0 * s), Color::new(BONE.r, BONE.g, BONE.b, blink));
+        }
+    }
+    // Hold to skip (a tap won't throw the scene away).
+    let holding = is_key_down(KeyCode::Escape) || pad::down(pad::BACK) || pad::down(pad::B);
+    app.skip_hold = if holding { app.skip_hold + dt } else { 0.0 };
+    let hint = if app.skip_hold > 0.0 { "keep holding to skip" } else { "click / space    hold esc to skip" };
+    app.ui.text(hint, sw - 260.0 * s, top.max(20.0 * s) - 6.0 * s + 2.0, 15.0, Color::new(0.55, 0.55, 0.55, 1.0), &app.ui.med);
+    if app.skip_hold > 0.0 {
+        draw_rectangle(sw - 260.0 * s, top.max(20.0 * s), 220.0 * s * (app.skip_hold / 0.8).min(1.0), 3.0 * s, BONE);
+    }
+    if app.skip_hold >= 0.8 {
+        app.skip_hold = 0.0;
+        return finish_cut(app, *then);
+    }
+    if go() && st_t > 0.4 {
+        if typing {
             return Scene::Cutscene { id, i, t: 100.0, then };
         }
         if i + 1 < c.lines.len() {
@@ -2031,13 +2119,11 @@ fn cutscene(app: &mut App, id: String, i: usize, t: f32, then: Box<Then>) -> Sce
         }
         return finish_cut(app, *then);
     }
-    if esc() {
-        return finish_cut(app, *then);
-    }
     Scene::Cutscene { id, i, t, then }
 }
 
 fn finish_cut(app: &mut App, then: Then) -> Scene {
+    app.stage = None;
     app.profile.save();
     match then {
         Then::Descend(d) => {
@@ -2057,171 +2143,17 @@ fn finish_cut(app: &mut App, then: Then) -> Scene {
     }
 }
 
-/// Painted backdrops for cutscenes, drawn straight to the screen.
-fn backdrop(app: &mut App, kind: &str, t: f32) {
-    let sw = screen_width();
-    let sh = screen_height();
-    let rgb = |r: u8, g: u8, b: u8| Color::from_rgba(r, g, b, 255);
-    let stars = |n: i32, a: f32| {
-        for k in 0..n {
-            let h = crate::rng::hash2(k, 3, 17);
-            let x = (h % 10007) as f32 / 10007.0 * sw;
-            let y = ((h / 10007) % 9973) as f32 / 9973.0 * sh * 0.8;
-            let tw = ((t * 1.7 + k as f32).sin() * 0.3 + 0.7) * a;
-            draw_rectangle(x, y, 2.0, 2.0, Color::new(1.0, 1.0, 1.0, tw));
-        }
-    };
-    match kind {
-        "ship" => {
-            ship::ship(&mut app.frame.c, app.t, 4, 0.0);
-            app.present(0.0, Vec2::ZERO);
-        }
-        "earth" => {
-            clear_background(BLACK);
-            stars(220, 1.0);
-            let (cx, cy, r) = (sw * 0.5, sh * 1.55, sh * 1.0);
-            draw_circle(cx, cy, r + 10.0, Color::new(0.3, 0.5, 0.9, 0.25));
-            draw_circle(cx, cy, r, rgb(24, 56, 110));
-            for k in 0..30 {
-                let a = -1.5 + (k as f32 * 0.37).sin() * 0.9;
-                let d = r * (0.6 + (k as f32 * 1.3).cos().abs() * 0.38);
-                draw_circle(cx + a.sin() * d, cy - a.cos() * d, r * 0.09, rgb(50, 96, 56));
-            }
-            for k in 0..60 {
-                let a = -1.4 + k as f32 * 0.047 + t * 0.004;
-                let d = r * 0.985;
-                draw_circle(cx + a.sin() * d, cy - a.cos() * d, 3.0 + (k % 3) as f32, Color::new(1.0, 0.75, 0.4, 0.35));
-            }
-            // The pod, falling.
-            let py = (sh * 0.15 + (t * 30.0) % (sh * 0.35)).min(sh * 0.5);
-            draw_line(sw * 0.62, py - 80.0, sw * 0.62, py, 3.0, Color::new(1.0, 0.7, 0.3, 0.5));
-            draw_circle(sw * 0.62, py, 6.0, rgb(240, 220, 180));
-        }
-        "moon" => {
-            clear_background(BLACK);
-            stars(260, 1.0);
-            let (ex, ey, er) = (sw * 0.75, sh * 0.25, sh * 0.1);
-            draw_circle(ex, ey, er, rgb(30, 80, 160));
-            draw_circle(ex - er * 0.2, ey - er * 0.1, er * 0.4, rgb(60, 120, 70));
-            draw_circle(ex - er * 0.55, ey, er * 0.9, Color::new(0.0, 0.0, 0.0, 0.55));
-            for (k, (h, c)) in [(0.62, rgb(60, 60, 64)), (0.72, rgb(100, 100, 104))].iter().enumerate() {
-                let base = sh * h;
-                for x in (0..sw as i32).step_by(4) {
-                    let fx = x as f32;
-                    let y = base - ((fx * 0.006 + k as f32).sin() * 0.5 + (fx * 0.017).sin() * 0.3).abs() * sh * 0.08;
-                    draw_rectangle(fx, y, 4.0, sh - y, *c);
-                }
-            }
-            // The dish.
-            let dx = sw * 0.3;
-            let base = sh * 0.72;
-            draw_line(dx, base, dx, base - sh * 0.25, 4.0, rgb(150, 150, 156));
-            for k in -20..=20 {
-                let f = k as f32 / 20.0;
-                draw_circle(dx + f * sh * 0.1, base - sh * 0.27 - f * f * sh * 0.05 + f * sh * 0.03, 3.0, rgb(200, 204, 210));
-            }
-            draw_circle(dx, base - sh * 0.3, 3.0 + (t * 4.0).sin().abs() * 3.0, Color::new(1.0, 0.3, 0.2, 0.9));
-        }
-        "lab" => {
-            clear_background(rgb(18, 22, 24));
-            for k in 0..6 {
-                let x = sw * (0.1 + k as f32 * 0.16);
-                draw_rectangle(x, 0.0, sw * 0.12, sh * 0.06, Color::new(0.9, 0.95, 1.0, 0.85));
-                draw_triangle(vec2(x, sh * 0.06), vec2(x + sw * 0.12, sh * 0.06), vec2(x + sw * 0.06, sh * 0.6), Color::new(0.9, 0.95, 1.0, 0.04));
-            }
-            draw_rectangle(sw * 0.2, sh * 0.5, sw * 0.6, sh * 0.04, rgb(140, 146, 150));
-            draw_rectangle(sw * 0.24, sh * 0.54, sw * 0.02, sh * 0.2, rgb(90, 94, 98));
-            draw_rectangle(sw * 0.74, sh * 0.54, sw * 0.02, sh * 0.2, rgb(90, 94, 98));
-            // The block of resin and the hand inside it.
-            let (bx, by) = (sw * 0.46, sh * 0.36);
-            draw_rectangle(bx, by, sw * 0.08, sh * 0.14, Color::new(0.85, 0.9, 0.8, 0.35));
-            draw_rectangle_lines(bx, by, sw * 0.08, sh * 0.14, 2.0, Color::new(1.0, 1.0, 1.0, 0.5));
-            let hc = rgb(40, 44, 36);
-            draw_rectangle(bx + sw * 0.025, by + sh * 0.07, sw * 0.03, sh * 0.06, hc);
-            draw_rectangle(bx + sw * 0.036, by + sh * 0.015, sw * 0.008, sh * 0.06, hc);
-            for k in 0..3 {
-                draw_rectangle(bx + sw * 0.026 + k as f32 * sw * 0.01, by + sh * 0.06, sw * 0.006, sh * 0.015, hc);
-            }
-            for k in 0..14 {
-                let x = sw * (0.23 + k as f32 * 0.04);
-                draw_rectangle(x, sh * 0.47, 3.0, sh * 0.03 - (k % 4) as f32 * 3.0, rgb(180, 186, 190));
-            }
-        }
-        "tower" => {
-            clear_background(rgb(8, 10, 22));
-            stars(80, 0.6);
-            for k in 0..30 {
-                let h = crate::rng::hash2(k, 5, 9);
-                let w = sw * 0.04 + (h % 60) as f32;
-                let bh = sh * 0.15 + (h % 200) as f32;
-                draw_rectangle(k as f32 * sw / 28.0 - 20.0, sh * 0.88 - bh, w, bh, rgb(16, 20, 34));
-            }
-            let (tx, tw) = (sw * 0.42, sw * 0.16);
-            draw_rectangle(tx, sh * 0.12, tw, sh * 0.76, rgb(34, 38, 48));
-            for f in 0..8 {
-                for k in 0..6 {
-                    let lit = crate::rng::hash2(f, k, 4) % 3 != 0;
-                    let c = if lit { Color::new(0.95, 0.85, 0.6, 0.8) } else { rgb(20, 24, 30) };
-                    draw_rectangle(tx + 8.0 + k as f32 * (tw - 16.0) / 6.0, sh * 0.16 + f as f32 * sh * 0.09, (tw - 16.0) / 6.0 - 6.0, sh * 0.05, c);
-                }
-            }
-            let blink = if (t * 1.5).fract() < 0.5 { 1.0 } else { 0.2 };
-            draw_circle(tx + tw * 0.5, sh * 0.1, 5.0, Color::new(1.0, 0.15, 0.1, blink));
-            draw_rectangle(tx + tw * 0.5 - 1.0, sh * 0.1, 2.0, sh * 0.02, rgb(80, 80, 90));
-            // Searchlights.
-            for k in 0..2 {
-                let a = (t * 0.4 + k as f32 * 2.0).sin() * 0.5;
-                let (sx, sy) = (tx + tw * (0.2 + k as f32 * 0.6), sh * 0.12);
-                draw_triangle(vec2(sx, sy), vec2(sx + (a - 0.1) * sw, 0.0), vec2(sx + (a + 0.1) * sw, 0.0), Color::new(0.9, 0.9, 1.0, 0.07));
-            }
-        }
-        "church" => {
-            clear_background(rgb(14, 10, 12));
-            let (cx, w) = (sw * 0.5, sw * 0.16);
-            for k in 0..3 {
-                let x = cx - w * 1.5 + k as f32 * w;
-                for j in 0..12 {
-                    let pal = [rgb(190, 50, 50), rgb(50, 80, 190), rgb(210, 180, 50), rgb(50, 160, 80)];
-                    let c = pal[((j + k) % 4) as usize];
-                    let flick = 0.55 + (t * 3.0 + j as f32).sin() * 0.1;
-                    draw_rectangle(x + 10.0, sh * 0.24 + j as f32 * sh * 0.03, w - 20.0, sh * 0.03 - 2.0, Color::new(c.r, c.g, c.b, flick));
-                }
-                draw_triangle(vec2(x + 10.0, sh * 0.24), vec2(x + w - 10.0, sh * 0.24), vec2(x + w * 0.5, sh * 0.17), Color::new(0.9, 0.7, 0.3, 0.5));
-            }
-            for k in 0..12 {
-                let x = sw * (0.1 + k as f32 * 0.07);
-                draw_rectangle(x, sh * 0.62, sw * 0.03, sh * 0.06, rgb(30, 22, 20));
-                draw_circle(x + sw * 0.015, sh * 0.6, sw * 0.012, rgb(30, 22, 20));
-            }
-            // Fire gathering overhead.
-            for k in 0..40 {
-                let a = k as f32 * 0.7 + t * 2.0;
-                draw_circle(cx + a.cos() * sw * 0.08, sh * 0.16 + a.sin().abs() * sh * 0.04, 4.0 + (k % 4) as f32, Color::new(1.0, 0.5 + (k % 3) as f32 * 0.15, 0.1, 0.5));
-            }
-        }
-        _ => {
-            // A street at dusk: the town in silhouette.
-            for y in (0..sh as i32).step_by(4) {
-                let k = y as f32 / sh;
-                draw_rectangle(0.0, y as f32, sw, 4.0, Color::new(0.16 + k * 0.6, 0.12 + k * 0.25, 0.25 + k * 0.05, 1.0));
-            }
-            for k in 0..40 {
-                let h = crate::rng::hash2(k, 8, 2);
-                let bh = sh * 0.12 + (h % 220) as f32;
-                let x = k as f32 * sw / 36.0;
-                draw_rectangle(x, sh * 0.85 - bh, sw / 30.0, bh, rgb(26, 20, 30));
-                if h % 3 == 0 {
-                    draw_rectangle(x + 6.0, sh * 0.85 - bh + 10.0, 4.0, 4.0, Color::new(1.0, 0.8, 0.4, 0.8));
-                }
-            }
-            draw_rectangle(0.0, sh * 0.85, sw, sh * 0.15, rgb(18, 14, 20));
-            // A figure on a rooftop, lit from below.
-            let (fx, fy) = (sw * 0.5, sh * 0.5);
-            draw_rectangle(fx - 6.0, fy - 30.0, 12.0, 30.0, rgb(10, 8, 12));
-            draw_circle(fx, fy - 36.0, 6.0, rgb(10, 8, 12));
-            draw_circle(fx, fy - 20.0, 40.0, Color::new(1.0, 0.8, 0.4, 0.08));
-        }
+/// A staged scene with no dialogue behind the ending screens.
+fn stage_backdrop(app: &mut App, id: &str, backdrop: &str) {
+    if app.stage.as_ref().map(|st| st.id != id).unwrap_or(true) {
+        app.stage = Some(crate::render::cine::Stage::new(id, backdrop, &[], app.seed ^ 0x5eed));
     }
+    let dt = app.dt;
+    let st = app.stage.as_mut().unwrap();
+    st.step(dt);
+    st.draw(&mut app.frame);
+    let z = st.zoom();
+    app.present(z, Vec2::ZERO);
 }
 
 fn offer(app: &mut App, i: usize, t: f32) -> Scene {
@@ -2278,7 +2210,11 @@ fn epilogue(app: &mut App, key: String, i: usize, t: f32) -> Scene {
     let sh = screen_height();
     let s = app.ui.s;
     let lines = app.story.endings.get(&key).cloned().unwrap_or_default();
-    backdrop(app, if key == "obey" { "earth" } else { "city" }, app.t);
+    if key == "obey" {
+        stage_backdrop(app, "yield_day", "earth");
+    } else {
+        stage_backdrop(app, "last_light", "city");
+    }
     draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.5));
     if i < lines.len() {
         let line = &lines[i];
@@ -2298,6 +2234,7 @@ fn epilogue(app: &mut App, key: String, i: usize, t: f32) -> Scene {
         app.ui.center(sub, sw * 0.5, sh * 0.4 + 40.0 * s, 22.0, TEAL, &app.ui.med);
         app.ui.center("The town is still yours, for as long as you want it.", sw * 0.5, sh * 0.4 + 70.0 * s, 18.0, Color::new(0.7, 0.7, 0.7, 1.0), &app.ui.med);
         if t > 1.5 && (get_last_key_pressed().is_some() || is_mouse_button_pressed(MouseButton::Left) || pad::menu_ok()) {
+            app.stage = None;
             greet(app);
             return Scene::Ship;
         }
@@ -2309,15 +2246,9 @@ fn ending(app: &mut App, i: usize, t: f32) -> Scene {
     let sw = screen_width();
     let sh = screen_height();
     let s = app.ui.s;
-    clear_background(BLACK);
     // Earth, far off.
-    let (cx, cy) = (sw * 0.5, sh * 1.3);
-    draw_circle(cx, cy, sh * 0.75, Color::new(0.06, 0.12, 0.2, 1.0));
-    draw_circle(cx, cy, sh * 0.74, Color::new(0.1, 0.22, 0.32, 1.0));
-    for k in 0..40 {
-        let a = k as f32 * 2.4 + app.t * 0.02;
-        draw_circle(cx + a.cos() * sh * 0.6, cy + a.sin() * sh * 0.5, 3.0 * s, Color::new(0.9, 0.5, 0.2, 0.25));
-    }
+    stage_backdrop(app, "the_reckoning", "earth");
+    draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.45));
     if i < app.story.ending.len() {
         let line = &app.story.ending[i];
         let shown = typed(line, t);
@@ -2334,7 +2265,8 @@ fn ending(app: &mut App, i: usize, t: f32) -> Scene {
     } else {
         app.ui.center("INFRINGE", sw * 0.5, sh * 0.4, 80.0, BONE, &app.ui.bold);
         app.ui.center("Thank you for playing. The town is still yours.", sw * 0.5, sh * 0.4 + 40.0 * s, 22.0, TEAL, &app.ui.med);
-        if t > 1.5 && (get_last_key_pressed().is_some() || is_mouse_button_pressed(MouseButton::Left)) {
+        if t > 1.5 && (get_last_key_pressed().is_some() || is_mouse_button_pressed(MouseButton::Left) || pad::menu_ok()) {
+            app.stage = None;
             greet(app);
             return Scene::Ship;
         }

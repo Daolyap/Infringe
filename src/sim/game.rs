@@ -307,6 +307,8 @@ pub struct Game {
     pub god: bool,
     /// The practice descent's lessons.
     pub tutor: Option<super::tutor::Tutor>,
+    /// A cutscene stage: the supes stand where they're put and do nothing.
+    pub cinematic: bool,
     pub wells: Vec<Well>,
     /// Divine Right: untouchable.
     pub divine_t: f32,
@@ -434,6 +436,7 @@ impl Game {
             sandbox: cfg.sandbox,
             god: false,
             tutor,
+            cinematic: false,
             wells: Vec::new(),
             divine_t: 0.0,
             pickups: Vec::new(),
@@ -2645,6 +2648,12 @@ impl Game {
     }
 
     fn step_rivals(&mut self, dt: f32) {
+        if self.cinematic {
+            for r in self.rivals.iter_mut() {
+                r.phase += dt;
+            }
+            return;
+        }
         let target = self.player.chest();
         let tv = self.player.m.vel;
         let down = !self.player.alive() || matches!(self.player.state, PState::Knocked { .. } | PState::Absorb { .. });

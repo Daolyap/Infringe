@@ -317,6 +317,8 @@ pub struct Rival {
     pub guard_t: f32,
     /// Waiting somewhere (a rooftop) until you come close to this spot.
     pub dormant: Option<Vec2>,
+    /// On a cutscene stage: no prompts over its head.
+    pub quiet: bool,
 }
 
 impl Rival {
@@ -354,6 +356,7 @@ impl Rival {
             pow: 1.0,
             guard_t: 0.0,
             dormant: None,
+            quiet: false,
         }
     }
 

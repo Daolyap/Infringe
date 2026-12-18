@@ -82,7 +82,45 @@ fn wav(samples: &[f32]) -> Vec<u8> {
     v
 }
 
+/// Cutscene voices: a short blip per letter or two. m = the handler (clean, machine), h = Hale
+/// and people (warm, mid), l = supes and the Prime (low, buzzing). Three pitches each.
+pub const BLIPS: [&str; 9] = ["blip_m0", "blip_m1", "blip_m2", "blip_h0", "blip_h1", "blip_h2", "blip_l0", "blip_l1", "blip_l2"];
+
+fn blip(kind: &str) -> Vec<f32> {
+    let rate = 44100.0;
+    let b = kind.as_bytes();
+    let (voice, i) = (b[5], (b[6] - b'0') as f32);
+    let (f0, dur) = match voice {
+        b'm' => (760.0 + i * 90.0, 0.045),
+        b'h' => (235.0 + i * 28.0, 0.055),
+        _ => (120.0 + i * 16.0, 0.065),
+    };
+    let n = (dur * rate) as usize;
+    let mut out = Vec::with_capacity(n);
+    let mut ph = 0.0f32;
+    for k in 0..n {
+        let t = k as f32 / rate;
+        let env = (t / 0.004).min(1.0) * (1.0 - t / dur).max(0.0).powf(1.6);
+        let f = f0 * (1.0 + (t * 40.0).sin() * 0.02);
+        ph += f / rate;
+        let x = ph * std::f32::consts::TAU;
+        let s = match voice {
+            // A sine with a glassy overtone.
+            b'm' => x.sin() * 0.7 + (x * 3.0).sin() * 0.15,
+            // A soft vowel: a few harmonics.
+            b'h' => x.sin() * 0.6 + (x * 2.0).sin() * 0.25 + (x * 3.0).sin() * 0.12,
+            // A buzz.
+            _ => (x.sin() * 3.0).tanh() * 0.5 + (x * 2.0).sin() * 0.2,
+        };
+        out.push(s * env * 0.5);
+    }
+    out
+}
+
 fn synth(kind: &str) -> Vec<f32> {
+    if kind.starts_with("blip_") {
+        return blip(kind);
+    }
     let rate = 44100.0;
     let mut rng = Rng::new(kind.len() as u64 * 977);
     let mut out = Vec::new();
@@ -296,6 +334,11 @@ impl Audio {
                 synthd.insert(k, s);
             }
         }
+        for k in BLIPS {
+            if let Ok(s) = load_sound_from_bytes(&wav(&synth(k))).await {
+                synthd.insert(k, s);
+            }
+        }
         let rain = synthd.get("rain").cloned();
         let siren = synthd.get("siren").cloned();
         let mut music = Vec::new();
@@ -379,6 +422,21 @@ impl Audio {
             }
         } else if let Some(s) = self.synth.get(ev) {
             play_sound(s, PlaySoundParams { looped: false, volume: v });
+        }
+    }
+
+    /// A cutscene voice blip: `voice` is m, h or l (see `BLIPS`), `n` picks the pitch.
+    pub fn blip(&mut self, voice: char, n: usize) {
+        if self.muted {
+            return;
+        }
+        let base = match voice {
+            'm' => 0,
+            'h' => 3,
+            _ => 6,
+        };
+        if let Some(s) = self.synth.get(BLIPS[base + n % 3]) {
+            play_sound(s, PlaySoundParams { looped: false, volume: self.volume * 0.35 });
         }
     }
 

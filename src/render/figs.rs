@@ -612,7 +612,7 @@ pub fn rival(c: &mut Canvas, r: &Rival, t: f32) {
             c.glow((cs.x + a.cos() * 22.0) as i32, (cs.y + a.sin() * 22.0) as i32, 0xff4040, 0.8);
         }
     }
-    if r.state == RState::Broken {
+    if r.state == RState::Broken && !r.quiet {
         let s = c.to_screen(h - vec2(0.0, 12.0));
         let k = (t * 5.0).sin() * 0.5 + 0.5;
         c.text(s.x as i32 - 1, s.y as i32 - 4, "E", mix(0x40e0c8, 0xffffff, k), 1, true);
