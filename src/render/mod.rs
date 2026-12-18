@@ -977,6 +977,29 @@ impl Frame {
                 self.c.text(sp.x as i32 - wpx / 2, sp.y as i32, s, c, 1, true);
             }
         }
+        // Impact frame: two tones and lines bursting from the blow.
+        if g.impact > 0.0 && g.flashes {
+            for p in self.c.px.iter_mut() {
+                let (r, gg, b) = ((*p >> 16) & 255, (*p >> 8) & 255, *p & 255);
+                let lum = (r * 3 + gg * 6 + b) / 10;
+                let red = r > gg + 60 && r > b + 60;
+                // Inverted: your dark shape and the deep shadows go white, the lit world black.
+                *p = if red { 0xc01424 } else if lum < 58 { 0xf2ece0 } else { 0x0c0608 };
+            }
+            let o = self.c.to_screen(g.impact_at);
+            for k in 0..28 {
+                let a = k as f32 * 0.2244 + (g.tick % 7) as f32 * 0.05;
+                let (dx, dy) = (a.cos(), a.sin());
+                let r0 = 26.0 + (crate::rng::hash2(k, g.tick as i32, 5) % 30) as f32;
+                for st in 0..90 {
+                    let d = r0 + st as f32 * 3.0;
+                    let (x, y) = ((o.x + dx * d) as i32, (o.y + dy * d) as i32);
+                    if x >= 0 && y >= 0 && x < self.c.w && y < self.c.h && st % 2 == 0 {
+                        self.c.px[(y * self.c.w + x) as usize] = 0xf2ece0;
+                    }
+                }
+            }
+        }
         // Flash.
         if g.flash > 0.0 {
             for p in self.c.px.iter_mut() {

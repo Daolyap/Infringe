@@ -136,6 +136,17 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                 i.slam_p = tick == 14;
             }
         }
+        "impact" => {
+            // A charged smash into three people: the impact frame.
+            if tick == 1 {
+                for k in 0..3 {
+                    g.people.spawn(Role::Civ, p.x + g.player.facing * (12.0 + k as f32 * 6.0), p.y);
+                }
+            }
+            i.punch_p = tick == 2;
+            i.punch_h = (2..56).contains(&tick);
+            i.aim = g.player.chest() + vec2(g.player.facing * 40.0, 0.0);
+        }
         "harvest" => {
             if tick == 1 {
                 let k = g.people.spawn(Role::Civ, p.x + 14.0, p.y);

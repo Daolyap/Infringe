@@ -535,7 +535,7 @@ impl World {
             return;
         }
         self.shade[id] = life - burn;
-        if self.get(x, y - 1) == AIR && self.rng.chance(0.06) {
+        if y > 0 && self.get(x, y - 1) == AIR && self.rng.chance(0.06) {
             let j = self.idx(x, y - 1);
             self.mat[j] = SMOKE;
             self.shade[j] = 80 + self.rng.int(0, 80) as u8;

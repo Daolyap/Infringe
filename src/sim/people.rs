@@ -551,6 +551,7 @@ impl People {
                 out.push(PEvent::Killed { role: p.role, by_player: p.by_player, at: p.body.p[CHEST], how: p.how });
             }
         }
+        self.pile();
         // Thrown bodies bowl others over.
         for i in 0..n {
             if self.list[i].thrown <= 0.0 || self.list[i].gone {
@@ -577,6 +578,74 @@ impl People {
                     let vi = v * 0.6;
                     self.list[i].body.push(c, -vi * 0.3, 30.0);
                     cues.push(Cue::Smash(cj, 0.4));
+                }
+            }
+        }
+    }
+
+    /// Limp bodies rest on each other: a point sinking into another body's bone from above is
+    /// lifted back onto it, so the dead stack into heaps instead of sharing the same cells.
+    fn pile(&mut self) {
+        let mut limp: Vec<(f32, usize)> = (0..self.list.len())
+            .filter(|&i| {
+                let p = &self.list[i];
+                p.ragdoll && !p.gone && !p.held
+            })
+            .map(|i| (self.list[i].body.p[CHEST].x, i))
+            .collect();
+        if limp.len() < 2 {
+            return;
+        }
+        // Sorted by x, each body looks only at its near neighbours (at most 6), so a big heap
+        // costs about as much per body as a small one.
+        limp.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut other: Vec<(Vec2, Vec2, f32)> = Vec::with_capacity(16);
+        for (li, &(xi, i)) in limp.iter().enumerate() {
+            if self.list[i].body.asleep {
+                continue;
+            }
+            let ci = self.list[i].body.p[CHEST];
+            let lo = limp[..li].iter().rposition(|e| e.0 < xi - 40.0).map(|p| p + 1).unwrap_or(0);
+            let mut seen = 0;
+            for &(xj, j) in limp[lo..].iter() {
+                if xj > xi + 40.0 || seen >= 6 {
+                    break;
+                }
+                if i == j || (self.list[j].body.p[CHEST] - ci).length() > 40.0 {
+                    continue;
+                }
+                seen += 1;
+                other.clear();
+                let bj = &self.list[j].body;
+                for (b, (a, c)) in bj.ends.iter().enumerate() {
+                    other.push((bj.p[*a], bj.p[*c], crate::sim::body::THICK[b] * bj.scale + 0.6));
+                }
+                let bi = &mut self.list[i].body;
+                let mut moved = 0.0f32;
+                for k in 0..bi.p.len() {
+                    let q = bi.p[k];
+                    for (a, c, r) in other.iter() {
+                        let ab = *c - *a;
+                        let t = ((q - *a).dot(ab) / ab.length_squared().max(0.0001)).clamp(0.0, 1.0);
+                        let near = *a + ab * t;
+                        let d = q - near;
+                        let dist = d.length();
+                        // Only from above: a body never pushes the one below it into the ground.
+                        if dist >= *r || q.y > near.y + 0.5 {
+                            continue;
+                        }
+                        let nrm = if dist > 0.01 { d / dist } else { vec2(0.0, -1.0) };
+                        let nrm = (nrm + vec2(0.0, -0.6)).normalize();
+                        moved = moved.max((near + nrm * *r - q).length());
+                        bi.p[k] = near + nrm * *r;
+                        // Rest there: lose the fall, and most of the slide.
+                        let v = bi.p[k] - bi.o[k];
+                        bi.o[k] = bi.p[k] - vec2(v.x * 0.5, v.y.min(0.0) * 0.3);
+                    }
+                }
+                // A real shove keeps it awake; settling corrections let it fall asleep on the heap.
+                if moved > 0.6 {
+                    bi.still_t = 0.0;
                 }
             }
         }

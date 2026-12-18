@@ -1371,3 +1371,91 @@ fn a_cop_sees_through_a_bloody_disguise_but_not_a_clean_one() {
     assert!(!run(0.0), "a clean stranger was recognised");
     assert!(run(0.9), "a blood-soaked stranger walked past a cop");
 }
+
+#[test]
+fn bodies_pile_on_each_other() {
+    let mut g = game(3000);
+    for p in g.people.list.iter_mut() {
+        p.gone = true;
+    }
+    open_air(&mut g, 900, 800);
+    let x = 1200.0;
+    let gy = g.world.ground_y as f32;
+    // One body lying on the road, then another dropped on top of it.
+    let a = g.people.spawn(Role::Civ, x, gy);
+    let limp = |g: &mut Game, i: usize| {
+        let p = &mut g.people.list[i];
+        p.alive = false;
+        p.hp = -1.0;
+        p.ragdoll = true;
+        p.body.asleep = false;
+        p.body.still_t = 0.0;
+        // Tip it over sideways.
+        let c = p.body.p[infringe::sim::body::CHEST];
+        for q in 0..p.body.p.len() {
+            let d = p.body.p[q] - c;
+            p.body.p[q] = c + vec2(-d.y, d.x * 0.2);
+            p.body.o[q] = p.body.p[q];
+        }
+    };
+    limp(&mut g, a);
+    for _ in 0..120 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let b = g.people.spawn(Role::Civ, x, gy - 30.0);
+    limp(&mut g, b);
+    for _ in 0..180 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    // Where the bodies overlap side to side, the second lies on top of the first, not in it.
+    let (pa, pb) = (g.people.list[a].body.p.clone(), g.people.list[b].body.p.clone());
+    let mut over = 0;
+    let mut sunk = 0;
+    for q in pb.iter() {
+        if let Some(r) = pa.iter().filter(|r| (r.x - q.x).abs() < 2.0).min_by(|u, v| u.y.partial_cmp(&v.y).unwrap()) {
+            over += 1;
+            if q.y > r.y - 1.0 {
+                sunk += 1;
+            }
+        }
+    }
+    eprintln!("a {:?}\nb {:?}", pa.iter().map(|q| (q.x as i32, q.y as i32)).collect::<Vec<_>>(), pb.iter().map(|q| (q.x as i32, q.y as i32)).collect::<Vec<_>>());
+    assert!(over >= 4, "the bodies didn't land across each other ({} overlapping points)", over);
+    assert!(sunk * 3 <= over, "{} of {} points of the top body sank into the one below", sunk, over);
+}
+
+#[test]
+fn fire_at_the_top_edge_of_the_world_does_not_crash() {
+    let mut g = game(3000);
+    for x in 100..140 {
+        g.world.set(x, 0, WOOD);
+        g.world.set(x, 1, WOOD);
+    }
+    g.world.ignite(120, 0, 6);
+    for _ in 0..600 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+}
+
+#[test]
+fn a_killing_smash_gets_an_impact_frame() {
+    let mut g = game(3000);
+    open_air(&mut g, 900, 800);
+    g.player.m.pos = vec2(1100.0, g.world.ground_y as f32);
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let f = g.player.facing;
+    for k in 0..3 {
+        let p = g.player.m.pos;
+        g.people.spawn(Role::Civ, p.x + f * (12.0 + k as f32 * 6.0), p.y);
+    }
+    let mut seen = false;
+    for t in 0..120 {
+        let aim = g.player.chest() + vec2(f * 40.0, 0.0);
+        g.step(&Input { punch_p: t == 1, punch_h: (1..55).contains(&t), aim, ..Default::default() });
+        seen |= g.impact > 0.0;
+    }
+    assert!(g.stats.civ_kills > 0, "the smash killed nobody");
+    assert!(seen, "no impact frame on a killing smash");
+}

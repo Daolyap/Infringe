@@ -262,6 +262,9 @@ pub struct Game {
     pub slowmo: f32,
     pub slow_k: f32,
     pub hitstop: f32,
+    /// Impact frame: seconds left, and where the blow landed.
+    pub impact: f32,
+    pub impact_at: Vec2,
     pub trauma: f32,
     pub flash: f32,
     pub zoom: f32,
@@ -391,6 +394,8 @@ impl Game {
             slowmo: 0.0,
             slow_k: 1.0,
             hitstop: 0.0,
+            impact: 0.0,
+            impact_at: Vec2::ZERO,
             trauma: 0.0,
             flash: 0.0,
             zoom: 0.0,
@@ -506,6 +511,13 @@ impl Game {
         self.hitstop = self.hitstop.max(s);
     }
 
+    /// An impact frame: the screen cut to two tones for a moment (skipped with flashes off).
+    pub fn impact(&mut self, at: Vec2, s: f32) {
+        self.impact = self.impact.max(s);
+        self.impact_at = at;
+        self.hitstop = self.hitstop.max(s);
+    }
+
     /// A floating text. The same text again nearby while the first still shows merges into a
     /// count ("THROUGH TWO WALLS x3") instead of stacking up.
     fn text(&mut self, at: Vec2, s: &str, col: u32) {
@@ -554,6 +566,7 @@ impl Game {
         self.trauma = (self.trauma - DT * 1.6).max(0.0);
         self.flash = (self.flash - DT * 4.0).max(0.0);
         self.zoom *= 1.0 - DT * 6.0;
+        self.impact = (self.impact - DT).max(0.0);
         for l in self.lines.iter_mut().take(1) {
             l.t -= DT;
         }
@@ -1094,8 +1107,11 @@ impl Game {
                     self.fx.push(Fx::Text { at: r.head() - vec2(0.0, 8.0), s: "BLOCKED".into(), t: 0.6, col: 0xa0a0a8 });
                 }
                 if broke {
+                    let at = r.chest();
                     self.slowmo = 0.9;
                     self.slow_k = 0.2;
+                    self.impact_at = at;
+                    self.impact = 0.08;
                     self.banner = Some((format!("{} IS BROKEN", r.kind.name()), "Get to them. Press E to absorb.".into(), 3.0));
                 }
             }
@@ -1135,6 +1151,15 @@ impl Game {
             if !self.player.disguised {
                 self.incident(s.at, if killed > 0 { 1.6 } else { 0.9 });
             }
+        }
+        // The heaviest blows get an impact frame; four or more at once, a beat of slow motion.
+        if killed > 0 && matches!(s.kind, SK::Smash | SK::Slam | SK::WallRun) {
+            self.impact(s.at, 0.05);
+        }
+        if killed >= 4 {
+            self.slowmo = self.slowmo.max(0.45);
+            self.slow_k = self.slow_k.min(0.3);
+            self.impact(s.at, 0.06);
         }
         if self.broken_recent > 220.0 {
             self.broken_recent = 0.0;
