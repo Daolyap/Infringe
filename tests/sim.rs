@@ -424,7 +424,7 @@ fn power_upgrades_and_infamy() {
     use infringe::sim::rival::RKind;
     let mut p = Profile::default();
     assert_eq!(p.infamy().0, 0);
-    p.earned = 1000;
+    p.earned = 3600;
     assert_eq!(p.infamy().0, 4);
     assert!(p.mods().hp > 1.0);
     p.power_tiers.insert("lumen".into(), 2);
@@ -1547,4 +1547,87 @@ fn a_gas_chain_is_a_slow_fuse_not_the_end_of_the_street() {
     assert!(after_one < 2500, "the chain tore through {} cells in its first second", after_one);
     assert!(total < 9000, "one broken main destroyed {} cells", total);
     assert!(toppled <= 2, "one broken main brought down {} buildings", toppled);
+}
+
+#[test]
+fn souls_come_slowly_enough_that_maxing_out_takes_the_campaign() {
+    use infringe::sim::game::kill_souls;
+    use infringe::sim::profile::{power_cost, skill_cost, SKILLS};
+    // A massacre at the top style rank: 400 kills, a third of them armed.
+    let mut total = 0.0;
+    for k in 0..400u32 {
+        total += kill_souls(k, 6, k % 3 == 0);
+    }
+    assert!(total < 260.0, "400 SSS kills paid {} souls", total);
+    // Civilians at a low rank pay nothing; harvesting is how you feed.
+    assert_eq!(kill_souls(0, 0, false), 0.0);
+    // Everything maxed costs far more than a few directives pay (they pay a few hundred each).
+    let skills: u32 = SKILLS.iter().map(|s| (0..s.tiers).map(skill_cost).sum::<u32>()).sum();
+    let powers: u32 = 9 * (0..3).map(power_cost).sum::<u32>();
+    assert!(skills + powers > 15_000, "maxing out costs only {}", skills + powers);
+}
+
+#[test]
+fn ramming_costs_momentum_and_force_so_a_sprint_stops_in_a_few_walls() {
+    let mut g = game(3000);
+    open_air(&mut g, 600, 1800);
+    let gy = g.world.ground_y;
+    // Ten brick walls like a house's, 4 thick, 60 apart.
+    let walls: Vec<i32> = (0..10).map(|k| 900 + k * 64).collect();
+    for &wx in walls.iter() {
+        for x in wx..wx + 4 {
+            for y in gy - 60..gy {
+                g.world.set(x, y, BRICK);
+            }
+        }
+    }
+    g.player.m.pos = vec2(700.0, gy as f32);
+    for _ in 0..20 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let e0 = g.player.energy;
+    for _ in 0..60 * 6 {
+        g.step(&Input { right: true, dash_h: true, aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+        g.player.hp = g.player.max_hp;
+    }
+    let breached = walls.iter().filter(|&&wx| g.player.m.pos.x > (wx + 4) as f32).count();
+    eprintln!("ram: breached {} walls, force {} -> {}, at {:?} vel {:?} broken {}", breached, e0, g.player.energy, g.player.m.pos, g.player.m.vel, g.world.broken_total);
+    assert!(breached <= 4, "a sprint ploughed through {} walls without slowing", breached);
+    if breached > 0 {
+        assert!(g.player.energy < e0 - 3.0, "ramming cost no force ({} -> {})", e0, g.player.energy);
+    }
+}
+
+#[test]
+fn boosting_through_the_town_runs_out_of_force_and_momentum() {
+    let mut g = game(3000);
+    open_air(&mut g, 600, 2000);
+    let gy = g.world.ground_y;
+    let walls: Vec<i32> = (0..14).map(|k| 900 + k * 64).collect();
+    for &wx in walls.iter() {
+        for x in wx..wx + 4 {
+            for y in 0..gy {
+                g.world.set(x, y, BRICK);
+            }
+        }
+    }
+    g.player.m.pos = vec2(700.0, gy as f32 - 40.0);
+    g.player.flying = true;
+    let e0 = g.player.energy;
+    let mut after_two = 0;
+    let mut ran_dry = false;
+    for t in 0..60 * 8 {
+        g.step(&Input { right: true, dash_h: true, aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+        g.player.hp = g.player.max_hp;
+        g.player.flying = true;
+        if t == 120 {
+            after_two = walls.iter().filter(|&&wx| g.player.m.pos.x > (wx + 4) as f32).count();
+        }
+        ran_dry |= !g.player.boosting && g.player.energy < 2.0;
+    }
+    eprintln!("boost: {} walls in two seconds, force {} -> {}", after_two, e0, g.player.energy);
+    // Each wall stops you and you have to build speed again: a grind, not a glide.
+    assert!(after_two >= 1, "boosting should still smash through walls");
+    assert!(after_two <= 5, "boosting ploughed through {} walls in two seconds", after_two);
+    assert!(ran_dry, "eight seconds of boosting through brick never ran out of force");
 }

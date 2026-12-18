@@ -327,7 +327,14 @@ impl App {
                 souls += d.def.souls;
             } else if d.done && arena {
                 done = true;
-                souls += d.def.souls;
+                // A win pays in full the first time at that tier (or the first rush), a third after.
+                let first = if d.def.id == "arena_rush" {
+                    self.profile.rush_board.is_empty()
+                } else {
+                    let tier = d.def.id.rsplit('_').next().and_then(|t| t.parse::<u8>().ok()).unwrap_or(0);
+                    d.def.rush.first().map(|k| self.profile.arena.get(k).copied().unwrap_or(0) <= tier).unwrap_or(true)
+                };
+                souls += if first { d.def.souls } else { d.def.souls / 3 };
                 if d.def.id == "arena_rush" {
                     let t = crate::sim::profile::RushTime { supes: d.def.rush.len() as u32, secs: st.time, descent: self.profile.totals.descents };
                     let place = self.profile.post_rush(t);
@@ -343,7 +350,7 @@ impl App {
             } else if d.done {
                 done = true;
                 let replay = self.profile.done.contains_key(&d.def.id);
-                souls += if replay && d.def.tutorial { 0 } else if replay && !d.def.side { d.def.souls / 3 } else { d.def.souls };
+                souls += if replay && d.def.tutorial { 0 } else if replay && !d.def.side { d.def.souls / 3 } else if replay { d.def.souls / 2 } else { d.def.souls };
                 let order = |r: &str| "SABCDE".find(r).unwrap_or(9);
                 let best = self.profile.done.get(&d.def.id).cloned().unwrap_or_else(|| "E".into());
                 if order(&rk) < order(&best) || !replay {

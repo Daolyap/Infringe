@@ -17,6 +17,9 @@ pub const JUMP_V: f32 = 570.0;
 pub const FALL_MAX: f32 = 1150.0;
 pub const FLY_MAX: f32 = 310.0;
 pub const BOOST: f32 = 780.0;
+/// Force a second spent boosting, and per cell broken by ramming.
+pub const BOOST_DRAIN: f32 = 9.0;
+pub const RAM_DRAIN: f32 = 0.03;
 pub const DASH_V: f32 = 860.0;
 pub const DASH_T: f32 = 0.13;
 pub const COYOTE: f32 = 0.09;
@@ -204,6 +207,8 @@ pub struct Player {
     mash_k: f32,
     pub punch_hold: f32,
     pub boosting: bool,
+    /// Just rammed through something: acceleration is weak for a moment.
+    pub ram_slow: f32,
     pub trail: Vec<(Vec2, f32)>,
 }
 
@@ -265,6 +270,7 @@ impl Player {
             mash_k: 0.0,
             punch_hold: 0.0,
             boosting: false,
+            ram_slow: 0.0,
             trail: Vec::new(),
         }
     }
@@ -622,7 +628,13 @@ impl Player {
             cues.push(Cue::Whoosh(self.chest()));
         }
         self.sprint = inp.dash_h && !disg && self.m.on_ground && axis.x != 0.0 && control > 0.5;
-        self.boosting = inp.dash_h && self.flying && !disg;
+        // Boosting burns force; empty, you just fly.
+        self.boosting = inp.dash_h && self.flying && !disg && self.energy > 1.0;
+        if self.boosting {
+            self.energy = (self.energy - dt * BOOST_DRAIN).max(0.0);
+            self.energy_delay = self.energy_delay.max(0.5);
+        }
+        self.ram_slow = (self.ram_slow - dt).max(0.0);
         if self.dash_t > 0.0 {
             self.dash_t -= dt;
             self.m.vel = self.dash_dir * DASH_V * speed_k;
@@ -637,7 +649,8 @@ impl Player {
                 a.y -= 1.0;
             }
             let a = a.normalize_or_zero();
-            let acc = if self.boosting { 2600.0 } else { 1700.0 };
+            // Just after ploughing through something you can't push on at full strength.
+            let acc = if self.boosting { 2600.0 } else { 1700.0 } * if self.ram_slow > 0.0 { 0.12 } else { 1.0 };
             let want = a * tgt_speed;
             let dv = want - self.m.vel;
             let step = (acc * dt * control).min(dv.length());
@@ -744,8 +757,14 @@ impl Player {
             self.peak_fall = self.peak_fall.max(self.m.vel.y);
         }
 
+        // With no force left you can't plough through anything: you hit it.
+        let ram = if self.energy < 1.0 && self.dash_t <= 0.0 { None } else { ram };
         let out = self.m.step(w, dt, ram);
         if out.rammed > 0 {
+            self.energy = (self.energy - out.rammed as f32 * RAM_DRAIN).max(0.0);
+            if out.rammed > 30 {
+                self.ram_slow = 0.18;
+            }
             if let Some(at) = out.ram_at {
                 cues.push(Cue::Smash(at, (out.rammed as f32 / 80.0).min(1.0)));
                 strikes.push(Strike { at, dir: self.m.vel.normalize_or_zero(), r: 16.0, cell_r: 0.0, cell_p: 0.0, dmg: 30.0 * pw, imp: self.speed() * 1.3, lift: 150.0, kind: SK::Ram, radial: false });

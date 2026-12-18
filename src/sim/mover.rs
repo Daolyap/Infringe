@@ -179,7 +179,9 @@ impl Mover {
                         out.ram_at = Some(at);
                         if self.col_blocked(w, edge, iy - self.h, iy, true).is_none() {
                             self.pos.x = nx;
-                            self.vel.x *= 0.985;
+                            // Every cell you break takes some of your speed: a wall slows you,
+                            // a few walls stop you.
+                            self.vel.x *= (1.0 - k as f32 * 0.0014).clamp(0.75, 0.985);
                             continue;
                         }
                     }
@@ -231,10 +233,12 @@ impl Mover {
                     }
                     if let Some(r) = ram {
                         let at = vec2(self.pos.x, row as f32 - 2.0);
-                        out.rammed += w.blast(at.x, at.y, r.radius, r.power, vec2(0.0, self.vel.y) * 0.6);
+                        let k = w.blast(at.x, at.y, r.radius, r.power, vec2(0.0, self.vel.y) * 0.6);
+                        out.rammed += k;
                         out.ram_at = Some(at);
                         if !self.row_blocked(w, row, ix, true) {
                             self.pos.y = ny;
+                            self.vel.y *= (1.0 - k as f32 * 0.0014).clamp(0.75, 0.985);
                             continue;
                         }
                     }

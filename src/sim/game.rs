@@ -150,6 +150,15 @@ impl RunStats {
     }
 }
 
+/// Souls for one kill, the `kills`-th of the descent, at style `rank` (0 D .. 6 SSS). People are
+/// fed on, not counted: a civilian is worth nothing by itself, an armed one a little, style a
+/// little more, and the more you've killed this descent the less each one pays.
+pub fn kill_souls(kills: u32, rank: usize, armed: bool) -> f32 {
+    let base = if armed { 0.5 } else { 0.0 } + [0.0, 0.0, 0.25, 0.4, 0.6, 0.8, 1.0][rank.min(6)];
+    let k = if kills > 150 { 0.25 } else if kills > 60 { 0.5 } else { 1.0 };
+    base * k
+}
+
 pub fn rank(score: u32) -> &'static str {
     match score {
         s if s >= 9000 => "S",
@@ -307,6 +316,8 @@ pub struct Game {
     pub god: bool,
     /// The practice descent's lessons.
     pub tutor: Option<super::tutor::Tutor>,
+    /// Fractions of a soul from kills, banked until they make a whole one.
+    pub soul_frac: f32,
     /// A cutscene stage: the supes stand where they're put and do nothing.
     pub cinematic: bool,
     pub wells: Vec<Well>,
@@ -437,6 +448,7 @@ impl Game {
             god: false,
             tutor,
             cinematic: false,
+            soul_frac: 0.0,
             wells: Vec::new(),
             divine_t: 0.0,
             pickups: Vec::new(),
@@ -1409,8 +1421,8 @@ impl Game {
         self.player.held = Held::None;
         if was_alive {
             self.stats.harvested += 1;
-            self.stats.souls += 3;
-            self.text(c - vec2(0.0, 16.0), "+3 SOULS", 0x60e0d0);
+            self.stats.souls += 4;
+            self.text(c - vec2(0.0, 16.0), "+4 SOULS", 0x60e0d0);
         }
         self.cues.push(Cue::Splat(c));
         self.stop(0.1);
@@ -2202,8 +2214,13 @@ impl Game {
                     let fresh = self.style.kill(how, !self.player.m.on_ground, role.is_force());
                     self.stats.best_style = self.stats.best_style.max(self.style.rank());
                     self.stats.style_points = self.style.total;
-                    self.stats.souls += self.style.souls_mult() - 1;
                     let _ = fresh;
+                    let k = self.stats.civ_kills + self.stats.force_kills;
+                    self.soul_frac += kill_souls(k, self.style.rank(), role.is_force());
+                    if self.soul_frac >= 1.0 {
+                        self.stats.souls += self.soul_frac as u32;
+                        self.soul_frac = self.soul_frac.fract();
+                    }
                     if role.is_hunter() {
                         self.stats.hunters += 1;
                     }
@@ -2217,7 +2234,6 @@ impl Game {
                         self.stats.civ_kills += 1;
                         self.news_once("civ", "PEYLEOFSHIRE IN SHOCK AFTER HIGH STREET HORROR");
                     }
-                    self.stats.souls += 1;
                     self.combo += 1;
                     self.combo_t = 2.5;
                     self.stats.best_combo = self.stats.best_combo.max(self.combo);
