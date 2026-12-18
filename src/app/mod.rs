@@ -28,7 +28,9 @@ pub fn conf() -> Conf {
     // Open at the saved size, and fullscreen from the start if that was the setting.
     let st = if std::env::args().any(|a| a == "--capture") { Default::default() } else { Profile::load().settings };
     let (w, h) = crate::sim::profile::WINDOW_SIZES[st.window as usize % crate::sim::profile::WINDOW_SIZES.len()];
-    Conf { window_title: "Infringe".into(), window_width: w, window_height: h, fullscreen: st.fullscreen, window_resizable: true, high_dpi: false, sample_count: 1, ..Default::default() }
+    let icon = |n: u32| crate::render::icon::rgba(n);
+    let icon = macroquad::miniquad::conf::Icon { small: icon(16).try_into().unwrap(), medium: icon(32).try_into().unwrap(), big: icon(64).try_into().unwrap() };
+    Conf { window_title: "Infringe".into(), window_width: w, window_height: h, fullscreen: st.fullscreen, window_resizable: true, high_dpi: false, sample_count: 1, icon: Some(icon), ..Default::default() }
 }
 
 /// Space, Enter, a click or the pad's A: go on.
@@ -145,6 +147,8 @@ enum Scene {
     Mutate { picks: [crate::sim::deep::Mutation; 3], menu: Menu, t: f32 },
     /// The credits roll; `title` says whether it goes back to the title or to the ship.
     Credits { t: f32, title: bool },
+    /// The content warning, once, on the first launch.
+    Warning { t: f32 },
 }
 
 /// Where a cutscene leads.
@@ -813,6 +817,9 @@ pub async fn main() {
     if app.profile.settings.fullscreen {
         set_fullscreen(true);
     }
+    if !app.profile.settings.warned {
+        app.scene = Scene::Warning { t: 0.0 };
+    }
     // Sound loads behind the title.
     if std::env::var("INFRINGE_MUTE").is_err() {
         let mut a = Audio::load().await;
@@ -836,6 +843,7 @@ pub async fn main() {
         match name.as_str() {
             "ship" => app.scene = Scene::Ship,
             "title" => app.scene = Scene::Title,
+            "warning" => app.scene = Scene::Warning { t: 1.0 },
             "credits" => {
                 app.scene = Scene::Credits { t: 0.0, title: true };
                 app.credits_y = 900.0;
@@ -952,7 +960,7 @@ pub async fn main() {
         app.ui.ts = app.profile.settings.text;
         clear_background(BLACK);
         if !matches!(app.scene, Scene::Play(_)) {
-            let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Cutscene { .. } | Scene::Offer { .. } | Scene::Epilogue { .. } | Scene::Credits { .. });
+            let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Cutscene { .. } | Scene::Offer { .. } | Scene::Epilogue { .. } | Scene::Credits { .. } | Scene::Warning { .. });
             if let Some(a) = &mut app.audio {
                 a.hum(false);
                 a.music(if quiet { None } else { Some("ship") }, dt);
@@ -968,6 +976,7 @@ pub async fn main() {
             Scene::Memory { id, i, t } => memory(&mut app, id, i, t + dt),
             Scene::Cutscene { id, i, t, then } => cutscene(&mut app, id, i, t + dt, then),
             Scene::Credits { t, title } => credits_roll(&mut app, t + dt, title),
+            Scene::Warning { t } => warning(&mut app, t + dt),
             Scene::Offer { i, t } => offer(&mut app, i, t + dt),
             Scene::Epilogue { key, i, t } => epilogue(&mut app, key, i, t + dt),
             Scene::Mutate { picks, menu, t } => mutate(&mut app, picks, menu, t + dt),
@@ -1031,6 +1040,47 @@ fn slot_line(p: &Option<Profile>, slot: u8) -> String {
     }
 }
 
+/// First launch: what's in the game, and the two settings that matter most for it, before the
+/// title.
+fn warning(app: &mut App, t: f32) -> Scene {
+    let sw = screen_width();
+    let sh = screen_height();
+    let s = app.ui.s;
+    clear_background(Color::new(0.03, 0.02, 0.02, 1.0));
+    let a = (t / 0.6).min(1.0);
+    let x = sw * 0.5 - 300.0 * s;
+    app.ui.shadow_text("CONTENT WARNING", x, sh * 0.2, 30.0, Color::new(0.95, 0.35, 0.3, a), &app.ui.bold);
+    let text = [
+        "Infringe is a game about overwhelming power used on ordinary people.",
+        "It has frequent, graphic violence against civilians: blood, dismemberment and gore.",
+        "It also has screen flashes, impact frames and screen shake. You can turn them down now, or",
+        "at any time in Settings.",
+    ];
+    for (k, l) in text.iter().enumerate() {
+        app.ui.shadow_text(l, x, sh * 0.2 + (48.0 + k as f32 * 28.0) * s, 20.0, Color::new(BONE.r, BONE.g, BONE.b, a), &app.ui.med);
+    }
+    let st = &app.profile.settings;
+    let items = vec![
+        (format!("Screen flashes and impact frames: {}", if st.flashes { "on" } else { "off" }), true),
+        (format!("Screen shake: {:.0}%", st.shake * 100.0), true),
+        ("CONTINUE".to_string(), true),
+    ];
+    app.sub.nav(items.len());
+    if let Some(i) = app.sub.draw(&app.ui, &items, x, sh * 0.2 + 190.0 * s, 24.0, 38.0) {
+        match i {
+            0 => app.profile.settings.flashes = !app.profile.settings.flashes,
+            1 => app.profile.settings.shake = ((app.profile.settings.shake * 4.0).round() as i32 + 1).rem_euclid(5) as f32 / 4.0,
+            _ => {
+                app.profile.settings.warned = true;
+                app.profile.save();
+                app.sub = Menu::new();
+                return Scene::Title;
+            }
+        }
+    }
+    Scene::Warning { t }
+}
+
 fn title(app: &mut App) -> Scene {
     ship::ship(&mut app.frame.c, app.t, 2, 0.0);
     app.present(0.0, Vec2::ZERO);
@@ -1050,6 +1100,8 @@ fn title(app: &mut App) -> Scene {
         app.ui.center("INFRINGE", sw * 0.5, sh * 0.12, 44.0, Color::new(0.9, 0.88, 0.82, 1.0), &app.ui.bold);
     }
     app.ui.text("A game about overwhelming power. Contains graphic violence and gore.", 20.0 * s, sh - 20.0 * s, 15.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
+    let ver = format!("v{}", env!("CARGO_PKG_VERSION"));
+    app.ui.text(&ver, sw - 70.0 * s, sh - 20.0 * s, 15.0, Color::new(0.5, 0.5, 0.5, 1.0), &app.ui.med);
     let x = sw * 0.5 - 170.0 * s;
     let y = if sub { sh * 0.26 } else { sh * 0.48 };
     if app.slots_open {

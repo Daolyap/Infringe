@@ -91,6 +91,8 @@ pub struct Settings {
     pub qte_hold: bool,
     /// Windowed size, as an index into `WINDOW_SIZES`.
     pub window: u8,
+    /// The content warning has been shown on this install.
+    pub warned: bool,
 }
 
 /// Window sizes offered in Settings (the game itself always draws 640x360 and scales up).
@@ -98,7 +100,7 @@ pub const WINDOW_SIZES: [(i32, i32); 6] = [(1280, 720), (1600, 900), (1920, 1080
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { shake: 1.0, volume: 0.8, fullscreen: false, difficulty: 1, music: 0.6, keys: BTreeMap::new(), text: 1.0, flashes: true, qte_hold: false, window: 0 }
+        Settings { shake: 1.0, volume: 0.8, fullscreen: false, difficulty: 1, music: 0.6, keys: BTreeMap::new(), text: 1.0, flashes: true, qte_hold: false, window: 0, warned: false }
     }
 }
 
@@ -242,8 +244,15 @@ impl Profile {
         self.absorbed.contains(&k)
     }
 
+    /// Where saves, settings and crash reports live.
+    pub fn data_dir() -> std::path::PathBuf {
+        Self::dir()
+    }
+
     fn dir() -> std::path::PathBuf {
-        let base = std::env::var("APPDATA").or_else(|_| std::env::var("XDG_DATA_HOME")).or_else(|_| std::env::var("HOME").map(|h| format!("{}/.local/share", h))).unwrap_or_else(|_| ".".into());
+        // An empty variable counts as unset, or saves would land wherever the game was started.
+        let var = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
+        let base = var("APPDATA").or_else(|| var("XDG_DATA_HOME")).or_else(|| var("HOME").map(|h| format!("{}/.local/share", h))).unwrap_or_else(|| ".".into());
         std::path::Path::new(&base).join("Infringe")
     }
 
