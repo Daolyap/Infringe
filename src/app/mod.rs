@@ -940,6 +940,20 @@ pub async fn main() {
                     p.toy_msg = ("Blitz dropped".into(), 2.0);
                 }
             }
+            "power_card" => {
+                app.profile.absorbed = vec![RKind::Paragon, RKind::Static];
+                let d = app.dirs.iter().find(|d| d.id == "the_party").cloned();
+                app.descend(d, District::High, 17.5);
+                if let Scene::Play(p) = &mut app.scene {
+                    p.g.power_card = 5.0;
+                    p.g.banner = None;
+                }
+            }
+            "powers" => {
+                app.scene = Scene::Ship;
+                app.view = ShipView::Powers;
+                app.profile.absorbed = vec![RKind::Paragon, RKind::Bulwark, RKind::Static];
+            }
             "tutorial" => {
                 let d = app.dirs.iter().find(|d| d.tutorial).cloned();
                 app.descend(d, District::High, 14.0);
@@ -1548,6 +1562,11 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 y += 30.0 * s;
                 let tier = app.profile.power_tier(*k);
                 let (cost, cd) = Game::power_cost(*k, tier);
+                for l in app.ui.wrap(k.power_desc(), sw * 0.38, 18.0, &app.ui.med).iter() {
+                    app.ui.shadow_text(l, dx, y, 18.0, BONE, &app.ui.med);
+                    y += 22.0 * s;
+                }
+                y += 8.0 * s;
                 let base = if *k == RKind::Lumen { "Hold F. Overheats; let it cool.".to_string() } else { format!("{:.0} force, {:.0}s to recharge", cost, cd.max(1.0)) };
                 app.ui.shadow_text(&base, dx, y, 17.0, TEAL, &app.ui.med);
                 y += 30.0 * s;

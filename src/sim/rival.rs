@@ -148,6 +148,24 @@ impl RKind {
     pub fn flies(self) -> bool {
         matches!(self, RKind::Paragon | RKind::Lumen | RKind::Prime | RKind::Gravitas | RKind::Pontifex | RKind::Handler)
     }
+    /// What the power does and what it's for, in a sentence or two (the POWERS screen, the
+    /// absorb banner and the card when you switch to it).
+    pub fn power_desc(self) -> &'static str {
+        match self {
+            RKind::Paragon => "A blast of sound around you, through walls and in the air: everyone in reach is thrown down and drops their gun, heads burst up close, glass goes, cars stall, helicopters spin out, and a supe's wind-up is broken.",
+            RKind::Bulwark => "Two fault lines run out along the ground: they throw crowds and cars into the air at range and crack the foundations of whatever they pass under.",
+            RKind::Blitz => "The world slows to a crawl and you don't. Line up throws, dodge a supe's move, or take a whole squad apart before they can fire.",
+            RKind::Lumen => "Hold the button: a beam from your eyes that cuts through people, walls and aircraft. It heats as it burns; let it overheat and it locks until it cools.",
+            RKind::Gravitas => "A well where you aim: everything loose in it rises, then comes down hard. Bodies, cars, rubble.",
+            RKind::Static => "Lightning jumps from you to the nearest target and on to the next. Anyone wet (in rain, in water, after an Undertow) takes double and passes it further.",
+            RKind::Riptide => "A wave runs ahead of you and floods the street: it knocks everyone down, puts out fires, and soaks them for Chain Lightning.",
+            RKind::Regal => "Untouchable for a few seconds: bullets, beams and blows do nothing to you, and your own blows land harder.",
+            RKind::Pontifex => "A cone of holy fire where you aim: people in it burn and run, and the fire spreads through anything that will catch.",
+            RKind::Prime => "Everything.",
+            RKind::Warden | RKind::Hale | RKind::Handler => "Not a power: food.",
+        }
+    }
+
     pub fn power(self) -> &'static str {
         match self {
             RKind::Paragon => "SONIC CLAP",

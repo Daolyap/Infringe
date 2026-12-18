@@ -140,6 +140,8 @@ pub struct Person {
     pub climbing: bool,
     /// Police: the road repair they're heading for.
     pub job: Option<f32>,
+    /// Soaked (seconds): rain, standing water, an Undertow. Lightning hits the wet twice as hard.
+    pub wet: f32,
 }
 
 const SKINS: [u32; 6] = [0xf1c8a8, 0xe0ac88, 0xc68a64, 0x9a6444, 0x6e4630, 0xf6d6c0];
@@ -205,6 +207,7 @@ impl Person {
             film_k: rng.f(),
             id,
             disarmed: false,
+            wet: 0.0,
             climbing: false,
             job: None,
         }
@@ -519,6 +522,19 @@ impl People {
                 let (fx, fy, cy) = (p.x as i32, p.y as i32 - 2, p.chest().y as i32);
                 if !p.gone && (w.get(fx, fy) == FIRE || w.get(fx, cy) == FIRE) {
                     self.list[i].burning = self.list[i].burning.max(3.0);
+                }
+            }
+            // Water at the feet or chest, or rain on the open street, soaks them; fire dries them.
+            {
+                let p = &self.list[i];
+                let (fx, fy, cy) = (p.x as i32, p.y as i32 - 2, p.chest().y as i32);
+                let soaked = w.get(fx, fy) == WATER || w.get(fx, cy) == WATER || (w.rain > 0.3 && !w.indoors_at(fx, cy));
+                let p = &mut self.list[i];
+                if soaked {
+                    p.wet = p.wet.max(4.0);
+                    p.burning = 0.0;
+                } else {
+                    p.wet = (p.wet - dt).max(0.0);
                 }
             }
             if self.list[i].burning > 0.0 && self.rng.chance(0.04) {

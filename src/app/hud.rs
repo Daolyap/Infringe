@@ -122,6 +122,23 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
     if g.overheat {
         ui.shadow_text("LANCE OVERHEATED", x + 52.0 * s, y + 96.0 * s, 15.0, BLOOD, &ui.semi);
     }
+    // The selected power, explained, for a few seconds after you switch to it or take it.
+    if g.power_card > 0.0 && g.banner.is_none() {
+        if let Some(k) = g.powers.get(g.power_sel) {
+            let a = g.power_card.min(1.0);
+            let (cx, cy, cw) = (x + 52.0 * s, y + 104.0 * s, 430.0 * s);
+            let lines = ui.wrap(k.power_desc(), cw - 20.0 * s, 15.0, &ui.med);
+            let ch = 40.0 * s + lines.len() as f32 * 18.0 * s;
+            draw_rectangle(cx, cy, cw, ch, Color::new(0.02, 0.03, 0.04, 0.82 * a));
+            draw_rectangle(cx, cy, 3.0 * s, ch, Color::new(TEAL.r, TEAL.g, TEAL.b, a));
+            let (cost, cd) = Game::power_cost(*k, g.tier(*k));
+            let head = if *k == crate::sim::rival::RKind::Lumen { format!("{}   hold {}", k.power(), hs.keys[keys::POWER]) } else { format!("{}   {} to use   {:.0} force, {:.0}s", k.power(), hs.keys[keys::POWER], cost, cd.max(1.0)) };
+            ui.shadow_text(&head, cx + 12.0 * s, cy + 20.0 * s, 16.0, Color::new(TEAL.r, TEAL.g, TEAL.b, a), &ui.semi);
+            for (i, l) in lines.iter().enumerate() {
+                ui.shadow_text(l, cx + 12.0 * s, cy + 40.0 * s + i as f32 * 18.0 * s, 15.0, Color::new(BONE.r, BONE.g, BONE.b, a), &ui.med);
+            }
+        }
+    }
     if g.divine_t > 0.0 {
         draw_rectangle_lines(4.0, 4.0, sw - 8.0, sh - 8.0, 3.0 * s, Color::new(0.9, 0.75, 0.3, 0.45));
     }

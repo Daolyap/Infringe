@@ -1631,3 +1631,95 @@ fn boosting_through_the_town_runs_out_of_force_and_momentum() {
     assert!(after_two <= 5, "boosting ploughed through {} walls in two seconds", after_two);
     assert!(ran_dry, "eight seconds of boosting through brick never ran out of force");
 }
+
+/// A game with powers, standing on open ground at x 1500.
+fn power_game(powers: Vec<infringe::sim::rival::RKind>) -> Game {
+    let mut g = Game::new(GameCfg { seed: 3, width: 3000, district: District::High, hour: 14.0, disguised: false, events: false, powers, ..Default::default() });
+    open_air(&mut g, 1100, 800);
+    let gy = g.world.ground_y;
+    for x in 1100..1900 {
+        for y in gy..gy + 30 {
+            g.world.set(x, y, ASPHALT);
+        }
+    }
+    g.player.m.pos = vec2(1500.0, gy as f32);
+    g.player.m.vel = vec2(0.0, 0.0);
+    g.vehicles.list.clear();
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    g
+}
+
+#[test]
+fn the_clap_reaches_through_walls_disarms_and_floors_what_a_stomp_cannot() {
+    use infringe::sim::rival::RKind;
+    let mut g = power_game(vec![RKind::Paragon]);
+    let gy = g.world.ground_y;
+    // A brick wall between you and the gunmen.
+    for x in 1580..1590 {
+        for y in gy - 70..gy {
+            g.world.set(x, y, BRICK);
+        }
+    }
+    let a = g.people.spawn(Role::Armed, 1680.0, gy as f32);
+    let b = g.people.spawn(Role::Armed, 1320.0, gy as f32);
+    g.player.energy = 100.0;
+    g.step(&Input { power_p: true, aim: g.player.chest(), ..Default::default() });
+    let mut floored = [false, false];
+    for _ in 0..20 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        for (k, i) in [a, b].iter().enumerate() {
+            floored[k] |= !g.people.list[*i].standing();
+        }
+    }
+    for (k, i) in [a, b].iter().enumerate() {
+        let p = &g.people.list[*i];
+        assert!(p.disarmed || !p.alive, "gunman {} kept their gun", k);
+        assert!(floored[k], "gunman {} stayed on their feet", k);
+    }
+    assert!(g.player.energy < 100.0);
+}
+
+#[test]
+fn the_clap_breaks_a_supes_wind_up() {
+    use infringe::sim::rival::{Move, RKind, RState};
+    let mut g = power_game(vec![RKind::Paragon]);
+    let i = g.spawn_rival_at(RKind::Bulwark, vec2(1580.0, g.world.ground_y as f32));
+    g.rivals[i].m.pos = vec2(1580.0, g.world.ground_y as f32);
+    g.rivals[i].state = RState::Windup { t: 0.8, mv: Move::Charge };
+    g.player.energy = 100.0;
+    g.step(&Input { power_p: true, aim: g.player.chest(), ..Default::default() });
+    let r = &g.rivals[i];
+    assert!(!matches!(r.state, RState::Windup { .. } | RState::Act { .. }), "the wind-up went on: {:?}", r.state);
+    assert!(r.stagger > 0.0, "the supe wasn't staggered");
+}
+
+#[test]
+fn lightning_hits_the_wet_harder_and_jumps_further() {
+    use infringe::sim::rival::RKind;
+    let mut dmg = [0.0f32; 2];
+    let mut hit_far = [false; 2];
+    for wet in [false, true] {
+        let mut g = power_game(vec![RKind::Static]);
+        let gy = g.world.ground_y as f32;
+        let near = g.people.spawn(Role::Soldier, 1620.0, gy);
+        // Too far for a dry jump from the first target (100), close enough for a wet one.
+        let far = g.people.spawn(Role::Soldier, 1760.0, gy);
+        for _ in 0..2 {
+            g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        }
+        if wet {
+            g.people.list[near].wet = 6.0;
+            g.people.list[far].wet = 6.0;
+        }
+        let hp0 = g.people.list[near].hp;
+        let far0 = g.people.list[far].hp;
+        g.player.energy = 100.0;
+        g.step(&Input { power_p: true, aim: g.player.chest(), ..Default::default() });
+        dmg[wet as usize] = hp0 - g.people.list[near].hp;
+        hit_far[wet as usize] = g.people.list[far].hp < far0;
+    }
+    assert!(dmg[1] > dmg[0] * 1.7, "wet {} vs dry {}", dmg[1], dmg[0]);
+    assert!(!hit_far[0] && hit_far[1], "the jump to the far one: dry {} wet {}", hit_far[0], hit_far[1]);
+}
