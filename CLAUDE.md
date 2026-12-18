@@ -11,8 +11,8 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 
 ## Commands
 - Tests: `cargo test --release` (`tests/sim.rs`, headless).
-- Shots (no window): `target/release/infringe --shot <name> --ticks N --out build/shots/x.png --scale 2`, or `tools/shot <name> <ticks>`. Scenarios (`src/shots.rs`): street, night, walk, sprint, punch, smash, collapse, gore, slam, harvest, fly, dive, police, army, car, hunters, jets, gas, stress, inferno, breach, impact, rival_<any RKind id>, ship. Env: HOUR, RAIN, SEED, DISTRICT (high, estate, docks, seafront, civic, works, sprawl, moon, orbit), AT, DISGUISE=1, WIDTH, HUNTERS.
-- Window captures (HUD and menus, real window): `infringe --capture <ship|evolve|directives|arena|achievements|play|sandbox|tutorial|style|rival|debrief|mutate|cutscene|controls|title|warning|credits|settings|keys|offer|epilogue> <frames> out.png` (`CUT=<id>` picks the cutscene, or obey/turn for `epilogue`; `TRAILER=1` records the frames to `trailer/` with the HUD hidden). On Linux, wrap it in `xvfb-run -a -s "-screen 0 1280x720x24"`. Shot `tower` (with DISTRICT=civic) puts you on the DEP Tower roof with Hale. Captures use a throwaway profile and never save.
+- Shots (no window): `target/release/infringe --shot <name> --ticks N --out build/shots/x.png --scale 2`, or `tools/shot <name> <ticks>`. Scenarios (`src/shots.rs`): street, night, walk, sprint, punch, smash, collapse, gore, slam, harvest, fly, dive, police, army, car, hunters, jets, gas, stress, inferno, breach, impact, boom, superpunch, superdive, finisher (RIVAL=id), exfil_quiet, exfil_guns, exfil_bell, exfil_hot, rival_<any RKind id>, ship. Env: HOUR, RAIN, SEED, DISTRICT (high, estate, docks, seafront, civic, works, sprawl, moon, orbit), AT, DISGUISE=1, WIDTH, HUNTERS.
+- Window captures (HUD and menus, real window): `infringe --capture <ship|evolve|directives|arena|achievements|play|sandbox|tutorial|style|rival|debrief|mutate|cutscene|controls|title|warning|credits|settings|keys|offer|epilogue|debrief_full|power_card|powers|finisher|memory|act> <frames> out.png` (`CUT=<id>` picks the cutscene, or obey/turn for `epilogue`; `MEM=<id>` the memory; `ACT=1-4` the act card; `RIVAL=<id>` the finisher's supe; `TRAILER=1` records the frames to `trailer/` with the HUD hidden). On Linux, wrap it in `xvfb-run -a -s "-screen 0 1280x720x24"`. Shot `tower` (with DISTRICT=civic) puts you on the DEP Tower roof with Hale. Captures use a throwaway profile and never save.
 - Play: `cargo run --release`. `INFRINGE_MUTE=1` skips sound.
 - `cargo test` builds only the test binary: run `cargo build --release` before shots.
 - Timing: `infringe --bench <scenario> --ticks N` prints sim and render ms (avg, p99, max); F3 in game shows them live.
@@ -29,12 +29,13 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
   - `game.rs`: ties it all together (strikes, powers, beams, absorb, directives, news, camera, juice, difficulty, hunters). `directive.rs`: directives and story from `data/`. `profile.rs`: save, skills, settings (`#[serde(default)]`, so old saves load).
   - `style.rs`: the style meter (D to SSS); kills are tagged with a `How` and repeats are worth less. `deep.rs`: the endless mode (floors by depth, mutations).
   - `toys.rs`: the sandbox's toys (`Game::toy`). `tutor.rs`: the practice descent's lessons. `achieve.rs`: achievements (ids are Steam API names: never rename).
-- `src/render/`: `draw.rs` (canvas, colour helpers, pixel font), `figs.rs` (people, you, supes, vehicles), `mod.rs` (`Frame::render`), `ship.rs` (the hub), `cine.rs` (cutscene stages), `icon.rs` (the icon, drawn in code).
+- `src/render/`: `draw.rs` (canvas, colour helpers, pixel font), `figs.rs` (people, you, supes, vehicles), `mod.rs` (`Frame::render`), `ship.rs` (the hub), `cine.rs` (cutscene and memory stages), `icon.rs` (the icon, drawn in code), `portrait.rs` (the cast's comms faces, 32x32, drawn in code).
 - `src/app/`: `mod.rs` (scenes: Title, Intro, Ship, Play, Debrief, Memory, Ending, Mutate, Cutscene, Offer, Epilogue), `keys.rs`, `pad.rs`, `hud.rs`, `ui.rs` (Barlow font, menus), `audio.rs` (embedded CC0 sounds and synthesised ones, cutscene voice blips), `sfx_list.rs` (generated: one line per file in `assets/sfx`), `credits.rs` (the roll, from `data/credits.txt` and `docs/CREDITS.md`), `store.rs` (store art), `record.rs` (F6 frames).
 
 ## Rules that bite
 - Every cell change must wake its chunk; `World::set` does this. Patterns use `set_shade`.
-- Only a `Ram` (sprint, boost, dash) breaks cells while you move. Walking and jumping never do, and a test holds this.
+- Only a `Ram` (sprint, boost, dash) breaks cells while you move. Walking and jumping never do, and a test holds this. Ramming costs force (`RAM_DRAIN` per cell) and speed (`Mover::step`), and sets `ram_slow`; boosting burns `BOOST_DRAIN` a second; with no force there's no ram.
+- Street furniture walkers must pass is `Kind::Prop`: `POST` (lamp posts, bench legs), `BOOTH` (phone boxes, bus stop sign), `TRUNK` (trees). A test walks you and the police past a post.
 - A detached island becomes a `Piece`; anything reaching `ground_y` stands. Pieces crash, shatter and blast what they land on.
 - Facades (`render/mod.rs`): fronts are drawn over rooms with interior `bg`. They open within about 60 cells while you're up inside, and wherever `F_OPEN` is set. People indoors are drawn before the fronts.
 - Light: a quarter-resolution light map, box-blurred, soft-clipped (`v*1.3/(1+v)`). `add_light` takes 0-255 colours; the k argument is about 255 for a strong light.
@@ -46,12 +47,20 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 - The Halo (`District::Orbit`, `gen::orbit`): a hull corridor between `HALO_CEIL` and `GROUND_Y`. `World::space` marks where gravity is zero (`World::grav_at`); breaking the hull makes a `Breach` that pulls bodies out (`How::Spaced`). Opens after `cold_open`.
 
 ## Utilities and fire
-- Under every street: `GASPIPE` main at `gen::GAS_DEPTH` and `WATERPIPE` at `WATER_DEPTH`, in runs with valve gaps; gas risers into houses, shops and pubs (kept out of the street surface rows, or traffic stops and people fall). Pipes are `Kind::Prop` so walkers pass. Breaking gas (blast, fire) sends `WEvent::Gas` and `Game::step_gas` chains explosions; `GASTANK` is the gasholder (one big blast). Breaking water opens a `World::springs` entry.
+- Under every street: `GASPIPE` main at `gen::GAS_DEPTH` and `WATERPIPE` at `WATER_DEPTH`, in runs with valve gaps; gas risers into houses, shops and pubs (kept out of the street surface rows, or traffic stops and people fall). Pipes are `Kind::Prop` so walkers pass. Breaking gas (blast, fire) sends `WEvent::Gas` and `Game::step_gas` chains explosions as a slow fuse (runs of 180-300, small blasts, a cap on how many go at once; a test bounds the damage); `GASTANK` is the gasholder (one big blast). Breaking water opens a `World::springs` entry.
 - Cellars under about half of houses, shops and pubs. Fire spreads by `Mat::burn`; people standing in fire burn and spread it; `World::rain` douses open fires.
 
 ## Powers
 - `RKind::POWERS` (9) is the order of `power_tiers`/`power_cd`. `Game::power_cost(k, tier)` gives the cost and cooldown. The Lance (Lumen) burns force while held, builds `lance_heat` and `overheat` locks it. Force waits `energy_delay` after any power use before recharging.
 - Upgrades: `Profile::power_tiers` (souls, 3 tiers each, `profile::POWER_UPS` text). Infamy: `Profile::earned` mapped through `INFAMY`.
+- `RKind::power_desc` explains each power: the HUD card (`Game::power_card`, after any banner) and the ship's POWERS screen show it.
+- Sonic Clap is crowd control at range, through walls (floors and disarms everyone in reach, breaks a supe's `Windup`); stomp is the small shove at your feet. Keep them different.
+- `Person::wet` (rain, water, Undertow): Chain Lightning does double to the wet and jumps further from them.
+
+## Feel set-pieces
+- Supersonic: flying faster than `SUPER_SPEED` for `BOOM_T` breaks the barrier (`Player::supersonic`, `boomed`). A punch or dive from past it sets `super_hit`; `Game::supersonic_events` does the boom, impact frame and `lens_blood`. The render draws speed lines, the vapour cone and the shock ring.
+- Finisher: E on a broken supe (not a Warden) runs `Game::finisher` (`FIN_*` beats: flurry, close-up, wind-up, blow) with the world frozen, then `absorb`. `render::Frame::close_up` draws the red close-up; the app adds bars and hides the HUD.
+- Extraction: recall calls `Game::call_ship`, and `Exfil` picks the variant: Quiet (no stars), Guns (stars), Bell (a supe within 700), Hot (4+ stars or aircraft). `step_extract` runs it and sets `end` when the ship has gone. `figs::craft` and `figs::beam` draw it. You can't be hurt once it's called.
 
 ## Input and saves
 - `app/keys.rs`: rebindable actions (`Settings::keys`, only changes saved); UI hints read `Binds`. `app/pad.rs`: XInput controller on Windows (no-op elsewhere), polled once a frame; menus accept pad A/B.
@@ -62,10 +71,14 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 ## Story
 - Cutscenes live in `data/story.json` (`cutscenes`: id, backdrop, lines as [speaker, text]). Directives name them with `cut_in` (first start) and `cut_out` (first success); `Profile::seen` records them. `render::cine::Stage` stages them: `plan()` maps an id (or else its backdrop) to a live world (district, hour, landmark, roof) or a painted set (earth, lab, ship); speakers become actors via `actor_of`; `Game::cinematic` freezes the supes. The intro is a cutscene ("intro", built from `story.intro`).
 - A test checks that every cutscene, memory, `after` and rival a directive names exists, and that every power has a story directive.
+- Comms: `Game::say(who, text)` queues a line; the HUD's comms panel shows it with `portrait(who)`, its channel and typed text, and the app voices it. Lines wait for banners. Speakers must be in `directive::SPEAKERS` (a test checks).
+- Beats: `Directive::beats` ([when, who, say]) fire once each when `when` is met (`Game::beat_ready`: start, t:N, reveal, kills/forces/harvest/topple/cars/hunters/wardens:N, stars:N, rival, broken, absorb, hurt, done). Directives without beats use `story.json` `chatter`. The cast and their arcs are in `docs/STORY.md`.
+- Stages can hold people with lines (`cine::human_look`: the presenter, Mother Agnes). Street scenes stand on the pavement beside the landmark. Memories play over `cine::memory_stage` with `memory_look`. Act cards (`Scene::Act`, story.json `acts`) open each act and the epilogue, recorded in `Profile::seen` as `act_N`.
 - Epilogue: after the ending, `Scene::Offer` (story.json `offer`) sets `Profile::choice` (obey/turn); directives with `epilogue` open only on that path, and finishing one plays `endings[path]`. `RKind::Handler` is the Turn boss (gutted like Hale, no power).
 
 ## Challenge systems
 - Difficulty (Settings): `game::difficulty_k` scales damage taken, hunger, unit numbers and supe strength.
+- Souls: `game::kill_souls(kills, rank, armed)` pays fractions (banked in `soul_frac`); harvest 4, absorb 50. Upgrade costs are `skill_cost`/`power_cost` in `profile.rs`. Replayed side jobs pay half, arena repeats a third.
 - Hunger: `Player::biomass` burns (faster revealed, flying or sprinting). Below 20 you starve: no regen, weaker blows, then hp loss. Harvest and absorb feed you.
 - Style: set `people.method` before any harm you cause so kills get the right `How`.
 - Gore: bursts (`People::hurt`, dmg > 150) sever every limb and keep the body; only dmg > 600 sets `gone`. Limp bodies pile (`People::pile`). `Player::bloody` (0-1) shows on the figure, washes off (`Game::step_blood`), and a bloody disguise fills `recog`. Impact frames: `Game::impact(at, secs)` (respects `flashes`). `Game::text` merges repeats.

@@ -1187,8 +1187,9 @@ impl Frame {
             (dx * a.cos() + dy * a.sin(), -dx * a.sin() + dy * a.cos())
         };
         let light = (0.72f32, -0.40f32, 0.56f32);
-        for py in 0..h {
-            for px in 0..w {
+        // Shaded at half resolution, each sample a 2x2 block: chunkier, and a quarter the cost.
+        for py in (0..h).step_by(2) {
+            for px in (0..w).step_by(2) {
                 let x = (px as f32 - cx) / s;
                 let y = (py as f32 - cy) / s;
                 let grain = (crate::rng::hash2(px, py, (tick % 4) as u32) % 100) as f32 / 100.0;
@@ -1289,7 +1290,11 @@ impl Frame {
                     }
                 }
                 let base = if col != 0 { col } else { RAMP[idx.clamp(0, 5) as usize] };
-                self.c.px[(py * w + px) as usize] = base;
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    if px + dx < w && py + dy < h {
+                        self.c.px[((py + dy) * w + px + dx) as usize] = base;
+                    }
+                }
             }
         }
         // Bloom round the eyes, and a thin flare off each across the frame.

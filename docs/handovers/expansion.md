@@ -200,3 +200,90 @@ All 18 cutscenes, plus the intro, the ending and both epilogues, are now staged 
 4. **Body piles** in a big massacre: watch F3 for the frame time.
 5. **The exe icon** in Explorer and the taskbar. If it's missing, look for an "exe icon was not embedded" warning in the build output.
 6. Look at the store art in `build/store/`: it's usable for a Coming Soon page, and you may want to re-frame it.
+
+---
+
+# Round five (2026-12-18): your playtest notes
+
+Each heading answers one of your notes.
+
+## "Stuck on lamp posts" (you and the AI)
+Lamp posts, bench legs, tree trunks and phone boxes are now props: walkers pass them, bodies and cars still hit them. The bus stop is open-sided. A test walks you and a police officer past a post.
+
+## "Text going off the UI"
+The debrief is redesigned. The headline shrinks to fit, stats sit on the left, and rank, souls, challenges and achievements on the right. The handler's line is wrapped. `--capture debrief_full` shows the worst case. I captured the other menus and found no more overflow.
+
+## "Gas lines destroy most of the map"
+Gas mains run in shorter sections between valves, each blast is smaller, and the chain is a slow fuse with a cap on how many go at once. In the test street, the first second breaks about a fifth as much as before, and nothing topples.
+
+## "Making souls is too easy" / "linear, easy progression"
+- Kills now pay fractions of a soul: armed people and a high style rank pay more, and a massacre pays less per head. A harvest pays 4.
+- Upgrades cost more: skills 60 to 650 a tier, powers 120 to 520. Chitin, mass and shell now have five tiers, each worth less.
+- Maxing everything costs about 19,000 souls. Replayed side jobs pay half, and arena repeats a third.
+- Infamy thresholds are four times higher.
+
+## "Too easy to spam while running or flying and destroy the map"
+- Boosting burns force, and with no force you can't ram.
+- Every wall you plough through costs force and speed, and for a moment you can't accelerate.
+- A boost through town now gets through about four walls before it grinds to a halt. It used to go through all of them.
+
+## "It's not clear what powers do" / "nerfed too hard" / "why would I clap when stomp is better?"
+- A card explains each power (what it does, its cost, its cooldown) when you take it or switch to it. The ship's POWERS screen describes each one too.
+- The **Sonic Clap** is now crowd control at range: a sphere of sound (190, plus 30 per tier) that goes through walls and works in the air.
+  - Everyone in reach goes down and drops their gun; heads burst up close.
+  - Glass shatters, cars are thrown and helicopters spin out.
+  - A supe winding up a move is broken out of it.
+  - It costs 32 force with a 6.5 s cooldown. Stomp stays the small shove at your feet.
+- People get wet (rain, standing water, Undertow). Chain Lightning does double damage to the wet and jumps further from them, so Undertow then Lightning is a combo.
+- Quake, Undertow, Holy Fire and Lightning reach further or hit harder, and Divine Right makes your blows land 40% harder.
+
+## "A sonic boom when flying fast, with screen visuals; stomping or punching at that speed"
+- Boost flat out for most of a second and the barrier breaks: a boom, a shock ring across the screen, glass bursting below you, people thrown flat.
+- Past it, speed lines stream by and a vapour cone wraps you.
+- A punch or a dive (slam in the air) from past the barrier carries all that speed: several times the damage, an impact frame, a heavy shake, slow motion and blood on the lens.
+- Shots: `boom`, `superpunch`, `superdive`.
+
+## "A cool animation when killing a rival, like the punching shot in Invincible"
+E on a broken supe now plays a finisher, about three seconds long:
+1. The bars come in and the world drains and freezes.
+2. A flurry of blows that speeds up: blood, the head snapping back, the ground cracking.
+3. A hard cut to a red close-up of your face with burning eyes, in the spirit of your reference (our own figure, drawn in code).
+4. Darkness closes in as you wind up, then the last blow goes through the supe and out the other side.
+5. Then the absorb.
+
+Wardens are still gutted on the spot. `--capture finisher` and `--shot finisher` (RIVAL=kind) show it.
+
+## "Helldivers-style extraction"
+Holding R now calls the ship, which comes four ways:
+- **Unseen**: a low fly-by, the beam, gone. The street stops and stares up after it ("?", "WHAT WAS THAT?").
+- **Some heat**: it hovers while its guns take the police and soldiers near you, then the grab.
+- **A supe on you**: the supe winds up a last blow, time slows, and you're yanked out of it; the blow craters where you stood.
+- **High heat or aircraft overhead**: it comes in hot and shoots the helicopters and jets down first. It's under fire the whole time, gets hit on the way out and trails smoke.
+
+You can't be hurt once it's called. A roof in the way comes off. Shots: `exfil_quiet`, `exfil_guns`, `exfil_bell`, `exfil_hot`.
+
+## "Missing cutscenes: text after the first drop with no illustration"
+That was a memory, which used to be text on black. Every memory is now illustrated: it plays over a stage (the tanks, the resin hand, the body under the sheet, the Moon relay, and so on), graded as recovered footage. `--capture memory` (MEM=id) shows one.
+
+## "The story is dead"
+The story now happens during the missions. See `docs/STORY.md`, "How the story is told".
+- **Comms**: every line comes over a channel, with a drawn portrait, a typed line and a voice. The panel sits under your vitals, clear of the street.
+- **125 beats**: every story directive reacts as things happen (the reveal, harvests, stars, buildings, the supe arriving and dying, the absorb).
+- **A recurring cast with arcs**:
+  - Rolo Bancroft-Fry of Peyleofshire Tonight goes from denial to kneeling.
+  - Director Hale is on your channel from the party on.
+  - Mother Agnes of the Church of the Falling Light is new (I decided her). She gives herself in THE YIELD.
+- **Four new cutscenes** (the faithful, on air, Hale's first call, the pier). People now stand on stage beside the supes.
+- **Act title cards** open each act and the epilogue (`--capture act`, ACT=1-4).
+
+## Also fixed
+- A quick-time struggle went on after its supe was gone. That slowed the world for seconds.
+
+## Check on your PC
+1. **The finisher**: too long, or not long enough? The beats are `FIN_*` in `src/sim/game.rs`. Is the close-up the right kind of scary?
+2. **The sonic boom**: is 0.8 s of flat-out boost the right wait (`BOOM_T` in `player.rs`)? Do supersonic hits feel like they should?
+3. **Extraction**: does each variant read? Is the wait too long when you just want to leave (3 to 5 s)?
+4. **The economy**: is it slow enough, or now too slow? The levers are `kill_souls` and `skill_cost`/`power_cost` in `profile.rs`.
+5. **Boosting and ramming**: does the grind feel like weight, or like being stuck?
+6. **Comms**: read a whole act. Are the beats too chatty? Do any arrive at the wrong moment? Any line can be moved by changing its `when` in `data/directives.json`.
+7. **The clap**: is it now the power you reach for when surrounded? Is it too strong?
