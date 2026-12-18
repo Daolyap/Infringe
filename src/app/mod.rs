@@ -937,6 +937,20 @@ pub async fn main() {
                 let d = app.dirs.iter().find(|d| d.tutorial).cloned();
                 app.descend(d, District::High, 14.0);
             }
+            "debrief_full" => {
+                // The worst case: a directive done with everything, achievements and all.
+                let mut lines: Vec<(String, String)> = vec![("CONGREGATION".into(), "COMPLETE".into())];
+                for a in ["Most Wanted", "It Was Planned", "Skyline", "Inheritance", "Showstopper"] {
+                    lines.push(("ACHIEVEMENT".into(), a.into()));
+                }
+                for (k, v) in [("Lives ended", "404"), ("  of them armed", "164"), ("Harvested", "14"), ("Buildings brought down", "41"), ("Vehicles wrecked", "66"), ("Highest wanted", "5 / 5"), ("Longest streak", "121"), ("Best style", "SSS"), ("Time down there", "4:04"), ("Absorbed SIR REGAL", "+"), ("Absorbed PONTIFEX", "+")] {
+                    lines.push((k.into(), v.into()));
+                }
+                for (k, v) in [("Finish under 5:30", "MET"), ("Reach S style", "MET"), ("Never fall below half vitae", "missed")] {
+                    lines.push((k.into(), v.into()));
+                }
+                app.scene = Scene::Debrief(Debrief { lines, rank: "S".into(), souls: 862, headline: "SUPE FEARED DEAD: DEP 'NOT CONFIRMING' GRUESOME FOOTAGE OF THE FIGHT ON HIGH STREET LAST NIGHT".into(), handler: "You would kill yourself if you did it like that. Again, and this time with some thought.".into(), t: 5.0, ending: false, memory: None, cut: None, epilogue: None, retry: Some(app.dirs[1].clone()) });
+            }
             "play" | "rival" | "debrief" => {
                 let d = app.dirs.iter().find(|d| d.id == "landfall").cloned();
                 app.descend(d, District::High, 17.5);
@@ -1929,30 +1943,74 @@ fn debrief(app: &mut App, mut d: Debrief, dt: f32) -> Scene {
     let sh = screen_height();
     let s = app.ui.s;
     draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.6));
-    app.ui.panel(sw * 0.12, sh * 0.08, sw * 0.76, sh * 0.8);
-    app.ui.shadow_text("DEBRIEF", sw * 0.15, sh * 0.08 + 44.0 * s, 34.0, TEAL, &app.ui.bold);
-    // The headline.
-    draw_rectangle(sw * 0.15, sh * 0.08 + 60.0 * s, sw * 0.7, 30.0 * s, Color::new(0.7, 0.05, 0.08, 1.0));
-    app.ui.text("PEYLEOFSHIRE TONIGHT", sw * 0.15 + 8.0 * s, sh * 0.08 + 81.0 * s, 17.0, WHITE, &app.ui.bold);
-    app.ui.text(&d.headline, sw * 0.15 + 190.0 * s, sh * 0.08 + 81.0 * s, 17.0, WHITE, &app.ui.semi);
-    let mut y = sh * 0.08 + 130.0 * s;
-    for (i, (k, v)) in d.lines.iter().enumerate() {
-        if d.t < 0.2 + i as f32 * 0.12 {
+    let (px, py, pw, ph) = (sw * 0.08, sh * 0.05, sw * 0.84, sh * 0.9);
+    app.ui.panel(px, py, pw, ph);
+    let x0 = px + sw * 0.03;
+    app.ui.shadow_text("DEBRIEF", x0, py + 40.0 * s, 32.0, TEAL, &app.ui.bold);
+    // The headline, shrunk to fit its bar.
+    let bar_w = pw - sw * 0.06;
+    draw_rectangle(x0, py + 54.0 * s, bar_w, 28.0 * s, Color::new(0.7, 0.05, 0.08, 1.0));
+    app.ui.text("PEYLEOFSHIRE TONIGHT", x0 + 8.0 * s, py + 74.0 * s, 16.0, WHITE, &app.ui.bold);
+    let head_x = x0 + 190.0 * s;
+    let mut hs = 16.0;
+    while hs > 11.0 && app.ui.measure(&d.headline, hs, &app.ui.semi) > x0 + bar_w - head_x - 8.0 * s {
+        hs -= 1.0;
+    }
+    app.ui.text(&d.headline, head_x, py + 74.0 * s, hs, WHITE, &app.ui.semi);
+    // Stats on the left; challenges and achievements on the right, under the rank.
+    let is_challenge = |v: &str| v == "MET" || v == "missed";
+    let left: Vec<&(String, String)> = d.lines.iter().filter(|(k, v)| k != "ACHIEVEMENT" && !is_challenge(v)).collect();
+    let challenges: Vec<&(String, String)> = d.lines.iter().filter(|(_, v)| is_challenge(v)).collect();
+    let achievements: Vec<&(String, String)> = d.lines.iter().filter(|(k, _)| k == "ACHIEVEMENT").collect();
+    let top = py + 112.0 * s;
+    let bottom = sh * 0.74;
+    let lh = ((bottom - top) / left.len().max(1) as f32).min(28.0 * s);
+    let fs = (lh / s * 0.78).clamp(14.0, 22.0);
+    let col_v = x0 + pw * 0.3;
+    for (i, (k, v)) in left.iter().enumerate() {
+        if d.t < 0.2 + i as f32 * 0.08 {
             break;
         }
-        app.ui.shadow_text(k, sw * 0.16, y, 22.0, Color::new(0.8, 0.8, 0.8, 1.0), &app.ui.med);
-        app.ui.shadow_text(v, sw * 0.5, y, 22.0, BONE, &app.ui.bold);
-        y += 28.0 * s;
+        let y = top + i as f32 * lh;
+        app.ui.shadow_text(k, x0, y, fs, Color::new(0.8, 0.8, 0.8, 1.0), &app.ui.med);
+        app.ui.shadow_text(v, col_v, y, fs, BONE, &app.ui.bold);
     }
-    if d.t > 1.4 {
-        let grow = ((d.t - 1.4) / 0.2).min(1.0);
-        app.ui.center(&d.rank, sw * 0.72, sh * 0.5, 160.0 * (2.0 - grow), Color::new(0.95, 0.85, 0.5, grow), &app.ui.bold);
-        app.ui.center(&format!("+{} souls", d.souls), sw * 0.72, sh * 0.5 + 50.0 * s, 26.0, TEAL, &app.ui.bold);
+    let rx = x0 + pw * 0.62;
+    if d.t > 1.2 {
+        let grow = ((d.t - 1.2) / 0.2).min(1.0);
+        app.ui.center(&d.rank, rx + pw * 0.14, top + 70.0 * s, 110.0 * (2.0 - grow), Color::new(0.95, 0.85, 0.5, grow), &app.ui.bold);
+        app.ui.center(&format!("+{} souls", d.souls), rx + pw * 0.14, top + 110.0 * s, 24.0, TEAL, &app.ui.bold);
+        let mut y = top + 150.0 * s;
+        if !challenges.is_empty() {
+            app.ui.shadow_text("CHALLENGES", rx, y, 16.0, TEAL, &app.ui.semi);
+            y += 24.0 * s;
+            for (k, v) in challenges.iter() {
+                let met = v == "MET";
+                app.ui.shadow_text(if met { "+" } else { "-" }, rx, y, 18.0, if met { TEAL } else { Color::new(0.5, 0.5, 0.5, 1.0) }, &app.ui.bold);
+                app.ui.shadow_text(k, rx + 16.0 * s, y, 17.0, if met { BONE } else { Color::new(0.55, 0.55, 0.55, 1.0) }, &app.ui.med);
+                y += 22.0 * s;
+            }
+            y += 10.0 * s;
+        }
+        if !achievements.is_empty() {
+            app.ui.shadow_text("ACHIEVEMENTS", rx, y, 16.0, GOLD, &app.ui.semi);
+            y += 24.0 * s;
+            for (_, v) in achievements.iter() {
+                if y > bottom {
+                    break;
+                }
+                app.ui.shadow_text(v, rx, y, 17.0, BONE, &app.ui.med);
+                y += 22.0 * s;
+            }
+        }
     }
+    // The handler's word, in its own band, wrapped.
     let shown = typed(&d.handler, (d.t - 1.0).max(0.0));
-    app.ui.center(&shown, sw * 0.5, sh * 0.82, 22.0, BONE, &app.ui.med);
+    for (k, l) in app.ui.wrap(&shown, pw * 0.8, 21.0, &app.ui.med).iter().take(2).enumerate() {
+        app.ui.center(l, sw * 0.5, sh * 0.79 + k as f32 * 26.0 * s, 21.0, BONE, &app.ui.med);
+    }
     let hint = if d.retry.is_some() { "R  try again        Space  back to the ship" } else { "continue" };
-    app.ui.center(hint, sw * 0.5, sh * 0.86, 16.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
+    app.ui.center(hint, sw * 0.5, sh * 0.88, 16.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
     if d.t > 1.0 && is_key_pressed(KeyCode::R) {
         if let Some(dir) = d.retry.take() {
             let district = District::from_str(&dir.district);

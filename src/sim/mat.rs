@@ -76,12 +76,19 @@ pub const GASTANK: u8 = 36;
 pub const WATERPIPE: u8 = 37;
 /// Pint glasses and bottles: furniture, so walkers pass in front.
 pub const PINT: u8 = 38;
+/// Street furniture metal (lamp posts, bus stop and bench legs, sign poles): walkers pass in
+/// front of it, bodies and debris still hit it.
+pub const POST: u8 = 39;
+/// A phone box's red frame and street signs, the same way.
+pub const BOOTH: u8 = 40;
+/// A street tree's trunk, the same way.
+pub const TRUNK: u8 = 41;
 
 const fn m(name: &'static str, kind: Kind, tough: f32, color: [u8; 3], vary: u8, burn: u8, rubble: u8, glow: bool) -> Mat {
     Mat { name, kind, tough, color, vary, burn, rubble, glow }
 }
 
-pub static MATS: [Mat; 39] = [
+pub static MATS: [Mat; 42] = [
     m("air", Kind::Empty, 0.0, [0, 0, 0], 0, 0, AIR, false),
     m("bedrock", Kind::Solid, f32::INFINITY, [28, 24, 26], 6, 0, AIR, false),
     m("dirt", Kind::Solid, 55.0, [74, 54, 40], 14, 0, DIRT, false),
@@ -121,6 +128,9 @@ pub static MATS: [Mat; 39] = [
     m("gas tank", Kind::Solid, 70.0, [86, 108, 98], 10, 0, AIR, false),
     m("water main", Kind::Solid, 60.0, [70, 86, 110], 8, 0, AIR, false),
     m("pint", Kind::Prop, 4.0, [196, 150, 64], 10, 0, AIR, false),
+    m("post", Kind::Prop, 120.0, [92, 98, 108], 8, 0, AIR, false),
+    m("booth", Kind::Prop, 20.0, [200, 60, 60], 10, 0, AIR, true),
+    m("trunk", Kind::Prop, 40.0, [96, 66, 42], 14, 16, SPLINTERS, false),
 ];
 
 #[inline]

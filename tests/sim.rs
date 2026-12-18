@@ -252,6 +252,8 @@ fn jump_up_through_floors_and_drop_back() {
 fn mashing_a_supe_gets_you_hurt() {
     use infringe::sim::rival::{RKind, RState};
     let mut g = game(2000);
+    // An open arena, so the town's layout doesn't decide the fight.
+    open_air(&mut g, 100, 1800);
     for _ in 0..30 {
         g.step(&Input { aim: g.player.chest(), ..Default::default() });
     }
@@ -602,16 +604,23 @@ fn a_broken_gas_main_goes_off_in_a_chain_and_stops_at_a_valve() {
     use infringe::sim::gen::{GAS_DEPTH, GROUND_Y};
     let mut g = game(3000);
     let y = GROUND_Y + GAS_DEPTH;
-    // Find a run of main at least 200 long and the valve that ends it.
+    // Find a whole run of main (at least 150 long) and the valve that ends it.
     let mut x = 300;
-    while g.world.get(x, y) != GASPIPE {
-        x += 1;
+    let mut end;
+    loop {
+        while g.world.get(x, y) != GASPIPE {
+            x += 1;
+        }
+        end = x;
+        while g.world.get(end, y) == GASPIPE {
+            end += 1;
+        }
+        if end - x >= 150 {
+            break;
+        }
+        x = end;
     }
-    let mut end = x;
-    while g.world.get(end, y) == GASPIPE {
-        end += 1;
-    }
-    assert!(end - x > 200, "gas run too short: {}", end - x);
+    assert!(end - x < 320, "gas runs should be short now: {}", end - x);
     let beyond = count(&g.world, GASPIPE, end + 30, end + 80);
     assert!(beyond > 0, "no next run after the valve");
     // Just the main: risers carry the blast up into houses, and a house coming down can
@@ -630,7 +639,8 @@ fn a_broken_gas_main_goes_off_in_a_chain_and_stops_at_a_valve() {
         g.step(&Input { aim: g.player.chest(), ..Default::default() });
     }
     let left = count(&g.world, GASPIPE, x, end);
-    assert!(left < before / 3, "the chain didn't run: {} of {} left", left, before);
+    // It runs a good way along the main (the pressure gives out before the very end of a long run).
+    assert!(left * 10 < before * 6, "the chain didn't run: {} of {} left", left, before);
     assert_eq!(count(&g.world, GASPIPE, end + 30, end + 80), beyond, "the chain jumped the valve");
 }
 
@@ -951,6 +961,13 @@ fn sprinting_with_someone_in_hand_does_not_grind_them_on_the_floor() {
 fn a_body_thrown_at_the_ground_stops_there() {
     let mut g = game(3000);
     open_air(&mut g, 1000, 500);
+    // Solid road under the throw (no cellar left behind by clearing a house).
+    let gy = g.world.ground_y;
+    for x in 1000..1500 {
+        for y in gy..gy + 30 {
+            g.world.set(x, y, ASPHALT);
+        }
+    }
     g.player.m.pos = vec2(1100.0, g.world.ground_y as f32 - 120.0);
     g.player.flying = true;
     for _ in 0..5 {
@@ -964,7 +981,8 @@ fn a_body_thrown_at_the_ground_stops_there() {
     }
     let p = &g.people.list[i];
     assert_eq!(p.pierced, 0, "the body tunnelled into the road");
-    assert!(p.body.p[infringe::sim::body::CHEST].y < (g.world.ground_y + infringe::sim::gen::GAS_DEPTH) as f32, "the body reached the gas main");
+    // It may fall into the crater it cut in the road, but no deeper.
+    assert!(p.body.p[infringe::sim::body::CHEST].y < (g.world.ground_y + 30) as f32, "the body tunnelled down to {}", p.body.p[infringe::sim::body::CHEST].y);
 }
 
 #[test]
@@ -1181,6 +1199,9 @@ fn the_practice_descent_teaches_every_lesson_in_order() {
     let d = dirs.iter().find(|d| d.tutorial).cloned().expect("no practice directive");
     assert!(d.goals.iter().any(|g| matches!(g, infringe::sim::directive::Goal::Learn { n } if n.clone() as usize == LESSONS.len())), "the goal must count every lesson");
     let mut g = Game::new(GameCfg { seed: 9, width: 3000, district: District::High, hour: 14.0, directive: Some(d), disguised: true, events: false, ..Default::default() });
+    // Open sky over a stretch of street, so the layout can't put a roof over a lesson.
+    open_air(&mut g, 900, 900);
+    g.player.m.pos = vec2(1100.0, g.world.ground_y as f32);
     // Clear the street so only the people we place are there.
     for p in g.people.list.iter_mut() {
         p.gone = true;
@@ -1458,4 +1479,72 @@ fn a_killing_smash_gets_an_impact_frame() {
     }
     assert!(g.stats.civ_kills > 0, "the smash killed nobody");
     assert!(seen, "no impact frame on a killing smash");
+}
+
+/// x of the first lamp post at least `from` along the street.
+fn lamp_post(g: &Game, from: f32) -> i32 {
+    let gy = g.world.ground_y;
+    let mut x = from as i32;
+    loop {
+        // A pole: a narrow column standing from the pavement, with a lit head near the top.
+        if (gy - 64..gy - 58).any(|y| g.world.get(x - 6, y) == LAMP || g.world.get(x - 5, y) == LAMP) && g.world.get(x, gy - 30) != AIR {
+            return x;
+        }
+        x += 1;
+        assert!(x < g.world.w - 10, "no lamp post found");
+    }
+}
+
+#[test]
+fn you_and_the_police_walk_past_lamp_posts() {
+    let mut g = game(3000);
+    let lx = lamp_post(&g, 400.0);
+    for p in g.people.list.iter_mut() {
+        p.gone = true;
+    }
+    let gy = g.world.ground_y as f32;
+    // Disguised (a person's pace), walking right into the pole.
+    g.player.disguised = true;
+    g.player.m.pos = vec2(lx as f32 - 40.0, gy);
+    for _ in 0..30 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    for _ in 0..240 {
+        g.step(&Input { right: true, aim: g.player.chest() + vec2(30.0, 0.0), ..Default::default() });
+    }
+    assert!(g.player.m.pos.x > lx as f32 + 20.0, "stuck at the lamp post at {} (you're at {})", lx, g.player.m.pos.x);
+    // A civilian walking the same way gets past too.
+    let i = g.people.spawn(Role::Civ, lx as f32 - 30.0, gy);
+    g.people.list[i].xmin = lx as f32 - 40.0;
+    g.people.list[i].xmax = lx as f32 + 200.0;
+    let mut past = false;
+    for _ in 0..900 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        past |= g.people.list[i].x > lx as f32 + 10.0;
+    }
+    assert!(past, "a civilian never got past the lamp post at {}", lx);
+}
+
+#[test]
+fn a_gas_chain_is_a_slow_fuse_not_the_end_of_the_street() {
+    use infringe::sim::gen::{GAS_DEPTH, GROUND_Y};
+    let mut g = game(3000);
+    let y = GROUND_Y + GAS_DEPTH;
+    let x = (600..2400).find(|x| g.world.get(*x, y) == GASPIPE).unwrap();
+    let standing0 = g.world.buildings.iter().filter(|b| !b.toppled).count();
+    let broken0 = g.world.broken_total;
+    g.world.blast(x as f32 + 10.0, y as f32, 6.0, 400.0, vec2(0.0, 0.0));
+    let mut after_one = 0;
+    for t in 0..60 * 8 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        if t == 60 {
+            after_one = g.world.broken_total - broken0;
+        }
+    }
+    let total = g.world.broken_total - broken0;
+    let toppled = standing0 - g.world.buildings.iter().filter(|b| !b.toppled).count();
+    eprintln!("gas chain: {} cells in the first second, {} in eight, {} buildings down", after_one, total, toppled);
+    assert!(after_one < 2500, "the chain tore through {} cells in its first second", after_one);
+    assert!(total < 9000, "one broken main destroyed {} cells", total);
+    assert!(toppled <= 2, "one broken main brought down {} buildings", toppled);
 }

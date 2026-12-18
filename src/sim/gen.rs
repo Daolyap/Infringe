@@ -242,8 +242,8 @@ impl<'a> Gen<'a> {
 
     fn lamp(&mut self, x: i32) {
         let g = self.w.ground_y;
-        self.rect(x, g - 64, x + 2, g, STEEL);
-        self.rect(x - 6, g - 64, x + 2, g - 62, STEEL);
+        self.rect(x, g - 64, x + 2, g, POST);
+        self.rect(x - 6, g - 64, x + 2, g - 62, POST);
         self.rect(x - 8, g - 62, x - 3, g - 60, LAMP);
         self.lamps.push(vec2(x as f32 - 5.0, g as f32 - 58.0));
     }
@@ -251,7 +251,7 @@ impl<'a> Gen<'a> {
     fn tree(&mut self, x: i32) {
         let g = self.w.ground_y;
         let h = self.rng.int(40, 70);
-        self.rect(x - 2, g - h, x + 2, g, WOOD);
+        self.rect(x - 2, g - h, x + 2, g, TRUNK);
         let r = self.rng.int(14, 22);
         let cy = g - h - r / 2;
         for dy in -r..=r {
@@ -268,8 +268,8 @@ impl<'a> Gen<'a> {
         let g = self.w.ground_y;
         self.rect(x, g - 8, x + 18, g - 6, PROP);
         self.rect(x, g - 14, x + 2, g - 6, PROP);
-        self.rect(x + 1, g - 6, x + 2, g, STEEL);
-        self.rect(x + 16, g - 6, x + 17, g, STEEL);
+        self.rect(x + 1, g - 6, x + 2, g, POST);
+        self.rect(x + 16, g - 6, x + 17, g, POST);
     }
 
     fn bin(&mut self, x: i32) {
@@ -279,19 +279,19 @@ impl<'a> Gen<'a> {
 
     fn bus_stop(&mut self, x: i32) {
         let g = self.w.ground_y;
-        self.rect(x, g - 46, x + 2, g, STEEL);
-        self.rect(x + 38, g - 46, x + 40, g, STEEL);
+        // An open shelter: posts, a roof, a seat, the timetable sign. Nothing to walk into.
+        self.rect(x, g - 46, x + 2, g, POST);
+        self.rect(x + 38, g - 46, x + 40, g, POST);
         self.rect(x, g - 48, x + 40, g - 46, STEEL);
-        self.rect(x + 2, g - 44, x + 3, g - 8, GLASS);
         self.rect(x + 6, g - 12, x + 34, g - 10, PROP);
-        self.rect(x + 39, g - 40, x + 40, g - 20, SIGN);
+        self.rect(x + 39, g - 40, x + 40, g - 20, BOOTH);
     }
 
     fn phone_box(&mut self, x: i32) {
         let g = self.w.ground_y;
-        self.rect(x, g - 44, x + 14, g - 42, SIGN);
-        self.rect(x, g - 42, x + 2, g, SIGN);
-        self.rect(x + 12, g - 42, x + 14, g, SIGN);
+        self.rect(x, g - 44, x + 14, g - 42, BOOTH);
+        self.rect(x, g - 42, x + 2, g, BOOTH);
+        self.rect(x + 12, g - 42, x + 14, g, BOOTH);
         self.rect(x + 2, g - 40, x + 12, g - 36, GLASS);
     }
 
@@ -1144,7 +1144,8 @@ impl<'a> Gen<'a> {
         let gy = self.w.ground_y;
         let mut x = 40;
         while x < end - 40 {
-            let run = self.rng.int(360, 560);
+            // Short runs between valves: one break takes out a stretch of street, not the town.
+            let run = self.rng.int(180, 300);
             let x1 = (x + run).min(end - 40);
             self.rect(x, gy + GAS_DEPTH, x1, gy + GAS_DEPTH + 2, GASPIPE);
             self.rect(x, gy + WATER_DEPTH, x1, gy + WATER_DEPTH + 3, WATERPIPE);

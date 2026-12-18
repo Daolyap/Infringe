@@ -1899,8 +1899,8 @@ impl Game {
                 self.news_once("gasholder", "GASWORKS FIREBALL SEEN FROM SPACE: 'ROUTINE', SAYS COUNCIL");
                 self.heat.add(60.0, c);
             } else {
-                self.explode(at, 18.0, 300.0, true);
-                self.world.ignite(at.x as i32, at.y as i32 - 10, 6);
+                self.explode(at, 13.0, 220.0, true);
+                self.world.ignite(at.x as i32, at.y as i32 - 10, 3);
                 self.news_once("gas", "STREET EXPLODES: 'DEFINITELY A GAS LEAK', SAY ENGINEERS");
             }
         }
@@ -2439,13 +2439,16 @@ impl Game {
         match e {
             WEvent::Gas { x, y, big } => {
                 let at = vec2(x, y);
-                let near = |p: &Vec2| (*p - at).length() < if big { 300.0 } else { 12.0 };
-                if self.gas_done.iter().any(|d| near(&d.0)) || self.gas_q.iter().any(|q| near(&q.0)) || self.gas_q.len() > 40 {
+                let near = |p: &Vec2| (*p - at).length() < if big { 300.0 } else { 10.0 };
+                // A fuse that crawls along the main, and gives out: after a dozen bursts in a few
+                // seconds the pressure has dropped and the rest of the run just leaks.
+                let recent = self.gas_done.iter().filter(|d| d.1 < 4.0).count();
+                if self.gas_done.iter().any(|d| near(&d.0)) || self.gas_q.iter().any(|q| near(&q.0)) || self.gas_q.len() > 24 || (!big && recent >= 12) {
                     return;
                 }
                 self.gas_done.push((at, 0.0));
                 self.cues.push(Cue::GasLeak(at));
-                let delay = if big { 0.5 } else { 0.08 + self.rng.f() * 0.08 };
+                let delay = if big { 0.5 } else { 0.2 + self.rng.f() * 0.15 };
                 self.gas_q.push((at, delay, big));
             }
             WEvent::Burst { x, y } => {
