@@ -9,6 +9,7 @@ pub mod pad;
 pub mod ui;
 pub mod sfx_list;
 mod record;
+mod credits;
 
 use crate::render::{ship, Frame};
 use crate::sim::directive::{self, Directive, Story};
@@ -95,6 +96,8 @@ struct Debrief {
 struct Run {
     depth: u32,
     seed: u64,
+    /// The daily descent's date: the same floors and towns for everyone that day.
+    daily: Option<String>,
     taken: Vec<crate::sim::deep::Mutation>,
     biomass: f32,
     hp: f32,
@@ -140,6 +143,8 @@ enum Scene {
     Epilogue { key: String, i: usize, t: f32 },
     /// Between floors of the Deep: pick one of three.
     Mutate { picks: [crate::sim::deep::Mutation; 3], menu: Menu, t: f32 },
+    /// The credits roll; `title` says whether it goes back to the title or to the ship.
+    Credits { t: f32, title: bool },
 }
 
 /// Where a cutscene leads.
@@ -201,6 +206,8 @@ struct App {
     portrait: Image,
     portrait_tex: Texture2D,
     skip_hold: f32,
+    /// How far the credits have rolled.
+    credits_y: f32,
     rec: record::Recorder,
 }
 
@@ -236,6 +243,10 @@ impl App {
 
     fn descend(&mut self, dir: Option<Directive>, district: District, hour: f32) {
         self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407 ^ (get_time() * 1000.0) as u64);
+        // The daily descent: the same town on each floor for everyone.
+        if let Some(run) = self.run.as_ref().filter(|r| r.daily.is_some()) {
+            self.seed = run.seed ^ (run.depth as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
         let hour = if district.off_world() { 13.0 } else { hour };
         let cfg = GameCfg {
             seed: self.seed,
@@ -450,6 +461,12 @@ impl App {
             let reached = run.depth - 1;
             let total = run.souls;
             self.profile.best_depth = self.profile.best_depth.max(reached);
+            if let Some(date) = &run.daily {
+                let best = self.profile.daily.entry(date.clone()).or_insert(0);
+                *best = (*best).max(reached);
+                let b = *best;
+                lines.insert(0, ("DAILY DESCENT".into(), format!("{}  best {}", date, b)));
+            }
             self.profile.save();
             lines.insert(0, ("THE DEEP".into(), format!("depth {} reached", reached)));
             lines.insert(1, ("Deepest ever".into(), format!("{}", self.profile.best_depth)));
@@ -787,6 +804,7 @@ pub async fn main() {
         portrait: Image::gen_image_color(40, 40, BLACK),
         portrait_tex: Texture2D::from_rgba8(40, 40, &vec![0u8; 40 * 40 * 4]),
         skip_hold: 0.0,
+        credits_y: 0.0,
         rec: record::Recorder::new(),
         seed: (get_time() * 1e6) as u64 ^ 0x1F2E,
         profile,
@@ -818,6 +836,10 @@ pub async fn main() {
         match name.as_str() {
             "ship" => app.scene = Scene::Ship,
             "title" => app.scene = Scene::Title,
+            "credits" => {
+                app.scene = Scene::Credits { t: 0.0, title: true };
+                app.credits_y = 900.0;
+            }
             "offer" => {
                 app.profile.ended = true;
                 app.scene = Scene::Offer { i: app.story.offer.len() - 1, t: 100.0 };
@@ -872,7 +894,7 @@ pub async fn main() {
                 app.scene = Scene::Cutscene { id, i: 1, t: 100.0, then: Box::new(Then::Ship) };
             }
             "mutate" => {
-                app.run = Some(Run { depth: 3, seed: 5, taken: vec![crate::sim::deep::Mutation::Hypertrophy, crate::sim::deep::Mutation::SlowBurn], biomass: 60.0, hp: 1.0, souls: 210 });
+                app.run = Some(Run { depth: 3, seed: 5, daily: None, taken: vec![crate::sim::deep::Mutation::Hypertrophy, crate::sim::deep::Mutation::SlowBurn], biomass: 60.0, hp: 1.0, souls: 210 });
                 app.scene = Scene::Mutate { picks: crate::sim::deep::offer(5, 2, Default::default(), &[]), menu: Menu::new(), t: 0.0 };
             }
             "style" => {
@@ -930,7 +952,7 @@ pub async fn main() {
         app.ui.ts = app.profile.settings.text;
         clear_background(BLACK);
         if !matches!(app.scene, Scene::Play(_)) {
-            let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Cutscene { .. } | Scene::Offer { .. } | Scene::Epilogue { .. });
+            let quiet = matches!(app.scene, Scene::Ending { .. } | Scene::Memory { .. } | Scene::Cutscene { .. } | Scene::Offer { .. } | Scene::Epilogue { .. } | Scene::Credits { .. });
             if let Some(a) = &mut app.audio {
                 a.hum(false);
                 a.music(if quiet { None } else { Some("ship") }, dt);
@@ -945,6 +967,7 @@ pub async fn main() {
             Scene::Ending { i, t } => ending(&mut app, i, t + dt),
             Scene::Memory { id, i, t } => memory(&mut app, id, i, t + dt),
             Scene::Cutscene { id, i, t, then } => cutscene(&mut app, id, i, t + dt, then),
+            Scene::Credits { t, title } => credits_roll(&mut app, t + dt, title),
             Scene::Offer { i, t } => offer(&mut app, i, t + dt),
             Scene::Epilogue { key, i, t } => epilogue(&mut app, key, i, t + dt),
             Scene::Mutate { picks, menu, t } => mutate(&mut app, picks, menu, t + dt),
@@ -1081,6 +1104,7 @@ fn title(app: &mut App) -> Scene {
         (if fresh { "NEW GAME".to_string() } else { "CONTINUE".to_string() }, true),
         ("SAVE SLOTS".to_string(), true),
         ("SETTINGS".to_string(), true),
+        ("CREDITS".to_string(), true),
         ("QUIT".to_string(), true),
     ];
     app.ui.center(&slot_line(&if fresh { None } else { Some(app.profile.clone()) }, app.profile.slot), sw * 0.5, y - 14.0 * s, 17.0, Color::new(0.7, 0.7, 0.7, 1.0), &app.ui.med);
@@ -1110,6 +1134,10 @@ fn title(app: &mut App) -> Scene {
             2 => {
                 app.view = ShipView::Settings;
                 app.sub = Menu::new();
+            }
+            3 => {
+                app.title_menu = Menu::new();
+                return Scene::Credits { t: 0.0, title: true };
             }
             _ => {
                 app.profile.save();
@@ -1162,13 +1190,14 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
     let back = esc() || is_mouse_button_pressed(MouseButton::Right);
     match app.view {
         ShipView::Main => {
-            app.ui.panel(x - 24.0 * s, 70.0 * s, 360.0 * s, 480.0 * s);
+            app.ui.panel(x - 24.0 * s, 70.0 * s, 400.0 * s, 500.0 * s);
             app.ui.shadow_text("THE TABLE", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
             let self_deep_open = app.profile.ended || app.profile.done.contains_key("the_party");
             let items: Vec<(String, bool)> = vec![
                 ("DIRECTIVES".into(), true),
                 ("FREE DESCENT".into(), true),
                 (if self_deep_open { format!("THE DEEP  (best {})", app.profile.best_depth) } else { "THE DEEP  (after Act I)".into() }, self_deep_open),
+                (if self_deep_open { format!("DAILY DESCENT  (today {})", app.profile.daily.get(&crate::sim::deep::today()).map(|d| format!("depth {}", d)).unwrap_or_else(|| "not yet".into())) } else { "DAILY DESCENT  (after Act I)".into() }, self_deep_open),
                 (if app.powers().is_empty() { "ARENA  (take a supe first)".into() } else { "ARENA".into() }, !app.powers().is_empty()),
                 ("EVOLVE".into(), true),
                 (format!("POWERS  ({})", app.powers().len()), !app.powers().is_empty()),
@@ -1178,7 +1207,7 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 ("LEAVE".into(), true),
             ];
             app.menu.nav(items.len());
-            if let Some(i) = app.menu.draw(&app.ui, &items, x, 146.0 * s, 32.0, 39.0) {
+            if let Some(i) = app.menu.draw(&app.ui, &items, x, 144.0 * s, 30.0, 36.0) {
                 if let Some(a) = &mut app.audio {
                     a.cue(crate::sim::Cue::Ui, Vec2::ZERO);
                 }
@@ -1188,7 +1217,7 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                     1 => app.view = ShipView::Free,
                     2 => {
                         app.seed ^= (get_time() * 1e6) as u64;
-                        app.run = Some(Run { depth: 1, seed: app.seed, taken: Vec::new(), biomass: 70.0, hp: 1.0, souls: 0 });
+                        app.run = Some(Run { depth: 1, seed: app.seed, daily: None, taken: Vec::new(), biomass: 70.0, hp: 1.0, souls: 0 });
                         app.profile.deep_runs += 1;
                         let d = crate::sim::deep::floor(1, app.seed);
                         let district = District::from_str(&d.district);
@@ -1196,12 +1225,23 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                         app.descend(Some(d), district, hour);
                         return std::mem::replace(&mut app.scene, Scene::Ship);
                     }
-                    3 => app.view = ShipView::Arena,
-                    4 => app.view = ShipView::Evolve,
-                    5 => app.view = ShipView::Powers,
-                    6 => app.view = ShipView::Archive,
-                    7 => app.view = ShipView::Controls,
-                    8 => {
+                    3 => {
+                        let date = crate::sim::deep::today();
+                        let seed = crate::sim::deep::daily_seed(&date);
+                        app.run = Some(Run { depth: 1, seed, daily: Some(date), taken: Vec::new(), biomass: 70.0, hp: 1.0, souls: 0 });
+                        app.profile.deep_runs += 1;
+                        let d = crate::sim::deep::floor(1, seed);
+                        let district = District::from_str(&d.district);
+                        let hour = d.hour;
+                        app.descend(Some(d), district, hour);
+                        return std::mem::replace(&mut app.scene, Scene::Ship);
+                    }
+                    4 => app.view = ShipView::Arena,
+                    5 => app.view = ShipView::Evolve,
+                    6 => app.view = ShipView::Powers,
+                    7 => app.view = ShipView::Archive,
+                    8 => app.view = ShipView::Controls,
+                    9 => {
                         app.reset_arm = false;
                         app.view = ShipView::Settings;
                     }
@@ -2143,6 +2183,54 @@ fn finish_cut(app: &mut App, then: Then) -> Scene {
     }
 }
 
+/// The credits, rolling up over the Earth. Hold a button to speed them up; Esc leaves.
+fn credits_roll(app: &mut App, t: f32, title: bool) -> Scene {
+    let sw = screen_width();
+    let sh = screen_height();
+    let s = app.ui.s;
+    stage_backdrop(app, "credits", "earth");
+    draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.55));
+    let fast = is_key_down(KeyCode::Space) || is_mouse_button_down(MouseButton::Left) || pad::down(pad::A);
+    app.credits_y += app.dt * 46.0 * s * if fast { 5.0 } else { 1.0 };
+    let lines = credits::lines();
+    let mut y = sh + 40.0 * s - app.credits_y;
+    for l in lines.iter() {
+        match l {
+            credits::Line::Head(h) if h == "INFRINGE" => {
+                y += 30.0 * s;
+                app.ui.center(h, sw * 0.5, y, 64.0, BONE, &app.ui.bold);
+                y += 40.0 * s;
+            }
+            credits::Line::Head(h) => {
+                app.ui.center(h, sw * 0.5, y, 18.0, TEAL, &app.ui.semi);
+                y += 28.0 * s;
+            }
+            credits::Line::Name(n) if n == "INFRINGE" => {
+                y += 40.0 * s;
+                app.ui.center(n, sw * 0.5, y, 72.0, BONE, &app.ui.bold);
+                y += 50.0 * s;
+            }
+            credits::Line::Name(n) => {
+                app.ui.center(n, sw * 0.5, y, 22.0, Color::new(0.88, 0.86, 0.8, 1.0), &app.ui.med);
+                y += 28.0 * s;
+            }
+            credits::Line::Gap => y += 26.0 * s,
+        }
+    }
+    let done = y < -20.0 * s;
+    if esc() || done || (t > 1.0 && pad::menu_back()) {
+        app.credits_y = 0.0;
+        app.stage = None;
+        if title {
+            return Scene::Title;
+        }
+        greet(app);
+        return Scene::Ship;
+    }
+    app.ui.text("hold space to speed up    esc leaves", sw - 300.0 * s, sh - 16.0 * s, 15.0, Color::new(0.55, 0.55, 0.55, 1.0), &app.ui.med);
+    Scene::Credits { t, title }
+}
+
 /// A staged scene with no dialogue behind the ending screens.
 fn stage_backdrop(app: &mut App, id: &str, backdrop: &str) {
     if app.stage.as_ref().map(|st| st.id != id).unwrap_or(true) {
@@ -2235,8 +2323,7 @@ fn epilogue(app: &mut App, key: String, i: usize, t: f32) -> Scene {
         app.ui.center("The town is still yours, for as long as you want it.", sw * 0.5, sh * 0.4 + 70.0 * s, 18.0, Color::new(0.7, 0.7, 0.7, 1.0), &app.ui.med);
         if t > 1.5 && (get_last_key_pressed().is_some() || is_mouse_button_pressed(MouseButton::Left) || pad::menu_ok()) {
             app.stage = None;
-            greet(app);
-            return Scene::Ship;
+            return Scene::Credits { t: 0.0, title: false };
         }
     }
     Scene::Epilogue { key, i, t }
@@ -2267,8 +2354,7 @@ fn ending(app: &mut App, i: usize, t: f32) -> Scene {
         app.ui.center("Thank you for playing. The town is still yours.", sw * 0.5, sh * 0.4 + 40.0 * s, 22.0, TEAL, &app.ui.med);
         if t > 1.5 && (get_last_key_pressed().is_some() || is_mouse_button_pressed(MouseButton::Left) || pad::menu_ok()) {
             app.stage = None;
-            greet(app);
-            return Scene::Ship;
+            return Scene::Credits { t: 0.0, title: false };
         }
     }
     Scene::Ending { i, t }

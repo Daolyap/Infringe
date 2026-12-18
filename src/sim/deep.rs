@@ -246,3 +246,42 @@ pub fn floor(depth: u32, seed: u64) -> Directive {
         tutorial: false,
     }
 }
+
+/// The calendar date `days` after 1970-01-01, as "YYYY-MM-DD" (Howard Hinnant's civil_from_days).
+pub fn date_of(days: i64) -> String {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    format!("{:04}-{:02}-{:02}", if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// Today's date (UTC), for the daily descent.
+pub fn today() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    date_of((secs / 86_400) as i64)
+}
+
+/// The daily descent's seed: the same run for everyone on the same date.
+pub fn daily_seed(date: &str) -> u64 {
+    date.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
+}
+
+#[cfg(test)]
+mod daily_tests {
+    use super::*;
+
+    #[test]
+    fn dates_and_daily_seeds() {
+        assert_eq!(date_of(0), "1970-01-01");
+        assert_eq!(date_of(11_016), "2000-02-29");
+        assert_eq!(date_of(20_805), "2026-12-18");
+        assert_eq!(daily_seed("2026-12-18"), daily_seed("2026-12-18"));
+        assert_ne!(daily_seed("2026-12-18"), daily_seed("2026-12-19"));
+    }
+}

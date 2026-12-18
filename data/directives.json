@@ -1152,5 +1152,165 @@
   "done_lines": [
    "They'll be finding bits of the Halo in orbit for a century. Come home."
   ]
+ },
+ {
+  "id": "lunch_hour",
+  "act": 2,
+  "title": "LUNCH HOUR",
+  "district": "civic",
+  "hour": 12.0,
+  "brief": "Midday in the centre. Every office has emptied onto the street.",
+  "lines": [
+   "The Jubilee Clock strikes twelve and they all come out at once.",
+   "Make it a lunch hour they talk about for the rest of their lives. Short as those will be."
+  ],
+  "goals": [
+   {
+    "type": "kill",
+    "n": 80
+   }
+  ],
+  "after": "the_party",
+  "souls": 110,
+  "side": true,
+  "done_lines": [
+   "Eighty. The clock didn't stop. Neither did you."
+  ]
+ },
+ {
+  "id": "rush_hour",
+  "act": 2,
+  "title": "RUSH HOUR",
+  "district": "sprawl",
+  "hour": 8.5,
+  "brief": "Greater Peyle, eight thirty, nose to tail.",
+  "lines": [
+   "They sit in their little boxes for an hour a day and call it a life.",
+   "Open the boxes."
+  ],
+  "goals": [
+   {
+    "type": "cars",
+    "n": 25
+   },
+   {
+    "type": "kill",
+    "n": 30
+   }
+  ],
+  "after": "golden_boy",
+  "souls": 100,
+  "side": true,
+  "done_lines": [
+   "Traffic is moving again. In a sense."
+  ]
+ },
+ {
+  "id": "high_rise",
+  "act": 3,
+  "title": "HIGH RISE",
+  "district": "civic",
+  "hour": 21.0,
+  "brief": "The office blocks around the Tower. Lights still on, people still inside.",
+  "lines": [
+   "They build up because the ground is expensive. Teach them what the ground costs.",
+   "Cut them at the knees. Let them come down whole."
+  ],
+  "goals": [
+   {
+    "type": "topple",
+    "n": 4
+   }
+  ],
+  "after": "hale",
+  "souls": 130,
+  "side": true,
+  "done_lines": [
+   "Four. The skyline is lower and more honest."
+  ]
+ },
+ {
+  "id": "first_light",
+  "act": 3,
+  "title": "FIRST LIGHT",
+  "district": "seafront",
+  "hour": 6.0,
+  "brief": "Dawn on the front. Early swimmers, and the coastguard who replaced Riptide.",
+  "lines": [
+   "The sea takes the blood away, if you let it. Don't let it.",
+   "Feed, then deal with the uniforms."
+  ],
+  "goals": [
+   {
+    "type": "harvest",
+    "n": 10
+   },
+   {
+    "type": "kill_forces",
+    "n": 15
+   }
+  ],
+  "after": "undertow",
+  "souls": 120,
+  "side": true,
+  "done_lines": [
+   "The tide comes in red this morning."
+  ]
+ },
+ {
+  "id": "sunday_best",
+  "act": 3,
+  "title": "SUNDAY BEST",
+  "district": "estate",
+  "hour": 10.5,
+  "brief": "St Ragnar's, Sunday morning. The faithful in their good clothes.",
+  "lines": [
+   "They used to pray to Pontifex. Some of them pray to you now.",
+   "Show them what they're praying to. With some style, please."
+  ],
+  "goals": [
+   {
+    "type": "kill",
+    "n": 40
+   },
+   {
+    "type": "style",
+    "rank": 4
+   }
+  ],
+  "after": "high_mass",
+  "souls": 120,
+  "side": true,
+  "done_lines": [
+   "Service is over."
+  ]
+ },
+ {
+  "id": "wrecking_crew",
+  "act": 3,
+  "title": "WRECKING CREW",
+  "district": "works",
+  "hour": 15.0,
+  "brief": "DECON is testing Wardens at the gasworks. Bring the works down on them.",
+  "lines": [
+   "Two Wardens on a test run, and a gasworks full of pipe.",
+   "I'd like both, and as much of the works as you can manage."
+  ],
+  "goals": [
+   {
+    "type": "wardens",
+    "n": 2
+   },
+   {
+    "type": "topple",
+    "n": 5
+   }
+  ],
+  "after": "the_warden",
+  "souls": 150,
+  "side": true,
+  "done_lines": [
+   "DECON will need a new test site. And new pilots."
+  ]
  }
 ]

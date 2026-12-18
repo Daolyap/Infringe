@@ -153,6 +153,8 @@ pub struct Profile {
     pub rush_board: Vec<RushTime>,
     /// Achievements earned, by `achieve::ALL` id.
     pub achievements: Vec<String>,
+    /// The daily descent: deepest floor reached on each date ("YYYY-MM-DD").
+    pub daily: BTreeMap<String, u32>,
     /// Which save slot this is (not saved in the file itself).
     #[serde(skip)]
     pub slot: u8,
