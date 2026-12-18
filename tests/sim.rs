@@ -1723,3 +1723,93 @@ fn lightning_hits_the_wet_harder_and_jumps_further() {
     assert!(dmg[1] > dmg[0] * 1.7, "wet {} vs dry {}", dmg[1], dmg[0]);
     assert!(!hit_far[0] && hit_far[1], "the jump to the far one: dry {} wet {}", hit_far[0], hit_far[1]);
 }
+
+#[test]
+fn a_long_fast_flight_breaks_the_sound_barrier() {
+    let mut g = game(3000);
+    open_air(&mut g, 200, 2700);
+    g.vehicles.list.clear();
+    let gy = g.world.ground_y as f32;
+    g.player.m.pos = vec2(300.0, gy - 200.0);
+    g.player.flying = true;
+    let mut boom_at = None;
+    for t in 0..150 {
+        g.player.energy = 100.0;
+        g.step(&Input { right: true, dash_h: true, aim: g.player.chest() + vec2(100.0, 0.0), ..Default::default() });
+        if g.player.supersonic && boom_at.is_none() {
+            boom_at = Some(t);
+        }
+    }
+    let t = boom_at.expect("never went supersonic");
+    assert!(t > 30, "the boom came too soon: tick {}", t);
+    assert!(t < 110, "the boom came too late: tick {}", t);
+    // Coast: it fades once you slow.
+    for _ in 0..90 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(!g.player.supersonic, "still supersonic hovering");
+}
+
+#[test]
+fn a_supersonic_punch_lands_far_harder_than_a_plain_one() {
+    let mut dmg = [0.0f32; 2];
+    for sup in [false, true] {
+        let mut g = power_game(vec![]);
+        let gy = g.world.ground_y as f32;
+        let i = g.people.spawn(Role::Soldier, 1516.0, gy);
+        for _ in 0..2 {
+            g.step(&Input { aim: g.player.chest() + vec2(100.0, 0.0), ..Default::default() });
+        }
+        g.people.list[i].hp = 1000.0;
+        g.player.supersonic = sup;
+        g.step(&Input { punch_p: true, aim: g.player.chest() + vec2(100.0, 0.0), ..Default::default() });
+        let mut hit = false;
+        for _ in 0..12 {
+            g.step(&Input { aim: g.player.chest() + vec2(100.0, 0.0), ..Default::default() });
+            hit |= g.impact > 0.0;
+        }
+        dmg[sup as usize] = 1000.0 - g.people.list[i].hp;
+        if sup {
+            assert!(hit, "no impact frame on a supersonic punch");
+        }
+    }
+    assert!(dmg[1] > dmg[0] * 2.5, "supersonic {} vs plain {}", dmg[1], dmg[0]);
+}
+
+#[test]
+fn finishing_a_broken_supe_plays_out_then_absorbs_it() {
+    use infringe::sim::rival::{RKind, RState};
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y as f32;
+    let i = g.spawn_rival_at(RKind::Paragon, vec2(1520.0, gy));
+    g.rivals[i].m.pos = vec2(1520.0, gy);
+    g.rivals[i].hp = 0.0;
+    g.rivals[i].state = RState::Broken;
+    let soldier = g.people.spawn(Role::Soldier, 1700.0, gy);
+    for _ in 0..3 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    g.step(&Input { use_p: true, aim: g.player.chest(), ..Default::default() });
+    assert!(g.finisher.is_some(), "no finisher");
+    let x0 = g.people.list[soldier].x;
+    let hp0 = g.player.hp;
+    // The flurry: the supe is still there, the world holds its breath, nobody hurts you.
+    let mut hits = 0;
+    for _ in 0..90 {
+        let before = g.finisher.map(|f| f.hits).unwrap_or(0);
+        g.step(&Input { punch_p: true, aim: g.player.chest(), ..Default::default() });
+        hits += g.finisher.map(|f| f.hits).unwrap_or(0).saturating_sub(before) as u32;
+    }
+    assert!(g.finisher.is_some(), "the finisher ended too soon");
+    assert!(!g.stats.absorbed.contains(&RKind::Paragon), "absorbed before the last blow");
+    assert!(hits >= 8, "only {} blows in the flurry", hits);
+    assert!((g.people.list[soldier].x - x0).abs() < 3.0, "the world kept moving");
+    assert!(g.player.hp >= hp0);
+    for _ in 0..240 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.finisher.is_none(), "the finisher never ended");
+    assert!(g.stats.absorbed.contains(&RKind::Paragon), "not absorbed after the finisher");
+    assert!(g.powers.contains(&RKind::Paragon));
+    assert!(g.rivals[i].gone);
+}

@@ -970,6 +970,7 @@ impl Frame {
                 }
             }
         }
+        self.supersonic(g, t);
         // World text (score pops, labels).
         for f in g.fx.iter() {
             if let Fx::Text { at, s, t: ft, col } = f {
@@ -1008,9 +1009,336 @@ impl Frame {
                 *p = mix(*p, 0xffffff, g.flash * 0.5);
             }
         }
+        self.finisher(g, t);
+        self.lens_blood(g);
         if g.player.disguised {
             // Nothing.
         }
         let _ = Kind::Gas;
+    }
+
+    /// Speed lines as you build toward the sound barrier; past it, the vapour cone round you and
+    /// the shock ring of the boom running out across the screen.
+    fn supersonic(&mut self, g: &Game, t: f32) {
+        use crate::sim::player::BOOM_T;
+        let pl = &g.player;
+        let build = (pl.boom_t / BOOM_T).min(1.0);
+        let k = if pl.supersonic { 1.0 } else { build * build * 0.6 };
+        let v = pl.m.vel;
+        if k > 0.02 && v.length() > 200.0 {
+            let d = v.normalize();
+            let n = (14.0 + 56.0 * k) as i32;
+            let span = (VIEW_W + VIEW_H) as f32;
+            for i in 0..n {
+                let h = crate::rng::hash2(i, 17, 3);
+                // Lines run past you, against your heading.
+                let along = ((h % 1000) as f32 / 1000.0 * span - t * (900.0 + 600.0 * k)).rem_euclid(span) - span * 0.5;
+                let across = ((h / 1000) % 1000) as f32 / 1000.0 * span - span * 0.5;
+                let c0 = vec2(VIEW_W as f32 * 0.5, VIEW_H as f32 * 0.5) + d * along + d.perp() * across;
+                // Keep clear of the middle, where you are.
+                if (c0 - vec2(VIEW_W as f32 * 0.5, VIEW_H as f32 * 0.5)).length() < 60.0 {
+                    continue;
+                }
+                let len = 24.0 + (h % 50) as f32 * k;
+                self.c.screen_line(c0, c0 - d * len, 0xf4f6ff, 0.28 * k + 0.06);
+            }
+        }
+        if pl.supersonic {
+            // The vapour cone: a pale bell opening back from just ahead of you, banded where
+            // the condensation comes and goes.
+            let d = v.normalize_or(vec2(pl.facing, 0.0));
+            let apex = self.c.to_screen(pl.chest()) + d * 16.0;
+            let len = 66.0;
+            for st in 0..len as i32 {
+                let s = st as f32;
+                let f = s / len;
+                let half = 4.0 + 22.0 * f.sqrt();
+                let mid = apex - d * s;
+                let fade = (1.0 - f).powf(0.7);
+                let band = 0.6 + 0.4 * (s * 0.7 - t * 34.0).sin();
+                let steps = (half * 2.0) as i32 + 1;
+                for j in 0..=steps {
+                    let u = j as f32 / steps as f32 * 2.0 - 1.0;
+                    let q = mid + d.perp() * half * u;
+                    let a = if u.abs() > 0.86 { 0.8 * fade } else { 0.2 * fade * band };
+                    self.c.blend(q.x as i32, q.y as i32, 0xffffff, a);
+                }
+            }
+        }
+        if g.boom_fx > 0.0 {
+            let o = self.c.to_screen(g.boom_at);
+            let age = 0.5 - g.boom_fx;
+            let r = 20.0 + age * 900.0;
+            let a = (g.boom_fx / 0.5) * 0.7;
+            let n = (r * 6.3) as i32;
+            for i in 0..n {
+                let ang = i as f32 / n as f32 * std::f32::consts::TAU;
+                for w in 0..3 {
+                    let rr = r - w as f32 * 2.0;
+                    let (x, y) = ((o.x + ang.cos() * rr) as i32, (o.y + ang.sin() * rr) as i32);
+                    self.c.blend(x, y, 0xffffff, a * (1.0 - w as f32 * 0.3));
+                }
+            }
+        }
+    }
+
+    /// A finisher: the world drained and reddened through the flurry, the hard cut to the red
+    /// close-up, then darkness closing in on the wind-up.
+    fn finisher(&mut self, g: &Game, t: f32) {
+        use crate::sim::game::{FIN_BLOW, FIN_CLOSE, FIN_WIND};
+        let Some(f) = g.finisher else { return };
+        if f.t >= FIN_CLOSE && f.t < FIN_WIND {
+            self.close_up((f.t - FIN_CLOSE) / (FIN_WIND - FIN_CLOSE), g.tick, t);
+            return;
+        }
+        let head = g.rivals.get(f.ri).map(|r| r.m.pos - vec2(0.0, r.m.h as f32 * 0.55)).unwrap_or(g.player.chest());
+        let o = self.c.to_screen(head);
+        let wind = if f.t >= FIN_WIND { ((f.t - FIN_WIND) / (FIN_BLOW - FIN_WIND)).min(1.0) } else { 0.0 };
+        let drain = (f.t / 0.3).min(1.0) * 0.45;
+        let fist = self.c.to_screen(g.player.chest() - vec2(g.player.facing * 10.0, 2.0));
+        for y in 0..self.c.h {
+            for x in 0..self.c.w {
+                let i = (y * self.c.w + x) as usize;
+                let p = self.c.px[i];
+                let (r, gg, b) = ((p >> 16) & 255, (p >> 8) & 255, p & 255);
+                let lum = (r * 3 + gg * 6 + b) / 10;
+                // Drained toward a dried-blood monochrome; red stays red.
+                let mono = ((lum * 5 / 4).min(255) << 16) | ((lum * 2 / 3) << 8) | (lum * 2 / 3);
+                let mut q = if r > gg + 60 { p } else { mix(p, mono, drain) };
+                // The wind-up: darkness closes in on your fist.
+                if wind > 0.0 {
+                    let d = (vec2(x as f32, y as f32) - fist).length();
+                    let k = (wind * (d / 140.0).min(1.0)).min(0.85);
+                    q = mix(q, 0x050102, k);
+                }
+                self.c.px[i] = q;
+            }
+        }
+        // A blow landing: lines burst from the face.
+        if let Some(r) = g.rivals.get(f.ri) {
+            if r.hit_flash > 0.0 && g.flashes {
+                for k in 0..18 {
+                    let a = k as f32 * 0.349 + (g.tick % 5) as f32 * 0.2;
+                    let (dx, dy) = (a.cos(), a.sin());
+                    let r0 = 10.0 + (crate::rng::hash2(k, g.tick as i32, 9) % 14) as f32;
+                    self.c.screen_line(o + vec2(dx, dy) * r0, o + vec2(dx, dy) * (r0 + 30.0 + (k % 3) as f32 * 14.0), 0xfff0e0, 0.7);
+                }
+            }
+        }
+        if wind > 0.0 {
+            // A glint gathering on the knuckles.
+            let gr = 3.0 + wind * 9.0;
+            for k in 0..4 {
+                let a = k as f32 * std::f32::consts::FRAC_PI_2 + t * 2.0;
+                let d = vec2(a.cos(), a.sin());
+                self.c.screen_line(fist - d * gr * 2.2, fist + d * gr * 2.2, 0xfff4ec, 0.85 * wind);
+            }
+            self.c.blend_disc(fist, gr * 0.5, 0xffffff, 0.9 * wind);
+        }
+    }
+
+    /// The close-up: your face, filling the frame, in reds, mostly shadow, the eyes burning.
+    /// Drawn in code: a gaunt skull of a head shaded from a signed distance, a heavy brow over
+    /// deep sockets, slit eyes with bloom and a flare, a set mouth, blood; it pushes in.
+    fn close_up(&mut self, u: f32, tick: u64, t: f32) {
+        const RAMP: [u32; 6] = [0x070102, 0x180306, 0x34060b, 0x640b13, 0xa8141e, 0xf0482e];
+        let (w, h) = (self.c.w, self.c.h);
+        let s = 1.42 + 0.22 * u;
+        let (cx, cy) = (w as f32 * 0.52 + 8.0 * u, h as f32 * 0.5 + 26.0 * s);
+        fn ell(x: f32, y: f32, ex: f32, ey: f32, rx: f32, ry: f32) -> f32 {
+            let (dx, dy) = ((x - ex) / rx, (y - ey) / ry);
+            ((dx * dx + dy * dy).sqrt() - 1.0) * rx.min(ry)
+        }
+        fn smin(a: f32, b: f32, k: f32) -> f32 {
+            let hh = (0.5 + 0.5 * (b - a) / k).clamp(0.0, 1.0);
+            b + (a - b) * hh - k * hh * (1.0 - hh)
+        }
+        let head = |x: f32, y: f32| -> f32 {
+            let cran = ell(x, y, 0.0, -34.0, 108.0, 128.0);
+            let cheek = ell(x, y, 0.0, 14.0, 126.0, 46.0);
+            let jaw = ell(x, y, 0.0, 74.0, 70.0, 74.0);
+            smin(smin(cran, cheek, 18.0), jaw, 26.0)
+        };
+        let rot = |x: f32, y: f32, ex: f32, ey: f32, a: f32| -> (f32, f32) {
+            let (dx, dy) = (x - ex, y - ey);
+            (dx * a.cos() + dy * a.sin(), -dx * a.sin() + dy * a.cos())
+        };
+        let light = (0.72f32, -0.40f32, 0.56f32);
+        for py in 0..h {
+            for px in 0..w {
+                let x = (px as f32 - cx) / s;
+                let y = (py as f32 - cy) / s;
+                let grain = (crate::rng::hash2(px, py, (tick % 4) as u32) % 100) as f32 / 100.0;
+                let d = head(x, y);
+                let mut idx: i32;
+                let mut col = 0u32;
+                if d > 0.0 {
+                    // Behind: near black, warmer toward the head, rage lines streaming past.
+                    let r = ((x * x + y * y).sqrt() / 300.0).min(1.0);
+                    idx = if r + (grain - 0.5) * 0.12 < 0.6 { 1 } else { 0 };
+                    let band = crate::rng::hash2(0, py / 2, 77);
+                    let len = 30 + (band % 180) as i32;
+                    let off = ((band / 180) % 640) as f32 - t * 1100.0;
+                    let sx = (px as f32 - off).rem_euclid(w as f32 + 220.0);
+                    if band % 6 == 0 && (sx as i32) < len {
+                        idx = if band % 4 == 0 { 3 } else { 2 };
+                    }
+                } else {
+                    // Lit hard from the right: most of the face falls into shadow.
+                    let gx = head(x + 1.0, y) - d;
+                    let gy = head(x, y + 1.0) - d;
+                    let z = (-d / 50.0).min(1.0);
+                    let (nx, ny, nz) = (gx * (1.0 - z), gy * (1.0 - z), z.max(0.05));
+                    let l = (nx * nx + ny * ny + nz * nz).sqrt();
+                    let sh = (nx * light.0 + ny * light.1 + nz * light.2) / l;
+                    let side = (0.55 + 0.45 * (x / 110.0)).clamp(0.2, 1.0);
+                    idx = (sh * side * 4.6 - 0.5 + (grain - 0.5) * 0.8) as i32;
+                    if d > -3.5 && gx > 0.2 {
+                        idx = 5;
+                    } else if d > -7.0 && gx > 0.35 {
+                        idx = idx.max(4);
+                    } else if d > -2.5 && gx < -0.2 {
+                        // A faint far-side rim keeps the shape out of the dark.
+                        idx = idx.max(2);
+                    }
+                    // Cheekbones catch the light; the hollows under them don't.
+                    let hollow = ell(x.abs(), y, 72.0, 48.0, 36.0, 17.0);
+                    let bone = ell(x, y, 70.0, 16.0, 42.0, 8.0);
+                    if hollow < 0.0 {
+                        idx -= if hollow < -5.0 { 2 } else { 1 };
+                    } else if bone < 0.0 && idx >= 2 {
+                        idx += 1;
+                    }
+                    // A heavy brow in a V, lit along its top, its shadow over the sockets.
+                    let brow = -48.0 + 0.3 * (x.abs() - 8.0).max(0.0);
+                    if x.abs() < 104.0 {
+                        if y > brow - 14.0 && y < brow - 10.0 {
+                            idx = if x > -20.0 { 4 } else { 2 };
+                        } else if y >= brow - 10.0 && y < brow + 10.0 {
+                            idx = idx.min(1);
+                        }
+                    }
+                    // Cracks up the skull.
+                    for (k, (x0, sl)) in [(-34.0f32, 0.3f32), (40.0, -0.2)].iter().enumerate() {
+                        let yy = y + 160.0;
+                        let cxk = x0 + yy * sl + (yy * 0.23 + k as f32 * 2.0).sin() * 4.0;
+                        if (x - cxk).abs() < 1.1 && y < brow - 16.0 {
+                            idx = 0;
+                        }
+                    }
+                    // Nostrils: two slits.
+                    for side in [-1.0f32, 1.0] {
+                        let (nx2, ny2) = rot(x, y, side * 8.0, 40.0, side * 0.5);
+                        if (nx2 / 3.0).powi(2) + (ny2 / 8.0).powi(2) < 1.0 {
+                            idx = 0;
+                        }
+                    }
+                    // A set mouth: a hard downturned line, a lit lip under it.
+                    let my = 88.0 + 0.006 * x * x;
+                    if x.abs() < 46.0 {
+                        if (y - my).abs() < 1.6 {
+                            idx = 0;
+                        } else if y > my + 1.6 && y < my + 4.0 && x > -10.0 {
+                            idx = idx.max(3);
+                        }
+                    }
+                    // Deep sockets, and in them the eyes: narrow, slanted, white-hot.
+                    for side in [-1.0f32, 1.0] {
+                        let (sx, sy) = rot(x, y, side * 46.0, -14.0, side * -0.3);
+                        if (sx / 34.0).powi(2) + (sy / 18.0).powi(2) < 1.0 {
+                            idx = 0;
+                            let (ex, ey) = rot(x, y, side * 44.0, -13.0, side * -0.4);
+                            let eye = (ex / 21.0).powi(2) + (ey / 4.2).powi(2);
+                            if eye < 1.0 {
+                                let flick = 0.85 + 0.15 * (t * 31.0 + side).sin();
+                                col = if eye < 0.32 * flick { 0xfff6f0 } else if eye < 0.68 { 0xff9a6c } else { 0xff3a24 };
+                            }
+                        }
+                    }
+                    // Blood thrown across the face: streaks down from up-left, and spots.
+                    let streak = crate::rng::hash2(((x + y * 0.6) / 4.0) as i32, 0, 41);
+                    if streak % 9 == 0 && x > -40.0 && x < 100.0 && y > -30.0 && y < (streak % 90) as f32 {
+                        idx = idx.min(1);
+                    }
+                    let spot = crate::rng::hash2((x / 1.5) as i32, (y / 1.5) as i32, 43);
+                    if spot % 97 == 0 {
+                        idx = 0;
+                    }
+                }
+                let base = if col != 0 { col } else { RAMP[idx.clamp(0, 5) as usize] };
+                self.c.px[(py * w + px) as usize] = base;
+            }
+        }
+        // Bloom round the eyes, and a thin flare off each across the frame.
+        for side in [-1.0f32, 1.0] {
+            let e = vec2(cx + side * 44.0 * s, cy - 13.0 * s);
+            let rr = 44.0 * s;
+            for dy in -(rr as i32)..=(rr as i32) {
+                for dx in -(rr as i32)..=(rr as i32) {
+                    let d = ((dx * dx) as f32 * 0.4 + (dy * dy) as f32 * 2.0).sqrt() / rr;
+                    let k = (1.0 - d).powi(2) * 0.6;
+                    if d < 1.0 && k > 0.03 {
+                        self.c.glow(e.x as i32 + dx, e.y as i32 + dy, 0xff2418, k);
+                    }
+                }
+            }
+            for dx in -220..220 {
+                let k = (1.0 - (dx as f32).abs() / 220.0).powi(3) * 0.45;
+                self.c.glow(e.x as i32 + dx, e.y as i32, 0xff5030, k);
+            }
+        }
+        // The cut in: a frame of white.
+        if u < 0.06 {
+            for p in self.c.px.iter_mut() {
+                *p = mix(*p, 0xfff0e8, 0.7);
+            }
+        }
+    }
+
+    /// Blood on the lens after a supersonic hit: spatter at the edges that runs and fades.
+    fn lens_blood(&mut self, g: &Game) {
+        if g.lens_blood <= 0.0 {
+            return;
+        }
+        let a = g.lens_blood.min(1.0);
+        let run = (1.0 - a) * 40.0;
+        for i in 0..14 {
+            let h = crate::rng::hash2(i, g.lens_seed as i32, 11);
+            // Mostly round the edges, where it would hit the glass and not the middle of the shot.
+            let side = h % 4;
+            let u = ((h / 4) % 1000) as f32 / 1000.0;
+            let depth = ((h / 4000) % 70) as f32;
+            let (x, y) = match side {
+                0 => (u * VIEW_W as f32, depth),
+                1 => (u * VIEW_W as f32, VIEW_H as f32 - depth),
+                2 => (depth, u * VIEW_H as f32),
+                _ => (VIEW_W as f32 - depth, u * VIEW_H as f32),
+            };
+            let r = 2.5 + ((h / 300000) % 9) as f32;
+            let col = if i % 3 == 0 { 0x5a0608 } else { 0x8a0c10 };
+            // A ragged blot, not a disc: the edge breaks up.
+            let ri = (r * 1.6) as i32 + 1;
+            for dy in -ri..=ri {
+                for dx in -ri..=ri {
+                    let d = ((dx * dx + dy * dy) as f32).sqrt();
+                    let n = (crate::rng::hash2(dx + i * 31, dy + g.lens_seed as i32, 19) % 100) as f32 / 100.0;
+                    if d < r || (d < r * 1.6 && n > 0.55 + (d - r) / r) {
+                        self.c.blend(x as i32 + dx, y as i32 + dy, col, 0.8 * a);
+                    }
+                }
+            }
+            // A run down from it.
+            for k in 0..(run * (0.4 + u)) as i32 {
+                self.c.blend(x as i32, y as i32 + r as i32 + k, col, 0.6 * a);
+                self.c.blend(x as i32 + 1, y as i32 + r as i32 + k, col, 0.4 * a);
+            }
+            // Droplets thrown off it.
+            for k in 0..7 {
+                let hh = crate::rng::hash2(i * 9 + k, g.lens_seed as i32, 13);
+                let dx = (hh % 50) as f32 - 25.0;
+                let dy = ((hh / 50) % 50) as f32 - 25.0;
+                self.c.blend_disc(vec2(x + dx, y + dy), 0.6 + (hh % 3) as f32 * 0.6, col, 0.75 * a);
+            }
+        }
     }
 }

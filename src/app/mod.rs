@@ -940,6 +940,20 @@ pub async fn main() {
                     p.toy_msg = ("Blitz dropped".into(), 2.0);
                 }
             }
+            "finisher" => {
+                let d = app.dirs.iter().find(|d| d.id == "the_party").cloned();
+                app.descend(d, District::High, 17.5);
+                if let Scene::Play(p) = &mut app.scene {
+                    let k = std::env::var("RIVAL").ok().and_then(|s| RKind::from_str(&s)).unwrap_or(RKind::Paragon);
+                    let at = p.g.player.m.pos + vec2(18.0, 0.0);
+                    let r = p.g.spawn_rival_at(k, at);
+                    p.g.rivals[r].m.pos = at;
+                    p.g.rivals[r].hp = 0.0;
+                    p.g.rivals[r].state = crate::sim::rival::RState::Broken;
+                    p.g.banner = None;
+                    p.latch.use_ = true;
+                }
+            }
             "power_card" => {
                 app.profile.absorbed = vec![RKind::Paragon, RKind::Static];
                 let d = app.dirs.iter().find(|d| d.id == "the_party").cloned();
@@ -1859,7 +1873,14 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         draw_circle(screen_width() - 18.0 * s, 18.0 * s, 6.0 * s, Color::new(0.9, 0.1, 0.1, if (p.t * 2.0).fract() < 0.5 { 1.0 } else { 0.4 }));
     }
     p.hud.keys = std::array::from_fn(|i| app.binds.label(i));
-    if !app.clean || p.paused {
+    // A finisher is a cutscene of its own: bars in, the HUD away.
+    let fin = if let Some(f) = p.g.finisher { (f.t / 0.25).min(1.0) } else { (p.g.fin_out / 0.6).min(1.0) };
+    if fin > 0.0 {
+        let bar = screen_height() * 0.11 * fin;
+        draw_rectangle(0.0, 0.0, screen_width(), bar, BLACK);
+        draw_rectangle(0.0, screen_height() - bar, screen_width(), bar, BLACK);
+    }
+    if (!app.clean || p.paused) && p.g.finisher.is_none() {
         hud::draw(&app.ui, &p.g, &mut p.hud, mouse, p.t, dt);
         if let Some(list) = &p.g.sandbox {
             toy_bar(&app.ui, &p, list);

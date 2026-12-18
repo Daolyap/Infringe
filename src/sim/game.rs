@@ -41,6 +41,25 @@ pub struct Pickup {
     pub ammo: i32,
 }
 
+/// Finishing a broken supe: hold it, a flurry of blows, a close-up, the wind-up, the last blow.
+#[derive(Clone, Copy, Debug)]
+pub struct Finisher {
+    pub ri: usize,
+    pub t: f32,
+    pub hits: u8,
+    /// When the next blow of the flurry lands, and the gap after it (it shrinks).
+    pub next: f32,
+    pub gap: f32,
+    /// Which side of you the supe is on.
+    pub side: f32,
+}
+
+/// The finisher's beats (seconds from the grab).
+pub const FIN_FLURRY: f32 = 0.35;
+pub const FIN_CLOSE: f32 = 1.75;
+pub const FIN_WIND: f32 = 2.35;
+pub const FIN_BLOW: f32 = 2.8;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Proj {
     pub pos: Vec2,
@@ -227,6 +246,7 @@ pub mod tip {
     pub const HUNTERS: u32 = 7;
     pub const GORGED: u32 = 8;
     pub const CLOTHES: u32 = 9;
+    pub const BOOM: u32 = 10;
 }
 
 impl Default for GameCfg {
@@ -320,6 +340,16 @@ pub struct Game {
     pub soul_frac: f32,
     /// The card explaining the selected power: seconds left on screen.
     pub power_card: f32,
+    /// The sound barrier just broke here: the screen's shock ring (seconds left).
+    pub boom_fx: f32,
+    pub boom_at: Vec2,
+    /// Blood on the lens after a supersonic hit (seconds left) and the seed for its spatter.
+    pub lens_blood: f32,
+    pub lens_seed: u32,
+    /// A finisher playing out on a broken supe.
+    pub finisher: Option<Finisher>,
+    /// The letterbox sliding away after a finisher (seconds left).
+    pub fin_out: f32,
     /// A cutscene stage: the supes stand where they're put and do nothing.
     pub cinematic: bool,
     pub wells: Vec<Well>,
@@ -452,6 +482,12 @@ impl Game {
             cinematic: false,
             soul_frac: 0.0,
             power_card: 0.0,
+            boom_fx: 0.0,
+            boom_at: Vec2::ZERO,
+            lens_blood: 0.0,
+            lens_seed: 0,
+            finisher: None,
+            fin_out: 0.0,
             wells: Vec::new(),
             divine_t: 0.0,
             pickups: Vec::new(),
@@ -589,6 +625,8 @@ impl Game {
         if self.banner.is_none() {
             self.power_card = (self.power_card - DT).max(0.0);
         }
+        self.boom_fx = (self.boom_fx - DT).max(0.0);
+        self.lens_blood = (self.lens_blood - DT * 0.5).max(0.0);
         for l in self.lines.iter_mut().take(1) {
             l.t -= DT;
         }
@@ -599,8 +637,13 @@ impl Game {
                 self.banner = None;
             }
         }
+        self.fin_out = (self.fin_out - DT).max(0.0);
         if self.hitstop > 0.0 {
             self.hitstop -= DT;
+            return;
+        }
+        if self.finisher.is_some() {
+            self.step_finisher();
             return;
         }
         // Time: QTEs and finishers slow the world; Time Bend slows it but not you.
@@ -656,6 +699,7 @@ impl Game {
             self.player.step(&mut self.world, inp, pdt, &mut strikes, &mut cues);
         }
         self.cues = cues;
+        self.supersonic_events();
         // Anything superhuman gives you away.
         if self.player.disguised && (!strikes.is_empty() || self.player.flying || self.player.dash_t > 0.0 || self.player.grab_req || self.player.busy() && !matches!(self.player.state, PState::Stun { .. })) {
             self.reveal();
@@ -851,7 +895,11 @@ impl Game {
         if inp.use_p && self.player.held == Held::None && !self.player.busy() {
             let c = self.player.chest();
             if let Some(ri) = self.rivals.iter().position(|r| r.state == RState::Broken && (r.chest() - c).length() < 48.0) {
-                self.absorb(ri);
+                if self.rivals[ri].kind == RKind::Warden {
+                    self.absorb(ri);
+                } else {
+                    self.start_finisher(ri);
+                }
                 return;
             }
         }
@@ -1592,15 +1640,7 @@ impl Game {
                 self.fx.push(Fx::Flash { at: c, r: 34.0, t: 0.12 });
                 self.flash = 0.3;
                 self.impact(c, 0.05);
-                let gr = (r * 0.85) as i32;
-                let (cx, cy) = (c.x as i32, c.y as i32);
-                for y in (cy - gr).max(0)..(cy + gr).min(self.world.h) {
-                    for x in (cx - gr).max(0)..(cx + gr).min(self.world.w) {
-                        if self.world.mat[self.world.idx(x, y)] == GLASS && ((x - cx) * (x - cx) + (y - cy) * (y - cy)) < gr * gr {
-                            self.world.blast(x as f32, y as f32, 1.0, 50.0, (vec2(x as f32, y as f32) - c).normalize_or_zero() * 400.0);
-                        }
-                    }
-                }
+                self.shatter_glass(c, r * 0.85);
                 // A little cell damage right around you, no more: it's sound, not a bomb.
                 let broken = self.world.blast(c.x, c.y, 9.0 + 2.0 * tf, 120.0 * pw, Vec2::ZERO);
                 self.broken_recent += broken as f32;
@@ -1742,6 +1782,74 @@ impl Game {
                 self.cues.push(Cue::Fire(c + dir * 40.0));
             }
             RKind::Lumen | RKind::Prime | RKind::Warden | RKind::Hale | RKind::Handler => {}
+        }
+    }
+
+    /// Every pane of glass within `r` of `c` bursts outward.
+    fn shatter_glass(&mut self, c: Vec2, r: f32) {
+        let gr = r as i32;
+        let (cx, cy) = (c.x as i32, c.y as i32);
+        let mut any = false;
+        for y in (cy - gr).max(0)..(cy + gr).min(self.world.h) {
+            for x in (cx - gr).max(0)..(cx + gr).min(self.world.w) {
+                if self.world.mat[self.world.idx(x, y)] == GLASS && ((x - cx) * (x - cx) + (y - cy) * (y - cy)) < gr * gr {
+                    self.world.blast(x as f32, y as f32, 1.0, 50.0, (vec2(x as f32, y as f32) - c).normalize_or_zero() * 400.0);
+                    any = true;
+                }
+            }
+        }
+        if any {
+            self.cues.push(Cue::Glass(c));
+        }
+    }
+
+    /// The sound barrier breaking, and blows landed from past it.
+    fn supersonic_events(&mut self) {
+        if self.player.boomed {
+            let c = self.player.chest();
+            self.cues.push(Cue::Boom(c));
+            self.fx.push(Fx::Ring { at: c, r: 6.0, max: 170.0, t: 0.45, col: 0xf0f4ff });
+            self.fx.push(Fx::Ring { at: c, r: 4.0, max: 90.0, t: 0.28, col: 0xffffff });
+            self.boom_fx = 0.5;
+            self.boom_at = c;
+            self.shake(0.5);
+            self.flash = self.flash.max(0.18);
+            self.hitstop = self.hitstop.max(0.05);
+            self.shatter_glass(c, 130.0);
+            // Those underneath are thrown flat by it.
+            self.people.method = How::Power;
+            let mut cues = std::mem::take(&mut self.cues);
+            for i in 0..self.people.list.len() {
+                let p = &self.people.list[i];
+                if p.gone || p.held || !p.alive {
+                    continue;
+                }
+                let d = (p.chest() - c).length();
+                if d < 140.0 {
+                    let dir = (p.chest() - c).normalize_or(vec2(0.0, 1.0));
+                    self.people.hurt(i, p.chest(), dir * 420.0 + vec2(0.0, -180.0), 4.0, &mut self.world, &mut cues, true);
+                }
+            }
+            self.cues = cues;
+            self.text(c - vec2(0.0, 26.0), "SONIC BOOM", 0xf0f4ff);
+            self.tip(tip::BOOM, "Past the sound barrier: punch or dive now and it all goes into the blow.");
+        }
+        if let Some((at, k)) = self.player.super_hit {
+            self.cues.push(Cue::SuperHit(at));
+            self.impact(at, 0.09 + 0.05 * k);
+            self.shake(0.75 * k.min(1.3));
+            self.slowmo = self.slowmo.max(0.35);
+            self.fx.push(Fx::Ring { at, r: 4.0, max: 110.0 * k, t: 0.35, col: 0xffe8d8 });
+            self.fx.push(Fx::Ring { at, r: 2.0, max: 60.0 * k, t: 0.22, col: 0xc01424 });
+            self.fx.push(Fx::Flash { at, r: 40.0 * k, t: 0.12 });
+            self.shatter_glass(at, 70.0 * k);
+            // Anyone in the blow's path gets it on the lens.
+            if self.people.list.iter().any(|p| !p.gone && (p.chest() - at).length() < 46.0 * k) {
+                self.lens_blood = 1.0;
+                self.lens_seed = self.lens_seed.wrapping_add(7919);
+                self.player.bloody = (self.player.bloody + 0.3).min(1.0);
+            }
+            self.text(at - vec2(0.0, 30.0), "SUPERSONIC", 0xffd060);
         }
     }
 
@@ -2181,6 +2289,158 @@ impl Game {
     }
 
     // ------------------------------------------------------------- absorb
+
+    /// Take hold of a broken supe and finish it by hand.
+    fn start_finisher(&mut self, ri: usize) {
+        let rc = self.rivals[ri].m.pos;
+        let side = if (rc.x - self.player.m.pos.x).abs() < 1.0 { self.player.facing } else { (rc.x - self.player.m.pos.x).signum() };
+        // Square up at arm's length, if there's room.
+        let x = rc.x - side * 15.0;
+        if !self.world.walk_blocked(x as i32, self.player.m.pos.y as i32 - 12) {
+            self.player.m.pos.x = x;
+        }
+        self.player.facing = side;
+        self.player.m.vel = Vec2::ZERO;
+        self.player.flying = false;
+        self.player.iframes = self.player.iframes.max(FIN_BLOW + 1.5);
+        self.player.state = PState::Clash;
+        self.rivals[ri].quiet = true;
+        self.rivals[ri].m.vel = Vec2::ZERO;
+        self.finisher = Some(Finisher { ri, t: 0.0, hits: 0, next: FIN_FLURRY, gap: 0.2, side });
+        self.cues.push(Cue::Whoosh(self.player.chest()));
+        self.cues.push(Cue::Rumble(self.player.chest(), 0.5));
+    }
+
+    /// The finisher, beat by beat. The world holds still around it; blood and dust drift.
+    fn step_finisher(&mut self) {
+        let Some(mut f) = self.finisher else { return };
+        let ri = f.ri;
+        if ri >= self.rivals.len() || self.rivals[ri].gone {
+            self.finisher = None;
+            self.player.state = PState::Free;
+            return;
+        }
+        f.t += DT;
+        let c = self.player.chest();
+        let head = self.rivals[ri].m.pos - vec2(0.0, self.rivals[ri].m.h as f32 * 0.55);
+        // Frame the two of them, close.
+        let mid = (c + head) * 0.5;
+        let (vw, vh) = (crate::VIEW_W as f32, crate::VIEW_H as f32);
+        self.cam.x += (mid.x - self.cam.x) * 0.15;
+        self.cam.y += (mid.y - 10.0 - self.cam.y) * 0.15;
+        // Zoomed in, less of the frame shows: the camera may sit nearer the edges.
+        let zk = 1.0 + self.zoom.max(0.0);
+        self.cam.x = self.cam.x.clamp(vw * 0.5 / zk + 2.0, self.world.w as f32 - vw * 0.5 / zk - 2.0);
+        self.cam.y = self.cam.y.clamp(vh * 0.5 - 40.0, self.world.h as f32 - vh * 0.5 / (1.0 + self.zoom.max(0.0)) - 2.0);
+        self.rivals[ri].hit_flash = (self.rivals[ri].hit_flash - DT).max(0.0);
+        let want = if f.t < FIN_CLOSE { 0.25 + 0.15 * (f.t / FIN_CLOSE) } else if f.t < FIN_WIND { 0.0 } else { 0.45 };
+        self.zoom += (want - self.zoom) * 0.25;
+        // Dust and blood drift in slow motion.
+        if self.tick % 3 == 0 {
+            self.world.step();
+        }
+        self.step_fx(DT);
+        let dir = vec2(f.side, 0.0);
+        if f.t >= f.next && f.t < FIN_CLOSE {
+            // A blow of the flurry: the head snaps back, blood, the ground cracks under them.
+            let heavy = f.hits % 4 == 3;
+            f.hits += 1;
+            f.next += f.gap;
+            f.gap = (f.gap * 0.84).max(0.055);
+            let up = if f.hits % 2 == 0 { -0.15 } else { 0.1 };
+            self.player.state = PState::Punch { t: 0.07, kind: if heavy { 2 } else { f.hits % 2 }, hit: true, dir: vec2(f.side, up).normalize() };
+            let (_, _, skin) = self.rivals[ri].kind.colors();
+            let r = &mut self.rivals[ri];
+            r.hit_flash = 0.08;
+            r.m.vel = Vec2::ZERO;
+            self.world.spray_blood(head, dir + vec2(0.0, -0.3), if heavy { 30 } else { 12 }, if heavy { 340.0 } else { 220.0 });
+            if heavy {
+                self.world.gibs(head, dir * 160.0, 3, skin);
+                self.world.crack(self.player.m.pos + vec2(f.side * 8.0, 1.0), vec2(f.side, 1.0).normalize(), 90.0);
+                self.cues.push(Cue::PunchHeavy(head));
+                self.cues.push(Cue::Bone(head));
+                self.shake(0.45);
+                self.hitstop = 0.05;
+            } else {
+                self.cues.push(Cue::Punch(head));
+                self.shake(0.22);
+            }
+            self.fx.push(Fx::Flash { at: head, r: if heavy { 14.0 } else { 8.0 }, t: 0.05 });
+            self.player.bloody = (self.player.bloody + 0.05).min(1.0);
+            self.style.add_bonus(15.0);
+        } else if f.t < FIN_CLOSE {
+            // Between blows the fist comes back.
+            if let PState::Punch { t, kind, hit, dir } = self.player.state {
+                self.player.state = PState::Punch { t: (t + DT).min(0.14), kind, hit, dir };
+            }
+        }
+        if f.t >= FIN_CLOSE && f.t - DT < FIN_CLOSE {
+            // The cut to the close-up: a held breath.
+            self.cues.push(Cue::Rumble(c, 1.0));
+            self.player.state = PState::Clash;
+        }
+        if f.t >= FIN_WIND && f.t < FIN_BLOW {
+            // Drawn all the way back.
+            self.player.state = PState::Charge { t: (f.t - FIN_WIND) * 3.0 };
+            self.player.facing = f.side;
+            if f.t - DT < FIN_WIND {
+                self.cues.push(Cue::Whoosh(c));
+            }
+        }
+        if f.t >= FIN_BLOW {
+            self.finisher = None;
+            self.final_blow(ri, f.side);
+            return;
+        }
+        self.finisher = Some(f);
+    }
+
+    /// The last blow: it goes through the supe and out the other side.
+    fn final_blow(&mut self, ri: usize, side: f32) {
+        let r = &self.rivals[ri];
+        let at = r.chest();
+        let (_, _, skin) = r.kind.colors();
+        let dir = vec2(side, -0.15).normalize();
+        self.player.state = PState::Smash { t: 0.1, k: 1.0, dir, hit: true };
+        self.impact(at, 0.22);
+        self.hitstop = self.hitstop.max(0.08);
+        self.shake(1.0);
+        self.flash = self.flash.max(0.5);
+        self.fin_out = 0.6;
+        self.cues.push(Cue::SuperHit(at));
+        self.cues.push(Cue::Splat(at));
+        self.fx.push(Fx::Ring { at, r: 6.0, max: 220.0, t: 0.5, col: 0xffe8d8 });
+        self.fx.push(Fx::Ring { at, r: 4.0, max: 120.0, t: 0.35, col: 0xc01424 });
+        self.fx.push(Fx::Flash { at, r: 60.0, t: 0.15 });
+        // Out the other side: a cone of the supe, and of whatever stood behind it.
+        self.world.gibs(at, dir * 700.0, 60, skin);
+        self.world.spray_blood(at, dir, 220, 620.0);
+        self.world.spray_blood(at, -dir, 40, 200.0);
+        self.world.splat(at, 20.0, 240);
+        let broken = self.world.blast(at.x + side * 30.0, at.y, 16.0, 420.0, dir * 500.0);
+        self.broken_recent += broken as f32;
+        self.shatter_glass(at, 180.0);
+        self.lens_blood = 1.0;
+        self.lens_seed = self.lens_seed.wrapping_add(104729);
+        self.player.bloody = 1.0;
+        // The shock throws the street flat.
+        self.people.method = How::Power;
+        let mut cues = std::mem::take(&mut self.cues);
+        for i in 0..self.people.list.len() {
+            let p = &self.people.list[i];
+            if p.gone || p.held {
+                continue;
+            }
+            let d = (p.chest() - at).length();
+            if d < 160.0 {
+                let dd = (p.chest() - at).normalize_or(vec2(side, -0.3));
+                let behind = dd.dot(dir) > 0.7 && d < 120.0;
+                self.people.hurt(i, p.chest(), dd * (500.0 + if behind { 900.0 } else { 0.0 }) + vec2(0.0, -220.0), if behind { 200.0 } else { 6.0 }, &mut self.world, &mut cues, true);
+            }
+        }
+        self.cues = cues;
+        self.absorb(ri);
+    }
 
     fn absorb(&mut self, ri: usize) {
         let k = self.rivals[ri].kind;

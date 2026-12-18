@@ -165,6 +165,63 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
             i.right = tick > 14;
             i.dash_h = tick > 24;
         }
+        "boom" | "superpunch" | "superdive" => {
+            // A long boost: the barrier breaks about a second in. The punch is thrown low down a
+            // cleared street at a squad; the dive comes down on one.
+            let gy = GROUND_Y;
+            if tick == 1 {
+                let x0 = g.player.m.pos.x as i32;
+                if name == "boom" {
+                    g.player.m.pos.y = 120.0;
+                } else {
+                    let (top, x1) = if name == "superpunch" { (gy - 140, x0 + 1300) } else { (gy - 300, x0 + 1300) };
+                    for x in x0 - 40..x1 {
+                        for y in top..gy {
+                            g.world.set(x, y, crate::sim::mat::AIR);
+                        }
+                    }
+                    g.people.list.retain(|p| (p.x as i32) < x0 - 80 || (p.x as i32) > x1 + 80);
+                    g.vehicles.list.clear();
+                    g.player.m.pos.y = if name == "superpunch" { gy as f32 - 8.0 } else { 120.0 };
+                    let at = if name == "superpunch" { 900.0 } else { 820.0 };
+                    for k in 0..6 {
+                        let x = x0 as f32 + at + k as f32 * 12.0;
+                        g.people.spawn(crate::sim::people::Role::Soldier, x, gy as f32);
+                    }
+                }
+                g.player.flying = true;
+            }
+            g.player.energy = 100.0;
+            i.right = true;
+            i.dash_h = true;
+            if name != "superpunch" && g.player.m.pos.y > 130.0 && tick < 70 {
+                i.jump_h = true;
+            }
+            if name == "superpunch" {
+                let c = g.player.chest();
+                let near = g.people.list.iter().filter(|p| p.alive).map(|p| p.chest().x - c.x).filter(|d| *d > 0.0).fold(999.0f32, f32::min);
+                i.punch_p = g.player.supersonic && near < 40.0;
+                i.aim = c + vec2(80.0, 4.0);
+            }
+            if name == "superdive" {
+                i.slam_p = tick == 72;
+            }
+        }
+        "finisher" => {
+            // A beaten supe on its knees at your feet; finish it.
+            if tick == 1 {
+                let k = std::env::var("RIVAL").ok().and_then(|s| crate::sim::rival::RKind::from_str(&s)).unwrap_or(crate::sim::rival::RKind::Paragon);
+                let at = vec2(g.player.m.pos.x + 18.0, g.player.m.pos.y);
+                let r = g.spawn_rival_at(k, at);
+                g.rivals[r].m.pos = at;
+                g.rivals[r].hp = 0.0;
+                g.rivals[r].state = crate::sim::rival::RState::Broken;
+                for k in 0..4 {
+                    g.people.spawn(crate::sim::people::Role::Police, at.x + 60.0 + k as f32 * 16.0, GROUND_Y as f32);
+                }
+            }
+            i.use_p = tick == 10;
+        }
         "dive" => {
             i.jump_p = tick == 2 || tick == 14;
             i.jump_h = tick < 50;

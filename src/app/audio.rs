@@ -177,6 +177,21 @@ fn synth(kind: &str) -> Vec<f32> {
                 out.push((lp * 2.2 + thump * 0.9) * (-t * 3.0).exp());
             }
         }
+        "boom" => {
+            // A sonic boom: the N-wave's two sharp cracks a few hundredths apart, then the
+            // rolling low tail of it coming off the buildings.
+            let n = (1.6 * rate) as usize;
+            let (mut lp, mut lp2) = (0.0f32, 0.0f32);
+            for i in 0..n {
+                let t = i as f32 / rate;
+                let crack = (-(t * 140.0)).exp() + (-((t - 0.07).max(0.0) * 140.0)).exp() * if t >= 0.07 { 0.9 } else { 0.0 };
+                let noise = rng.sym();
+                lp += (noise - lp) * (0.04 + 0.6 * crack.min(1.0));
+                lp2 += (lp - lp2) * 0.08;
+                let thud = (t * 38.0 * 6.283).sin() * (-t * 5.0).exp();
+                out.push((lp * crack * 2.4 + lp2 * 3.0 * (-t * 2.2).exp() + thud * 0.8).clamp(-1.0, 1.0));
+            }
+        }
         "qte" => {
             for i in 0..(0.07 * rate) as usize {
                 let t = i as f32 / rate;
@@ -329,7 +344,7 @@ impl Audio {
             }
         }
         let mut synthd = HashMap::new();
-        for k in ["jet", "cannon", "laser", "sonic", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "heart"] {
+        for k in ["jet", "cannon", "laser", "sonic", "boom", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "heart"] {
             if let Ok(s) = load_sound_from_bytes(&wav(&synth(k))).await {
                 synthd.insert(k, s);
             }
@@ -504,6 +519,15 @@ impl Audio {
             Cue::Kick(p) => {
                 self.play_bank("impact_heavy", at(p) * 0.5, 0.1);
                 self.play_bank("swing", at(p) * 0.5, 0.05);
+            }
+            Cue::Boom(p) => {
+                self.play_bank("boom", (at(p) * 1.3).min(1.0), 0.5);
+                self.play_bank("glass", at(p) * 0.5, 0.2);
+            }
+            Cue::SuperHit(p) => {
+                self.play_bank("boom", at(p) * 0.8, 0.2);
+                self.play_bank("impact_heavy", at(p), 0.05);
+                self.play_bank("burst", at(p) * 0.8, 0.05);
             }
         }
     }

@@ -74,4 +74,8 @@ pub enum Cue {
     Cannon(Vec2),
     /// Kicking off a wall.
     Kick(Vec2),
+    /// The sound barrier breaking.
+    Boom(Vec2),
+    /// A supersonic punch or dive landing.
+    SuperHit(Vec2),
 }

@@ -21,6 +21,9 @@ pub const BOOST: f32 = 780.0;
 pub const BOOST_DRAIN: f32 = 9.0;
 pub const RAM_DRAIN: f32 = 0.03;
 pub const DASH_V: f32 = 860.0;
+/// Flying faster than this for `BOOM_T` seconds breaks the sound barrier.
+pub const SUPER_SPEED: f32 = 600.0;
+pub const BOOM_T: f32 = 0.8;
 pub const DASH_T: f32 = 0.13;
 pub const COYOTE: f32 = 0.09;
 pub const BUFFER: f32 = 0.13;
@@ -210,6 +213,19 @@ pub struct Player {
     /// Just rammed through something: acceleration is weak for a moment.
     pub ram_slow: f32,
     pub trail: Vec<(Vec2, f32)>,
+    /// Past the sound barrier: punches and dives land like bombs.
+    pub supersonic: bool,
+    /// Seconds of fast flight towards the barrier.
+    pub boom_t: f32,
+    /// The barrier broke this step (for the game's boom).
+    pub boomed: bool,
+    /// A supersonic blow landed this step: where, and how big.
+    pub super_hit: Option<(Vec2, f32)>,
+    /// The current punch / dive was started past the barrier.
+    pub super_punch: bool,
+    pub super_dive: bool,
+    /// Supersonic lingers this long after you slow.
+    pub super_grace: f32,
 }
 
 impl Player {
@@ -271,6 +287,13 @@ impl Player {
             punch_hold: 0.0,
             boosting: false,
             ram_slow: 0.0,
+            supersonic: false,
+            boom_t: 0.0,
+            boomed: false,
+            super_hit: None,
+            super_punch: false,
+            super_dive: false,
+            super_grace: 0.0,
             trail: Vec::new(),
         }
     }
@@ -362,6 +385,8 @@ impl Player {
 
     pub fn step(&mut self, w: &mut World, inp: &Input, dt: f32, strikes: &mut Vec<Strike>, cues: &mut Vec<Cue>) {
         let pw = self.mods.power * self.hunger_power();
+        self.boomed = false;
+        self.super_hit = None;
         self.aim_pt = inp.aim;
         let to_aim = inp.aim - self.chest();
         if to_aim.length() > 2.0 {
@@ -542,18 +567,28 @@ impl Player {
                         1 => (20.0, 12.0, 6.5, 95.0, 20.0, 480.0, 90.0, SK::Cross),
                         _ => (24.0, 16.0, 10.0, 170.0, 48.0, 1150.0, 320.0, SK::Hay),
                     };
+                    // Past the barrier, all that speed goes into the fist.
+                    let sup = if self.super_punch { 1.0 } else { 0.0 };
+                    let at = self.chest() + dir * reach;
                     strikes.push(Strike {
-                        at: self.chest() + dir * reach,
+                        at,
                         dir,
-                        r,
-                        cell_r: cr,
-                        cell_p: cp * pw,
-                        dmg: dmg * pw,
-                        imp: imp * pw.sqrt(),
+                        r: r + 10.0 * sup,
+                        cell_r: cr * (1.0 + 1.2 * sup),
+                        cell_p: cp * pw * (1.0 + 1.5 * sup),
+                        dmg: dmg * pw * (1.0 + 3.0 * sup) + 60.0 * sup,
+                        imp: imp * pw.sqrt() * (1.0 + 1.5 * sup) + 600.0 * sup,
                         lift,
-                        kind: sk,
+                        kind: if sup > 0.0 { SK::Hay } else { sk },
                         radial: false,
                     });
+                    if self.super_punch {
+                        self.super_hit = Some((at, 1.0));
+                        self.super_punch = false;
+                        self.supersonic = false;
+                        self.boom_t = 0.0;
+                        self.m.vel *= 0.3;
+                    }
                     if kind == 2 {
                         self.m.vel += dir * 240.0;
                     } else {
@@ -605,6 +640,7 @@ impl Player {
             if inp.slam_p && self.held == Held::None {
                 if !self.m.on_ground {
                     self.state = PState::Dive;
+                    self.super_dive = self.supersonic;
                     self.flying = false;
                     self.wall_dive = self.kick_t < 0.8 || self.run_t < 0.5;
                     cues.push(Cue::Whoosh(self.chest()));
@@ -788,6 +824,14 @@ impl Player {
                 let dive = self.state == PState::Dive;
                 let off_wall = dive && self.wall_dive;
                 let k = if off_wall { 1.15 } else if dive { k.max(0.6) } else { k };
+                // A dive from past the barrier: a crater.
+                let k = if dive && self.super_dive { 1.6 } else { k };
+                if dive && self.super_dive {
+                    self.super_hit = Some((self.m.pos, 1.5));
+                    self.super_dive = false;
+                    self.supersonic = false;
+                    self.boom_t = 0.0;
+                }
                 strikes.push(Strike {
                     at: self.m.pos,
                     dir: vec2(0.0, 1.0),
@@ -821,6 +865,32 @@ impl Player {
         // Animation clock.
         let sp = self.m.vel.x.abs();
         self.phase += dt * (sp * 0.06 + 1.0);
+        // The sound barrier: a sustained fast flight breaks it, with a boom. It holds while you
+        // stay fast (or dive, or swing), and lets go a moment after you slow.
+        let fast = self.flying && self.speed() > SUPER_SPEED;
+        if fast {
+            self.boom_t += dt;
+        } else {
+            self.boom_t = (self.boom_t - dt * 2.0).max(0.0);
+        }
+        if !self.supersonic && self.boom_t >= BOOM_T && self.alive() {
+            self.supersonic = true;
+            self.boomed = true;
+        }
+        if self.supersonic {
+            if fast || self.state == PState::Dive || self.super_punch {
+                self.super_grace = 0.35;
+            } else {
+                self.super_grace -= dt;
+                if self.super_grace <= 0.0 {
+                    self.supersonic = false;
+                    self.boom_t = 0.0;
+                }
+            }
+        }
+        if !self.alive() {
+            self.supersonic = false;
+        }
         // Afterimages when fast.
         if self.speed() > RAM_SPEED || self.dash_t > 0.0 {
             self.trail.push((self.m.pos, 0.18));
@@ -842,6 +912,7 @@ impl Player {
     }
 
     fn start_punch(&mut self, kind: u8, cues: &mut Vec<Cue>) {
+        self.super_punch = self.supersonic;
         self.state = PState::Punch { t: 0.0, kind, hit: false, dir: self.aim };
         self.combo = kind;
         self.combo_t = 0.45;
