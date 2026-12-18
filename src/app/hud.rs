@@ -304,8 +304,8 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
         format!("LMB / RMB throw   {} harvest   {} slam", k(keys::USE), k(keys::SLAM))
     } else if matches!(p.held, Held::Car(_)) {
         format!("LMB / RMB throw   {} smash down", k(keys::SLAM))
-    } else if g.dir.as_ref().map(|d| d.done).unwrap_or(false) {
-        format!("Hold {} to recall", k(keys::RECALL))
+    } else if g.dir.as_ref().map(|d| d.done).unwrap_or(false) && g.extract.is_none() {
+        format!("Hold {} to call the ship", k(keys::RECALL))
     } else {
         String::new()
     };
@@ -442,7 +442,7 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
         }
     }
     // Recall ring.
-    if hs.recall > 0.0 {
+    if hs.recall > 0.0 && g.extract.is_none() {
         let k = (hs.recall / 1.0).min(1.0);
         let (cx, cy) = (sw * 0.5, sh * 0.62);
         for i in 0..((40.0 * k) as i32) {

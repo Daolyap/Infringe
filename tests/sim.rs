@@ -1813,3 +1813,88 @@ fn finishing_a_broken_supe_plays_out_then_absorbs_it() {
     assert!(g.powers.contains(&RKind::Paragon));
     assert!(g.rivals[i].gone);
 }
+
+/// Run until the mission ends (or `n` ticks), calling `each` every tick.
+fn until_gone(g: &mut Game, n: usize, each: &mut dyn FnMut(&Game)) -> bool {
+    for _ in 0..n {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        each(g);
+        if g.end.is_some() {
+            return true;
+        }
+    }
+    false
+}
+
+#[test]
+fn unseen_the_ship_flies_by_grabs_you_and_is_gone() {
+    use infringe::sim::game::{End, Exfil};
+    use infringe::sim::people::Act;
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y as f32;
+    let civ = g.people.spawn(Role::Civ, 1580.0, gy);
+    g.call_ship();
+    assert_eq!(g.extract.map(|e| e.kind), Some(Exfil::Quiet));
+    assert!(g.end.is_none(), "recall ended the mission at once");
+    let mut stared = false;
+    let mut grabbed = false;
+    let gone = until_gone(&mut g, 600, &mut |g| {
+        stared |= g.people.list[civ].act == Act::Stare;
+        grabbed |= g.extract.map(|e| e.grabbed).unwrap_or(false);
+    });
+    assert!(gone && g.end == Some(End::Recall), "the ship never left");
+    assert!(grabbed, "never grabbed");
+    assert!(stared, "nobody looked up");
+    assert!(g.people.list[civ].alive);
+    assert_eq!(g.heat.stars, 0);
+}
+
+#[test]
+fn with_some_heat_the_ship_fires_on_the_police_first() {
+    use infringe::sim::game::Exfil;
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y as f32;
+    g.heat.stars = 2;
+    let cops: Vec<usize> = (0..3).map(|k| g.people.spawn(Role::Police, 1620.0 + k as f32 * 20.0, gy)).collect();
+    g.call_ship();
+    assert_eq!(g.extract.map(|e| e.kind), Some(Exfil::Guns));
+    let hp = g.player.hp;
+    assert!(until_gone(&mut g, 600, &mut |_| {}));
+    let hurt = cops.iter().filter(|i| !g.people.list[**i].alive || g.people.list[**i].hp < 50.0).count();
+    assert!(hurt >= 2, "the ship only got {} of 3 officers", hurt);
+    assert!(g.player.hp >= hp, "you were hurt waiting for the ship");
+}
+
+#[test]
+fn at_high_heat_the_ship_shoots_down_the_aircraft() {
+    use infringe::sim::game::Exfil;
+    use infringe::sim::vehicles::VKind;
+    let mut g = power_game(vec![]);
+    g.heat.stars = 5;
+    let heli = g.vehicles.spawn(VKind::Heli, 1700.0, 220.0, -1.0);
+    g.call_ship();
+    assert_eq!(g.extract.map(|e| e.kind), Some(Exfil::Hot));
+    assert!(until_gone(&mut g, 900, &mut |_| {}));
+    let v = &g.vehicles.list[heli];
+    assert!(v.exploded || v.gone || v.hp <= 0.0, "the helicopter is still flying: hp {}", v.hp);
+}
+
+#[test]
+fn with_a_supe_on_you_the_ship_snatches_you_from_its_last_blow() {
+    use infringe::sim::game::Exfil;
+    use infringe::sim::rival::{RKind, RState};
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y as f32;
+    let r = g.spawn_rival_at(RKind::Bulwark, vec2(1650.0, gy));
+    g.rivals[r].m.pos = vec2(1650.0, gy);
+    g.rivals[r].state = RState::Idle { t: 0.5 };
+    g.call_ship();
+    assert_eq!(g.extract.map(|e| e.kind), Some(Exfil::Bell));
+    let hp = g.player.hp;
+    let mut wound_up = false;
+    assert!(until_gone(&mut g, 900, &mut |g| {
+        wound_up |= matches!(g.rivals[r].state, RState::Windup { .. });
+    }));
+    assert!(wound_up, "the supe never went for the last blow");
+    assert!(g.player.hp >= hp, "the blow landed: {} -> {}", hp, g.player.hp);
+}

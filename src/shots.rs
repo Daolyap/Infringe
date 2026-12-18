@@ -207,6 +207,37 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                 i.slam_p = tick == 72;
             }
         }
+        "exfil_quiet" | "exfil_guns" | "exfil_bell" | "exfil_hot" => {
+            // Call the ship with the street in the state each variant wants.
+            if tick == 1 {
+                let x = g.player.m.pos.x;
+                let gy = GROUND_Y as f32;
+                match name {
+                    "exfil_guns" => {
+                        g.heat.stars = 2;
+                        for k in 0..4 {
+                            g.people.spawn(crate::sim::people::Role::Police, x + 90.0 + k as f32 * 22.0, gy);
+                        }
+                    }
+                    "exfil_hot" => {
+                        g.heat.stars = 5;
+                        for k in 0..4 {
+                            g.people.spawn(crate::sim::people::Role::Soldier, x + 100.0 + k as f32 * 20.0, gy);
+                        }
+                        g.vehicles.spawn(crate::sim::vehicles::VKind::Heli, x + 260.0, gy - 230.0, -1.0);
+                    }
+                    "exfil_bell" => {
+                        let at = vec2(x + 120.0, gy);
+                        let r = g.spawn_rival_at(crate::sim::rival::RKind::Bulwark, at);
+                        g.rivals[r].m.pos = at;
+                    }
+                    _ => {}
+                }
+            }
+            if tick == 4 {
+                g.call_ship();
+            }
+        }
         "finisher" => {
             // A beaten supe on its knees at your feet; finish it.
             if tick == 1 {

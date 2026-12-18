@@ -1813,8 +1813,8 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         // Recall.
         if (is_key_down(app.binds.key(keys::RECALL)) || pad::down(pad::BACK)) && p.g.player.alive() {
             p.recall += dt;
-            if p.recall >= 1.0 && p.g.end.is_none() {
-                p.g.end = Some(End::Recall);
+            if p.recall >= 1.0 && p.g.end.is_none() && p.g.extract.is_none() {
+                p.g.call_ship();
             }
         } else {
             p.recall = 0.0;
@@ -1957,7 +1957,8 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
                     }
                     3 => {
                         p.paused = false;
-                        p.g.end = Some(End::Recall);
+                        show_mouse(false);
+                        p.g.call_ship();
                     }
                     _ => {
                         app.profile.save();
@@ -1971,9 +1972,10 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         p.leaving += dt;
         let sw = screen_width();
         let sh = screen_height();
-        // The beam takes you.
+        // The beam takes you (or, after the ship's run, a cut to black).
         let k = (p.leaving / 0.6).min(1.0);
-        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.6, 1.0, 0.95, k * 0.9));
+        let col = if p.g.extract.is_some() { Color::new(0.0, 0.0, 0.0, k) } else { Color::new(0.6, 1.0, 0.95, k * 0.9) };
+        draw_rectangle(0.0, 0.0, sw, sh, col);
         if p.leaving > 0.6 {
             app.finish(&p);
             return std::mem::replace(&mut app.scene, Scene::Ship);

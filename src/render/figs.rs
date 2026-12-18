@@ -807,3 +807,118 @@ pub fn vehicle(c: &mut Canvas, v: &Vehicle, t: f32) {
     }
     let _ = VState::Drive;
 }
+
+/// The ship, seen from the street: a long dark blade of a hull with a ridge on its back, a pod
+/// under it, swept fins, teal running lights and the engine burning at the back. `side` is the
+/// way the nose points, `tilt` its pitch; `hit` flashes it, `burn` is the engine's length.
+pub fn craft(c: &mut Canvas, at: Vec2, side: f32, tilt: f32, t: f32, hit: f32, burn: f32) {
+    let o = c.to_screen(at);
+    let (sn, cs) = tilt.sin_cos();
+    let inside = |u: f32, v: f32| -> u8 {
+        // 0 none, 1 hull, 2 ridge, 3 pod, 4 fin
+        let half = if u >= 0.0 { 9.0 * (1.0 - (u / 54.0).powi(2)).max(0.0).powf(0.7) } else { 9.0 * (1.0 - (-u / 46.0).powf(1.7)).max(0.0).powf(0.5) };
+        if u > -46.0 && u < 54.0 && v.abs() < half {
+            return 1;
+        }
+        if ((u - 6.0) / 20.0).powi(2) + ((v + 7.0) / 6.0).powi(2) < 1.0 {
+            return 2;
+        }
+        if ((u + 2.0) / 14.0).powi(2) + ((v - 8.0) / 6.5).powi(2) < 1.0 {
+            return 3;
+        }
+        // Swept fins: a tall one up, a short one down.
+        let fu = -u - 26.0;
+        if fu > 0.0 && fu < 26.0 && v < -2.0 && v > -2.0 - fu * 0.62 && -v - 2.0 > (fu - 14.0) * 1.3 {
+            return 4;
+        }
+        if fu > 0.0 && fu < 16.0 && v > 2.0 && v < 2.0 + fu * 0.4 && v - 2.0 > (fu - 9.0) * 1.2 {
+            return 4;
+        }
+        0
+    };
+    for dy in -26..=26 {
+        for dx in -62..=62 {
+            let (x, y) = (dx as f32, dy as f32);
+            // Into the ship's frame: undo the tilt, then face it.
+            let u = (x * cs + y * sn) * side;
+            let v = -x * sn + y * cs;
+            let part = inside(u, v);
+            if part == 0 {
+                continue;
+            }
+            let mut col = match part {
+                2 => if v < -10.5 { 0x5a6a74 } else { 0x2a3238 },
+                3 => if v > 11.0 { 0x0a0c0e } else { 0x1a2024 },
+                4 => if v < -8.0 { 0x3a464e } else { 0x161c20 },
+                _ => {
+                    if v < -5.0 {
+                        0x46525a
+                    } else if v < 0.0 {
+                        0x262e34
+                    } else if v < 5.0 {
+                        0x1a2024
+                    } else {
+                        0x0e1214
+                    }
+                }
+            };
+            // Panel seams.
+            if part == 1 && ((u + 60.0) % 11.0) < 0.9 && v.abs() < 6.0 {
+                col = mix(col, 0x060809, 0.6);
+            }
+            if hit > 0.0 && (t * 30.0).sin() > -0.3 {
+                col = mix(col, 0xffb070, (hit * 2.0).min(0.45));
+            }
+            c.put(o.x as i32 + dx, o.y as i32 + dy, col);
+        }
+    }
+    let to = |u: f32, v: f32| -> (i32, i32) {
+        let x = u * side;
+        ((o.x + x * cs - v * sn) as i32, (o.y + x * sn + v * cs) as i32)
+    };
+    // The canopy slit, the running lights, the belly hatch.
+    for k in 0..10 {
+        let (x, y) = to(10.0 + k as f32, -9.0 - (k as f32 * 0.1));
+        c.glow(x, y, 0x60e8ff, 0.8);
+    }
+    for (k, u) in [-32.0f32, -20.0, -8.0, 4.0, 16.0, 28.0].iter().enumerate() {
+        let on = ((t * 3.0 + k as f32 * 0.35) % 1.0) < 0.6;
+        let (x, y) = to(*u, 1.0);
+        c.glow(x, y, 0x40e0c8, if on { 1.0 } else { 0.35 });
+    }
+    let (hx, hy) = to(-2.0, 13.5);
+    for d in -4..=4 {
+        c.glow(hx + d, hy, 0x40e0c8, 0.6);
+    }
+    // The engine: a hot core and a flickering tongue.
+    let flick = 0.8 + 0.2 * (t * 47.0).sin();
+    let len = (6.0 + 30.0 * burn) * flick;
+    for k in 0..len as i32 {
+        let f = k as f32 / len;
+        for w in -2..=2 {
+            let (x, y) = to(-46.0 - k as f32, w as f32 * (1.0 - f));
+            c.glow(x, y, if f < 0.25 { 0xf0ffff } else { 0x40e0c8 }, (1.0 - f) * 0.9);
+        }
+    }
+}
+
+/// The tractor beam: a teal cone from the ship's belly to the ground, bands running up it.
+pub fn beam(c: &mut Canvas, top: Vec2, bottom: Vec2, t: f32, k: f32) {
+    let a = c.to_screen(top);
+    let b = c.to_screen(bottom);
+    let len = (b - a).length().max(1.0);
+    let d = (b - a) / len;
+    let n = d.perp();
+    for s in 0..len as i32 {
+        let f = s as f32 / len;
+        let half = 5.0 + 15.0 * f;
+        let band = ((f * 14.0 + t * 5.0) % 1.0) < 0.22;
+        let mid = a + d * s as f32;
+        for w in -(half as i32)..=(half as i32) {
+            let e = (w as f32).abs() / half;
+            let alpha = if e > 0.85 { 0.55 } else if band { 0.32 } else { 0.16 };
+            let p = mid + n * w as f32;
+            c.glow(p.x as i32, p.y as i32, 0x40e0c8, alpha * k);
+        }
+    }
+}

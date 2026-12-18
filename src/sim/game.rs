@@ -41,6 +41,55 @@ pub struct Pickup {
     pub ammo: i32,
 }
 
+/// How the ship comes for you when you recall.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Exfil {
+    /// Nobody's looking: a fly-by, a grab, gone. People look up after it.
+    Quiet,
+    /// Some heat: the guns clear the street, then the grab.
+    Guns,
+    /// A supe on you: it goes for the last blow and the ship takes you out from under it.
+    Bell,
+    /// Everything's after you: it shoots the aircraft down, comes in hot and only just gets out.
+    Hot,
+}
+
+impl Exfil {
+    /// (arrived, grab, away, gone), in seconds of world time from the call.
+    pub fn beats(self) -> (f32, f32, f32, f32) {
+        match self {
+            Exfil::Quiet => (1.4, 1.45, 1.8, 3.0),
+            Exfil::Guns => (1.5, 2.7, 3.05, 4.3),
+            Exfil::Bell => (1.0, 2.1, 2.3, 3.6),
+            Exfil::Hot => (1.8, 3.1, 3.35, 4.8),
+        }
+    }
+}
+
+/// The ship, called down.
+#[derive(Clone, Copy, Debug)]
+pub struct Extract {
+    pub kind: Exfil,
+    pub t: f32,
+    /// The ship's centre, and its velocity (for its tilt).
+    pub pos: Vec2,
+    pub vel: Vec2,
+    /// The side it comes in from.
+    pub side: f32,
+    pub grabbed: bool,
+    /// How far up the beam you are (0-1); at 1 you're aboard.
+    pub lift: f32,
+    /// Where you were taken from.
+    pub at: Vec2,
+    pub fire_t: f32,
+    /// Taking fire: a flash on the hull; `smoke` once it's been hit hard.
+    pub hit: f32,
+    pub smoke: bool,
+    pub rival: Option<usize>,
+    /// Whether the onlookers have said anything yet.
+    pub said: u8,
+}
+
 /// Finishing a broken supe: hold it, a flurry of blows, a close-up, the wind-up, the last blow.
 #[derive(Clone, Copy, Debug)]
 pub struct Finisher {
@@ -350,6 +399,8 @@ pub struct Game {
     pub finisher: Option<Finisher>,
     /// The letterbox sliding away after a finisher (seconds left).
     pub fin_out: f32,
+    /// The ship, on its way down for you.
+    pub extract: Option<Extract>,
     /// A cutscene stage: the supes stand where they're put and do nothing.
     pub cinematic: bool,
     pub wells: Vec<Well>,
@@ -488,6 +539,7 @@ impl Game {
             lens_seed: 0,
             finisher: None,
             fin_out: 0.0,
+            extract: None,
             wells: Vec::new(),
             divine_t: 0.0,
             pickups: Vec::new(),
@@ -695,7 +747,8 @@ impl Game {
         let mut strikes = std::mem::take(&mut self.strikes);
         strikes.clear();
         let busy_qte = self.qte.is_some() && matches!(self.player.state, PState::Clash);
-        if !busy_qte {
+        let aboard = self.extract.map(|e| e.grabbed).unwrap_or(false);
+        if !busy_qte && !aboard {
             self.player.step(&mut self.world, inp, pdt, &mut strikes, &mut cues);
         }
         self.cues = cues;
@@ -750,6 +803,7 @@ impl Game {
         self.car_hits(wdt);
 
         self.step_rivals(wdt);
+        self.step_extract(wdt);
         self.step_proj(wdt);
         self.step_beams(wdt);
         self.step_waves(wdt);
@@ -2290,6 +2344,241 @@ impl Game {
 
     // ------------------------------------------------------------- absorb
 
+    /// Recall: the ship comes down for you. How depends on who's watching.
+    pub fn call_ship(&mut self) {
+        if self.extract.is_some() || self.end.is_some() || !self.player.alive() {
+            return;
+        }
+        let c = self.player.chest();
+        let rival = self.rivals.iter().position(|r| r.fighting() && r.dormant.is_none() && (r.chest() - c).length() < 700.0);
+        let air = self.vehicles.list.iter().any(|v| !v.gone && !v.exploded && matches!(v.kind, VKind::Heli | VKind::Jet) && (v.center() - c).length() < 1200.0);
+        let kind = if rival.is_some() {
+            Exfil::Bell
+        } else if self.heat.stars >= 4 || (air && self.heat.stars >= 1) {
+            Exfil::Hot
+        } else if self.heat.stars >= 1 {
+            Exfil::Guns
+        } else {
+            Exfil::Quiet
+        };
+        // From whichever side has more sky.
+        let side = if c.x > self.world.w as f32 * 0.5 { 1.0 } else { -1.0 };
+        let pos = c + vec2(-side * 720.0, if self.district == District::Orbit { -100.0 } else { -320.0 });
+        self.extract = Some(Extract { kind, t: 0.0, pos, vel: Vec2::ZERO, side, grabbed: false, lift: 0.0, at: self.player.m.pos, fire_t: 0.0, hit: 0.0, smoke: false, rival, said: 0 });
+        self.player.iframes = self.player.iframes.max(kind.beats().3 + 1.0);
+        self.cues.push(if kind == Exfil::Quiet { Cue::Sonic(pos) } else { Cue::Jet(c) });
+        let (head, line) = match kind {
+            Exfil::Quiet => ("SHIP INBOUND", 0x40e0c8),
+            Exfil::Guns => ("SHIP INBOUND: GUNS HOT", 0x40e0c8),
+            Exfil::Bell => ("SHIP INBOUND: HOLD ON", 0xffd060),
+            Exfil::Hot => ("HOT EXTRACTION", 0xff5040),
+        };
+        self.text(c - vec2(0.0, 36.0), head, line);
+    }
+
+    /// The ship's run: in, its business (guns, a snatch), the grab, and away.
+    fn step_extract(&mut self, dt: f32) {
+        let Some(mut e) = self.extract else { return };
+        e.t += dt;
+        let (arrive, grab, leave, end) = e.kind.beats();
+        let c = self.player.chest();
+        let orbit = self.district == District::Orbit;
+        let hover = match e.kind {
+            Exfil::Quiet => 62.0,
+            Exfil::Guns => 96.0,
+            Exfil::Bell => 118.0,
+            Exfil::Hot => 104.0,
+        };
+        let anchor = if e.grabbed { e.at - vec2(0.0, 19.0) } else { c };
+        let mut over = anchor - vec2(0.0, hover);
+        if orbit {
+            over.y = over.y.max(gen::HALO_CEIL as f32 + 24.0);
+        }
+        let prev = e.pos;
+        if e.t < arrive {
+            // In on a long swoop, slowing as it arrives.
+            let k = e.t / arrive;
+            let k = 1.0 - (1.0 - k) * (1.0 - k);
+            let start = anchor + vec2(-e.side * 720.0, if orbit { -hover } else { -320.0 });
+            e.pos = start.lerp(over, k);
+        } else if e.t < leave {
+            let tgt = over + vec2(0.0, (e.t * 3.0).sin() * 3.0);
+            e.pos += (tgt - e.pos) * (dt * 6.0).min(1.0);
+        } else {
+            // Away, harder every moment.
+            let k = ((e.t - leave) / (end - leave)).min(1.0);
+            let dir = if orbit { vec2(e.side, -0.05) } else if e.kind == Exfil::Quiet { vec2(e.side, -0.45) } else { vec2(e.side * 0.6, -1.0) }.normalize();
+            e.pos += dir * (180.0 + 1500.0 * k * k) * dt;
+        }
+        e.vel = if dt > 0.0 { (e.pos - prev) / dt } else { e.vel };
+        let gun = e.pos + vec2(e.side * 30.0, 9.0);
+        // The grab.
+        if !e.grabbed && e.t >= grab {
+            e.grabbed = true;
+            e.at = self.player.m.pos;
+            self.player.drop_held();
+            self.player.flying = false;
+            self.player.state = PState::Clash;
+            self.cues.push(Cue::Absorb(c));
+            // A roof in the way comes off.
+            let belly = e.pos + vec2(0.0, 12.0);
+            if !self.world.line_of_sight(c - vec2(0.0, 22.0), belly) {
+                let mut y = c.y - 22.0;
+                while y > belly.y {
+                    let n = self.world.blast(c.x, y, 9.0, 500.0, vec2(0.0, -300.0));
+                    self.broken_recent += n as f32;
+                    y -= 8.0;
+                }
+                self.cues.push(Cue::Smash(c, 1.0));
+            }
+            if e.kind == Exfil::Bell {
+                // The last blow lands where you were.
+                if let Some(ri) = e.rival.filter(|ri| *ri < self.rivals.len()) {
+                    let r = &mut self.rivals[ri];
+                    r.state = RState::Recover { t: 1.4 };
+                    let at = e.at;
+                    let n = self.world.blast(at.x, at.y, 22.0, 520.0, vec2(0.0, 200.0));
+                    self.broken_recent += n as f32;
+                    self.fx.push(Fx::Ring { at, r: 6.0, max: 150.0, t: 0.45, col: 0xffe0c0 });
+                    self.cues.push(Cue::Slam(at));
+                    self.shake(0.9);
+                    let rh = self.rivals[ri].chest() - vec2(0.0, 30.0);
+                    self.text(rh, "MISSED", 0xffd060);
+                }
+            }
+        }
+        if e.grabbed {
+            let lift_time = if e.kind == Exfil::Bell { 0.14 } else { (leave - grab).max(0.1) };
+            e.lift = ((e.t - grab) / lift_time).min(1.0);
+            let k = e.lift * e.lift * (3.0 - 2.0 * e.lift);
+            let aboard = e.pos + vec2(0.0, 30.0);
+            self.player.m.pos = e.at.lerp(aboard, k);
+            self.player.m.vel = Vec2::ZERO;
+            self.player.iframes = self.player.iframes.max(1.0);
+        }
+        e.fire_t -= dt;
+        e.hit = (e.hit - dt).max(0.0);
+        match e.kind {
+            Exfil::Quiet => {
+                // Heads turn up after it.
+                if e.t > arrive - 0.4 {
+                    let sp = e.pos;
+                    let mut lookers: Vec<usize> = Vec::new();
+                    for (i, p) in self.people.list.iter_mut().enumerate() {
+                        if p.standing() && !p.role.is_force() && (p.x - sp.x).abs() < 520.0 {
+                            p.act = Act::Stare;
+                            p.t = 3.0;
+                            p.vx = 0.0;
+                            p.facing = (sp.x - p.x).signum();
+                            lookers.push(i);
+                        }
+                    }
+                    // The nearest say something.
+                    let at = e.at;
+                    lookers.sort_by(|a, b| (self.people.list[*a].x - at.x).abs().total_cmp(&(self.people.list[*b].x - at.x).abs()));
+                    if (e.said == 0 && e.t > grab + 0.25) || (e.said == 1 && e.t > grab + 0.9) {
+                        let n = if e.said == 0 { 3 } else { 1 };
+                        for (k, i) in lookers.iter().take(n).enumerate() {
+                            let h = self.people.list[*i].head() - vec2(0.0, 12.0);
+                            let line = if e.said == 0 { ["?", "??", "?!"][k] } else { "WHAT WAS THAT?" };
+                            self.text(h, line, 0xe8e4d8);
+                        }
+                        e.said += 1;
+                    }
+                }
+            }
+            Exfil::Guns => {
+                if e.t > arrive - 0.5 && e.t < grab && e.fire_t <= 0.0 {
+                    e.fire_t = 0.12;
+                    self.ship_shoot(gun, c, 380.0, false);
+                }
+            }
+            Exfil::Hot => {
+                if e.t > 0.4 && e.t < grab + 0.3 && e.fire_t <= 0.0 {
+                    e.fire_t = 0.09;
+                    self.ship_shoot(gun, c, 420.0, true);
+                }
+                // Everything shoots back.
+                if e.t > 0.6 && e.t < end && self.tick % 8 == 0 {
+                    let from = self.people.list.iter().filter(|p| p.standing() && p.role.is_force() && (p.chest() - e.pos).length() < 600.0).map(|p| p.chest()).nth((self.tick / 8) as usize % 4).unwrap_or(e.pos + vec2(self.rng.sym() * 300.0, 260.0));
+                    let miss = vec2(self.rng.sym() * 40.0, self.rng.sym() * 24.0);
+                    self.fx.push(Fx::Tracer { a: from, b: e.pos + miss, t: 0.08, col: 0xffd080 });
+                    self.fx.push(Fx::Flash { at: e.pos + miss * 1.2, r: 7.0, t: 0.08 });
+                    e.hit = 0.06;
+                }
+                if !e.smoke && e.t > leave + 0.3 {
+                    // Hit on the way out: it only just makes it.
+                    e.smoke = true;
+                    e.hit = 0.5;
+                    let at = e.pos + vec2(-e.side * 20.0, 4.0);
+                    self.fx.push(Fx::Flash { at, r: 30.0, t: 0.2 });
+                    self.fx.push(Fx::Ring { at, r: 4.0, max: 70.0, t: 0.35, col: 0xffa040 });
+                    self.cues.push(Cue::Explosion(at, 0.7));
+                    self.shake(0.8);
+                    self.text(at - vec2(0.0, 20.0), "HULL BREACHED", 0xff5040);
+                }
+                if e.smoke && self.tick % 2 == 0 {
+                    let at = e.pos + vec2(-e.side * 22.0, 2.0);
+                    let v = -e.vel * 0.1;
+                    let col = if self.rng.chance(0.3) { 0xff9030 } else { 0x302c2c };
+                    self.world.parts_push(Particle { x: at.x, y: at.y, vx: v.x + self.rng.sym() * 20.0, vy: v.y - 20.0, col, kind: PK::Smoke, mat: AIR, life: 1.0 + self.rng.f(), size: 3 });
+                }
+            }
+            Exfil::Bell => {
+                if let Some(ri) = e.rival.filter(|ri| *ri < self.rivals.len()) {
+                    if !e.grabbed && e.t > 0.55 && self.rivals[ri].fighting() {
+                        // It goes for the kill: a huge, slow wind-up, coming on.
+                        let r = &mut self.rivals[ri];
+                        let d = c.x - r.m.pos.x;
+                        r.facing = d.signum();
+                        r.state = RState::Windup { t: 4.0, mv: Move::Charge };
+                        r.m.vel.x = if d.abs() > 26.0 { d.signum() * 120.0 } else { 0.0 };
+                        // Power gathering into it: rings closing in, the ground shaking.
+                        if self.tick % 7 == 0 {
+                            let rc = self.rivals[ri].chest();
+                            self.fx.push(Fx::Ring { at: rc, r: 46.0, max: 4.0, t: 0.3, col: 0xff7040 });
+                            self.shake(0.12);
+                        }
+                    }
+                    if e.t > grab - 0.3 && e.t < grab + 0.2 {
+                        self.slowmo = self.slowmo.max(0.05);
+                        self.slow_k = 0.35;
+                    }
+                }
+            }
+        }
+        if e.t >= end {
+            self.end = Some(End::Recall);
+        }
+        self.extract = Some(e);
+    }
+
+    /// The ship's gun: aircraft first if `air`, then the forces nearest you.
+    fn ship_shoot(&mut self, from: Vec2, near: Vec2, reach: f32, air: bool) {
+        if air {
+            if let Some(i) = self.vehicles.list.iter().position(|v| !v.gone && !v.exploded && matches!(v.kind, VKind::Heli | VKind::Jet) && (v.center() - near).length() < 1100.0) {
+                let to = self.vehicles.list[i].center();
+                self.fx.push(Fx::Tracer { a: from, b: to, t: 0.1, col: 0x60f0d8 });
+                self.vehicles.list[i].hurt(90.0, (to - from).normalize_or_zero() * 120.0, false);
+                self.fx.push(Fx::Flash { at: to, r: 10.0, t: 0.08 });
+                self.cues.push(Cue::Cannon(from));
+                return;
+            }
+        }
+        let targets: Vec<usize> = self.people.list.iter().enumerate().filter(|(_, p)| p.alive && !p.gone && !p.held && p.role.is_force() && (p.chest() - near).length() < reach).map(|(i, _)| i).collect();
+        if targets.is_empty() {
+            return;
+        }
+        let i = targets[(self.tick as usize / 3) % targets.len()];
+        let to = self.people.list[i].chest() + vec2(self.rng.sym() * 3.0, self.rng.sym() * 4.0);
+        self.fx.push(Fx::Tracer { a: from, b: to, t: 0.1, col: 0x60f0d8 });
+        self.people.method = How::Other;
+        let mut cues = std::mem::take(&mut self.cues);
+        self.people.hurt(i, to, (to - from).normalize_or_zero() * 520.0, 70.0, &mut self.world, &mut cues, false);
+        self.cues = cues;
+        self.cues.push(Cue::Cannon(from));
+    }
+
     /// Take hold of a broken supe and finish it by hand.
     fn start_finisher(&mut self, ri: usize) {
         let rc = self.rivals[ri].m.pos;
@@ -3764,7 +4053,18 @@ impl Game {
     }
 
     pub fn update_camera(&mut self, dt: f32) {
-        let p = self.player.m.pos;
+        // Taken up by the ship: the camera stays on the street to watch it go (a hot extraction
+        // rises partway with it).
+        let p = match self.extract {
+            Some(e) if e.grabbed => {
+                if e.kind == Exfil::Hot {
+                    e.at.lerp(e.pos + vec2(0.0, 70.0), 0.5)
+                } else {
+                    e.at
+                }
+            }
+            _ => self.player.m.pos,
+        };
         let vw = crate::VIEW_W as f32;
         let vh = crate::VIEW_H as f32;
         let lead = vec2(self.player.m.vel.x * 0.22 + self.player.aim.x * 30.0, self.player.m.vel.y * 0.08);

@@ -699,7 +699,10 @@ impl Frame {
         }
         // You.
         let held_car = matches!(g.player.held, Held::Car(_));
-        figs::player(&mut self.c, &g.player, t, held_car);
+        let aboard = g.extract.map(|e| e.grabbed && e.lift >= 1.0).unwrap_or(false);
+        if !aboard {
+            figs::player(&mut self.c, &g.player, t, held_car);
+        }
         if g.player.net > 0.0 {
             let c0 = g.player.chest();
             for k in -3..=3 {
@@ -715,6 +718,25 @@ impl Frame {
             if let Some(v) = g.vehicles.list.get(vi) {
                 figs::vehicle(&mut self.c, v, t);
             }
+        }
+        // The ship come for you: the beam, then the hull over it.
+        if let Some(e) = g.extract {
+            let (_, grab, leave, _) = e.kind.beats();
+            let belly = e.pos + vec2(0.0, 13.0);
+            let warm = ((e.t - (grab - 0.25)) / 0.25).clamp(0.0, 1.0);
+            if warm > 0.0 && (e.lift < 1.0 || e.t < leave + 0.1) {
+                let ground = if e.grabbed { e.at } else { g.player.m.pos };
+                figs::beam(&mut self.c, belly, ground, t, warm * if e.lift >= 1.0 { 0.5 } else { 1.0 });
+                let s = self.c.to_screen(ground);
+                self.add_light(s.x, s.y - 6.0, 0x40e0c8, 420.0 * warm, 60.0);
+            }
+            let side = if e.vel.x.abs() > 30.0 { e.vel.x.signum() } else { e.side };
+            let tilt = (e.vel.y / 900.0).clamp(-0.45, 0.45) * side;
+            let burn = (e.vel.length() / 900.0).min(1.0);
+            figs::craft(&mut self.c, e.pos, side, tilt, t, e.hit, burn);
+            let s = self.c.to_screen(e.pos);
+            self.add_light(s.x - side * 50.0, s.y, 0x40e0c8, 300.0, 50.0);
+            self.add_light(s.x, s.y + 14.0, 0x40e0c8, 160.0, 30.0);
         }
         // Particles.
         for p in g.world.parts.iter() {
