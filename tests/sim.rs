@@ -2252,3 +2252,45 @@ fn a_lamp_post_comes_up_as_a_club_and_goes_out_as_a_spear() {
     assert!(matches!(g.player.held, Held::None));
     assert!(!g.people.list[t].alive, "the thrown post missed or didn't kill");
 }
+
+#[test]
+fn a_filmer_posts_the_clip_unless_you_get_to_them_first() {
+    use infringe::sim::people::Act;
+    let film = |g: &mut Game| {
+        let gy = g.world.ground_y as f32;
+        let i = g.people.spawn(Role::Civ, 1680.0, gy);
+        let p = &mut g.people.list[i];
+        p.act = Act::Film;
+        p.t = 20.0;
+        p.film_k = 0.0;
+        p.fear = 1.0;
+        i
+    };
+    let mut g = power_game(vec![]);
+    let i = film(&mut g);
+    let heat0 = g.heat.points;
+    for _ in 0..360 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.people.list[i].alive);
+    assert!(!g.feed.is_empty(), "six seconds of footage and nothing posted");
+    assert!(g.heat.points > heat0, "a posted clip didn't raise the heat");
+    for _ in 0..120 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.stats.views > 0.0, "nobody watched it");
+
+    // Get to them first: nothing goes up.
+    let mut g = power_game(vec![]);
+    let i = film(&mut g);
+    for _ in 0..60 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let at = g.people.list[i].chest();
+    let mut cues = Vec::new();
+    g.people.hurt(i, at, vec2(300.0, 0.0), 200.0, &mut g.world, &mut cues, true);
+    for _ in 0..360 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.feed.is_empty(), "a dead filmer posted");
+}

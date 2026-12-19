@@ -398,6 +398,8 @@ impl App {
             }
             self.profile.totals.deaths += 1;
         }
+        // Going viral pays a little: a soul for every 100,000 views, up to 20.
+        souls += ((st.views / 100_000.0) as u32).min(20);
         // The sandbox is for play: nothing in it is kept.
         let sandbox = g.sandbox.is_some();
         if sandbox {
@@ -426,6 +428,9 @@ impl App {
             ("Best style".to_string(), crate::sim::style::RANKS[st.best_style.min(6)].0.to_string()),
             ("Time down there".to_string(), format!("{}:{:02}", st.time as i32 / 60, st.time as i32 % 60)),
         ];
+        if st.posts > 0 {
+            lines.push(("Clips of you online".to_string(), format!("{}  ({} views)", st.posts, crate::app::hud::views(st.views))));
+        }
         for k in st.absorbed.iter() {
             lines.push((format!("Absorbed {}", k.name()), "+".into()));
         }
@@ -916,6 +921,16 @@ pub async fn main() {
                     app.profile.done.insert(d.id.clone(), "B".into());
                 }
                 app.profile.absorbed = vec![RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen];
+            }
+            "feed" => {
+                let d = app.dirs.iter().find(|d| d.id == "the_party").cloned();
+                app.descend(d, District::High, 17.5);
+                if let Scene::Play(p) = &mut app.scene {
+                    use crate::sim::game::Post;
+                    p.g.banner = None;
+                    p.g.feed.push(Post { handle: "@peyle.mum".into(), caption: "it looked at me. it LOOKED at me".into(), views: 1_240_000.0, rate: 4000.0, t: 3.0 });
+                    p.g.feed.push(Post { handle: "@dazza_77".into(), caption: "this is NOT a costume".into(), views: 12_400.0, rate: 900.0, t: 1.0 });
+                }
             }
             "act" => {
                 let n = std::env::var("ACT").ok().and_then(|s| s.parse().ok()).unwrap_or(2);

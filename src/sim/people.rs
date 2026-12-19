@@ -166,7 +166,13 @@ pub struct Person {
     pub morale: f32,
     /// This surrender is a lie: there's a sidearm, and they'll use it when your back is turned.
     pub faking: bool,
+    /// Seconds of you on their phone, and whether it's gone up yet.
+    pub footage: f32,
+    pub posted: bool,
 }
+
+/// Seconds of footage before a clip goes up.
+pub const CLIP_SECS: f32 = 3.5;
 
 /// What the surrendered say.
 pub const BEGGING: [&str; 6] = ["DON'T! PLEASE!", "I GIVE UP!", "IT'S DOWN, IT'S DOWN!", "I'VE GOT A MUM-", "NOT ME, NOT ME-", "I DIDN'T SIGN UP FOR THIS"];
@@ -260,6 +266,8 @@ impl Person {
                 _ => 1.0,
             },
             faking: false,
+            footage: 0.0,
+            posted: false,
             climbing: false,
             job: None,
         }
@@ -375,6 +383,10 @@ pub enum PEvent {
     Surrendered { at: Vec2 },
     /// A fake surrender, turning on you.
     Betrayed { at: Vec2 },
+    /// A clip of you went up online.
+    Posted { at: Vec2, id: u32 },
+    /// Someone filming you died before it went up.
+    Deleted { at: Vec2 },
 }
 
 pub struct People {
@@ -678,6 +690,9 @@ impl People {
             if !p.alive && !p.counted {
                 p.counted = true;
                 out.push(PEvent::Killed { role: p.role, by_player: p.by_player, at: p.body.p[CHEST], how: p.how });
+                if p.footage > 0.8 && !p.posted {
+                    out.push(PEvent::Deleted { at: p.body.p[CHEST] });
+                }
             }
         }
         self.pile();
@@ -986,6 +1001,14 @@ impl People {
                         p.facing = (p.danger.x - p.x).signum();
                         if ctx.monster {
                             p.facing = to_player.x.signum();
+                            // Getting it all.
+                            if sees(w) {
+                                p.footage += dt;
+                                if p.footage >= CLIP_SECS && !p.posted {
+                                    p.posted = true;
+                                    out.push(PEvent::Posted { at: me, id: p.id });
+                                }
+                            }
                         }
                         pose = Pose::Film;
                         if p.t <= 0.0 || pd < 60.0 {

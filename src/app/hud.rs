@@ -54,6 +54,44 @@ pub struct HudState {
     pub face: Option<(Image, Texture2D)>,
 }
 
+/// A view count as a feed shows it: 312, 12.4K, 1.2M.
+pub fn views(v: f32) -> String {
+    if v < 1000.0 {
+        format!("{}", v as u32)
+    } else if v < 1_000_000.0 {
+        format!("{:.1}K", v / 1000.0)
+    } else {
+        format!("{:.1}M", v / 1_000_000.0)
+    }
+}
+
+/// The Feed: the newest clips of you, their views climbing, down the right-hand side.
+fn feed(ui: &Ui, g: &Game) {
+    let s = ui.s;
+    let sw = screen_width();
+    let w = 300.0 * s;
+    let x = sw - w - 16.0 * s;
+    let mut y = 190.0 * s;
+    for p in g.feed.iter().rev().filter(|p| p.t < 9.0).take(2) {
+        let a = (p.t / 0.25).min(1.0) * ((9.0 - p.t) / 0.6).min(1.0);
+        let h = 62.0 * s;
+        draw_rectangle(x, y, w, h, Color::new(0.05, 0.06, 0.09, 0.85 * a));
+        draw_rectangle(x, y, 3.0 * s, h, Color::new(0.5, 0.75, 1.0, a));
+        // A thumbnail: a dark frame with a play mark.
+        let (tx, ty, ts) = (x + 10.0 * s, y + 9.0 * s, 44.0 * s);
+        draw_rectangle(tx, ty, ts, ts, Color::new(0.12, 0.02, 0.03, a));
+        draw_triangle(vec2(tx + ts * 0.38, ty + ts * 0.3), vec2(tx + ts * 0.38, ty + ts * 0.7), vec2(tx + ts * 0.7, ty + ts * 0.5), Color::new(1.0, 1.0, 1.0, 0.85 * a));
+        let lx = tx + ts + 10.0 * s;
+        ui.text(&p.handle, lx, y + 20.0 * s, 14.0, Color::new(0.5, 0.75, 1.0, a), &ui.semi);
+        let cap = ui.wrap(&p.caption, w - (lx - x) - 8.0 * s, 15.0, &ui.med);
+        if let Some(c) = cap.first() {
+            ui.text(c, lx, y + 38.0 * s, 15.0, Color::new(BONE.r, BONE.g, BONE.b, a), &ui.med);
+        }
+        ui.text(&format!("{} views", views(p.views)), lx, y + 55.0 * s, 13.0, Color::new(0.7, 0.7, 0.72, a), &ui.semi);
+        y += h + 8.0 * s;
+    }
+}
+
 /// The comms panel: who's talking, on what channel, their face, the line typing out.
 fn comms(ui: &Ui, g: &Game, hs: &mut HudState, t: f32, top: f32) {
     use crate::render::portrait::{channel, portrait, PN};
@@ -292,8 +330,9 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
             ui.center(name, sw * 0.5, 40.0 * s, 22.0, Color::new(0.9, 0.85, 0.7, a), &ui.semi);
         }
     }
-    // Comms.
+    // Comms, and the clips of you going round.
     comms(ui, g, hs, t, comms_top);
+    feed(ui, g);
     // News ticker.
     if !g.news.is_empty() {
         let by = sh - 26.0 * s;

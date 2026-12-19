@@ -45,6 +45,34 @@ pub struct Pickup {
     pub ammo: i32,
 }
 
+/// A clip of you, posted by someone in the street.
+#[derive(Clone, Debug)]
+pub struct Post {
+    pub handle: String,
+    pub caption: String,
+    pub views: f32,
+    /// Views a second now (it climbs, then fades).
+    pub rate: f32,
+    /// Seconds since it went up.
+    pub t: f32,
+}
+
+const HANDLES: [&str; 12] = ["@dazza_77", "@peyle.mum", "@notting_hell_kev", "@gorsefield.lad", "@crunchy_seb", "@sk8r_tess", "@big_shaz", "@vape_god_peyle", "@dave.the.van", "@tilly_loves_ducks", "@realpeylegossip", "@nan_of_the_year"];
+const CAPTIONS: [&str; 12] = [
+    "this is NOT a costume",
+    "is this real?? #Peyleofshire",
+    "my road rn",
+    "police doing NOTHING as usual",
+    "it looked at me. it LOOKED at me",
+    "DEP where are you",
+    "not a gas leak then",
+    "someone tell the council",
+    "i'm shaking. full video",
+    "it just ATE him",
+    "the church lot were right",
+    "can't stop watching this",
+];
+
 /// How the ship comes for you when you recall.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Exfil {
@@ -195,6 +223,9 @@ pub struct RunStats {
     pub relic: bool,
     /// People you vented into space.
     pub spaced: u32,
+    /// Views of the clips of you posted this descent.
+    pub views: f32,
+    pub posts: u32,
 }
 
 /// A hole through the Halo's hull, venting the deck. `out` points into space.
@@ -304,6 +335,7 @@ pub mod tip {
     pub const BOOM: u32 = 10;
     pub const SURRENDER: u32 = 11;
     pub const FLASH: u32 = 12;
+    pub const FEED: u32 = 13;
 }
 
 impl Default for GameCfg {
@@ -411,6 +443,10 @@ pub struct Game {
     pub extract: Option<Extract>,
     /// Blinded by a flashbang (seconds left; the screen's whiteout).
     pub blind: f32,
+    /// Clips of you online: the newest last.
+    pub feed: Vec<Post>,
+    /// Time since a kill earned the on-camera bonus (it pays once in a while, not per kill).
+    pub cam_bonus_t: f32,
     /// Which of the directive's story beats have come over comms (bits), and which chatter.
     pub beats_fired: u64,
     pub chatter_fired: u32,
@@ -554,6 +590,8 @@ impl Game {
             fin_out: 0.0,
             extract: None,
             blind: 0.0,
+            feed: Vec::new(),
+            cam_bonus_t: 9.0,
             beats_fired: 0,
             chatter_fired: 0,
             wells: Vec::new(),
@@ -756,6 +794,17 @@ impl Game {
         }
         self.boom_fx = (self.boom_fx - DT).max(0.0);
         self.blind = (self.blind - DT).max(0.0);
+        self.cam_bonus_t += DT;
+        // The clips go round: views climb fast, then the rate falls away.
+        let mut gained = 0.0;
+        for p in self.feed.iter_mut() {
+            p.t += DT;
+            let v = p.rate * DT;
+            p.views += v;
+            gained += v;
+            p.rate *= 1.0 - DT * 0.12;
+        }
+        self.stats.views += gained;
         self.lens_blood = (self.lens_blood - DT * 0.5).max(0.0);
         // Comms wait for a banner to clear, then speak.
         if self.banner.is_none() {
@@ -3053,6 +3102,24 @@ impl Game {
                 self.text(at - vec2(0.0, lift), BEGGING[k], 0xe8e4d8);
                 self.tip(tip::SURRENDER, "Their nerve broke. Some surrenders are real. Some are waiting for your back.");
             }
+            PEvent::Posted { at, id } => {
+                // Up online. Now everyone knows where you are, and what you look like.
+                let k = (id as usize).wrapping_mul(2654435761) >> 7;
+                let caption = if self.stats.civ_kills + self.stats.force_kills > 10 && k % 3 == 0 { "it just ATE him" } else { CAPTIONS[k % CAPTIONS.len()] };
+                let reach = 400.0 + 300.0 * self.heat.stars as f32 + 40.0 * (self.stats.civ_kills + self.stats.force_kills).min(50) as f32;
+                self.feed.push(Post { handle: HANDLES[(k / 7) % HANDLES.len()].into(), caption: caption.into(), views: 0.0, rate: reach, t: 0.0 });
+                if self.feed.len() > 8 {
+                    self.feed.remove(0);
+                }
+                self.heat.add(16.0, self.player.chest());
+                self.stats.posts += 1;
+                self.text(at - vec2(0.0, 20.0), "POSTED", 0x80c0ff);
+                self.tip(tip::FEED, "Someone filmed you and posted it. Get to the ones holding phones up first.");
+            }
+            PEvent::Deleted { at } => {
+                self.text(at - vec2(0.0, 20.0), "DELETED", 0x80c0ff);
+                self.style.add_bonus(30.0);
+            }
             PEvent::Betrayed { at } => {
                 self.text(at - vec2(0.0, 22.0), "NOW!", 0xff6040);
             }
@@ -3098,6 +3165,12 @@ impl Game {
                 let ugly = matches!(how, How::Smash | How::Wall | How::Crush | How::Grind | How::Harvest | How::Execution | How::Slam | How::WallRun);
                 let shock = if role.is_force() { 0.32 } else { 0.06 } + if ugly { 0.2 } else { 0.0 };
                 self.people.shake_morale(at, 240.0, shock, &self.world);
+                // Somebody's phone caught it.
+                if by_player && self.cam_bonus_t > 3.0 && self.people.list.iter().any(|p| p.alive && p.act == Act::Film && (p.chest() - at).length() < 380.0) {
+                    self.cam_bonus_t = 0.0;
+                    self.style.add_bonus(40.0);
+                    self.text(at - vec2(0.0, 30.0), "ON CAMERA", 0x80c0ff);
+                }
                 if by_player && self.rules.volatile && how != How::Blast {
                     self.explode(at, 12.0, 150.0, true);
                 }
