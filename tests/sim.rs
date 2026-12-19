@@ -2062,3 +2062,113 @@ fn a_broken_arm_drops_the_gun() {
     g.step(&Input { aim: g.player.chest(), ..Default::default() });
     assert!(g.people.list[i].weapon().is_none(), "shooting with a broken arm");
 }
+
+#[test]
+fn a_squad_that_watches_its_own_torn_apart_breaks() {
+    use infringe::sim::people::{Act, How};
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y as f32;
+    let watchers: Vec<usize> = (0..5).map(|k| g.people.spawn(Role::Soldier, 1650.0 + k as f32 * 14.0, gy)).collect();
+    let victims: Vec<usize> = (0..3).map(|k| g.people.spawn(Role::Soldier, 1570.0 + k as f32 * 12.0, gy)).collect();
+    for _ in 0..10 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let guns0 = g.pickups.len();
+    for v in victims {
+        let at = g.people.list[v].chest();
+        let mut cues = Vec::new();
+        g.people.method = How::Smash;
+        g.people.hurt(v, at, vec2(600.0, -200.0), 260.0, &mut g.world, &mut cues, true);
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let mut broke = [false; 5];
+    for _ in 0..120 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        for (k, i) in watchers.iter().enumerate() {
+            broke[k] |= matches!(g.people.list[*i].act, Act::Surrender | Act::Flee);
+        }
+    }
+    let n = broke.iter().filter(|b| **b).count();
+    assert!(n >= 3, "only {} of 5 broke after watching three torn apart", n);
+    let surrendered = watchers.iter().filter(|i| g.people.list[**i].act == Act::Surrender).count();
+    if surrendered > 0 {
+        assert!(g.pickups.len() > guns0, "they surrendered without dropping their guns");
+    }
+}
+
+#[test]
+fn a_fake_surrender_turns_on_you_when_your_back_is_turned() {
+    use infringe::sim::people::Act;
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y as f32;
+    let i = g.people.spawn(Role::Soldier, 1590.0, gy);
+    {
+        let p = &mut g.people.list[i];
+        p.act = Act::Surrender;
+        p.t = 20.0;
+        p.morale = 0.0;
+        p.faking = true;
+    }
+    // Face it: it stays down.
+    for _ in 0..90 {
+        g.step(&Input { right: false, aim: g.player.chest() + vec2(100.0, 0.0), ..Default::default() });
+        g.player.facing = 1.0;
+    }
+    assert_eq!(g.people.list[i].act, Act::Surrender, "it got up while you watched");
+    // Turn away.
+    let mut turned = false;
+    for _ in 0..180 {
+        g.player.facing = -1.0;
+        g.step(&Input { aim: g.player.chest() - vec2(100.0, 0.0), ..Default::default() });
+        g.player.facing = -1.0;
+        turned |= g.people.list[i].act != Act::Surrender;
+    }
+    assert!(turned, "the fake never turned on you");
+    assert!(g.people.list[i].weapon().is_some(), "it turned without a gun");
+}
+
+#[test]
+fn killing_someone_who_surrendered_is_an_execution() {
+    use infringe::sim::people::{Act, How};
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y as f32;
+    let i = g.people.spawn(Role::Police, 1560.0, gy);
+    g.people.list[i].act = Act::Surrender;
+    let at = g.people.list[i].chest();
+    let mut cues = Vec::new();
+    g.people.method = How::Punch;
+    g.people.hurt(i, at, vec2(100.0, 0.0), 200.0, &mut g.world, &mut cues, true);
+    assert_eq!(g.people.list[i].how, How::Execution);
+}
+
+#[test]
+fn a_flashbang_blinds_you_if_you_can_see_it_and_not_through_a_wall() {
+    let mut g = power_game(vec![]);
+    let at = g.player.chest() + vec2(70.0, -10.0);
+    g.flashbang(at);
+    for _ in 0..90 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        if g.blind > 0.0 {
+            break;
+        }
+    }
+    assert!(g.blind > 0.5, "not blinded by a flashbang in the open: {}", g.blind);
+    for _ in 0..400 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.blind <= 0.0, "still blind after seven seconds");
+
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y;
+    for x in 1530..1540 {
+        for y in gy - 120..gy {
+            g.world.set(x, y, BRICK);
+        }
+    }
+    let at = g.player.chest() + vec2(80.0, 0.0);
+    g.flashbang(at);
+    for _ in 0..120 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert!(g.blind <= 0.0, "blinded through a brick wall");
+}

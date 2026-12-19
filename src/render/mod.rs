@@ -787,6 +787,14 @@ impl Frame {
                 _ => 4.0,
             };
             match pr.kind {
+                ProjK::Flash => {
+                    // A grey can, its fuse light blinking faster as it runs down.
+                    let s = self.c.to_screen(pr.pos);
+                    self.c.rect(s.x as i32 - 1, s.y as i32 - 2, 3, 4, 0x4a4c50);
+                    if (t * (8.0 + (1.1 - pr.life) * 30.0)).sin() > 0.0 {
+                        self.c.glow(s.x as i32, s.y as i32 - 3, 0xff4020, 0.9);
+                    }
+                }
                 ProjK::Net => {
                     // A weighted mesh, spinning open.
                     let s = self.c.to_screen(pr.pos);
@@ -1034,6 +1042,14 @@ impl Frame {
         }
         self.finisher(g, t);
         self.lens_blood(g);
+        // Flashbanged: the world burned out to white (grey, with flashes off), fading back.
+        if g.blind > 0.0 {
+            let k = (g.blind / 1.4).min(1.0);
+            let (col, k) = if g.flashes { (0xfaf8f0, k) } else { (0x6a6a6a, k * 0.7) };
+            for p in self.c.px.iter_mut() {
+                *p = mix(*p, col, k);
+            }
+        }
         if g.player.disguised {
             // Nothing.
         }

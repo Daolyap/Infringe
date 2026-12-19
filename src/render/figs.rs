@@ -88,7 +88,9 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
     if p.standing() {
         let hand = b.p[RHAND];
         let fore = (b.p[RHAND] - b.p[RELB]).normalize_or(vec2(p.facing, 0.0));
+        let armed = !p.disarmed && p.act != Act::Surrender && p.broken & 12 == 0;
         match p.role {
+            _ if !armed && p.role.is_force() => {}
             Role::Police => c.capsule(hand - fore * 1.0, hand + fore * 4.0, 0.9, 0.9, 0x18181c, None),
             Role::Armed | Role::Soldier => c.capsule(hand - fore * 5.0, hand + fore * 8.0, 1.1, 0.8, 0x141416, None),
             Role::Rocket => c.capsule(hand - fore * 8.0, hand + fore * 8.0, 2.0, 2.0, 0x4a5236, None),

@@ -51,6 +51,8 @@ pub enum Act {
     GetUp,
     /// Police: laying a plate over a hole in the road, or clearing rubble off it.
     Repair,
+    /// Forces whose nerve broke: on their knees, hands up, gun on the ground. Some are faking.
+    Surrender,
 }
 
 /// How someone was last hurt (for style).
@@ -77,6 +79,8 @@ pub enum How {
     WallRun,
     /// Out through a hull breach.
     Spaced,
+    /// Killed after they'd surrendered.
+    Execution,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -153,7 +157,15 @@ pub struct Person {
     pub char_k: f32,
     /// Crawling: time to the next heave.
     pub crawl_t: f32,
+    /// Forces' nerve (about 1 full): seeing their own torn apart, being hurt, the clap and the
+    /// like drain it; at 0 they surrender or run.
+    pub morale: f32,
+    /// This surrender is a lie: there's a sidearm, and they'll use it when your back is turned.
+    pub faking: bool,
 }
+
+/// What the surrendered say.
+pub const BEGGING: [&str; 6] = ["DON'T! PLEASE!", "I GIVE UP!", "IT'S DOWN, IT'S DOWN!", "I'VE GOT A MUM-", "NOT ME, NOT ME-", "I DIDN'T SIGN UP FOR THIS"];
 
 /// The limb a bone belongs to, as a `broken` bit.
 pub fn limb_bit(bone: usize) -> u8 {
@@ -235,6 +247,15 @@ impl Person {
             hurt_k: 0.0,
             char_k: 0.0,
             crawl_t: 0.0,
+            morale: match role {
+                Role::Soldier => 1.2,
+                Role::Rocket => 1.1,
+                Role::Armed => 1.0,
+                Role::Police => 0.8,
+                Role::Netter | Role::Sonic => 1.5,
+                _ => 1.0,
+            },
+            faking: false,
             climbing: false,
             job: None,
         }
@@ -284,6 +305,8 @@ pub struct Ctx {
     pub hold_fire: bool,
     /// Where the road ends (no repairs past it).
     pub road: f32,
+    /// Which way you're facing (a fake surrender waits for your back).
+    pub player_facing: f32,
 }
 
 thread_local! {
@@ -344,6 +367,10 @@ pub enum PEvent {
     Through { at: Vec2, n: u8 },
     /// A gun hit the ground (a broken arm let it go).
     Dropped { at: Vec2, weapon: Weapon },
+    /// Someone's nerve broke: they've surrendered.
+    Surrendered { at: Vec2 },
+    /// A fake surrender, turning on you.
+    Betrayed { at: Vec2 },
 }
 
 pub struct People {
@@ -392,6 +419,19 @@ impl People {
     }
 
     /// Hit someone. `imp` is an impulse (cells/s). Returns (killed now, burst).
+    /// Something terrible happened at `at`: forces within `r` who can see it lose nerve.
+    pub fn shake_morale(&mut self, at: Vec2, r: f32, amount: f32, w: &World) {
+        for p in self.list.iter_mut() {
+            if !p.alive || p.ragdoll || p.gone || !p.role.is_force() {
+                continue;
+            }
+            let d = (p.chest() - at).length();
+            if d < r && w.line_of_sight(p.head(), at - vec2(0.0, 6.0)) {
+                p.morale -= amount * (1.0 - 0.4 * d / r);
+            }
+        }
+    }
+
     pub fn hurt(&mut self, i: usize, at: Vec2, imp: Vec2, dmg: f32, w: &mut World, cues: &mut Vec<Cue>, by_player: bool) -> (bool, bool) {
         let rng = &mut self.rng;
         let p = &mut self.list[i];
@@ -401,7 +441,8 @@ impl People {
         let was_alive = p.alive;
         p.hp -= dmg;
         if dmg > 0.0 {
-            p.how = self.method;
+            p.how = if p.act == Act::Surrender && p.alive { How::Execution } else { self.method };
+            p.morale -= dmg / 90.0;
         }
         if by_player {
             p.by_player = true;
@@ -1002,7 +1043,74 @@ impl People {
                 }
             }
             _ => {
-                // Forces.
+                // Forces. Nerve first: once it breaks they run, or kneel and beg.
+                let base = match p.role {
+                    Role::Soldier => 1.2,
+                    Role::Police => 0.8,
+                    Role::Netter | Role::Sonic => 1.5,
+                    _ => 1.0,
+                };
+                if p.act != Act::Surrender {
+                    p.morale = (p.morale + dt * 0.025).min(base);
+                }
+                if p.morale <= 0.0 && !matches!(p.act, Act::Surrender | Act::Flee) {
+                    if p.role.is_hunter() || rng.chance(0.25) {
+                        p.act = Act::Flee;
+                        p.t = 8.0;
+                        p.facing = -to_player.x.signum();
+                        cues.push(Cue::Scream(me, p.female));
+                    } else {
+                        p.act = Act::Surrender;
+                        p.t = 25.0;
+                        p.faking = rng.chance(match p.role {
+                            Role::Police => 0.08,
+                            _ => 0.2,
+                        });
+                        let gun = match p.role {
+                            Role::Police => Some(Weapon::Pistol),
+                            Role::Armed | Role::Soldier => Some(Weapon::Rifle),
+                            _ => None,
+                        };
+                        if let Some(weapon) = gun.filter(|_| !p.disarmed) {
+                            out.push(PEvent::Dropped { at: p.body.p[RHAND], weapon });
+                        }
+                        // The real ones are unarmed now; the fakes have a sidearm under the vest.
+                        p.disarmed = !p.faking;
+                        p.facing = to_player.x.signum();
+                        out.push(PEvent::Surrendered { at: me });
+                        cues.push(Cue::Pain(me, p.female));
+                    }
+                }
+                if p.act == Act::Surrender {
+                    p.vx = 0.0;
+                    let back_turned = ctx.player_facing * (p.x - ctx.player.x) < 0.0;
+                    if p.faking && pd < 220.0 && back_turned {
+                        // Your back. Now.
+                        p.t = p.t.min(0.5);
+                    }
+                    if p.t <= 0.0 {
+                        if p.faking {
+                            p.faking = false;
+                            p.disarmed = false;
+                            p.morale = 0.6;
+                            p.act = Act::Shoot;
+                            p.cool = 0.0;
+                            p.facing = to_player.x.signum();
+                            out.push(PEvent::Betrayed { at: me });
+                        } else if pd > 420.0 {
+                            p.act = Act::Flee;
+                            p.t = 8.0;
+                            p.facing = -to_player.x.signum();
+                        } else {
+                            p.t = 3.0;
+                        }
+                    }
+                    let breathe = (p.phase * 0.3 + p.id as f32).sin() * 0.5;
+                    p.phase += dt * 2.0;
+                    let args = PoseArgs { root: vec2(p.x, p.y), facing: p.facing, phase: p.phase, pose: Pose::Surrender, aim: vec2(p.facing, 0.0), breathe };
+                    p.body.pose(&args, Vec2::ZERO, false);
+                    return;
+                }
                 let seen = ctx.hostile && sees(w) && !p.disarmed;
                 if seen {
                     out.push(PEvent::Spotted { at: ctx.player });

@@ -177,6 +177,16 @@ fn synth(kind: &str) -> Vec<f32> {
                 out.push((lp * 2.2 + thump * 0.9) * (-t * 3.0).exp());
             }
         }
+        "ring" => {
+            // Tinnitus after a flashbang: a thin high tone, beating slightly, fading out.
+            let n = (2.6 * rate) as usize;
+            for i in 0..n {
+                let t = i as f32 / rate;
+                let env = (t / 0.05).min(1.0) * (1.0 - t / 2.6).powf(1.6);
+                let tone = (t * 3720.0 * 6.283).sin() * 0.6 + (t * 3740.0 * 6.283).sin() * 0.4;
+                out.push(tone * env * 0.22);
+            }
+        }
         "boom" => {
             // A sonic boom: the N-wave's two sharp cracks a few hundredths apart, then the
             // rolling low tail of it coming off the buildings.
@@ -344,7 +354,7 @@ impl Audio {
             }
         }
         let mut synthd = HashMap::new();
-        for k in ["jet", "cannon", "laser", "sonic", "boom", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "heart"] {
+        for k in ["jet", "cannon", "laser", "sonic", "boom", "ring", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "heart"] {
             if let Ok(s) = load_sound_from_bytes(&wav(&synth(k))).await {
                 synthd.insert(k, s);
             }
@@ -523,6 +533,11 @@ impl Audio {
             Cue::Boom(p) => {
                 self.play_bank("boom", (at(p) * 1.3).min(1.0), 0.5);
                 self.play_bank("glass", at(p) * 0.5, 0.2);
+            }
+            Cue::Flashbang(p) => {
+                self.play_bank("explosion", at(p) * 0.6, 0.2);
+                self.play_bank("glass", at(p) * 0.4, 0.2);
+                self.play_bank("ring", (at(p) * 1.4).min(1.0), 1.0);
             }
             Cue::SuperHit(p) => {
                 self.play_bank("boom", at(p) * 0.8, 0.2);

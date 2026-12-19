@@ -46,6 +46,8 @@ pub enum Pose {
     Kneel,
     Aim,
     Panic,
+    /// On the knees, hands up.
+    Surrender,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -115,17 +117,18 @@ impl Body {
             Pose::Walk => (0.45, 0.35, 0.05, 0.0),
             Pose::Run | Pose::Panic => (0.85, 0.9, 0.22, 0.03),
             Pose::Cower => (0.0, 1.2, 0.5, 0.28),
-            Pose::Kneel => (0.0, 1.6, 0.1, 0.25),
+            Pose::Kneel | Pose::Surrender => (0.0, 1.6, 0.1, 0.25),
         };
         let pelvis_y = a.root.y - (thigh_l + shin_l) * (1.0 - crouch) + (ph * 2.0).sin().abs() * swing * 1.2 - a.breathe * 0.3;
         let pelvis = vec2(a.root.x, pelvis_y);
         let leg_at = |s: f32| -> (Vec2, Vec2) {
             // s in -1..1 swing; returns knee, foot
-            let th = s * swing + if a.pose == Pose::Kneel { -0.2 } else { 0.0 };
+            let kneel = matches!(a.pose, Pose::Kneel | Pose::Surrender);
+            let th = s * swing + if kneel { -0.2 } else { 0.0 };
             let knee = pelvis + vec2(th.sin() * f, th.cos()) * thigh_l;
             let kb = (bend * (0.4 + 0.6 * (-s).max(0.0))).max(0.0);
             let sh = th - kb;
-            let sh = if a.pose == Pose::Kneel { -1.5 } else { sh };
+            let sh = if kneel { -1.5 } else { sh };
             let foot = knee + vec2(sh.sin() * f, sh.cos()) * shin_l;
             (knee, foot)
         };
@@ -165,6 +168,12 @@ impl Body {
                 Pose::Kneel => {
                     let e = neck + vec2(f * up_arm * 0.7, up_arm * 0.5);
                     (e, neck + vec2(f * up_arm * 0.9, -2.0))
+                }
+                Pose::Surrender => {
+                    // Hands up, shaking.
+                    let shake = (ph * 9.0 + side).sin() * 0.4;
+                    let e = neck + vec2(f * side * 2.5, -up_arm * 0.55);
+                    (e, e + vec2(f * side * 0.8 + shake, -fore * 0.95))
                 }
                 _ => {
                     let sw = match a.pose {

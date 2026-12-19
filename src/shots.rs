@@ -238,6 +238,28 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                 g.call_ship();
             }
         }
+        "surrender" => {
+            // A squad watches three of its own torn apart, and breaks.
+            use crate::sim::people::{How, Role};
+            let x = g.player.m.pos.x;
+            let gy = GROUND_Y as f32;
+            if tick == 1 {
+                for k in 0..5 {
+                    g.people.spawn(Role::Soldier, x + 110.0 + k as f32 * 16.0, gy);
+                }
+                for k in 0..3 {
+                    g.people.spawn(Role::Soldier, x + 40.0 + k as f32 * 12.0, gy);
+                }
+            }
+            if (8..11).contains(&tick) {
+                let n = g.people.list.len();
+                let i = n - 3 + (tick as usize - 8);
+                let at = g.people.list[i].chest();
+                let mut cues = Vec::new();
+                g.people.method = How::Smash;
+                g.people.hurt(i, at, vec2(500.0, -200.0), 260.0, &mut g.world, &mut cues, true);
+            }
+        }
         "wounded" => {
             // A line of the hurt: beaten, worse, pale from blood loss, charred, a broken leg, a
             // broken arm, and one with no legs crawling off.

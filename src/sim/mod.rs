@@ -78,4 +78,6 @@ pub enum Cue {
     Boom(Vec2),
     /// A supersonic punch or dive landing.
     SuperHit(Vec2),
+    /// A flashbang going off (and the ringing after).
+    Flashbang(Vec2),
 }

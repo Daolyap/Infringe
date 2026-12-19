@@ -28,6 +28,8 @@ pub enum ProjK {
     Pulse,
     /// A jet's bomb: falls, then a big blast.
     Bomb,
+    /// DECON's flashbang: arcs, bounces, and goes off on its fuse.
+    Flash,
     /// A round from your stolen gun.
     Shot { dmg: f32 },
 }
@@ -298,6 +300,8 @@ pub mod tip {
     pub const GORGED: u32 = 8;
     pub const CLOTHES: u32 = 9;
     pub const BOOM: u32 = 10;
+    pub const SURRENDER: u32 = 11;
+    pub const FLASH: u32 = 12;
 }
 
 impl Default for GameCfg {
@@ -403,6 +407,8 @@ pub struct Game {
     pub fin_out: f32,
     /// The ship, on its way down for you.
     pub extract: Option<Extract>,
+    /// Blinded by a flashbang (seconds left; the screen's whiteout).
+    pub blind: f32,
     /// Which of the directive's story beats have come over comms (bits), and which chatter.
     pub beats_fired: u64,
     pub chatter_fired: u32,
@@ -545,6 +551,7 @@ impl Game {
             finisher: None,
             fin_out: 0.0,
             extract: None,
+            blind: 0.0,
             beats_fired: 0,
             chatter_fired: 0,
             wells: Vec::new(),
@@ -746,6 +753,7 @@ impl Game {
             self.power_card = (self.power_card - DT).max(0.0);
         }
         self.boom_fx = (self.boom_fx - DT).max(0.0);
+        self.blind = (self.blind - DT).max(0.0);
         self.lens_blood = (self.lens_blood - DT * 0.5).max(0.0);
         // Comms wait for a banner to clear, then speak.
         if self.banner.is_none() {
@@ -848,6 +856,7 @@ impl Game {
             dt: wdt,
             hold_fire: self.qte.is_some(),
             road: self.road.1,
+            player_facing: self.player.facing,
         };
         let mut pev = std::mem::take(&mut self.pev);
         pev.clear();
@@ -1799,6 +1808,7 @@ impl Game {
                 }
                 self.cues = cues;
                 self.pickups.extend(dropped);
+                self.people.shake_morale(c, r, 0.4, &self.world);
                 for v in self.vehicles.list.iter_mut() {
                     if v.gone || v.state == VState::Held {
                         continue;
@@ -1958,6 +1968,7 @@ impl Game {
                 }
             }
             self.cues = cues;
+            self.people.shake_morale(c, 260.0, 0.3, &self.world);
             self.text(c - vec2(0.0, 26.0), "SONIC BOOM", 0xf0f4ff);
             self.tip(tip::BOOM, "Past the sound barrier: punch or dive now and it all goes into the blow.");
         }
@@ -2801,6 +2812,7 @@ impl Game {
             }
         }
         self.cues = cues;
+        self.people.shake_morale(at, 420.0, 0.9, &self.world);
         self.absorb(ri);
     }
 
@@ -2888,6 +2900,16 @@ impl Game {
 
     fn on_people(&mut self, e: PEvent) {
         match e {
+            PEvent::Surrendered { at } => {
+                let k = (self.tick as usize + at.x as usize) % BEGGING.len();
+                // Staggered, so a squad breaking at once doesn't print over itself.
+                let lift = 22.0 + (at.x as i32 / 8 % 3) as f32 * 9.0;
+                self.text(at - vec2(0.0, lift), BEGGING[k], 0xe8e4d8);
+                self.tip(tip::SURRENDER, "Their nerve broke. Some surrenders are real. Some are waiting for your back.");
+            }
+            PEvent::Betrayed { at } => {
+                self.text(at - vec2(0.0, 22.0), "NOW!", 0xff6040);
+            }
             PEvent::Dropped { at, weapon } => {
                 self.pickups.push(Pickup { pos: at, vel: vec2(self.rng.sym() * 60.0, -90.0), weapon, ammo: if weapon == Weapon::Rifle { 30 } else { 12 } });
             }
@@ -2899,6 +2921,13 @@ impl Game {
                     self.text(at - vec2(0.0, 18.0), s, 0xffd060);
                     self.style.add_bonus(60.0 * n as f32);
                 }
+            }
+            PEvent::Shot { from, dir, weapon } if weapon == Weapon::Net && self.heat.stars >= 3 && self.rng.chance(0.3) => {
+                // A flashbang instead of the net, lobbed.
+                let v = vec2(dir.x * 300.0, -220.0 + dir.y * 120.0);
+                self.proj.push(Proj { pos: from, vel: v, kind: ProjK::Flash, life: 1.1 });
+                self.cues.push(Cue::Whoosh(from));
+                self.text(from - vec2(0.0, 20.0), "FLASH OUT!", 0xd06020);
             }
             PEvent::Shot { from, dir, weapon } => {
                 let (vel, kind, cue) = match weapon {
@@ -2918,6 +2947,11 @@ impl Game {
                 self.news_once("call", "RESIDENTS REPORT 'SOMETHING' IN THE STREET");
             }
             PEvent::Killed { role, by_player, at, how } => {
+                // The ones who saw it lose their nerve, more so when it's one of their own and
+                // more so again when it's ugly.
+                let ugly = matches!(how, How::Smash | How::Wall | How::Crush | How::Grind | How::Harvest | How::Execution | How::Slam | How::WallRun);
+                let shock = if role.is_force() { 0.32 } else { 0.06 } + if ugly { 0.2 } else { 0.0 };
+                self.people.shake_morale(at, 240.0, shock, &self.world);
                 if by_player && self.rules.volatile && how != How::Blast {
                     self.explode(at, 12.0, 150.0, true);
                 }
@@ -3795,6 +3829,20 @@ impl Game {
                 p.vel.y += 900.0 * dt;
                 p.vel.x *= 1.0 - dt * 0.3;
             }
+            if p.kind == ProjK::Flash {
+                // Arcs and bounces; goes off when the fuse runs out.
+                p.vel.y += 700.0 * dt;
+                let next = p.pos + p.vel * dt;
+                if kind(self.world.get(next.x as i32, next.y as i32)) == Kind::Solid {
+                    p.vel = vec2(p.vel.x * 0.35, -p.vel.y.abs() * 0.3);
+                } else {
+                    p.pos = next;
+                }
+                if p.life <= 0.0 {
+                    booms.push((p.pos, -1.0, 0.0));
+                }
+                continue;
+            }
             if matches!(p.kind, ProjK::Rocket) {
                 p.vel.y += 60.0 * dt;
                 self.world.parts_push(Particle { x: p.pos.x, y: p.pos.y, vx: -p.vel.x * 0.1, vy: -p.vel.y * 0.1, col: 0x8a8480, kind: PK::Smoke, mat: AIR, life: 0.6, size: 2 });
@@ -3832,7 +3880,7 @@ impl Game {
                                 cues.push(Cue::Net(q));
                             }
                         }
-                        ProjK::Pulse | ProjK::Shot { .. } => {}
+                        ProjK::Pulse | ProjK::Shot { .. } | ProjK::Flash => {}
                     }
                     done = true;
                     break;
@@ -3886,7 +3934,7 @@ impl Game {
                         ProjK::Rocket => booms.push((q, 24.0, 260.0)),
                         ProjK::Bomb => booms.push((q, 40.0, 300.0)),
                         ProjK::Bolt => booms.push((q, 9.0, 150.0)),
-                        ProjK::Net | ProjK::Pulse => {}
+                        ProjK::Net | ProjK::Pulse | ProjK::Flash => {}
                     }
                     done = true;
                     break;
@@ -3904,7 +3952,36 @@ impl Game {
         self.proj = ps;
         self.cues = cues;
         for (at, r, pw) in booms {
-            self.explode(at, r, pw, false);
+            if r < 0.0 {
+                self.flash_pop(at);
+            } else {
+                self.explode(at, r, pw, false);
+            }
+        }
+    }
+
+    /// A flashbang dropped at `at`, going off a moment later.
+    pub fn flashbang(&mut self, at: Vec2) {
+        self.proj.push(Proj { pos: at, vel: Vec2::ZERO, kind: ProjK::Flash, life: 0.35 });
+    }
+
+    /// A flashbang going off: a white slap of light and noise. In sight of it, you're blind for
+    /// a couple of seconds and your ears ring; anyone close by cowers.
+    fn flash_pop(&mut self, at: Vec2) {
+        self.fx.push(Fx::Flash { at, r: 60.0, t: 0.2 });
+        self.fx.push(Fx::Ring { at, r: 4.0, max: 90.0, t: 0.25, col: 0xffffff });
+        self.cues.push(Cue::Flashbang(at));
+        self.shake(0.3);
+        let eye = self.player.head();
+        let d = (eye - at).length();
+        if d < 180.0 && self.world.line_of_sight(at, eye) && self.player.alive() {
+            self.blind = self.blind.max(2.6 * (1.0 - d / 220.0));
+            self.tip(tip::FLASH, "Flashbang. You'll see again in a moment; they'll be shooting until you do.");
+        }
+        for p in self.people.list.iter_mut().filter(|p| p.standing() && !p.role.is_force() && (p.chest() - at).length() < 120.0) {
+            p.act = Act::Cower;
+            p.t = 3.0;
+            p.fear = 3.0;
         }
     }
 
