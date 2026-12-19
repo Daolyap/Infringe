@@ -220,6 +220,8 @@ struct App {
     /// How far the credits have rolled.
     credits_y: f32,
     rec: record::Recorder,
+    /// Captures only: a cursor that stays put (screen fractions).
+    fake_mouse: Option<Vec2>,
 }
 
 fn typed(s: &str, t: f32) -> String {
@@ -297,7 +299,7 @@ impl App {
             paused: false,
             pause_menu: Menu::new(),
             settings: false,
-            hud: HudState { recall: 0.0, news_x: screen_width(), keys: [""; 13], face: None },
+            hud: HudState { recall: 0.0, news_x: screen_width(), keys: [""; 13], face: None, inspect: None },
             recall: 0.0,
             dir_id: dir.map(|d| d.id),
             t: 0.0,
@@ -830,6 +832,7 @@ pub async fn main() {
         skip_hold: 0.0,
         credits_y: 0.0,
         rec: record::Recorder::new(),
+        fake_mouse: None,
         seed: (get_time() * 1e6) as u64 ^ 0x1F2E,
         profile,
     };
@@ -921,6 +924,17 @@ pub async fn main() {
                     app.profile.done.insert(d.id.clone(), "B".into());
                 }
                 app.profile.absorbed = vec![RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen];
+            }
+            "inspect" => {
+                app.toys = true;
+                app.profile.absorbed = vec![RKind::Paragon];
+                app.descend(None, District::High, 14.0);
+                if let Scene::Play(p) = &mut app.scene {
+                    let at = p.g.player.chest() + vec2(70.0, -20.0);
+                    p.g.toy(crate::sim::toys::Toy::Wounded, at, 0);
+                    p.g.banner = None;
+                }
+                app.fake_mouse = Some(vec2(0.395, 0.835));
             }
             "feed" => {
                 let d = app.dirs.iter().find(|d| d.id == "the_party").cloned();
@@ -1778,6 +1792,9 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
 
 fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
     let mut mouse = vec2(mouse_position().0, mouse_position().1);
+    if let Some(m) = app.fake_mouse {
+        mouse = vec2(m.x * screen_width(), m.y * screen_height());
+    }
     p.t += dt;
     p.g.player.qte_hold = app.profile.settings.qte_hold;
     p.g.flashes = app.profile.settings.flashes;
@@ -1813,6 +1830,8 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
             app.screen_to_world(&p.g, mouse, zoom)
         };
         // Sandbox: Tab or the wheel picks a toy, C picks the supe, T or the middle button uses it.
+        // The cursor inspects whoever it's over.
+        p.hud.inspect = if p.g.sandbox.is_some() { Some(aim) } else { None };
         if let Some(list) = p.g.sandbox.clone() {
             use crate::sim::toys::{next_pick, Toy};
             let n = Toy::ALL.len();

@@ -20,6 +20,8 @@ pub enum Toy {
     Fire,
     Gas,
     Bomb,
+    Flash,
+    Wounded,
     Heat,
     Calm,
     Hour,
@@ -28,7 +30,7 @@ pub enum Toy {
 }
 
 impl Toy {
-    pub const ALL: [Toy; 14] = [Toy::Supe, Toy::Crowd, Toy::Police, Toy::Army, Toy::Hunters, Toy::Car, Toy::Fire, Toy::Gas, Toy::Bomb, Toy::Heat, Toy::Calm, Toy::Hour, Toy::Rain, Toy::God];
+    pub const ALL: [Toy; 16] = [Toy::Supe, Toy::Crowd, Toy::Wounded, Toy::Police, Toy::Army, Toy::Hunters, Toy::Car, Toy::Fire, Toy::Gas, Toy::Bomb, Toy::Flash, Toy::Heat, Toy::Calm, Toy::Hour, Toy::Rain, Toy::God];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -41,6 +43,8 @@ impl Toy {
             Toy::Fire => "FIRE",
             Toy::Gas => "RUPTURE THE GAS MAIN",
             Toy::Bomb => "A BOMB",
+            Toy::Flash => "A FLASHBANG",
+            Toy::Wounded => "THE WOUNDED",
             Toy::Heat => "ONE MORE STAR",
             Toy::Calm => "CALM DOWN",
             Toy::Hour => "LATER",
@@ -116,6 +120,37 @@ impl Game {
                 };
                 self.world.blast(px as f32, y as f32, 6.0, 400.0, Vec2::ZERO);
                 "the gas main".into()
+            }
+            Toy::Flash => {
+                self.flashbang(at);
+                "flash out".into()
+            }
+            Toy::Wounded => {
+                // Six already hurt: limping, bleeding, one arm useless, two who'll never stand.
+                let n0 = self.people.list.len();
+                self.drop_people(at, &[Role::Civ, Role::Civ, Role::Police, Role::Civ, Role::Soldier, Role::Civ]);
+                for (k, p) in self.people.list[n0..].iter_mut().enumerate() {
+                    p.hurt_k = 0.3 + 0.12 * k as f32;
+                    match k {
+                        0 => p.broken = 1,
+                        1 => {
+                            p.bleed = 30.0;
+                            p.blood = 55.0;
+                        }
+                        2 => p.broken = 8,
+                        3 | 5 => {
+                            p.ragdoll = true;
+                            p.body.sever(if k == 3 { 4 } else { 3 });
+                            p.body.sever(if k == 3 { 6 } else { 5 });
+                            p.bleed = 4.0;
+                        }
+                        _ => {
+                            p.broken = 2 | 4;
+                            p.blood = 70.0;
+                        }
+                    }
+                }
+                "the wounded".into()
             }
             Toy::Bomb => {
                 self.world.blast(at.x, at.y, 36.0, 2.0, Vec2::ZERO);

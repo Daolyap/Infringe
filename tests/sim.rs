@@ -1185,6 +1185,15 @@ fn sandbox_toys_spawn_what_they_say() {
     g.toy(Toy::Gas, vec2(g.player.m.pos.x - 400.0, 0.0), 0);
     step(&mut g, 120);
     assert!(g.world.broken_total > before + 400, "the gas toy broke only {} cells", g.world.broken_total - before);
+    // The wounded: already hurt, every one of them.
+    let n1 = g.people.list.len();
+    g.toy(Toy::Wounded, at, 0);
+    assert_eq!(g.people.list.len(), n1 + 6);
+    assert!(g.people.list[n1..].iter().all(|p| p.broken != 0 || p.bleed > 0.0 || p.blood < 100.0), "someone in the wounded isn't");
+    // A flashbang where you point.
+    g.toy(Toy::Flash, g.player.chest() + vec2(60.0, -10.0), 0);
+    step(&mut g, 40);
+    assert!(g.blind > 0.0, "the flashbang toy didn't go off");
     // God mode: nothing kills you.
     g.toy(Toy::God, at, 0);
     g.player.hp = 1.0;

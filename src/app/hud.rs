@@ -52,6 +52,73 @@ pub struct HudState {
     pub keys: [&'static str; 13],
     /// The comms portrait's texture (made on first use).
     pub face: Option<(Image, Texture2D)>,
+    /// Sandbox: the cursor in the world, for the inspector.
+    pub inspect: Option<Vec2>,
+}
+
+/// Sandbox inspector, after People Playground: what state the person under the cursor is in.
+fn inspector(ui: &Ui, g: &Game, at: Vec2, mouse: Vec2) {
+    use crate::sim::people::{Act, Role};
+    let Some(p) = g.people.list.iter().filter(|p| !p.gone && !p.held).min_by(|a, b| (a.body.p[crate::sim::body::CHEST] - at).length().total_cmp(&(b.body.p[crate::sim::body::CHEST] - at).length())) else { return };
+    if (p.body.p[crate::sim::body::CHEST] - at).length() > 22.0 {
+        return;
+    }
+    let s = ui.s;
+    let role = match p.role {
+        Role::Civ => "CIVILIAN",
+        Role::Believer => "BELIEVER",
+        Role::Police => "CONSTABLE",
+        Role::Armed => "ARMED OFFICER",
+        Role::Soldier => "SOLDIER",
+        Role::Rocket => "ROCKET TROOPER",
+        Role::Netter => "DECON NETTER",
+        Role::Sonic => "DECON SONIC",
+    };
+    let mut lines: Vec<(String, Color)> = vec![(role.into(), TEAL)];
+    let state = if !p.alive {
+        "DEAD"
+    } else if p.blood < 22.0 {
+        "OUT COLD"
+    } else if p.ragdoll && (p.body.cut.iter().skip(1).any(|c| *c) || p.broken & 3 == 3) {
+        "CRAWLING"
+    } else if p.ragdoll {
+        "DOWN"
+    } else if p.act == Act::Surrender {
+        if p.faking { "SURRENDERED (FAKING)" } else { "SURRENDERED" }
+    } else if p.act == Act::Flee {
+        "RUNNING"
+    } else {
+        "ON THEIR FEET"
+    };
+    lines.push((state.into(), BONE));
+    let blood_col = if p.blood < 40.0 { BLOOD } else { BONE };
+    lines.push((format!("BLOOD {:.0}%{}", p.blood.max(0.0), if p.bleed > 0.0 && p.alive { "  (bleeding)" } else { "" }), blood_col));
+    let limbs = [(1u8, "far leg"), (2, "near leg"), (4, "far arm"), (8, "near arm")];
+    let broken: Vec<&str> = limbs.iter().filter(|(b, _)| p.broken & b != 0).map(|(_, n)| *n).collect();
+    if !broken.is_empty() {
+        lines.push((format!("BROKEN: {}", broken.join(", ")), BLOOD));
+    }
+    let lost = p.body.cut.iter().enumerate().filter(|(i, c)| **c && *i > 0).count();
+    if lost > 0 {
+        lines.push((format!("{} LIMB{} LOST", lost, if lost == 1 { "" } else { "S" }), BLOOD));
+    }
+    if p.role.is_force() && p.alive {
+        lines.push((format!("NERVE {:.0}%", (p.morale.max(0.0) * 100.0).min(150.0)), BONE));
+    }
+    if p.footage > 0.0 {
+        lines.push((if p.posted { "POSTED A CLIP".into() } else { format!("FILMING {:.1}s", p.footage) }, Color::new(0.5, 0.75, 1.0, 1.0)));
+    }
+    if p.char_k > 0.2 {
+        lines.push(("BURNED".into(), BONE));
+    }
+    let w = 220.0 * s;
+    let h = 12.0 * s + lines.len() as f32 * 18.0 * s;
+    let (x, y) = (mouse.x + 18.0 * s, mouse.y + 10.0 * s);
+    draw_rectangle(x, y, w, h, Color::new(0.02, 0.03, 0.04, 0.88));
+    draw_rectangle(x, y, 2.0 * s, h, TEAL);
+    for (i, (l, c)) in lines.iter().enumerate() {
+        ui.text(l, x + 10.0 * s, y + 18.0 * s + i as f32 * 18.0 * s, 14.0, *c, &ui.semi);
+    }
 }
 
 /// A view count as a feed shows it: 312, 12.4K, 1.2M.
@@ -333,6 +400,9 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
     // Comms, and the clips of you going round.
     comms(ui, g, hs, t, comms_top);
     feed(ui, g);
+    if let Some(at) = hs.inspect {
+        inspector(ui, g, at, mouse);
+    }
     // News ticker.
     if !g.news.is_empty() {
         let by = sh - 26.0 * s;
