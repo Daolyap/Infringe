@@ -238,6 +238,40 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                 g.call_ship();
             }
         }
+        "wounded" => {
+            // A line of the hurt: beaten, worse, pale from blood loss, charred, a broken leg, a
+            // broken arm, and one with no legs crawling off.
+            if tick == 1 {
+                use crate::sim::people::Role;
+                let x = g.player.m.pos.x + 40.0;
+                let gy = GROUND_Y as f32;
+                g.player.disguised = true;
+                let mk = |g: &mut crate::sim::game::Game, k: usize, role: Role| {
+                    let i = g.people.spawn(role, x + k as f32 * 24.0, gy);
+                    g.people.list[i].xmin = x + k as f32 * 24.0 - 2.0;
+                    g.people.list[i].xmax = x + k as f32 * 24.0 + 2.0;
+                    i
+                };
+                let a = mk(g, 0, Role::Civ);
+                g.people.list[a].hurt_k = 0.45;
+                let b = mk(g, 1, Role::Civ);
+                g.people.list[b].hurt_k = 0.95;
+                let c = mk(g, 2, Role::Civ);
+                g.people.list[c].blood = 26.0;
+                let d = mk(g, 3, Role::Civ);
+                g.people.list[d].char_k = 0.9;
+                let e = mk(g, 4, Role::Police);
+                g.people.list[e].broken = 2;
+                let f = mk(g, 5, Role::Soldier);
+                g.people.list[f].broken = 8;
+                let h = mk(g, 6, Role::Civ);
+                let p = &mut g.people.list[h];
+                p.ragdoll = true;
+                p.body.sever(3);
+                p.body.sever(5);
+                p.bleed = 3.0;
+            }
+        }
         "finisher" => {
             // A beaten supe on its knees at your feet; finish it.
             if tick == 1 {

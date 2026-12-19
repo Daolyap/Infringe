@@ -2888,6 +2888,9 @@ impl Game {
 
     fn on_people(&mut self, e: PEvent) {
         match e {
+            PEvent::Dropped { at, weapon } => {
+                self.pickups.push(Pickup { pos: at, vel: vec2(self.rng.sym() * 60.0, -90.0), weapon, ammo: if weapon == Weapon::Rifle { 30 } else { 12 } });
+            }
             PEvent::Through { at, n } => {
                 self.shake(0.15 + 0.05 * n as f32);
                 self.stop(0.03);

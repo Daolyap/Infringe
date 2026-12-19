@@ -142,6 +142,28 @@ pub struct Person {
     pub job: Option<f32>,
     /// Soaked (seconds): rain, standing water, an Undertow. Lightning hits the wet twice as hard.
     pub wet: f32,
+    /// Blood left (100 full). Bleeding drains it: pale below 60, out cold below 22, dead at 0.
+    pub blood: f32,
+    /// Broken limbs (bits): 1 far leg, 2 near leg, 4 far arm, 8 near arm. A broken leg limps,
+    /// two can't stand, a broken arm can't hold a gun.
+    pub broken: u8,
+    /// How beaten they look (0-1): blood and bruising on the face and clothes.
+    pub hurt_k: f32,
+    /// How burned (0-1): skin and clothes char.
+    pub char_k: f32,
+    /// Crawling: time to the next heave.
+    pub crawl_t: f32,
+}
+
+/// The limb a bone belongs to, as a `broken` bit.
+pub fn limb_bit(bone: usize) -> u8 {
+    match bone {
+        3 | 4 => 1,
+        5 | 6 => 2,
+        7 | 8 => 4,
+        9 | 10 => 8,
+        _ => 0,
+    }
 }
 
 const SKINS: [u32; 6] = [0xf1c8a8, 0xe0ac88, 0xc68a64, 0x9a6444, 0x6e4630, 0xf6d6c0];
@@ -208,6 +230,11 @@ impl Person {
             id,
             disarmed: false,
             wet: 0.0,
+            blood: 100.0,
+            broken: 0,
+            hurt_k: 0.0,
+            char_k: 0.0,
+            crawl_t: 0.0,
             climbing: false,
             job: None,
         }
@@ -227,7 +254,7 @@ impl Person {
         self.alive && !self.ragdoll && !self.gone
     }
     pub fn weapon(&self) -> Option<Weapon> {
-        if self.disarmed {
+        if self.disarmed || self.broken & 12 != 0 {
             return None;
         }
         match self.role {
@@ -315,6 +342,8 @@ pub enum PEvent {
     Spotted { at: Vec2 },
     /// A thrown body went through its `n`th wall.
     Through { at: Vec2, n: u8 },
+    /// A gun hit the ground (a broken arm let it go).
+    Dropped { at: Vec2, weapon: Weapon },
 }
 
 pub struct People {
@@ -455,6 +484,16 @@ impl People {
             w.spray_blood(at, dir, (dmg / 3.0) as usize + 2, 120.0);
             p.bleed = p.bleed.max(0.8);
         }
+        // Survivable blows leave their mark: bruises and blood, and limbs that snap.
+        if !burst && p.alive && dmg > 0.0 {
+            p.hurt_k = (p.hurt_k + dmg / 70.0).min(1.0);
+            p.blood -= dmg * 0.15;
+            let bit = limb_bit(bone);
+            if bit != 0 && p.broken & bit == 0 && dmg > 14.0 && imp.length() > 260.0 && rng.chance((dmg / 70.0).min(0.55)) {
+                p.broken |= bit;
+                cues.push(Cue::Bone(at));
+            }
+        }
         let killed = was_alive && p.hp <= 0.0;
         if killed {
             p.alive = false;
@@ -488,14 +527,27 @@ impl People {
             if !near && !self.list[i].ragdoll {
                 continue;
             }
-            // Bleeding.
+            // Bleeding: stumps don't stop, other wounds slow and close. Blood runs out, and with
+            // it consciousness, then life.
+            let stumps = self.list[i].body.cut.iter().skip(1).filter(|c| **c).count();
+            if stumps > 0 && self.list[i].blood > 0.0 {
+                self.list[i].bleed = self.list[i].bleed.max(0.5);
+            }
             if self.list[i].bleed > 0.0 {
                 let p = &mut self.list[i];
                 p.bleed -= dt;
                 if p.alive {
-                    p.hp -= dt * 2.0;
-                    if p.hp <= 0.0 {
+                    let rate = if stumps > 0 { 2.5 + 2.0 * stumps as f32 } else { 1.0 + p.bleed.min(6.0) * 0.6 };
+                    p.blood -= rate * dt;
+                    if p.blood < 22.0 && !p.ragdoll {
+                        // Out cold where they stand.
+                        p.ragdoll = true;
+                        p.down_t = 0.0;
+                    }
+                    if p.blood <= 0.0 {
+                        p.blood = 0.0;
                         p.alive = false;
+                        p.hp = p.hp.min(0.0);
                     }
                 }
                 if self.rng.chance(0.5) {
@@ -514,6 +566,21 @@ impl People {
                     }
                     let k = (p.bleed / 4.0).min(1.0);
                     w.spray_blood(from, dir, 1 + (k * 2.0) as usize, 60.0 + 120.0 * k);
+                }
+            }
+            // A broken arm lets the gun go.
+            {
+                let p = &mut self.list[i];
+                if p.alive && p.broken & 12 != 0 && !p.disarmed {
+                    let gun = match p.role {
+                        Role::Police => Some(Weapon::Pistol),
+                        Role::Armed | Role::Soldier => Some(Weapon::Rifle),
+                        _ => None,
+                    };
+                    p.disarmed = true;
+                    if let Some(weapon) = gun {
+                        out.push(PEvent::Dropped { at: p.body.p[RHAND], weapon });
+                    }
                 }
             }
             // Fire catches whoever stands in it; the burning carry it with them.
@@ -543,6 +610,7 @@ impl People {
             }
             if self.list[i].burning > 0.0 {
                 let p = &mut self.list[i];
+                p.char_k = (p.char_k + dt * 0.18).min(1.0);
                 p.burning -= dt;
                 if p.alive {
                     p.hp -= dt * 14.0;
@@ -690,6 +758,16 @@ impl People {
             }
         }
         if let Some(im) = best {
+            // Land hard enough and whatever hit first snaps.
+            if im.speed > 430.0 && self.list[i].alive {
+                let p = &self.list[i];
+                let bit = limb_bit(p.body.nearest_bone(im.at));
+                let bit = if bit == 0 && im.dir.y > 0.5 { if self.rng.chance(0.5) { 1 } else { 2 } } else { bit };
+                if bit != 0 && p.broken & bit == 0 && self.rng.chance(((im.speed - 430.0) / 500.0).min(0.7)) {
+                    self.list[i].broken |= bit;
+                    cues.push(Cue::Bone(im.at));
+                }
+            }
             if im.speed > 320.0 {
                 let by = self.list[i].by_player;
                 let dmg = (im.speed - 320.0) * 0.09;
@@ -723,11 +801,29 @@ impl People {
             }
         }
         self.impacts = imps;
-        // Get up.
+        // Get up, if they can: not out cold, not on two broken legs, nothing missing.
         let p = &mut self.list[i];
+        let lame = p.body.cut.iter().any(|c| *c) || p.broken & 3 == 3;
+        let awake = p.blood > 22.0;
+        if p.alive && !p.gone && lame && awake && p.down_t > 1.2 && p.body.speed() < 70.0 {
+            // Can't stand: drag themselves away from you on their elbows, leaving a smear.
+            p.crawl_t -= dt;
+            if p.crawl_t <= 0.0 {
+                p.crawl_t = 0.55 + (p.id % 5) as f32 * 0.04;
+                let away = if p.body.p[CHEST].x >= ctx.player.x { 1.0 } else { -1.0 };
+                let c = p.body.p[CHEST];
+                p.body.push(c, vec2(away * 150.0, -70.0), 9.0);
+                let h = p.body.p[HEAD];
+                p.body.push(h, vec2(away * 90.0, -40.0), 4.0);
+                let pel = p.body.p[PELVIS];
+                w.splat(pel + vec2(0.0, 2.0), 1.6, 120);
+                if self.rng.chance(0.25) {
+                    cues.push(Cue::Pain(c, p.female));
+                }
+            }
+        }
         if p.alive && !p.gone && p.down_t > 1.4 && p.body.speed() < 25.0 {
-            let lame = p.body.cut.iter().any(|c| *c);
-            if !lame && p.hp > p.max_hp * 0.2 {
+            if !lame && awake && p.hp > p.max_hp * 0.2 {
                 let c = p.body.p[PELVIS];
                 if let Some(gy) = w.surface_below(c.x as i32, c.y as i32 - 4, 30) {
                     if !w.walk_blocked(c.x as i32, gy - 20) {
@@ -1032,7 +1128,8 @@ impl People {
         if matches!(p.act, Act::Shoot) && !(ctx.hostile && pd < 420.0 && !p.disarmed) {
             p.act = Act::Pursue;
         }
-        // Move.
+        // Move: a broken leg drags.
+        let speed = if p.broken & 3 != 0 { speed * 0.42 } else { speed };
         let vx = speed * p.facing;
         p.vx += (vx - p.vx) * (dt * 10.0).min(1.0);
         let nx = p.x + p.vx * dt;

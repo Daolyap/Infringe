@@ -1955,3 +1955,110 @@ fn story_beats_come_over_comms_when_their_moment_comes() {
     }
     assert!(g.lines.iter().filter(|l| l.who == "ROLO BANCROFT-FRY").count() <= n);
 }
+
+/// Someone already down on the ground at `x`.
+fn downed(g: &mut Game, x: f32) -> usize {
+    let gy = g.world.ground_y as f32;
+    let i = g.people.spawn(Role::Civ, x, gy);
+    let p = &mut g.people.list[i];
+    p.ragdoll = true;
+    p.down_t = 0.0;
+    i
+}
+
+#[test]
+fn a_maimed_survivor_bleeds_out_over_seconds_not_at_once() {
+    let mut g = power_game(vec![]);
+    let i = downed(&mut g, 1620.0);
+    {
+        let p = &mut g.people.list[i];
+        p.body.sever(4);
+        p.body.sever(6);
+        p.bleed = 12.0;
+        p.by_player = true;
+    }
+    let kills0 = g.stats.civ_kills;
+    for _ in 0..180 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let p = &g.people.list[i];
+    assert!(p.alive, "dead within three seconds of losing their legs");
+    assert!(p.blood < 100.0, "no blood lost: {}", p.blood);
+    let mut t = 0;
+    while g.people.list[i].alive && t < 60 * 60 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        t += 1;
+    }
+    assert!(!g.people.list[i].alive, "still alive after a minute without legs");
+    assert!(g.stats.civ_kills > kills0, "bleeding out didn't count as your kill");
+}
+
+#[test]
+fn the_legless_crawl_away_from_you() {
+    let mut g = power_game(vec![]);
+    let i = downed(&mut g, 1560.0);
+    {
+        let p = &mut g.people.list[i];
+        p.body.sever(3);
+        p.body.sever(5);
+        p.bleed = 2.0;
+    }
+    for _ in 0..90 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let x0 = g.people.list[i].body.p[HEAD].x;
+    for _ in 0..360 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let p = &g.people.list[i];
+    assert!(p.alive, "died before crawling anywhere");
+    assert!(p.body.p[HEAD].x > x0 + 12.0, "didn't crawl away: {} -> {}", x0, p.body.p[HEAD].x);
+}
+
+#[test]
+fn hard_landings_break_legs_and_a_broken_leg_limps() {
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y as f32;
+    let mut fell = Vec::new();
+    for k in 0..16 {
+        let i = g.people.spawn(Role::Civ, 1220.0 + k as f32 * 22.0, gy - 60.0);
+        let p = &mut g.people.list[i];
+        p.ragdoll = true;
+        for n in 0..p.body.p.len() {
+            p.body.o[n] = p.body.p[n] - vec2(0.0, 720.0) * (1.0 / 60.0);
+        }
+        fell.push(i);
+    }
+    for _ in 0..60 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let broken = fell.iter().filter(|i| g.people.list[**i].broken & 3 != 0).count();
+    assert!(broken >= 3, "only {} of 16 broke a leg falling", broken);
+
+    // Two people running from you, one with a broken leg.
+    let mut g = power_game(vec![]);
+    let a = g.people.spawn(Role::Civ, 1560.0, gy);
+    let b = g.people.spawn(Role::Civ, 1560.0, gy);
+    g.people.list[b].broken = 1;
+    for i in [a, b] {
+        g.people.list[i].fear = 3.0;
+        g.people.list[i].act = infringe::sim::people::Act::Flee;
+        g.people.list[i].t = 9.0;
+        g.people.list[i].facing = 1.0;
+    }
+    for _ in 0..120 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    let (da, db) = (g.people.list[a].x - 1560.0, g.people.list[b].x - 1560.0);
+    assert!(db < da * 0.7, "the broken leg didn't slow them: {} vs {}", db, da);
+}
+
+#[test]
+fn a_broken_arm_drops_the_gun() {
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y as f32;
+    let i = g.people.spawn(Role::Police, 1640.0, gy);
+    g.people.list[i].broken = 8;
+    g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    assert!(g.people.list[i].weapon().is_none(), "shooting with a broken arm");
+}

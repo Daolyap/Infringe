@@ -22,13 +22,18 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
     };
     let sleeve_skin = p.hairstyle == 2 && p.role == Role::Civ;
     let dark = 0.72;
+    // Blood loss drains the colour out of the skin; fire chars everything.
+    let char_ = |c: u32| mix(c, 0x1c1612, p.char_k * 0.85);
+    let pale = ((60.0 - p.blood) / 50.0).clamp(0.0, 1.0) * 0.6;
+    let skin = char_(mix(p.skin, 0xc4cac6, pale));
     let col = |bone: usize| -> u32 {
         let base = match bone {
             3 | 4 | 5 | 6 => p.pants,
             1 | 2 => p.shirt,
-            8 | 10 if sleeve_skin => p.skin,
+            8 | 10 if sleeve_skin => skin,
             _ => p.shirt,
         };
+        let base = char_(base);
         if matches!(bone, 3 | 4 | 7 | 8) {
             mul(base, dark)
         } else {
@@ -57,8 +62,16 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
         }
         // Hands and feet.
         if matches!(bi, 8 | 10) {
-            let hc = if bi == 8 { mul(p.skin, dark) } else { p.skin };
+            let hc = if bi == 8 { mul(skin, dark) } else { skin };
             c.disc(b.p[e], 1.3 * s, hc);
+        }
+        // A compound fracture: the bone through the skin, and the blood round it.
+        if matches!(bi, 4 | 6 | 8 | 10) && p.broken & crate::sim::people::limb_bit(bi) != 0 && !b.cut[bi] {
+            let m = (b.p[a] + b.p[e]) * 0.5;
+            let along = (b.p[e] - b.p[a]).normalize_or(vec2(0.0, 1.0));
+            let out = along.perp() * if bi % 2 == 0 { 1.0 } else { -1.0 };
+            c.disc(m, r * 0.9, 0x8a1018);
+            c.capsule(m, m + out * 3.0 * s + along * 0.8, 0.6, 0.5, 0xe8e0d0, None);
         }
         if matches!(bi, 4 | 6) {
             let f = p.facing;
@@ -105,7 +118,24 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
             let h = b.p[HEAD];
             let f = p.facing;
             let hr = 3.3 * s;
-            c.disc(h, hr, p.skin);
+            c.disc(h, hr, skin);
+            // Beaten: a split lip and a bloody nose, then a swollen eye, then a face of blood.
+            if p.hurt_k > 0.15 {
+                c.disc(h + vec2(f * hr * 0.7, 1.3), 0.8 * s, 0x8a1018);
+                let drip = c.to_screen(h + vec2(f * hr * 0.6, 2.4));
+                c.put(drip.x as i32, drip.y as i32, 0x9a1420);
+                c.put(drip.x as i32, drip.y as i32 + 1, 0x7a0c14);
+            }
+            if p.hurt_k > 0.4 {
+                c.disc(h + vec2(f * 1.5 * s, -0.4), 1.1 * s, 0x5a2a4a);
+                let ch = c.to_screen(b.p[CHEST] + vec2(f * 1.0, -1.0));
+                for k in 0..3 {
+                    c.put(ch.x as i32 + (k % 2), ch.y as i32 + k, 0x7a1018);
+                }
+            }
+            if p.hurt_k > 0.75 {
+                c.disc(h + vec2(f * 1.0, 0.5), hr * 0.75, 0x7a1018);
+            }
             // Hair.
             let hair = if p.role == Role::Believer { 0xd0ccc0 } else { p.hair };
             match helmet {
@@ -132,7 +162,7 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
             let eye = c.to_screen(h + vec2(f * 1.6 * s, -0.4));
             c.put(eye.x as i32, eye.y as i32, if p.alive { 0x141010 } else { 0x5a4040 });
             let nose = c.to_screen(h + vec2(f * (hr + 0.4), 0.4));
-            c.put(nose.x as i32, nose.y as i32, mul(p.skin, 0.85));
+            c.put(nose.x as i32, nose.y as i32, mul(skin, 0.85));
             if p.burning > 0.0 {
                 let s = c.to_screen(h);
                 for k in 0..4 {
