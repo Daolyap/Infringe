@@ -287,3 +287,77 @@ The story now happens during the missions. See `docs/STORY.md`, "How the story i
 5. **Boosting and ramming**: does the grind feel like weight, or like being stuck?
 6. **Comms**: read a whole act. Are the beats too chatty? Do any arrive at the wrong moment? Any line can be moved by changing its `when` in `data/directives.json`.
 7. **The clap**: is it now the power you reach for when surrounded? Is it too strong?
+
+# Round six (2026-12-19): GoreBox, People Playground, Paint the Town Red, GTA VI, Ready or Not
+
+You asked for these five to be researched and used. The notes and sources are in `docs/RESEARCH.md`, under "Round six". In short: People Playground and GoreBox for injuries, Paint the Town Red for weapons, Ready or Not for morale and flashbangs, GTA VI for being filmed.
+
+## Injuries (People Playground, GoreBox)
+People are no longer just alive or dead.
+- **Blood.** Everyone has 100. A torn-off limb keeps bleeding until it's gone, over seconds, not at once; other wounds bleed slower and close. Below 60 they go pale; below 22 they collapse, out cold; at 0 they die.
+- **Broken bones.** A hard blow or a hard landing can snap a limb, and the bone shows.
+  - One broken leg limps.
+  - Two broken legs, or no legs, and they crawl away from you on their elbows, smearing blood.
+  - A broken arm drops the gun.
+- **Faces.** Survivable blows build up: a split lip, a swollen eye, then a face of blood.
+- **Fire** chars clothes and skin.
+
+## Morale and surrender (Ready or Not)
+Police, soldiers and hunters carry nerve. It drains when they:
+- watch their own die nearby, far more when it's ugly (smashed into a wall, ground, harvested, executed);
+- get hurt;
+- are caught in the clap, a sonic boom or a finisher.
+
+When it breaks:
+- DECON hunters run.
+- The rest mostly drop the gun, kneel with their hands up shaking, and beg.
+- About one soldier in five (fewer police) is faking: turn your back within reach and they come up shooting ("NOW!").
+- Killing someone who surrendered is EXECUTED on the style meter. It's rewarded: this game has no good path.
+- Dropped guns lie in the street for your disguise to pick up.
+
+## Flashbangs (Ready or Not)
+At three stars DECON netters sometimes lob a flashbang instead of a net ("FLASH OUT!"). It bounces, then pops.
+- If you can see it, the screen whites out for up to 2.6 s and a ringing tone plays.
+- A wall between you and it saves you.
+- With flashes turned off in Settings, the whiteout is a grey veil instead.
+- Civilians nearby cower.
+
+## Weapons (Paint the Town Red)
+- **Holding someone:** RMB throws, LMB swings them through everyone in the arc. The body wears out: the fourth swing ends it ("WORN OUT").
+  - This moved the throw from LMB to RMB. Is that right? (See the checklist.)
+- **Lamp posts:** with nobody to grab, RMB by a lamp post tears it out of the pavement as a club with seven hits. Then:
+  - LMB swings it;
+  - slam smashes it down overhead;
+  - RMB throws it as a spear that impales whoever it meets and sticks in walls.
+- Two new style tags: CLUBBED and IMPALED.
+
+## The Feed (GTA VI)
+Witnesses already phoned you in and described your coat. Now the people filming you post the clip after 3.5 s of footage ("POSTED").
+- A card at the right shows it going round, views climbing.
+- Each clip raises the heat.
+- Kill a filmer before they post and it's DELETED, worth style.
+- A kill while someone is filming is ON CAMERA, worth style (at most every 3 s).
+- The debrief counts your clips and views: a soul per 100,000 views, up to 20.
+
+## Sandbox
+- **The inspector:** point at anyone and the panel shows their role, state, blood, broken limbs, missing limbs, nerve, whether they're filming, and burns.
+- **Two new toys:** THE WOUNDED (six people already hurt in different ways) and A FLASHBANG.
+
+## For the team
+- New shots: `wounded`, `surrender`, `club`/`swing`. New captures: `feed`, `inspect`.
+- 11 new tests cover:
+  - bleed-out, the crawl, fractures and the limp, and the dropped gun;
+  - a squad breaking, the fake surrender, and execution;
+  - the flashbang seen and blocked by a wall;
+  - the body club and the lamp post;
+  - posting a clip and deleting it.
+- The full suite passes.
+- The Windows build links.
+
+## Check on your PC
+1. **Surrender:** too often, or not often enough? It comes from the morale shock per death in `game.rs` (`PEvent::Killed`, 0.32 for police and soldiers, +0.2 if ugly) against starting morale in `people.rs` (soldiers 1.2, police 0.8).
+2. **The fake surrender:** fair or cheap? Is there enough warning? The chance is 0.2 (police 0.08), and the trigger is within 220 with your back turned.
+3. **Flashbangs:** is 2.6 s at worst too long? Do they come too often (30% of net shots at 3+ stars)?
+4. **Swing or throw:** does LMB to swing and RMB to throw feel natural, or should it be the other way round?
+5. **The Feed:** is +16 heat a clip too much in a crowd? Is 3.5 s of footage the right wait?
+6. **Bleeding:** do the maimed bleed out at the right speed (about 10 to 20 s), and is the crawl grim enough without being a nuisance?

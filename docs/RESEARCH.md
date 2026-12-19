@@ -82,3 +82,34 @@ Superhero destruction sandboxes on Steam include MOLTYN (a pixel-destruction sup
 Early Access announced for November 2026), Evil Superhero Simulator and Excidio. Infringe's
 difference is the story, the gore and the disguise.
 - Source: [GamingOnLinux on MOLTYN](https://gamingonlinux.com/2026/10/destroy-every-little-pixel-in-the-superhero-destruction-sandbox-moltyn).
+
+---
+
+# Round six (2026-12-19): GoreBox, People Playground, Paint the Town Red, GTA VI, Ready or Not
+
+The owner asked for these five to be researched and used. Sources are mostly store pages, previews and review summaries; treat their claims as marketing or player opinion, not measurements.
+
+## GoreBox: active ragdolls and the wound as content
+A physics sandbox (weapons, explosives, vehicles, a spawn tool) whose selling point is dismemberment, blood that pools, and "semi realistic active ragdolls which react to wounds and scenarios". Players praise the gore and physics; they criticise bugs, performance and stiff death animations.
+- Applied: the wounded don't just lie there. Anyone who can't stand but is still conscious crawls away from you on their elbows, smearing blood. THE WOUNDED toy shows the range.
+- Sources: [Steam store page](https://store.steampowered.com/app/2027330/GoreBox/), [review summary](https://vaporlens.app/app/2027330/gore_box).
+
+## People Playground: injury as a simulation
+Ragdolls take damage modelled on blood loss, fractures and organ failure; objects have properties (weight, sharpness, conductivity, heat) and the interactions produce behaviour nobody scripted. A huge, positive review base for a solo 2D project.
+- Applied: an injury model. People carry blood: stumps bleed until it's gone, other wounds slow and close. Below 60 they go pale, below 22 they drop out cold, at 0 they die. Hard landings and blows snap limbs: a broken leg limps, two can't stand, a broken arm drops the gun. Fire chars. The sandbox's inspector shows all of it for the person under the cursor.
+- Sources: [Steam store page](https://store.steampowered.com/app/1118200/People_Playground/), [Gamepressure](https://gamepressure.com/games/people-playground/zc6123), [EverybodyWiki](https://en.everybodywiki.com/People_Playground).
+
+## Paint the Town Red: anything is a weapon, and hits show
+A first-person melee brawler with voxel gore: "when you hit an enemy really hard, a lot more changes about their appearance than just adding a blood splatter". Weapons are picked up, swung, thrown, and wear out. Critics found the moveset thin and liked the huge brawls.
+- Applied: holding someone, LMB swings them as a club through everyone in the arc; the body wears out and comes apart on the fourth swing (RMB still throws). A lamp post rips out of the pavement as a club with seven hits, smashes down overhead, or flies like a spear that impales. Survivable blows show on faces and clothes: a split lip, a swollen eye, then a face of blood. Fractures show bone.
+- Sources: [Steam store page](https://store.steampowered.com/app/337320/Paint_the_Town_Red/), [TechRaptor review](https://techraptor.net/gaming/reviews/paint-town-red-review), [TechRaptor preview](https://techraptor.net/gaming/previews/paint-town-red-preview-splattering-siliness), [GamingTrend review](https://gamingtrend.com/reviews/bloody-knuckles-paint-the-town-red-review/), [OpenCritic](https://opencritic.com/game/11742/view).
+
+## GTA VI: witnessed crime, reactive NPCs, social media
+From the 2026 gameplay reveal and previews: a crime must be witnessed or set off an alarm before police come; responders get details of the crime and the suspect (reports say what you wear and drive). NPC reactions shift with the profile you build. Crimes are judged by severity. Social media is mentioned in previews but not detailed.
+- Infringe already had witnesses who phone it in and describe your coat. Applied: **the Feed**. People filming you post the clip after 3.5 seconds of footage. It raises the heat, a card shows its views climbing, and the debrief counts clips and views, a soul per 100,000. Kill a filmer first and it's DELETED; a kill on camera is a style bonus.
+- Sources: [TechSpot](https://www.techspot.com/news/113647-gta-6-80-hour-story-3x-bigger-map.html), [Game Informer](https://gameinformer.com/2026/08/27/grand-theft-auto-vi-trailer-provides-lengthy-first-look-at-gameplay-including-story), [GTABase preview roundup](https://www.gtabase.com/articles/gta-6/first-official-gta-6-preview-reveals-new-gameplay-details), [Engadget](https://engadget.com/2246846/things-you-may-have-missed-gta-6-extended-look/).
+
+## Ready or Not: morale, surrender, fake surrender, flashbangs
+Suspects have morale; compliance shouts, less-lethal weapons, breaching, gunfire and ordnance drain it, and at zero they drop their weapons and give up. Some fake surrender and fire. Shooting the restrained is punished. Flashbangs and tear gas are core tools.
+- Applied, turned round for a monster: police and soldiers carry nerve. Watching their own die nearby drains it, far more when it's ugly; so do being hurt, the clap, a sonic boom and a finisher. When it breaks, DECON hunters run and the rest mostly kneel, hands up, gun dropped, begging. A fifth of soldiers are faking and come up shooting when your back is turned. Killing the surrendered is an EXECUTION for style (rewarded, not punished: there's no good path). DECON lobs flashbangs at three stars.
+- Sources: [Wikipedia](https://www.wikipedia.org/wiki/Ready_or_Not_(video_game)), [Switchblade Gaming guide](https://www.switchbladegaming.com/ready-or-not/beginners-guide-33/), [Windows Central](https://www.windowscentral.com/ready-or-not-great-swat-sim-controversial-undertones), [GamingBolt guide](https://gamingbolt.com/ready-or-not-guide-15-essential-tips-and-tricks).
