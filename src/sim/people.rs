@@ -81,6 +81,10 @@ pub enum How {
     Spaced,
     /// Killed after they'd surrendered.
     Execution,
+    /// Beaten with something: a body, a lamp post.
+    Club,
+    /// Run through by a thrown post.
+    Impaled,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

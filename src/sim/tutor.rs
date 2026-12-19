@@ -11,7 +11,7 @@ pub const LESSONS: [(&str, &str); 10] = [
     ("FLY", "{jump} to jump. {jump} again in the air to fly; hold it to climb, {down} to land."),
     ("PUNCH", "Walk up to someone. LMB punches; tap it three times for a chain."),
     ("GRAB", "RMB grabs the nearest person."),
-    ("THROW", "While you hold them, LMB or RMB throws them where you aim. Hard enough goes through walls."),
+    ("THROW", "While you hold them, RMB throws them where you aim: hard enough goes through walls. LMB swings them like a club."),
     ("FEED", "Grab another and press {use} to eat them. It heals you and feeds you."),
     ("SMASH", "Hold LMB to wind up, aim with the mouse, and let go."),
     ("SLAM", "{slam} stomps. In the air, {slam} dives and slams down."),

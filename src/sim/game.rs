@@ -30,6 +30,8 @@ pub enum ProjK {
     Bomb,
     /// DECON's flashbang: arcs, bounces, and goes off on its fuse.
     Flash,
+    /// A lamp post thrown like a spear: runs someone through, or sticks in a wall.
+    Pole,
     /// A round from your stolen gun.
     Shot { dmg: f32 },
 }
@@ -1243,6 +1245,7 @@ impl Game {
             SK::Slam | SK::Stomp | SK::Land => How::Slam,
             SK::Ram => How::Ram,
             SK::WallRun => How::WallRun,
+            SK::Club => How::Club,
         };
         if s.kind == SK::WallRun {
             self.text(s.at - vec2(0.0, 30.0), "WALL-RUN SLAM", 0xffd060);
@@ -1338,6 +1341,7 @@ impl Game {
                 SK::Land => (0.05, 0.35),
                 SK::Ram => (0.0, 0.08),
                 SK::WallRun => (0.13, 0.8),
+                SK::Club => (0.06, 0.3),
             };
             if hit_any {
                 self.stop(stop);
@@ -1433,8 +1437,21 @@ impl Game {
                 self.cues.push(Cue::CarHit(hand));
                 self.shake(0.15);
                 self.incident(c, 1.0);
+            } else if self.tear_post(hand) {
+                self.player.held = Held::Club { hp: 7 };
+                self.cues.push(Cue::Smash(hand, 0.6));
+                self.text(hand - vec2(0.0, 20.0), "LAMP POST", 0xd0d0c0);
+                self.shake(0.2);
             } else {
                 self.cues.push(Cue::Whoosh(hand));
+            }
+        }
+        if self.player.swing_req {
+            self.player.swing_req = false;
+            if self.player.swing_t <= 0.0 && matches!(self.player.held, Held::Person(_) | Held::Club { .. }) {
+                self.player.swing_t = SWING_T;
+                self.player.swing_hit = false;
+                self.cues.push(Cue::Whoosh(self.player.chest()));
             }
         }
         if self.player.throw_req {
@@ -1442,6 +1459,13 @@ impl Game {
             let aim = self.player.aim;
             let pv = self.player.m.vel;
             match self.player.held {
+                Held::Club { .. } => {
+                    // Like a spear.
+                    let from = self.player.hand();
+                    let v = aim * 1050.0 * self.player.mods.throw + pv * 0.4;
+                    self.proj.push(Proj { pos: from, vel: v, kind: ProjK::Pole, life: 1.6 });
+                    self.cues.push(Cue::Whoosh(from));
+                }
                 Held::Person(i) => {
                     let p = &mut self.people.list[i];
                     p.held = false;
@@ -1541,6 +1565,15 @@ impl Game {
                     self.player.held = Held::None;
                     self.incident(at, 2.0);
                 }
+                Held::Club { hp } => {
+                    // Overhead, down into whatever's in front of you: it costs the post two hits.
+                    let at = self.player.m.pos + vec2(f * 22.0, -6.0);
+                    let pw = self.player.mods.power;
+                    self.resolve(Strike { at, dir: vec2(0.0, 1.0), r: 30.0, cell_r: 9.0, cell_p: 240.0 * pw, dmg: 60.0 * pw, imp: 1000.0, lift: 300.0, kind: SK::Club, radial: true });
+                    self.cues.push(Cue::Slam(at));
+                    self.shake(0.4);
+                    self.player.held = if hp > 2 { Held::Club { hp: hp - 2 } } else { Held::None };
+                }
                 Held::Car(vi) => {
                     let f = self.player.facing;
                     let at = self.player.m.pos + vec2(f * 36.0, 0.0);
@@ -1639,10 +1672,123 @@ impl Game {
         pl.bloody = (pl.bloody - k * dt).max(0.0);
     }
 
-    fn step_held(&mut self, dt: f32) {
+    /// Where a swing has got to: the angle from straight up (0) round through in front (pi/2),
+    /// eased; None when not swinging.
+    pub fn swing_angle(&self) -> Option<f32> {
+        if self.player.swing_t <= 0.0 {
+            return None;
+        }
+        let k = 1.0 - self.player.swing_t / SWING_T;
+        let e = 1.0 - (1.0 - k) * (1.0 - k);
+        Some(-0.7 + 3.0 * e)
+    }
+
+    /// The swing connects: everyone in the arc in front of you.
+    fn swing_strike(&mut self) {
+        let club = matches!(self.player.held, Held::Club { .. });
+        let f = self.player.facing;
+        let c = self.player.chest();
+        let fwd = vec2(f, 0.15).normalize();
+        let (reach, r) = if club { (32.0, 34.0) } else { (26.0, 28.0) };
+        let at = c + fwd * reach;
+        let pw = self.player.mods.power;
+        let held = if let Held::Person(i) = self.player.held { Some(i) } else { None };
+        let hit = self.people.list.iter().enumerate().any(|(i, p)| Some(i) != held && !p.gone && (p.chest() - at).length() < r) || self.rivals.iter().any(|rv| rv.fighting() && (rv.chest() - at).length() < r);
+        let s = if club {
+            Strike { at, dir: fwd, r, cell_r: 8.0, cell_p: 220.0 * pw, dmg: 46.0 * pw, imp: 1150.0, lift: 280.0, kind: SK::Club, radial: true }
+        } else {
+            Strike { at, dir: fwd, r, cell_r: 6.0, cell_p: 160.0 * pw, dmg: 34.0 * pw, imp: 950.0, lift: 280.0, kind: SK::Club, radial: true }
+        };
+        self.resolve(s);
+        if hit {
+            self.stop(0.05);
+            self.shake(0.35);
+            self.cues.push(Cue::PunchHeavy(at));
+        }
         match self.player.held {
             Held::Person(i) => {
-                let hand = self.player.chest() + vec2(self.player.facing * 11.0, -4.0) + self.player.aim * 4.0;
+                // The body in your hand takes it too, and on the fourth swing it comes apart.
+                self.player.swings += 1;
+                let bc = self.people.list[i].body.p[CHEST];
+                let mut cues = std::mem::take(&mut self.cues);
+                self.people.method = How::Club;
+                let last = self.player.swings >= 4;
+                let dmg = if last { 320.0 } else if hit { 30.0 } else { 12.0 };
+                self.people.hurt(i, bc, fwd * 400.0, dmg, &mut self.world, &mut cues, true);
+                self.cues = cues;
+                self.world.spray_blood(bc, fwd, 18, 260.0);
+                if last || self.people.list[i].gone {
+                    self.people.list[i].held = false;
+                    self.player.held = Held::None;
+                    self.player.swings = 0;
+                    self.text(bc - vec2(0.0, 16.0), "WORN OUT", 0xe06040);
+                }
+            }
+            Held::Club { hp } => {
+                if hit {
+                    if hp <= 1 {
+                        self.player.held = Held::None;
+                        let tip = self.player.chest() + fwd * 30.0;
+                        for k in 0..14 {
+                            let v = vec2(self.rng.sym() * 220.0, -self.rng.f() * 260.0);
+                            self.world.parts_push(Particle { x: tip.x, y: tip.y, vx: v.x, vy: v.y, col: if k % 3 == 0 { 0xffe8a0 } else { 0x6a7078 }, kind: PK::Spark, mat: AIR, life: 0.5, size: 1 });
+                        }
+                        self.cues.push(Cue::Smash(tip, 0.5));
+                        self.text(tip - vec2(0.0, 14.0), "SNAPPED", 0xd0d0c0);
+                    } else {
+                        self.player.held = Held::Club { hp: hp - 1 };
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Rip a lamp post out of the pavement near `hand`: the pole and its head come away whole.
+    fn tear_post(&mut self, hand: Vec2) -> bool {
+        let (hx, hy) = (hand.x as i32, hand.y as i32);
+        let mut seed = None;
+        'find: for dy in -40..=40 {
+            for dx in -14..=14 {
+                if self.world.get(hx + dx, hy + dy) == POST {
+                    seed = Some((hx + dx, hy + dy));
+                    break 'find;
+                }
+            }
+        }
+        let Some(seed) = seed else { return false };
+        let mut stack = vec![seed];
+        let mut taken = 0;
+        while let Some((x, y)) = stack.pop() {
+            let m = self.world.get(x, y);
+            if (m != POST && m != LAMP) || taken > 260 {
+                continue;
+            }
+            self.world.set(x, y, AIR);
+            taken += 1;
+            for (ax, ay) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                stack.push((x + ax, y + ay));
+            }
+        }
+        taken > 20
+    }
+
+    fn step_held(&mut self, dt: f32) {
+        // A swing lands about a third of the way round.
+        if let Some(a) = self.swing_angle() {
+            if !self.player.swing_hit && a > 0.9 {
+                self.player.swing_hit = true;
+                self.swing_strike();
+            }
+        }
+        match self.player.held {
+            Held::Person(i) => {
+                let f = self.player.facing;
+                let hand = match self.swing_angle() {
+                    // Round in an arc over your shoulder and down in front.
+                    Some(a) => self.player.chest() + vec2(a.sin() * f, -a.cos()) * 18.0,
+                    None => self.player.chest() + vec2(f * 11.0, -4.0) + self.player.aim * 4.0,
+                };
                 let mut imps = std::mem::take(&mut self.imps);
                 imps.clear();
                 let p = &mut self.people.list[i];
@@ -1698,7 +1844,7 @@ impl Game {
                 }
                 self.hold_x = top.x;
             }
-            Held::None => {}
+            Held::None | Held::Club { .. } => {}
         }
     }
 
@@ -3843,6 +3989,9 @@ impl Game {
                 }
                 continue;
             }
+            if p.kind == ProjK::Pole {
+                p.vel.y += 250.0 * dt;
+            }
             if matches!(p.kind, ProjK::Rocket) {
                 p.vel.y += 60.0 * dt;
                 self.world.parts_push(Particle { x: p.pos.x, y: p.pos.y, vx: -p.vel.x * 0.1, vy: -p.vel.y * 0.1, col: 0x8a8480, kind: PK::Smoke, mat: AIR, life: 0.6, size: 2 });
@@ -3857,7 +4006,7 @@ impl Game {
                 q += st;
                 // You.
                 let pm = self.player.m.pos;
-                if self.player.alive() && !matches!(p.kind, ProjK::Shot { .. }) && (q.x - pm.x).abs() < HW as f32 + 1.0 && q.y < pm.y && q.y > pm.y - PH as f32 {
+                if self.player.alive() && !matches!(p.kind, ProjK::Shot { .. } | ProjK::Pole) && (q.x - pm.x).abs() < HW as f32 + 1.0 && q.y < pm.y && q.y > pm.y - PH as f32 {
                     match p.kind {
                         ProjK::Bullet { dmg } => {
                             if self.player.hurt(dmg * self.player.mods.bullet, p.vel.normalize_or_zero() * 40.0) {
@@ -3880,7 +4029,7 @@ impl Game {
                                 cues.push(Cue::Net(q));
                             }
                         }
-                        ProjK::Pulse | ProjK::Shot { .. } | ProjK::Flash => {}
+                        ProjK::Pulse | ProjK::Shot { .. } | ProjK::Flash | ProjK::Pole => {}
                     }
                     done = true;
                     break;
@@ -3909,6 +4058,15 @@ impl Game {
                             ProjK::Bullet { .. } => {
                                 self.people.hurt(i, near, p.vel.normalize_or_zero() * 120.0, 18.0, &mut self.world, &mut cues, false);
                             }
+                            ProjK::Pole => {
+                                // Run through.
+                                self.people.method = How::Impaled;
+                                self.people.hurt(i, near, p.vel.normalize_or_zero() * 900.0, 260.0, &mut self.world, &mut cues, true);
+                                self.people.method = How::Other;
+                                self.world.spray_blood(near, p.vel.normalize_or_zero(), 40, 380.0);
+                                self.shake(0.4);
+                                self.stop(0.06);
+                            }
                             ProjK::Shot { dmg } => {
                                 self.people.method = How::Gun;
                                 self.people.hurt(i, near, p.vel.normalize_or_zero() * 160.0, dmg, &mut self.world, &mut cues, true);
@@ -3935,6 +4093,19 @@ impl Game {
                         ProjK::Bomb => booms.push((q, 40.0, 300.0)),
                         ProjK::Bolt => booms.push((q, 9.0, 150.0)),
                         ProjK::Net | ProjK::Pulse | ProjK::Flash => {}
+                        ProjK::Pole => {
+                            // Sticks in the wall, quivering.
+                            let d = p.vel.normalize_or(vec2(1.0, 0.0));
+                            let n = self.world.blast(q.x, q.y, 3.0, 160.0, d * 100.0);
+                            self.broken_recent += n as f32;
+                            for k in 0..20 {
+                                let c = q - d * (k as f32 + 2.0);
+                                if self.world.get(c.x as i32, c.y as i32) == AIR {
+                                    self.world.set(c.x as i32, c.y as i32, POST);
+                                }
+                            }
+                            cues.push(Cue::Smash(q, 0.5));
+                        }
                     }
                     done = true;
                     break;

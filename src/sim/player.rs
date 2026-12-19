@@ -80,7 +80,12 @@ pub enum Held {
     None,
     Person(usize),
     Car(usize),
+    /// A lamp post torn out of the pavement: a club with `hp` good hits left in it.
+    Club { hp: u8 },
 }
+
+/// How long a swing of whatever you're holding takes.
+pub const SWING_T: f32 = 0.3;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SK {
@@ -94,6 +99,8 @@ pub enum SK {
     Ram,
     /// A dive off a wall run or a wall kick.
     WallRun,
+    /// A swing of something you're holding.
+    Club,
 }
 
 /// A blow for the game to resolve against cells, people, cars and supes.
@@ -226,6 +233,12 @@ pub struct Player {
     pub super_dive: bool,
     /// Supersonic lingers this long after you slow.
     pub super_grace: f32,
+    /// Swinging what you hold: requested, the swing's time left, whether it's landed, and how
+    /// many swings the body in your hand has taken.
+    pub swing_req: bool,
+    pub swing_t: f32,
+    pub swing_hit: bool,
+    pub swings: u8,
 }
 
 impl Player {
@@ -294,6 +307,10 @@ impl Player {
             super_punch: false,
             super_dive: false,
             super_grace: 0.0,
+            swing_req: false,
+            swing_t: 0.0,
+            swing_hit: false,
+            swings: 0,
             trail: Vec::new(),
         }
     }
@@ -387,6 +404,7 @@ impl Player {
         let pw = self.mods.power * self.hunger_power();
         self.boomed = false;
         self.super_hit = None;
+        self.swing_t = (self.swing_t - dt).max(0.0);
         self.aim_pt = inp.aim;
         let to_aim = inp.aim - self.chest();
         if to_aim.length() > 2.0 {
@@ -618,7 +636,11 @@ impl Player {
         if self.state == PState::Free && self.alive() {
             if self.held != Held::None {
                 self.hold_t += dt;
-                if inp.punch_p || inp.grab_p {
+                // A body or a post: LMB swings it, RMB throws it. A car: either throws.
+                let swingable = matches!(self.held, Held::Person(_) | Held::Club { .. });
+                if inp.punch_p && swingable {
+                    self.swing_req = true;
+                } else if inp.punch_p || inp.grab_p {
                     self.throw_req = true;
                 } else if inp.use_p {
                     self.harvest_req = true;

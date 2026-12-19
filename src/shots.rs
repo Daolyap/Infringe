@@ -238,6 +238,30 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                 g.call_ship();
             }
         }
+        "club" | "swing" => {
+            // Rip out the nearest lamp post (or grab someone) and swing it into a squad.
+            use crate::sim::people::Role;
+            let gy = GROUND_Y as i32;
+            if tick == 1 {
+                if name == "club" {
+                    let x0 = g.player.m.pos.x as i32;
+                    if let Some(x) = (x0..x0 + 2000).find(|x| g.world.get(*x - 6, gy - 61) == crate::sim::mat::LAMP && g.world.get(*x, gy - 30) == crate::sim::mat::POST) {
+                        g.player.m.pos.x = x as f32 - 10.0;
+                    }
+                } else {
+                    let c = g.player.chest();
+                    g.people.spawn(Role::Civ, c.x + 10.0, gy as f32);
+                }
+                g.player.disguised = false;
+                let x = g.player.m.pos.x;
+                for k in 0..3 {
+                    g.people.spawn(Role::Soldier, x + 34.0 + k as f32 * 9.0, gy as f32);
+                }
+            }
+            i.aim = g.player.chest() + vec2(80.0, 0.0);
+            i.grab_p = tick == 6;
+            i.punch_p = tick == 20;
+        }
         "surrender" => {
             // A squad watches three of its own torn apart, and breaks.
             use crate::sim::people::{How, Role};

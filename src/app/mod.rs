@@ -125,11 +125,11 @@ enum ShipView {
 /// Every control, grouped, for the controls screen and the in-game card (F1).
 pub const CONTROLS: &[(&str, &[(&str, &str)])] = &[
     ("MOVE", &[("{left} / {right}", "walk (hold {dash} to sprint and smash through)"), ("{jump}", "jump; again in the air to fly"), ("{jump} by a wall", "kick off it; hold {jump} into it to run up"), ("{jump} held / {up}", "climb while flying"), ("{down}", "drop through a floor; land while flying"), ("{dash} tap", "dash (untouchable for a moment)"), ("{dash} held", "sprint on the ground, boost in the air")]),
-    ("FIGHT", &[("LMB", "punch (tap again to chain three)"), ("LMB held", "wind up a smash; aim with the mouse"), ("{slam}", "stomp; in the air, dive and slam (off a wall: harder)"), ("RMB", "grab a person or a car, or tear out a wall")]),
-    ("HOLDING", &[("RMB / LMB", "throw where you aim (hard enough: through walls)"), ("{use}", "eat them (harvest: heals, feeds)"), ("{slam}", "slam them down; facing a wall, into it (x3)"), ("sprint / fly", "drag them along a wall to grind them")]),
+    ("FIGHT", &[("LMB", "punch (tap again to chain three)"), ("LMB held", "wind up a smash; aim with the mouse"), ("{slam}", "stomp; in the air, dive and slam (off a wall: harder)"), ("RMB", "grab a person, a car or a lamp post, or tear out a wall")]),
+    ("HOLDING", &[("RMB", "throw where you aim (hard enough: through walls)"), ("LMB", "swing them as a club (four swings and they're done)"), ("{use}", "eat them (harvest: heals, feeds)"), ("{slam}", "slam them down; facing a wall, into it (x3)"), ("sprint / fly", "drag them along a wall to grind them")]),
     ("POWERS", &[("1-9", "choose an absorbed power"), ("{power}", "use it (hold {power} for the Lance)"), ("{use}", "absorb a broken supe")]),
     ("DISGUISE", &[("{disguise}", "put on or drop the human shape"), ("{use}", "take a gun from a body, or snatch one from a cop's hands"), ("LMB", "fire the gun (disguised only)"), ("{drop}", "drop the gun")]),
-    ("THE STREET", &[("hold {recall}", "recall to the ship"), ("ESC", "pause (rebind keys in Settings)"), ("{controls}", "this card")]),
+    ("THE STREET", &[("hold {recall}", "call the ship down for you"), ("ESC", "pause (rebind keys in Settings)"), ("{controls}", "this card")]),
     ("CONTROLLER", &[("sticks", "move / aim"), ("A  X  B  Y", "jump, punch (hold: smash), grab / throw, slam"), ("RB  LB", "dash / sprint, power (hold for the Lance)"), ("LT  RT", "eat / absorb / take, punch"), ("d-pad", "up disguise, down drop gun, left / right power"), ("Back held  Start", "recall, pause")]),
 ];
 

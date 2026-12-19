@@ -352,7 +352,9 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
     } else if p.disguised {
         format!("DISGUISED — {} to drop it   {} controls", k(keys::DISGUISE), k(keys::CONTROLS))
     } else if matches!(p.held, Held::Person(_)) {
-        format!("LMB / RMB throw   {} harvest   {} slam", k(keys::USE), k(keys::SLAM))
+        format!("LMB swing   RMB throw   {} harvest   {} slam", k(keys::USE), k(keys::SLAM))
+    } else if let Held::Club { hp } = p.held {
+        format!("LAMP POST ({} hits left)   LMB swing   RMB throw it   {} smash down", hp, k(keys::SLAM))
     } else if matches!(p.held, Held::Car(_)) {
         format!("LMB / RMB throw   {} smash down", k(keys::SLAM))
     } else if g.dir.as_ref().map(|d| d.done).unwrap_or(false) && g.extract.is_none() {

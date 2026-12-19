@@ -39,6 +39,8 @@ impl How {
             How::WallRun => "WALL-RUN SLAM",
             How::Spaced => "SPACED",
             How::Execution => "EXECUTED",
+            How::Club => "CLUBBED",
+            How::Impaled => "IMPALED",
         }
     }
     fn worth(self) -> f32 {
@@ -60,6 +62,8 @@ impl How {
             How::WallRun => 1.5,
             How::Spaced => 1.6,
             How::Execution => 1.3,
+            How::Club => 1.4,
+            How::Impaled => 1.7,
         }
     }
 }

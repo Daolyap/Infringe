@@ -712,6 +712,19 @@ impl Frame {
                 self.c.line(c0 + vec2(o + 10.0, -18.0), c0 + vec2(o - 10.0, 18.0), 0xb8b4a8, 0.9);
             }
         }
+        // A lamp post in your hands: held out where you aim, or round in the swing.
+        if let Held::Club { .. } = g.player.held {
+            let f = g.player.facing;
+            let d = match g.swing_angle() {
+                Some(a) => vec2(a.sin() * f, -a.cos()),
+                None => (g.player.aim + vec2(0.0, -0.6)).normalize_or(vec2(f, -0.5)),
+            };
+            let hand = g.player.chest() + d * 4.0;
+            self.c.capsule(hand - d * 4.0, hand + d * 34.0, 1.3, 1.3, 0x5a6068, Some(0x8a929a));
+            self.c.capsule(hand + d * 30.0, hand + d * 34.0 + d.perp() * f * 5.0, 1.2, 1.0, 0x5a6068, None);
+            let lamp = self.c.to_screen(hand + d * 34.0 + d.perp() * f * 5.0);
+            self.c.glow(lamp.x as i32, lamp.y as i32, 0xffe8a0, 0.7);
+        }
         let eye = self.c.to_screen(g.player.head());
         self.add_light(eye.x, eye.y, 0x40e0c8, if g.player.disguised { 40.0 } else { 110.0 }, 24.0);
         // Held car drawn over you.
@@ -787,6 +800,12 @@ impl Frame {
                 _ => 4.0,
             };
             match pr.kind {
+                ProjK::Pole => {
+                    // The post in flight, head first.
+                    let d = pr.vel.normalize_or(vec2(1.0, 0.0));
+                    self.c.capsule(pr.pos - d * 30.0, pr.pos, 1.3, 1.3, 0x5a6068, Some(0x8a929a));
+                    self.c.disc(pr.pos, 1.8, 0xf0e0a0);
+                }
                 ProjK::Flash => {
                     // A grey can, its fuse light blinking faster as it runs down.
                     let s = self.c.to_screen(pr.pos);

@@ -748,7 +748,8 @@ fn a_thrown_body_goes_through_several_walls() {
     }
     let i = grab_someone(&mut g);
     let aim = g.player.chest() + vec2(200.0, -6.0);
-    g.step(&Input { punch_p: true, aim, ..Default::default() });
+    // RMB throws (LMB swings them).
+    g.step(&Input { grab_p: true, aim, ..Default::default() });
     for _ in 0..120 {
         g.step(&Input { aim, ..Default::default() });
     }
@@ -975,7 +976,7 @@ fn a_body_thrown_at_the_ground_stops_there() {
     }
     let i = grab_someone(&mut g);
     let aim = g.player.chest() + vec2(10.0, 200.0);
-    g.step(&Input { punch_p: true, jump_h: true, aim, ..Default::default() });
+    g.step(&Input { grab_p: true, jump_h: true, aim, ..Default::default() });
     for _ in 0..90 {
         g.step(&Input { jump_h: true, aim, ..Default::default() });
     }
@@ -2171,4 +2172,83 @@ fn a_flashbang_blinds_you_if_you_can_see_it_and_not_through_a_wall() {
         g.step(&Input { aim: g.player.chest(), ..Default::default() });
     }
     assert!(g.blind <= 0.0, "blinded through a brick wall");
+}
+
+#[test]
+fn swinging_a_body_clubs_everyone_in_the_arc_and_wears_the_body_out() {
+    use infringe::sim::player::Held;
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y as f32;
+    let held = grab_someone(&mut g);
+    let victims: Vec<usize> = (0..2).map(|k| g.people.spawn(Role::Soldier, g.player.chest().x + 24.0 + k as f32 * 8.0, gy)).collect();
+    let aim = g.player.chest() + vec2(80.0, 0.0);
+    for _ in 0..3 {
+        g.step(&Input { aim, ..Default::default() });
+    }
+    g.step(&Input { punch_p: true, aim, ..Default::default() });
+    for _ in 0..30 {
+        g.step(&Input { aim, ..Default::default() });
+    }
+    assert!(matches!(g.player.held, Held::Person(_)), "the swing let go of them");
+    let hit = victims.iter().filter(|i| !g.people.list[**i].standing() || g.people.list[**i].hp < 100.0).count();
+    assert!(hit >= 1, "the swing hit nobody");
+    // Keep swinging: the body comes apart in your hands.
+    for _ in 0..6 {
+        g.step(&Input { punch_p: true, aim, ..Default::default() });
+        for _ in 0..30 {
+            g.step(&Input { aim, ..Default::default() });
+        }
+    }
+    assert!(!g.people.list[held].alive, "still alive after six swings");
+    assert!(matches!(g.player.held, Held::None), "still holding what's left");
+}
+
+#[test]
+fn a_lamp_post_comes_up_as_a_club_and_goes_out_as_a_spear() {
+    use infringe::sim::player::Held;
+    let mut g = game(3000);
+    let x = lamp_post(&g, 900.0);
+    let gy = g.world.ground_y;
+    // Clear round it, and stand beside it.
+    for xx in x - 200..x + 300 {
+        if (xx - x).abs() > 8 {
+            for y in gy - 120..gy {
+                g.world.set(xx, y, AIR);
+            }
+        }
+    }
+    g.people.list.retain(|p| (p.x as i32 - x).abs() > 320);
+    g.vehicles.list.clear();
+    g.player.m.pos = vec2(x as f32 - 10.0, gy as f32);
+    g.player.disguised = false;
+    for _ in 0..20 {
+        g.step(&Input { aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    }
+    g.step(&Input { grab_p: true, aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    for _ in 0..3 {
+        g.step(&Input { aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    }
+    assert!(matches!(g.player.held, Held::Club { .. }), "didn't take the post: {:?}", g.player.held);
+    assert!((gy - 50..gy - 10).all(|y| g.world.get(x, y) != POST), "the post is still standing");
+    // Swing it into a soldier.
+    let s = g.people.spawn(Role::Soldier, g.player.chest().x + 30.0, gy as f32);
+    let aim = g.player.chest() + vec2(80.0, 0.0);
+    g.step(&Input { punch_p: true, aim, ..Default::default() });
+    for _ in 0..30 {
+        g.step(&Input { aim, ..Default::default() });
+    }
+    let p = &g.people.list[s];
+    assert!(!p.standing() || p.hp < 100.0, "the post didn't connect");
+    // Throw it: someone further off is run through.
+    let t = g.people.spawn(Role::Soldier, g.player.chest().x + 160.0, gy as f32);
+    for _ in 0..30 {
+        g.step(&Input { aim, ..Default::default() });
+    }
+    let aim = g.people.list[t].chest();
+    g.step(&Input { grab_p: true, aim, ..Default::default() });
+    for _ in 0..60 {
+        g.step(&Input { aim, ..Default::default() });
+    }
+    assert!(matches!(g.player.held, Held::None));
+    assert!(!g.people.list[t].alive, "the thrown post missed or didn't kill");
 }
