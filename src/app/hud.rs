@@ -585,6 +585,8 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
         format!("LMB swing   RMB throw   {} harvest   {} slam", k(keys::USE), k(keys::SLAM))
     } else if let Held::Club { hp } = p.held {
         format!("LAMP POST ({} hits left)   LMB swing   RMB throw it   {} smash down", hp, k(keys::SLAM))
+    } else if let Held::Arm { kind, .. } = p.held {
+        super::panels::arsenal::hint(kind, k(keys::SLAM), k(keys::DROP))
     } else if matches!(p.held, Held::Car(_)) {
         format!("LMB / RMB throw   {} smash down", k(keys::SLAM))
     } else if g.dir.as_ref().map(|d| d.done).unwrap_or(false) && g.extract.is_none() {

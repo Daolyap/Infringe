@@ -200,6 +200,90 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                 i.slam_p = tick == 14;
             }
         }
+        // Every weapon in turn, swung (or MODE=throw, slam) at a few people: `arm_axe`, `arm_saw`...
+        _ if name.starts_with("arm_") => {
+            use crate::sim::arsenal::ArmK;
+            use crate::sim::player::Held;
+            let k = [ArmK::Axe, ArmK::Sledge, ArmK::Sign, ArmK::Stool, ArmK::Stake, ArmK::Bottle, ArmK::Shard, ArmK::Chain, ArmK::Gas, ArmK::Saw]
+                .into_iter()
+                .find(|k| k.name().to_lowercase().replace(' ', "_").contains(&name[4..]))
+                .unwrap_or(ArmK::Axe);
+            let mode = std::env::var("MODE").unwrap_or_default();
+            let far = mode == "throw" || k == ArmK::Chain;
+            if tick == 0 {
+                g.player.facing = 1.0;
+                g.people.list.retain(|q| (q.x - p.x).abs() > 330.0);
+                for n in 0..3 {
+                    let role = [Role::Police, Role::Civ, Role::Soldier][n];
+                    g.people.spawn(role, p.x + if far { 90.0 + 34.0 * n as f32 } else { 21.0 + 11.0 * n as f32 }, p.y);
+                }
+                g.player.held = Held::Arm { kind: k, hp: k.wear() };
+            }
+            let who = g.people.list.iter().rev().take(3).last().map(|q| q.body.p[env_f("PT", 2.0) as usize]).unwrap_or(p);
+            i.aim = if tick < 12 { who } else { vec2(p.x + 90.0, g.player.chest().y) };
+            i.punch_p = tick == 8 && mode.is_empty();
+            i.punch_h = k == ArmK::Saw && mode.is_empty() && tick >= 8;
+            i.grab_p = tick == 8 && mode == "throw";
+            i.slam_p = tick == 8 && mode == "slam";
+        }
+        // The sense: marks made by tick 40, let go at 60 (HOLD=1 keeps it held).
+        "sense" => {
+            if tick == 0 {
+                sense_scene(g);
+            }
+            i = sense_hands(g, tick);
+        }
+        "serums" | "tied" | "current" => {
+            use crate::sim::lab::Serum;
+            use crate::sim::toys::Toy;
+            if tick == 0 {
+                g.people.list.retain(|q| (q.x - p.x).abs() > 330.0);
+                g.vehicles.list.clear();
+                g.sandbox = Some(vec![]);
+                for n in 0..6 {
+                    g.people.spawn([Role::Civ, Role::Civ, Role::Police][n % 3], p.x + 50.0 + 34.0 * n as f32, p.y);
+                }
+                if name == "tied" {
+                    let v = g.vehicles.spawn(VKind::Van, p.x + 200.0, p.y, 1.0);
+                    g.vehicles.list[v].vel = Vec2::ZERO;
+                }
+            }
+            let at = |g: &Game, k: usize| g.people.list[g.people.list.len() - 6 + k].chest();
+            if tick == 2 && name == "serums" {
+                for (n, s) in Serum::ALL.into_iter().enumerate() {
+                    let q = at(g, n);
+                    g.toy(Toy::Serum(s), q, 0);
+                }
+            }
+            if tick == 2 && name == "tied" {
+                let (a, b, c) = (at(g, 0), at(g, 1), at(g, 2));
+                let v = g.vehicles.list[0].center() - vec2(20.0, 0.0);
+                for (t, q) in [(Toy::Rope, c), (Toy::Rope, v), (Toy::Weld, a), (Toy::Weld, b)] {
+                    g.toy(t, q, 0);
+                }
+            }
+            if tick == 2 && name == "current" {
+                for x in p.x as i32 + 40..p.x as i32 + 250 {
+                    for d in 0..3 {
+                        g.world.set(x, p.y as i32 + d, crate::sim::mat::WATER);
+                    }
+                }
+                g.toy(Toy::Current, p + vec2(60.0, 1.0), 0);
+            }
+        }
+        "roadworks" => {
+            if tick == 2 {
+                if let Some(c) = g.arsenal.cones.iter().map(|c| c.pos).min_by(|a, b| (a.x - p.x).abs().total_cmp(&(b.x - p.x).abs())) {
+                    g.player.m.pos.x = c.x - 6.0;
+                    g.update_camera(1.0);
+                }
+            }
+        }
+        "rack" => {
+            if tick == 1 {
+                g.toy(crate::sim::toys::Toy::Rack, p + vec2(90.0, 0.0), 0);
+            }
+        }
         "impact" => {
             // A charged smash into three people: the impact frame.
             if tick == 1 {
@@ -636,6 +720,39 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
     i
 }
 
+/// Seven people for the hunting sense: police and civilians on the pavement, one of DECON's, and
+/// somebody indoors.
+pub fn sense_scene(g: &mut Game) {
+    let p = g.player.m.pos;
+    g.player.disguised = false;
+    g.people.list.retain(|q| (q.x - p.x).abs() > 300.0 || q.indoors);
+    for (k, (role, dx)) in [(Role::Police, 62.0), (Role::Civ, 105.0), (Role::Soldier, 150.0), (Role::Netter, -90.0), (Role::Civ, 196.0), (Role::Civ, -140.0)].into_iter().enumerate() {
+        let i = g.people.spawn(role, p.x + dx, p.y);
+        g.people.list[i].fear = k as f32 * 0.4;
+    }
+}
+
+/// Hands for `sense_scene`: a mark every five ticks from the tenth, let go on the sixtieth.
+fn sense_hands(g: &mut Game, tick: u32) -> Input {
+    use crate::sim::body::*;
+    let hold = std::env::var("HOLD").is_ok();
+    let mut i = Input { sense_p: tick == 4, sense_h: tick >= 4 && (tick < 60 || hold), aim: g.player.chest() + vec2(20.0, -120.0), ..Default::default() };
+    let n = g.people.list.len();
+    let marks = [(0usize, HEAD, HEAD), (1, LELB, LHAND), (2, CHEST, PELVIS), (3, HEAD, HEAD), (4, LKNEE, LFOOT), (5, CHEST, PELVIS)];
+    let k = (tick.max(10) - 10) / 6;
+    if tick >= 10 && (k as usize) < marks.len() {
+        let (who, a, b) = marks[k as usize];
+        let q = &g.people.list[n - 6 + who].body;
+        let at = (q.p[a] + q.p[b]) * 0.5;
+        g.arsenal.sense.jump(at);
+        i.aim = at;
+    }
+    if hold {
+        g.arsenal.sense.meter = g.arsenal.sense.meter.max(0.4);
+    }
+    i
+}
+
 /// Time every tick of a scenario (sim step and render) and print the spread. For tuning:
 /// `infringe --bench stress --ticks 900`.
 pub fn bench(name: &str, ticks: u32) {
@@ -908,7 +1025,7 @@ pub fn brawls(runs: u32, secs: u32) -> Brawls {
 
 /// `infringe --balance`: a dozen brawls side by side, and what they came to.
 pub fn balance(secs: u32) {
-    let runs = many(12, secs);
+    let runs = many(env_f("RUNS", 12.0) as u32, secs);
     for (k, r) in runs.iter().enumerate() {
         println!("{:2}: {:5.0}s kills {:3} met {:3} knelt {:2} fled {:2} fakes {:2} turned {:2} executed {:2} flashes {:2} blind {:4.1}s clips {:2} stars at {:?}{}", k, r.secs, r.kills, r.met, r.knelt, r.fled, r.fakes, r.turned, r.executed, r.flashes, r.blind, r.posts, r.stars.map(|s| s.round() as i32), r.died.map(|d| format!(" died {:.0}s", d)).unwrap_or_default());
     }

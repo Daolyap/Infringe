@@ -83,6 +83,8 @@ pub struct Link {
     pub len: f32,
     /// Welded: held at `len`, not just kept within it.
     pub weld: bool,
+    /// Chain rather than rope (it only shows).
+    pub chain: bool,
     pub t: f32,
 }
 
@@ -312,7 +314,7 @@ impl Game {
                 }
                 let (Some(pa), Some(pb)) = (self.end_pos(a), self.end_pos(e)) else { return "it's gone".into() };
                 let len = if weld { 2.5 } else { (pa - pb).length().max(14.0) };
-                self.add_link(Link { a, b: e, len, weld, t: 0.0 });
+                self.add_link(Link { a, b: e, len, weld, chain: false, t: 0.0 });
                 if weld { "welded".into() } else { "tied".into() }
             }
             _ => {
@@ -352,7 +354,7 @@ impl Game {
             self.drop_arm(ArmK::Chain, 6, at, vec2(0.0, -60.0));
             return;
         };
-        self.add_link(Link { a, b, len: 34.0, weld: false, t: 0.0 });
+        self.add_link(Link { a, b, len: 34.0, weld: false, chain: true, t: 0.0 });
         self.cues.push(Cue::Net(at));
         self.cues.push(Cue::CarHit(at));
         self.bonus_text(at - vec2(0.0, 22.0), match b {

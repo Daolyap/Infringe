@@ -82,6 +82,8 @@ struct Play {
     toy: usize,
     pick: usize,
     toy_msg: (String, f32),
+    /// Every toy at once (TAB).
+    shelves: bool,
     /// Comms voices: how much of the current line had typed out last frame.
     voiced: (f32, usize),
     /// Tomorrow's photograph: the frame, how bad it was, and seconds until the shutter goes.
@@ -144,8 +146,8 @@ enum ShipView {
 /// Every control, grouped, for the controls screen and the in-game card (F1).
 pub const CONTROLS: &[(&str, &[(&str, &str)])] = &[
     ("MOVE", &[("{left} / {right}", "walk (hold {dash} to sprint and smash through)"), ("{jump}", "jump; again in the air to fly"), ("{jump} by a wall", "kick off it; hold {jump} into it to run up"), ("{jump} held / {up}", "climb while flying"), ("{down}", "drop through a floor; land while flying"), ("{dash} tap", "dash (untouchable for a moment)"), ("{dash} held", "sprint on the ground, boost in the air")]),
-    ("FIGHT", &[("LMB", "punch (tap again to chain three)"), ("LMB held", "wind up a smash; aim with the mouse"), ("{slam}", "stomp; in the air, dive and slam (off a wall: harder)"), ("RMB", "grab a person, a car or a lamp post, or tear out a wall")]),
-    ("HOLDING", &[("RMB", "throw where you aim (hard enough: through walls)"), ("LMB", "swing them as a club (four swings and they're done)"), ("{use}", "eat them (harvest: heals, feeds)"), ("{slam}", "slam them down; facing a wall, into it (x3)"), ("sprint / fly", "drag them along a wall to grind them")]),
+    ("FIGHT", &[("LMB", "punch (tap again to chain three)"), ("LMB held", "wind up a smash; aim with the mouse"), ("{slam}", "stomp; in the air, dive and slam (off a wall: harder)"), ("RMB", "grab a person, a weapon, a car or a lamp post"), ("{sense} held", "hunt: draw the cursor over the parts you want, let go")]),
+    ("HOLDING", &[("RMB", "throw where you aim (hard enough: through walls)"), ("LMB", "swing them (four and they're done), or use the weapon"), ("{use}", "eat them (harvest: heals, feeds)"), ("{slam}", "slam them down; facing a wall, into it (x3)"), ("sprint / fly", "drag them along a wall to grind them")]),
     ("POWERS", &[("1-9", "choose an absorbed power"), ("{power}", "use it (hold {power} for the Lance)"), ("{use}", "absorb a broken supe")]),
     ("DISGUISE", &[("{disguise}", "put on or drop the human shape"), ("{use}", "take a gun from a body, or snatch one from a cop's hands"), ("LMB", "fire the gun (disguised only)"), ("{drop}", "drop the gun")]),
     ("THE STREET", &[("hold {recall}", "call the ship down for you"), ("hold {call}", "signal the ship: spell a call with the move keys, LMB throws the marker"), ("ESC", "pause (rebind keys in Settings)"), ("{controls}", "this card")]),
@@ -356,6 +358,7 @@ impl App {
             toy: 0,
             pick: 0,
             toy_msg: (String::new(), 0.0),
+            shelves: false,
             voiced: (0.0, 0),
             photo: None,
             snapped: 0.0,
@@ -848,14 +851,14 @@ fn toy_bar(ui: &Ui, p: &Play, list: &[RKind]) {
     if t == Toy::Supe {
         name = format!("{}: {}", name, list.get(p.pick % list.len().max(1)).map(|k| k.name()).unwrap_or("none"));
     }
-    if t == Toy::God && p.g.god {
+    if t == Toy::God && p.g.god || t == Toy::Freeze && p.g.arsenal.lab.frozen {
         name.push_str(" (on)");
     }
     let w = 400.0 * s;
     let (x, y) = (sw - w - 16.0 * s, sh - 58.0 * s);
     ui.panel(x, y, w, 48.0 * s);
     ui.shadow_text(&format!("TOY {}/{}  {}", p.toy + 1, Toy::ALL.len(), name), x + 12.0 * s, y + 20.0 * s, 17.0, TEAL, &ui.semi);
-    let hint = if t == Toy::Supe { "TAB/wheel: toy   C: which supe   T/middle: use" } else { "TAB/wheel: toy   T/middle click: use at the cursor" };
+    let hint = if t == Toy::Supe { "TAB: all of them   wheel: next   C: which supe   T/middle: use" } else { "TAB: all of them   wheel: next   T/middle click: use at the cursor" };
     ui.shadow_text(hint, x + 12.0 * s, y + 40.0 * s, 14.0, Color::new(0.7, 0.7, 0.7, 1.0), &ui.med);
     if p.toy_msg.1 > 0.0 {
         let a = p.toy_msg.1.min(1.0);
@@ -1093,6 +1096,27 @@ pub async fn main() {
                 if let Ok(id) = std::env::var("DIR") {
                     app.sub.sel = app.dirs.iter().filter(|d| app.available(d)).position(|d| d.id == id).unwrap_or(0);
                 }
+            }
+            // Every toy at once; the hunting sense with marks made; a weapon in the hand (ARM=n).
+            "shelves" | "sense" | "weapon" => {
+                app.toys = name == "shelves";
+                app.profile.absorbed = vec![RKind::Paragon];
+                app.descend(None, District::High, if name == "sense" { 19.5 } else { 14.0 });
+                if let Scene::Play(p) = &mut app.scene {
+                    p.shelves = name == "shelves";
+                    p.toy = 7;
+                    p.g.banner = None;
+                    if name == "sense" {
+                        crate::shots::sense_scene(&mut p.g);
+                    }
+                    if name == "weapon" {
+                        let n = std::env::var("ARM").ok().and_then(|n| n.parse().ok()).unwrap_or(0usize);
+                        let kind = crate::sim::arsenal::ArmK::RACK[n % 8];
+                        p.g.player.disguised = false;
+                        p.g.player.held = crate::sim::player::Held::Arm { kind, hp: kind.wear() * 2 / 3 };
+                    }
+                }
+                app.fake_mouse = Some(if name == "shelves" { vec2(0.36, 0.52) } else { vec2(0.6, 0.75) });
             }
             "inspect" => {
                 app.toys = true;
@@ -2065,7 +2089,8 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
             let ps = pad::state();
             let c = p.g.player.chest();
             let dir = if ps.r.length() > 0.2 { ps.r.normalize() } else if ps.l.length() > 0.4 { ps.l.normalize() } else { vec2(p.g.player.facing, 0.0) };
-            let a = c + dir * 140.0;
+            // Hunting, the stick sweeps the whole reach of the sense.
+            let a = c + dir * if p.g.arsenal.sense.on { 40.0 + 230.0 * ps.r.length().min(1.0) } else { 140.0 };
             mouse = app.world_to_screen(&p.g, a, zoom);
             a
         } else {
@@ -2078,7 +2103,10 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
             use crate::sim::toys::{next_pick, Toy};
             let n = Toy::ALL.len();
             let wheel = mouse_wheel().1;
-            if is_key_pressed(KeyCode::Tab) || wheel < 0.0 {
+            if is_key_pressed(KeyCode::Tab) {
+                p.shelves = !p.shelves;
+            }
+            if wheel < 0.0 {
                 p.toy = (p.toy + 1) % n;
             } else if wheel > 0.0 {
                 p.toy = (p.toy + n - 1) % n;
@@ -2091,6 +2119,10 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
                 p.toy_msg = (msg, 2.0);
             }
             p.toy_msg.1 -= dt;
+            if p.shelves {
+                p.latch.punch = false;
+                p.latch.grab = false;
+            }
         }
         p.acc += dt;
         let t_sim = get_time();
@@ -2098,6 +2130,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         while p.acc >= DT && steps < 5 {
             let mut inp = input_now(&p.latch, aim, &app.binds);
             inp.call_h |= p.held_call;
+            inp.punch_h &= !p.shelves;
             p.latch = Latch::default();
             p.g.step(&inp);
             p.acc -= DT;
@@ -2126,7 +2159,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
             }
             let siren = p.g.vehicles.list.iter().any(|v| v.siren && (v.pos.x - listener.x).abs() < 900.0);
             a.beds(p.g.rain, siren, p.g.heat.stars == 0);
-            a.heart(p.g.player.starving() && p.g.player.alive());
+            a.heart((p.g.player.starving() || p.g.arsenal.sense.on) && p.g.player.alive());
             // Comms: a blip every other letter as the line types out.
             if let Some(l) = p.g.lines.first() {
                 let n = ((l.age * 45.0) as usize).min(l.text.chars().count());
@@ -2199,6 +2232,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
     }
     p.hud.keys = std::array::from_fn(|i| app.binds.label(i));
     p.g.support.key = p.hud.keys[keys::CALL];
+    p.g.arsenal.sense.key = p.hud.keys[keys::SENSE];
     // A finisher is a cutscene of its own: bars in, the HUD away.
     let fin = if let Some(f) = p.g.finisher { (f.t / 0.25).min(1.0) } else { (p.g.fin_out / 0.6).min(1.0) };
     let cut = p.g.cut.as_ref().map(|c| ((c.t / 0.3).min(1.0) * ((c.dur - c.t) / 0.3).clamp(0.0, 1.0), c.title.clone(), c.sub.clone(), c.t));
@@ -2224,6 +2258,15 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         panels::draw(&app.ui, &p.g, p.t);
         if let Some(list) = &p.g.sandbox {
             toy_bar(&app.ui, &p, list);
+            if p.shelves {
+                if let Some(k) = panels::arsenal::shelves(&app.ui, &p.g, p.toy, list, p.pick, mouse) {
+                    if is_mouse_button_pressed(MouseButton::Left) {
+                        p.toy = k;
+                        p.shelves = false;
+                        p.latch = Latch::default();
+                    }
+                }
+            }
         }
         if let Some(tu) = &p.g.tutor {
             lesson_card(&app.ui, tu, &app.binds);
