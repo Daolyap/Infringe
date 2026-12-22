@@ -41,6 +41,11 @@ impl How {
             How::Execution => "EXECUTED",
             How::Club => "CLUBBED",
             How::Impaled => "IMPALED",
+            How::Chop => "CHOPPED",
+            How::Stab => "STUCK",
+            How::Saw => "SAWN UP",
+            How::Hook => "REELED IN",
+            How::Hunt => "HUNTED",
         }
     }
     fn worth(self) -> f32 {
@@ -64,6 +69,11 @@ impl How {
             How::Execution => 1.3,
             How::Club => 1.4,
             How::Impaled => 1.7,
+            How::Chop => 1.4,
+            How::Stab => 1.4,
+            How::Saw => 1.4,
+            How::Hook => 1.5,
+            How::Hunt => 0.9,
         }
     }
 }

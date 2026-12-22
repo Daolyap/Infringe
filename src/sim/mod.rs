@@ -17,6 +17,8 @@ pub mod conditions;
 pub mod support;
 pub mod wrecks;
 pub mod arsenal;
+pub mod hunt;
+pub mod lab;
 pub mod life;
 pub mod style;
 pub mod deep;
@@ -99,6 +101,14 @@ pub enum Cue {
     Creak(Vec2),
     /// The lights going out.
     PowerDown(Vec2),
+    /// The disc cutter, biting.
+    Saw(Vec2),
+    /// The hunting sense opening.
+    Sense(Vec2),
+    /// Someone marked with it (which mark).
+    Mark(u8),
+    /// A needle going in.
+    Serum(Vec2),
     /// A stroke of a signal, by how many so far (it climbs).
     Stroke(u8),
     /// The ship didn't catch that.

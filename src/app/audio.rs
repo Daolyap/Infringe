@@ -439,6 +439,59 @@ fn synth(kind: &str) -> Vec<f32> {
                 out.push((ph * 6.283).sin() * 0.25 * (1.0 - t / 0.4));
             }
         }
+        "saw" => {
+            // A two-stroke with its teeth in something: a rough buzz, and grit over it.
+            let n = (0.13 * rate) as usize;
+            let (mut ph, mut lp) = (0.0f32, 0.0f32);
+            for i in 0..n {
+                let t = i as f32 / rate;
+                ph += (118.0 + (t * 90.0).sin() * 9.0) / rate;
+                let engine = ((ph.fract() - 0.5) * 2.0).powi(3) + ((ph * 7.03).fract() - 0.5) * 0.5;
+                lp += (rng.sym() - lp) * 0.6;
+                out.push((engine * 0.5 + lp * 0.45) * (t / 0.008).min(1.0) * ((0.13 - t) / 0.02).min(1.0) * 0.6);
+            }
+        }
+        "sense" => {
+            // Everything else going quiet: a breath in reverse, falling, and one heavy beat.
+            let n = (0.9 * rate) as usize;
+            let (mut ph, mut lp) = (0.0f32, 0.0f32);
+            for i in 0..n {
+                let t = i as f32 / rate;
+                let u = t / 0.9;
+                lp += (rng.sym() - lp) * (0.02 + 0.10 * (1.0 - u));
+                ph += (150.0 - 105.0 * u) / rate;
+                let beat = if t > 0.3 { ((t - 0.3) * 52.0 * 6.283).sin() * (-(t - 0.3) * 11.0).exp() } else { 0.0 };
+                out.push(lp * 1.9 * (u * 6.0).min(1.0) * (1.0 - u) + (ph * 6.283).sin() * 0.28 * (1.0 - u) + beat * 0.8);
+            }
+        }
+        "mark_a" | "mark_b" | "mark_c" => {
+            // A claw on glass, a little higher each time.
+            let base = match kind {
+                "mark_a" => 190.0,
+                "mark_b" => 230.0,
+                _ => 285.0,
+            };
+            let n = (0.16 * rate) as usize;
+            let mut ph = 0.0f32;
+            for i in 0..n {
+                let t = i as f32 / rate;
+                ph += base * (1.0 + 0.5 * (-t * 60.0).exp()) / rate;
+                let click = rng.sym() * (-t * 220.0).exp() * 0.5;
+                out.push(((ph * 6.283).sin() * 0.7 + (ph * 2.76 * 6.283).sin() * 0.25) * (-t * 26.0).exp() * 0.6 + click);
+            }
+        }
+        "serum" => {
+            // The needle, then the plunger.
+            let n = (0.3 * rate) as usize;
+            let mut lp = 0.0f32;
+            for i in 0..n {
+                let t = i as f32 / rate;
+                lp += (rng.sym() - lp) * 0.7;
+                let prick = (-t * 160.0).exp();
+                let hiss = if t > 0.05 { (1.0 - (t - 0.05) / 0.25) * ((t - 0.05) / 0.02).min(1.0) } else { 0.0 };
+                out.push(lp * (prick * 0.7 + hiss * 0.22));
+            }
+        }
         "heart" => {
             // Lub-dub, once a second.
             let n = rate as usize;
@@ -475,7 +528,7 @@ impl Audio {
             }
         }
         let mut synthd = HashMap::new();
-        for k in ["stroke0", "stroke1", "stroke2", "stroke3", "cough", "groan", "hum", "gale", "horn", "bell", "creak", "powerdown", "jet", "cannon", "laser", "sonic", "boom", "ring", "cock", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "heart"] {
+        for k in ["stroke0", "stroke1", "stroke2", "stroke3", "cough", "groan", "hum", "gale", "horn", "bell", "creak", "powerdown", "jet", "cannon", "laser", "sonic", "boom", "ring", "cock", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "saw", "sense", "mark_a", "mark_b", "mark_c", "serum", "heart"] {
             if let Ok(s) = load_sound_from_bytes(&wav(&synth(k))).await {
                 synthd.insert(k, s);
             }
@@ -589,6 +642,10 @@ impl Audio {
     pub fn cue(&mut self, c: Cue, listener: Vec2) {
         let at = |p: Vec2| -> f32 { (1.0 - (p - listener).length() / 900.0).clamp(0.0, 1.0).powf(1.4) };
         match c {
+            Cue::Saw(p) => self.play_bank("saw", at(p) * 0.6, 0.07),
+            Cue::Sense(_) => self.play_bank("sense", 0.8, 0.3),
+            Cue::Mark(n) => self.play_bank(["mark_a", "mark_a", "mark_b", "mark_b", "mark_c", "mark_c"][(n.max(1) as usize - 1).min(5)], 0.7, 0.02),
+            Cue::Serum(p) => self.play_bank("serum", at(p) * 0.8, 0.1),
             Cue::Punch(p) => self.play_bank("punch_hit", at(p) * 0.8, 0.03),
             Cue::PunchHeavy(p) => {
                 self.play_bank("punch_hit", at(p), 0.03);
