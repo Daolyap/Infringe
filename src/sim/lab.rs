@@ -131,7 +131,7 @@ impl Game {
         if !p.alive {
             return "too late for them".into();
         }
-        p.numb |= s == Serum::Numb;
+        p.numb |= matches!(s, Serum::Numb | Serum::Adrenaline);
         let (id, hp, down, neck) = (p.id, p.hp, p.ragdoll, p.body.p[NECK]);
         self.arsenal.lab.doses.retain(|d| !(d.id == id && d.kind == s));
         self.arsenal.lab.doses.push(Dose { id, kind: s, hp, down, t: 0.0 });
@@ -176,7 +176,7 @@ impl Game {
                         if p.ragdoll && !p.held && p.down_t > 0.35 && p.body.speed() < 160.0 {
                             // On their feet before they've finished falling.
                             let c = p.body.p[PELVIS];
-                            if !p.body.cut[3..7].iter().any(|c| *c) && self.world.walk_blocked(c.x as i32, self.world.surface_below(c.x as i32, c.y as i32 - 6, 30).unwrap_or(0)) {
+                            if self.world.walk_blocked(c.x as i32, self.world.surface_below(c.x as i32, c.y as i32 - 6, 30).unwrap_or(0)) {
                                 for k in 0..p.body.p.len() {
                                     p.body.o[k] = p.body.p[k];
                                 }

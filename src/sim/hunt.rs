@@ -140,6 +140,12 @@ impl Sense {
         }
     }
 
+    /// Pick the cursor up and put it down here, crossing nobody on the way.
+    pub fn jump(&mut self, at: Vec2) {
+        self.aim0 = Some(at);
+        self.over = None;
+    }
+
     /// A kill feeds it: more for the armed, hardly at all for its own work.
     pub(crate) fn feed(&mut self, how: How, armed: bool) {
         let k = if how == How::Hunt { 0.015 } else if armed { 0.09 } else { 0.05 };

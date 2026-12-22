@@ -158,6 +158,11 @@ impl Loose {
     pub fn lying(kind: ArmK, hp: u8, pos: Vec2) -> Loose {
         Loose { kind, hp, pos, vel: Vec2::ZERO, ang: 0.0, av: 0.0, fly: 0.0, lodged: Lodged::No, hit: Vec::new(), tag: 0, rest: false }
     }
+
+    /// Left standing where it is.
+    pub fn stand(&mut self) {
+        self.rest = true;
+    }
 }
 
 /// The far end of the chain, once it's let go.
@@ -491,6 +496,8 @@ impl Game {
     /// Whatever it was has gone out of your hand for good.
     fn spent(&mut self) {
         self.player.held = Held::None;
+        // The click that used it up isn't also a punch.
+        self.player.punch_buf = 0.0;
         self.arsenal.was = None;
     }
 
@@ -644,6 +651,18 @@ impl Game {
         (pa + ab * t, bone)
     }
 
+    /// A point on the trunk, if an arm was only hanging in front of it.
+    fn past_the_arm(&self, i: usize, at: Vec2, near: f32) -> Vec2 {
+        let b = &self.people.list[i].body;
+        if !matches!(b.nearest_bone(at), 7..=10) || seg_dist(at, b.p[NECK], b.p[PELVIS]) > near {
+            return at;
+        }
+        let ab = b.p[PELVIS] - b.p[CHEST];
+        let t = ((at - b.p[CHEST]).dot(ab) / ab.length_squared().max(0.001)).clamp(0.3, 0.8);
+        let q = b.p[CHEST] + ab * t;
+        if matches!(b.nearest_bone(q), 1 | 2) { q } else { (b.p[CHEST] + b.p[NECK]) * 0.5 }
+    }
+
     /// The blow on everything but people.
     fn arm_scenery(&mut self, at: Vec2, r: f32, dmg: f32, imp: f32, cell: (f32, f32)) -> bool {
         let pw = self.player.mods.power;
@@ -687,11 +706,13 @@ impl Game {
             ArmK::Axe => {
                 let v = self.in_arc(c + aim * 24.0, 24.0);
                 for (n, i) in v.into_iter().take(2).enumerate() {
-                    let (at, bone) = self.picked(i, 34.0);
+                    let (at, _) = self.picked(i, 34.0);
+                    let at = self.past_the_arm(i, at, 1.6);
+                    let bone = self.people.list[i].body.nearest_bone(at);
                     let d = (at - c).normalize_or(aim);
                     if n == 0 {
                         // The trunk's too thick for one: it goes in deep.
-                        if bone == 2 {
+                        if bone == 2 || bone == 1 {
                             self.harm(i, at, d * 420.0, 66.0 * pw, How::Chop);
                             let p = &mut self.people.list[i];
                             p.bleed = p.bleed.max(12.0);
@@ -726,6 +747,7 @@ impl Game {
                 let reach = if kind == ArmK::Stake { 32.0 } else { 27.0 };
                 if let Some(i) = self.in_arc(c + aim * (reach - 9.0), 15.0).first().copied() {
                     let (at, _) = self.picked(i, reach);
+                    let at = self.past_the_arm(i, at, 9.0);
                     let d = (at - c).normalize_or(aim);
                     let last = matches!(self.player.held, Held::Arm { hp: 1, .. });
                     if kind == ArmK::Stake {
@@ -1279,6 +1301,7 @@ impl Game {
                 l.hit.push(self.people.list[i].id);
                 match k {
                     ArmK::Axe => {
+                        let q = self.past_the_arm(i, q, 9.0);
                         self.harm(i, q, dir * 420.0, 68.0 * pw, How::Chop);
                         self.stop(0.07);
                         self.shake(0.2);
@@ -1332,6 +1355,7 @@ impl Game {
                         self.stop(0.06);
                     }
                     ArmK::Shard => {
+                        let q = self.past_the_arm(i, q, 9.0);
                         self.harm(i, q, dir * 160.0, 30.0 * pw, How::Stab);
                         self.people.list[i].bleed = self.people.list[i].bleed.max(20.0);
                         self.lodge(ArmK::Shard, 1, i, q, dir);
