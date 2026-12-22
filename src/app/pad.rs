@@ -4,7 +4,7 @@
 //!
 //! Layout: left stick / d-pad move, right stick aims, A jump, X punch (hold to smash),
 //! B grab / throw, Y stomp / slam, RB dash / sprint, LB power (hold for the Lance), RT punch,
-//! LT eat / absorb / take, d-pad up disguise, d-pad down drop the gun, Back (hold) recall,
+//! L3 held plus the d-pad signals the ship, LT eat / absorb / take, d-pad up disguise, d-pad down drop the gun, Back (hold) recall,
 //! Start pause. Menus: d-pad or left stick, A chooses, B backs out.
 
 #[cfg(windows)]

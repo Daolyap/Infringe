@@ -16,6 +16,11 @@ fn env_f(k: &str, d: f32) -> f32 {
     std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
 }
 
+/// A comma-separated variable: `COND=snow,curfew`, `CALLS=lash,pod`.
+fn list(k: &str) -> Vec<String> {
+    std::env::var(k).map(|v| v.split(',').map(|s| s.trim().to_lowercase()).collect()).unwrap_or_default()
+}
+
 pub fn make(name: &str) -> Game {
     let district = std::env::var("DISTRICT").map(|s| District::from_str(&s)).unwrap_or(match name {
         "docks" => District::Docks,
@@ -46,11 +51,13 @@ pub fn make(name: &str) -> Game {
         rules: Default::default(),
         sandbox: None,
         stage: 0,
-        conditions: Vec::new(),
-        support: Vec::new(),
+        conditions: list("COND").iter().chain(name.strip_prefix("cond_").map(|s| s.to_string()).iter()).filter_map(|s| crate::sim::conditions::Kind::from_name(s)).collect(),
+        support: list("CALLS").iter().chain(name.strip_prefix("call_").map(|s| s.to_string()).iter()).filter_map(|s| crate::sim::support::Call::from_id(s)).collect(),
     };
     let mut g = Game::new(cfg);
-    g.rain = env_f("RAIN", 0.0);
+    if std::env::var("RAIN").is_ok() {
+        g.rain = env_f("RAIN", 0.0);
+    }
     if let Ok(at) = std::env::var("AT") {
         if let Ok(x) = at.parse::<f32>() {
             g.player.m.pos = vec2(x, GROUND_Y as f32);
@@ -578,6 +585,44 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                 }
                 g.spawn_rival(RKind::Warden);
             }
+        }
+        // A call, signalled for and thrown at a street with people in it: `call_lash`...
+        _ if name.starts_with("call_") => {
+            use crate::sim::support::{Call, Stroke};
+            let c = Call::from_id(&name[5..]).unwrap_or(Call::Lash);
+            if tick == 0 {
+                g.vehicles.list.retain(|v| (v.pos.x - p.x).abs() > 700.0);
+                for k in 0..9 {
+                    let role = if k % 3 == 2 { Role::Police } else { Role::Civ };
+                    let i = g.people.spawn(role, p.x + 130.0 + k as f32 * 17.0, p.y);
+                    g.people.list[i].xmax = 9000.0;
+                }
+                if c == Call::Tendril && env_f("CAR", 0.0) > 0.0 {
+                    g.people.list.retain(|q| (q.x - p.x).abs() > 260.0);
+                    let v = g.vehicles.spawn(VKind::Police, p.x + 150.0, p.y, 1.0);
+                    g.vehicles.list[v].siren = false;
+                    g.vehicles.list[v].unloaded = true;
+                    g.vehicles.list[v].state = crate::sim::vehicles::VState::Stop;
+                    g.vehicles.list[v].cruise = 0.0;
+                    g.vehicles.list[v].vel = Vec2::ZERO;
+                }
+            }
+            i.call_h = (4..70).contains(&tick) && g.support.armed.is_none() && g.support.markers.is_empty();
+            if i.call_h && tick % 5 < 3 {
+                match c.signal().get((tick as usize - 4) / 5).copied() {
+                    Some(Stroke::Up) => i.up = true,
+                    Some(Stroke::Down) => i.down = true,
+                    Some(Stroke::Left) => i.left = true,
+                    Some(Stroke::Right) => i.right = true,
+                    None => {}
+                }
+            }
+            i.aim = vec2(p.x + env_f("DX", 150.0), p.y - env_f("DY", 6.0));
+            i.punch_p = tick == 72;
+        }
+        _ if name.starts_with("cond_") => {
+            // A look round: a walk, then a stand.
+            i.right = tick < env_f("WALK", 40.0) as u32;
         }
         _ if name.starts_with("rival_") => {
             if tick == 1 {

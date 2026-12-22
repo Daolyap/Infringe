@@ -88,6 +88,8 @@ struct Play {
     photo: Option<Vec<u32>>,
     snapped: f32,
     shutter: f32,
+    /// Captures only: the call key's held.
+    held_call: bool,
 }
 
 struct Debrief {
@@ -146,7 +148,7 @@ pub const CONTROLS: &[(&str, &[(&str, &str)])] = &[
     ("HOLDING", &[("RMB", "throw where you aim (hard enough: through walls)"), ("LMB", "swing them as a club (four swings and they're done)"), ("{use}", "eat them (harvest: heals, feeds)"), ("{slam}", "slam them down; facing a wall, into it (x3)"), ("sprint / fly", "drag them along a wall to grind them")]),
     ("POWERS", &[("1-9", "choose an absorbed power"), ("{power}", "use it (hold {power} for the Lance)"), ("{use}", "absorb a broken supe")]),
     ("DISGUISE", &[("{disguise}", "put on or drop the human shape"), ("{use}", "take a gun from a body, or snatch one from a cop's hands"), ("LMB", "fire the gun (disguised only)"), ("{drop}", "drop the gun")]),
-    ("THE STREET", &[("hold {recall}", "call the ship down for you"), ("ESC", "pause (rebind keys in Settings)"), ("{controls}", "this card")]),
+    ("THE STREET", &[("hold {recall}", "call the ship down for you"), ("hold {call}", "signal the ship: spell a call with the move keys, LMB throws the marker"), ("ESC", "pause (rebind keys in Settings)"), ("{controls}", "this card")]),
     ("CONTROLLER", &[("sticks", "move / aim"), ("A  X  B  Y", "jump, punch (hold: smash), grab / throw, slam"), ("RB  LB", "dash / sprint, power (hold for the Lance)"), ("LT  RT", "eat / absorb / take, punch"), ("d-pad", "up disguise, down drop gun, left / right power"), ("Back held  Start", "recall, pause")]),
 ];
 
@@ -309,8 +311,14 @@ impl App {
             rules: self.run.as_ref().map(|r| crate::sim::deep::run_mods(Default::default(), &r.taken).rules).unwrap_or_default(),
             sandbox: if self.toys && dir.is_none() { Some(self.sandbox_supes()) } else { None },
             stage: dir.as_ref().and_then(|d| self.checkpoint.as_ref().filter(|(id, _)| *id == d.id).map(|c| c.1)).unwrap_or(0),
-            conditions: op.as_ref().map(|o| o.conditions.clone()).unwrap_or_default(),
-            support: if op.is_some() { crate::sim::operations::loadout(&self.profile) } else { Vec::new() },
+            // An operation brings its own night; a free descent takes what comes.
+            conditions: match &op {
+                Some(o) => o.conditions.clone(),
+                None if dir.is_none() && !self.toys => crate::sim::conditions::roll(self.seed, district),
+                None => Vec::new(),
+            },
+            // The first few missions are for your own hands.
+            support: if dir.as_ref().map(|d| d.tutorial || op.is_none() && self.profile.done.len() < 3).unwrap_or(false) { Vec::new() } else { crate::sim::support::loadout(&self.profile) },
         };
         self.checkpoint = None;
         let deep = self.run.as_ref().map(|r| (crate::sim::deep::run_mods(cfg.mods, &r.taken), crate::sim::deep::escalation(r.depth), r.biomass, r.hp));
@@ -352,6 +360,7 @@ impl App {
             photo: None,
             snapped: 0.0,
             shutter: 0.0,
+            held_call: false,
         }));
         self.profile.controls_seen = true;
         show_mouse(false);
@@ -863,8 +872,8 @@ fn gather(latch: &mut Latch, b: &keys::Binds) {
     latch.slam |= is_key_pressed(b.key(k::SLAM)) || pad::pressed(pad::Y);
     latch.power |= is_key_pressed(b.key(k::POWER)) || pad::pressed(pad::LB);
     latch.use_ |= is_key_pressed(b.key(k::USE)) || pad::pressed(pad::LT);
-    latch.disguise |= is_key_pressed(b.key(k::DISGUISE)) || pad::pressed(pad::UP);
-    latch.drop |= is_key_pressed(b.key(k::DROP)) || pad::pressed(pad::DOWN);
+    latch.disguise |= is_key_pressed(b.key(k::DISGUISE)) || pad::pressed(pad::UP) && !pad::down(pad::L3);
+    latch.drop |= is_key_pressed(b.key(k::DROP)) || pad::pressed(pad::DOWN) && !pad::down(pad::L3);
     latch.sense |= is_key_pressed(b.key(k::SENSE)) || pad::pressed(pad::R3);
     for (key, i) in [(KeyCode::Key1, 0), (KeyCode::Key2, 1), (KeyCode::Key3, 2), (KeyCode::Key4, 3), (KeyCode::Key5, 4), (KeyCode::Key6, 5), (KeyCode::Key7, 6), (KeyCode::Key8, 7), (KeyCode::Key9, 8)] {
         if is_key_pressed(key) && !b.0.contains(&key) {
@@ -875,12 +884,14 @@ fn gather(latch: &mut Latch, b: &keys::Binds) {
 
 fn input_now(latch: &Latch, aim: Vec2, b: &keys::Binds) -> Input {
     use keys as k;
-    let ps = pad::state();
+    // Signalling (L3 held) reads the d-pad alone: the stick wanders under your thumb.
+    let sig = pad::down(pad::L3);
+    let ps = if sig { pad::State::default() } else { pad::state() };
     Input {
         left: is_key_down(b.key(k::LEFT)) || is_key_down(KeyCode::Left) || ps.l.x < -0.3 || pad::down(pad::LEFT),
         right: is_key_down(b.key(k::RIGHT)) || is_key_down(KeyCode::Right) || ps.l.x > 0.3 || pad::down(pad::RIGHT),
-        up: is_key_down(b.key(k::UP)) || is_key_down(KeyCode::Up) || ps.l.y < -0.5,
-        down: is_key_down(b.key(k::DOWN)) || is_key_down(KeyCode::Down) || ps.l.y > 0.5,
+        up: is_key_down(b.key(k::UP)) || is_key_down(KeyCode::Up) || ps.l.y < -0.5 || sig && pad::down(pad::UP),
+        down: is_key_down(b.key(k::DOWN)) || is_key_down(KeyCode::Down) || ps.l.y > 0.5 || sig && pad::down(pad::DOWN),
         jump_p: latch.jump,
         jump_h: is_key_down(b.key(k::JUMP)) || pad::down(pad::A),
         dash_p: latch.dash,
@@ -1196,6 +1207,26 @@ pub async fn main() {
                     lines.push((k.into(), v.into()));
                 }
                 app.scene = Scene::Debrief(Debrief { lines, rank: "S".into(), souls: 862, headline: "SUPE FEARED DEAD: DEP 'NOT CONFIRMING' GRUESOME FOOTAGE OF THE FIGHT ON HIGH STREET LAST NIGHT".into(), handler: "You would kill yourself if you did it like that. Again, and this time with some thought.".into(), t: 5.0, ending: false, memory: None, cut: None, epilogue: None, retry: Some(app.dirs[1].clone()), photo: None, caption: "The scene last night. The Post's photographer is missed by all who knew him.".into(), id: "procession".into(), saved: None });
+            }
+            // The night's conditions, and the call panel: COND=, CALLS=, TYPED=<strokes so far>.
+            "conditions" | "signal" => {
+                app.profile.loadout = std::env::var("CALLS").unwrap_or("lash,pod,tendril,eclipse".into()).split(',').map(String::from).collect();
+                app.toys = true;
+                app.descend(None, District::High, 16.5);
+                app.toys = false;
+                if let Scene::Play(p) = &mut app.scene {
+                    p.g.sandbox = None;
+                    let kinds: Vec<_> = std::env::var("COND").unwrap_or_default().split(',').filter_map(crate::sim::conditions::Kind::from_name).collect();
+                    p.g.begin_conditions(kinds);
+                    p.held_call = name == "signal";
+                    if name == "signal" {
+                        if let Some(c) = p.g.support.slots.get(1) {
+                            let n = std::env::var("TYPED").ok().and_then(|n| n.parse().ok()).unwrap_or(2);
+                            p.g.support.typed = c.call.signal().iter().take(n).copied().collect();
+                        }
+                        p.g.support.slots[0].cool = 21.0;
+                    }
+                }
             }
             "play" | "rival" | "debrief" => {
                 let d = app.dirs.iter().find(|d| d.id == "landfall").cloned();
@@ -2065,7 +2096,8 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         let t_sim = get_time();
         let mut steps = 0;
         while p.acc >= DT && steps < 5 {
-            let inp = input_now(&p.latch, aim, &app.binds);
+            let mut inp = input_now(&p.latch, aim, &app.binds);
+            inp.call_h |= p.held_call;
             p.latch = Latch::default();
             p.g.step(&inp);
             p.acc -= DT;
@@ -2107,6 +2139,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
                 p.voiced = (l.age, n);
             }
             a.hum(p.g.district == District::Orbit);
+            a.gale(p.g.wind().abs());
             let boss = p.g.rivals.iter().any(|r| r.fighting() && r.dormant.is_none());
             let layer = if boss {
                 "boss"
@@ -2165,6 +2198,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         draw_circle(screen_width() - 18.0 * s, 18.0 * s, 6.0 * s, Color::new(0.9, 0.1, 0.1, if (p.t * 2.0).fract() < 0.5 { 1.0 } else { 0.4 }));
     }
     p.hud.keys = std::array::from_fn(|i| app.binds.label(i));
+    p.g.support.key = p.hud.keys[keys::CALL];
     // A finisher is a cutscene of its own: bars in, the HUD away.
     let fin = if let Some(f) = p.g.finisher { (f.t / 0.25).min(1.0) } else { (p.g.fin_out / 0.6).min(1.0) };
     let cut = p.g.cut.as_ref().map(|c| ((c.t / 0.3).min(1.0) * ((c.dur - c.t) / 0.3).clamp(0.0, 1.0), c.title.clone(), c.sub.clone(), c.t));

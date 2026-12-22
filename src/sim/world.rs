@@ -141,6 +141,8 @@ pub struct World {
     pub springs: Vec<(i32, i32, f32)>,
     /// Rain (0-1): puts out fires open to the sky.
     pub rain: f32,
+    /// How dry it all is: fire spreads this much faster (a heatwave).
+    pub dry: f32,
     /// In orbit: (top of the ceiling skin, bottom of the floor skin). Outside them is vacuum and
     /// nothing falls.
     pub space: Option<(i32, i32)>,
@@ -176,6 +178,7 @@ impl World {
             last_push: Vec2::ZERO,
             springs: Vec::new(),
             rain: 0.0,
+            dry: 1.0,
             space: None,
             broken_total: 0,
             grav_k: 1.0,
@@ -494,7 +497,7 @@ impl World {
             let b = mat(n).burn;
             if b > 0 {
                 fuel = true;
-                if self.rng.f() * 255.0 < b as f32 * 0.35 {
+                if self.rng.f() * 255.0 < b as f32 * 0.35 * self.dry {
                     let (nx, ny) = (x + dx, y + dy);
                     if self.inb(nx, ny) {
                         let j = self.idx(nx, ny);

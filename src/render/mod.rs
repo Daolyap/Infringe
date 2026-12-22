@@ -12,7 +12,7 @@ pub mod portrait;
 pub mod sets;
 pub mod flesh;
 mod conditions;
-mod support;
+pub mod support;
 mod wrecks;
 mod arsenal;
 mod life;
@@ -40,6 +40,8 @@ pub struct Look {
     pub night: f32,
     pub dusk: f32,
     pub ambient: f32,
+    /// Snow lying: sills, far roofs, the moors.
+    pub snow: bool,
 }
 
 pub fn look(hour: f32) -> Look {
@@ -48,7 +50,7 @@ pub fn look(hour: f32) -> Look {
     let night = ((d - 0.5) / 0.25).clamp(0.0, 1.0);
     let dusk = (1.0 - ((d - 0.55).abs() / 0.12)).clamp(0.0, 1.0);
     let ambient = 1.0 - night * 0.53 - dusk * 0.12;
-    Look { night, dusk, ambient }
+    Look { night, dusk, ambient, snow: false }
 }
 
 pub fn origin(g: &Game, shake: Vec2) -> (i32, i32) {
@@ -443,7 +445,7 @@ fn facade_px(b: &crate::sim::world::Building, x: i32, y: i32, interior: u32, lit
                 return window(interior);
             }
             if in_win_x && sy == wy0 - 1 {
-                return (mul(face, 1.25), false);
+                return (if l.snow { 0xeef4fb } else { mul(face, 1.25) }, false);
             }
             (wall, false)
         }
@@ -457,6 +459,8 @@ pub struct Frame {
     lw: i32,
     lh: i32,
     back: backdrop::Backdrop,
+    /// What the weather and the ship's parts bake or keep (`conditions.rs`, `support.rs`).
+    scratch: conditions::Scratch,
     /// Where the last frame's time went (ms by section): `--bench` averages it.
     pub laps: Vec<(&'static str, f32)>,
     lap_t: std::time::Instant,
@@ -466,7 +470,7 @@ impl Frame {
     pub fn new() -> Frame {
         let lw = VIEW_W / 4 + 2;
         let lh = VIEW_H / 4 + 2;
-        Frame { c: Canvas::new(VIEW_W, VIEW_H), light: vec![0.0; (lw * lh * 3) as usize], light2: vec![0.0; (lw * lh * 3) as usize], lw, lh, back: backdrop::Backdrop::new(), laps: Vec::new(), lap_t: std::time::Instant::now() }
+        Frame { c: Canvas::new(VIEW_W, VIEW_H), light: vec![0.0; (lw * lh * 3) as usize], light2: vec![0.0; (lw * lh * 3) as usize], lw, lh, back: backdrop::Backdrop::new(), scratch: Default::default(), laps: Vec::new(), lap_t: std::time::Instant::now() }
     }
 
     fn lap(&mut self, name: &'static str) {
@@ -517,6 +521,7 @@ impl Frame {
         let mut l = look(g.hour);
         // A blackout: no light but what somebody's carrying.
         l.ambient *= 1.0 - 0.62 * g.dark;
+        l.snow = g.condition(crate::sim::conditions::Kind::Snow);
         let l = l;
         {
             let c = &mut self.c;
@@ -541,6 +546,7 @@ impl Frame {
                 *p = mul(*p, 1.0 - 0.5 * g.dark);
             }
         }
+        self.draw_support_sky(g, t);
         self.lap("backdrop");
         // Is a pixel still sky (for lighting)?
         let mut is_sky = vec![true; (VIEW_W * VIEW_H) as usize];
@@ -661,6 +667,7 @@ impl Frame {
         }
         self.sets(g, t, false);
         self.draw_conditions(g, t, false);
+        self.weather_solid(g, &mut is_sky, false);
         self.draw_support(g, t, false);
         self.draw_wrecks(g, t, false);
         self.draw_arsenal(g, t, false);
@@ -783,6 +790,7 @@ impl Frame {
         self.draw_arsenal(g, t, true);
         self.draw_life(g, t, true);
         self.draw_ops(g, t, true);
+        self.weather_solid(g, &mut is_sky, true);
         // Particles.
         for p in g.world.parts.iter() {
             let sx = p.x.floor() as i32 - ox;
@@ -1083,7 +1091,8 @@ impl Frame {
         }
         // Rain.
         if g.rain > 0.0 {
-            let n = (g.rain * 260.0) as i32;
+            // (A storm draws its own, driven.)
+            let n = if g.condition(crate::sim::conditions::Kind::Storm) { 0 } else { (g.rain * 260.0) as i32 };
             for k in 0..n {
                 let h = hash2(k, 3, 7);
                 let speed = 600.0;

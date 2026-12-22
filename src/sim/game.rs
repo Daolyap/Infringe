@@ -724,6 +724,8 @@ impl Game {
                 g.enter_stage(start_stage.min(n - 1));
             }
         }
+        g.begin_conditions(cfg.conditions);
+        g.begin_support(cfg.support);
         g.update_camera(1.0);
         g
     }
@@ -1034,7 +1036,7 @@ impl Game {
             hold_fire: self.qte.is_some(),
             road: self.road.1,
             player_facing: self.player.facing,
-            dark: self.dark,
+            dark: self.dark.max(self.haze()),
         };
         let mut pev = std::mem::take(&mut self.pev);
         pev.clear();
@@ -1286,7 +1288,7 @@ impl Game {
                 return false;
             }
             let d = (p.chest() - c).length();
-            let r = if p.role.is_force() { 360.0 } else { 200.0 };
+            let r = if p.role.is_force() { 360.0 } else { 200.0 } * (1.0 - 0.6 * self.haze());
             d < r && (p.role.is_force() || matches!(p.act, Act::Stare | Act::Film | Act::Call) || d < 90.0) && self.world.line_of_sight(p.chest() - vec2(0.0, 8.0), c)
         })
     }
@@ -1325,7 +1327,8 @@ impl Game {
         // A matching coat, or blood all over you: either draws a long look.
         let matches = self.heat.wanted == Some(self.player.coat);
         let gory = self.player.bloody > 0.45;
-        if !self.player.disguised || !(matches || gory) || self.in_crowd || self.exposed_t > 0.0 {
+        let odd = self.out_of_place();
+        if !self.player.disguised || !(matches || gory || odd) || self.in_crowd || self.exposed_t > 0.0 {
             self.recog = (self.recog - dt).max(0.0);
             if self.in_crowd && self.heat.unseen > 4.0 {
                 self.heat.points = (self.heat.points - dt * 6.0).max(0.0);
@@ -1519,6 +1522,7 @@ impl Game {
                 hit_any = true;
             }
         }
+        self.support_struck(s.at, s.r, s.dmg);
         if s.kind != SK::Ram && self.strike_bigs(s.at, s.r, s.dmg, s.dir, s.imp) {
             hit_any = true;
         }
@@ -3321,7 +3325,7 @@ impl Game {
                 // Up online. Now everyone knows where you are, and what you look like.
                 let k = (id as usize).wrapping_mul(2654435761) >> 7;
                 let caption = self.caption(k);
-                let reach = 400.0 + 300.0 * self.heat.stars as f32 + 40.0 * (self.stats.civ_kills + self.stats.force_kills).min(50) as f32;
+                let reach = self.clip_reach() * (400.0 + 300.0 * self.heat.stars as f32 + 40.0 * (self.stats.civ_kills + self.stats.force_kills).min(50) as f32);
                 self.feed.push(Post { handle: HANDLES[(k / 7) % HANDLES.len()].into(), caption: caption.into(), views: 0.0, rate: reach, t: 0.0 });
                 if self.feed.len() > 8 {
                     self.feed.remove(0);
@@ -3412,7 +3416,7 @@ impl Game {
                 }
                 if by_player {
                     self.kill_ts.push(self.stats.time);
-                    if self.dark > 0.5 && !self.people.list.iter().any(|p| p.standing() && p.role.is_force() && p.act != Act::Surrender && (p.chest() - at).length() < 150.0 && self.world.line_of_sight(p.head(), at - vec2(0.0, 8.0))) {
+                    if self.dark.max(self.haze()) > 0.5 && !self.people.list.iter().any(|p| p.standing() && p.role.is_force() && p.act != Act::Surrender && (p.chest() - at).length() < 150.0 && self.world.line_of_sight(p.head(), at - vec2(0.0, 8.0))) {
                         self.count("unseen", 1.0);
                         self.text(at - vec2(0.0, 26.0), "NOBODY SAW", 0x8090a8);
                     }
@@ -3634,6 +3638,7 @@ impl Game {
     }
 
     pub fn explode(&mut self, at: Vec2, r: f32, power: f32, by_player: bool) {
+        self.support_struck(at, r, power * 0.4);
         self.people.method = How::Blast;
         self.world.blast(at.x, at.y, r, power, Vec2::ZERO);
         self.world.scorch(at, r + 8.0);
