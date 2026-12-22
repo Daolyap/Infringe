@@ -150,6 +150,9 @@ pub struct World {
     pub road_y: i32,
     /// Ways between levels for people on foot: (foot, head).
     pub stairs: Vec<(Vec2, Vec2)>,
+    /// What comes loose this tick drops clear of what it broke from for this long (a cave-in's
+    /// ragged edges would jam otherwise).
+    pub free_fall: f32,
     /// What a map laid out besides its cells (`maps/plan.rs`).
     pub plan: super::maps::plan::Plan,
 }
@@ -187,6 +190,7 @@ impl World {
             space: None,
             road_y: ground_y,
             stairs: Vec::new(),
+            free_fall: 0.0,
             plan: Default::default(),
             broken_total: 0,
             grav_k: 1.0,
@@ -392,6 +396,7 @@ impl World {
         self.step_parts();
         self.step_pieces();
         self.run_checks();
+        self.free_fall = 0.0;
         if self.tick % 30 == 0 {
             self.count_buildings();
         }
@@ -1251,7 +1256,7 @@ impl World {
             av: tip / (1.0 + mass / 4000.0),
             samples,
             mass,
-            age: 0.0,
+            age: if mass > 1500.0 { -self.free_fall } else { 0.0 },
             radius: r2.sqrt(),
         });
         for b in self.buildings.iter_mut() {
@@ -1275,7 +1280,7 @@ impl World {
                 p.ang += p.av * dt;
                 let p = &self.pieces[i];
                 let mut hit = None;
-                for &s in &p.samples {
+                for &s in if p.age < 0.0 { &[][..] } else { &p.samples[..] } {
                     let c = &p.cells[s as usize];
                     let (wx, wy) = p.to_world(c);
                     let (x, y) = (wx.round() as i32, wy.round() as i32);

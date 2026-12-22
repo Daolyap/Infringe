@@ -916,10 +916,11 @@ impl Game {
         let (a, b) = (a.max(6), b.min(self.world.w - 6));
         // Two ragged cracks, from the rooftops down to the crown of the tunnel.
         for (cx, s) in [(a, 1), (b, -1)] {
+            let jag = |y: i32| if y < road - 4 { 0 } else { (hash2(y / 5, cx, 3) % 7) as i32 - 3 };
             for y in 40..ceil + 2 {
-                let j = if y < road - 4 { 0 } else { (hash2(y / 5, cx, 3) % 7) as i32 - 3 };
-                for d in 0..3 {
-                    let xx = cx + j - d * s;
+                let (j, before) = (jag(y), jag(y - 1));
+                let _ = s;
+                for xx in cx + j.min(before) - 1..=cx + j.max(before) + 1 {
                     if structural(self.world.get(xx, y)) {
                         self.world.set(xx, y, AIR);
                     }
@@ -937,6 +938,7 @@ impl Game {
                 }
             }
         }
+        self.world.free_fall = 0.36;
         self.world.recheck(a - 6, road - 8, b + 6, ceil + 4);
         for v in self.vehicles.list.iter_mut().filter(|v| !v.gone && !v.kind.flies() && v.pos.x > a as f32 && v.pos.x < b as f32 && v.pos.y <= road as f32 + 8.0) {
             v.state = VState::Loose;

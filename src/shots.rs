@@ -26,6 +26,8 @@ pub fn make(name: &str) -> Game {
         "orbit" | "breach" => District::Orbit,
         "works" => District::Works,
         "sprawl" => District::Sprawl,
+        "metro" | "tube" | "cavein" | "escalator" => District::Metro,
+        "prison" | "riot" => District::Prison,
         _ => District::High,
     });
     let hour = env_f("HOUR", if name == "night" { 23.0 } else if district.off_world() { 13.0 } else { 16.5 });
@@ -68,6 +70,46 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
     let mut i = Input { aim: g.player.chest() + vec2(80.0, 0.0), ..Default::default() };
     let p = g.player.m.pos;
     match name {
+        // The Underground: a train coming in, the street coming down, the way up.
+        "tube" => {
+            if tick == 0 {
+                g.events = true;
+                g.metro.train_t = 0.01;
+            }
+        }
+        "cavein" => {
+            if tick == 20 {
+                let x = env_f("DX", 90.0) + g.player.m.pos.x;
+                g.cave_in(x);
+            }
+        }
+        "escalator" => {
+            // On at the bottom, up to the street.
+            let s = g.world.stairs[0];
+            if tick == 0 {
+                g.player.m.pos = s.0 + vec2((s.1.x - s.0.x).signum() * -20.0, 0.0);
+            }
+            i.right = s.1.x > s.0.x && g.player.m.pos.x < s.1.x + 20.0;
+            i.left = s.1.x < s.0.x && g.player.m.pos.x > s.1.x - 20.0;
+            i.jump_p = tick == 6;
+            i.jump_h = tick > 5 && tick < 16;
+        }
+        // Lock box broken on the first wing (or a street fight, anywhere else).
+        "riot" => {
+            if tick == 0 {
+                if let Some(b) = g.world.plan.boxes.iter().find(|b| b.wing != 255).copied() {
+                    let (x0, x1, _) = g.world.plan.wings[b.wing as usize].clone();
+                    g.player.disguised = std::env::var("SHOW").is_err();
+                    g.player.m.pos = vec2((x0 + x1) * 0.5, GROUND_Y as f32);
+                    g.open_wing(b.wing);
+                    g.banner = None;
+                } else {
+                    let at = g.player.m.pos + vec2(120.0, 0.0);
+                    g.player.disguised = true;
+                    g.start_riot(at, env_f("N", 24.0) as usize);
+                }
+            }
+        }
         "walk" => {
             i.right = true;
         }

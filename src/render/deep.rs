@@ -14,7 +14,7 @@ use crate::{VIEW_H, VIEW_W};
 use macroquad::math::{vec2, Vec2};
 
 /// What little there is to see by down there with every light out.
-const GLOOM: f32 = 0.2;
+const GLOOM: f32 = 0.27;
 
 impl Frame {
     /// Work out how much daylight reaches each block of the screen. False on maps with no roof.
@@ -83,12 +83,12 @@ impl Frame {
         }
         if matches!(kind, Some(ZoneK::Tunnel | ZoneK::Flood)) {
             self.add_light(s.x, s.y + 4.0, 0xffc070, 640.0 * k, 46.0);
-            self.add_light(s.x, s.y + 40.0, 0xffb060, 420.0 * k, 70.0);
+            self.add_light(s.x, s.y + 44.0, 0xffb060, 640.0 * k, 92.0);
             return;
         }
         let col = if kind == Some(ZoneK::Depot) { 0xffe4b8 } else { 0xe4f0e8 };
-        self.add_light(s.x, s.y + 8.0, col, 620.0 * k, 52.0);
-        self.add_light(s.x, s.y + 58.0, col, 1050.0 * k, 92.0);
+        self.add_light(s.x, s.y + 8.0, col, 460.0 * k, 52.0);
+        self.add_light(s.x, s.y + 58.0, col, 720.0 * k, 92.0);
     }
 
     pub(super) fn draw_deep(&mut self, g: &Game, t: f32, front: bool) {
@@ -107,6 +107,7 @@ impl Frame {
                 continue;
             }
             if b.live {
+                self.c.rect(b.at.0 - 38 - ox, b.at.1 - 2 - oy, 76, 17, 0x0c0b0a);
                 for (k, l) in board_text(g).iter().enumerate() {
                     let y = b.at.1 + k as i32 * 8 - oy;
                     self.c.text(b.at.0 - 34 - ox, y, l, b.col, 1, false);
