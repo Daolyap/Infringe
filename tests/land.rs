@@ -72,11 +72,12 @@ fn two_visits_differ() {
 #[test]
 fn you_can_walk_from_end_to_end() {
     for d in BOTH {
-        for seed in [3, 8] {
+        for seed in [3, 8, 15] {
             let mut g = empty(d, seed);
             let goal = g.world.w as f32 - 120.0;
             let (mut best, mut stuck) = (g.player.m.pos.x, 0);
             let mut air = 0;
+            let mut road_x = Vec2::ZERO;
             for t in 0..60 * 150 {
                 let mut i = idle(&g);
                 i.right = true;
@@ -84,6 +85,7 @@ fn you_can_walk_from_end_to_end() {
                 g.player.biomass = 90.0;
                 g.step(&i);
                 let p = g.player.m.pos;
+                if (p.y - g.world.road_at(p.x)).abs() < 3.0 { road_x = p; }
                 if !g.player.m.on_ground {
                     air += 1;
                 }
@@ -93,14 +95,17 @@ fn you_can_walk_from_end_to_end() {
                 } else {
                     stuck += 1;
                 }
-                assert!(stuck < 120, "{:?} {}: stuck at {:?} (tick {}), ahead {:?}", d, seed, p, t, (p.y as i32 - 60..p.y as i32 + 1).step_by(4).map(|y| (0..14).step_by(4).map(|x| g.world.get(p.x as i32 + x, y)).collect::<Vec<_>>()).collect::<Vec<_>>());
+                assert!(stuck < 120, "{:?} {}: stuck at {:?} (tick {}, last on the road at {:?}), ahead {:?}", d, seed, p, t, road_x, (p.y as i32 - 60..p.y as i32 + 1).step_by(4).map(|y| (0..14).step_by(4).map(|x| g.world.get(p.x as i32 + x, y)).collect::<Vec<_>>()).collect::<Vec<_>>());
+                // (Off the end of the ramp is another matter: that's a long way down.)
+                if d == District::Moor || g.land.ramp_dir < 0.0 || p.x < g.land.ramp_end {
+                    assert_eq!(g.world.broken_total, 0, "{:?} {}: walking broke something at {:?}", d, seed, p);
+                }
                 if p.x > goal {
                     break;
                 }
             }
             assert!(best > goal, "{:?} {}: only got to {}", d, seed, best);
             assert!(air < 240, "{:?} {}: skipped along for {} ticks", d, seed, air);
-            assert_eq!(g.world.broken_total, 0, "{:?}: walking broke something", d);
         }
     }
 }

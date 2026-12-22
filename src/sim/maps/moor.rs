@@ -322,7 +322,7 @@ pub(super) fn walk_through(g: &mut Gen, b: &crate::sim::world::Building) {
     for y in b.ground - 46..b.ground {
         for x in b.x0 + 4..b.x1 - 3 {
             match g.w.get(x, y) {
-                STEEL => g.put_s(x, y, POST, 120),
+                STEEL if y >= b.ground - 41 => g.put_s(x, y, POST, 120),
                 CONCRETE if y >= b.ground - 40 => g.put(x, y, DOOR),
                 _ => {}
             }

@@ -339,8 +339,9 @@ fn deck_col(g: &mut Gen, x: i32, y: i32, land: i32, seed: u32) {
             (CONCRETE, 138 - (d - 3) * 5 - if x % 22 == 0 { 26 } else { 0 } - if hash2(x / 5, 3, seed) % 9 == 0 { d * 3 } else { 0 })
         };
         g.put_s(x, y + d, m, s.clamp(50, 200) as u8);
-        // (Where the bank comes up into it, the bank's solid: that's your way up.)
-        if g.w.inb(x, y + d) && y + d < land {
+        // (Where the bank comes up into it, the bank's solid: that's your way up. The ramp's solid
+        // too: you can't walk uphill on a slab.)
+        if g.w.inb(x, y + d) && y + d < land && y == DECK {
             let i = g.w.idx(x, y + d);
             g.w.flags[i] |= F_SLAB;
         }
@@ -372,9 +373,11 @@ fn joint(g: &mut Gen, x: i32, y: i32) {
     if g.w.inb(x, y) {
         g.put_s(x, y, STEEL, 170);
         g.put_s(x - 1, y, STEEL, 170);
-        for xx in [x - 1, x] {
-            let i = g.w.idx(xx, y);
-            g.w.flags[i] |= F_SLAB;
+        if y == DECK {
+            for xx in [x - 1, x] {
+                let i = g.w.idx(xx, y);
+                g.w.flags[i] |= F_SLAB;
+            }
         }
     }
 }
