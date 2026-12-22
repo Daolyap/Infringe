@@ -119,8 +119,12 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
         let village = sites.iter().any(|(k, a, b)| matches!(k, Site::Village | Site::Farm) && x > a + 10 && x < b - 10);
         for y in s..WORLD_H {
             let d = y - s;
-            let band = ((x as f32 * 0.013).sin() * 9.0 + (x as f32 * 0.037).sin() * 4.0) as i32;
-            let rock = d > 16 && ((d + band) / 13) % 3 == 1 && hash2(x / 11, (d + band) / 13, seed32) % 5 > 1;
+            // Stones in the soil, thicker with depth: rounded lumps, not courses.
+            let (cx, cy) = ((x + (d / 12) * 7) / 17, d / 12);
+            let n = hash2(cx, cy, seed32);
+            let (ex, ey) = ((x + cy * 7) - cx * 17 - 8 + (n % 5) as i32 - 2, d - cy * 12 - 6 + (n >> 4) as i32 % 5 - 2);
+            let (ra, rb) = (3 + (n >> 8) as i32 % 5, 2 + (n >> 12) as i32 % 3);
+            let rock = d > 14 && n % 100 < 14 + d as u32 / 3 && ex * ex * rb * rb + ey * ey * ra * ra <= ra * ra * rb * rb;
             let m = if y >= WORLD_H - 4 {
                 BEDROCK
             } else if d < 2 && !in_bog(x) {
@@ -133,7 +137,7 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
                 DIRT
             };
             let shade = match m {
-                STONE => 62 + (hash2(x / 5, (d + band) / 4, seed32) % 24) as u8,
+                STONE => (70 - ey * 6 + (hash2(x / 3, d / 2, seed32) % 16) as i32) as u8,
                 GRASS => 96 + (hash2(x / 2, d, seed32) % 60) as u8 - if in_bog(x) { 50 } else { 0 },
                 ASPHALT => 120 + (hash2(x / 3, 1, seed32) % 40) as u8,
                 PAVING => if x % 7 == 0 { 70 } else { 104 + (hash2(x / 7, 2, seed32) % 40) as u8 },
@@ -287,7 +291,7 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
 fn walkers(g: &mut Gen, x0: i32, x1: i32, n: i32) {
     for _ in 0..n {
         let x = g.rng.range(x0 as f32, x1.max(x0 + 1) as f32);
-        let y = g.w.surface_below(x as i32, 150, 360).unwrap_or(GROUND_Y) as f32;
+        let y = (100..WORLD_H).find(|y| matches!(g.w.get(x as i32, *y), GRASS | ASPHALT | PAVING)).unwrap_or(GROUND_Y) as f32;
         g.spawns.push(Spawn { x, y, xmin: 0.0, xmax: g.w.w as f32, indoors: false, believer: false });
     }
 }

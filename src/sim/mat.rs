@@ -137,7 +137,7 @@ pub static MATS: [Mat; 46] = [
     m("post", Kind::Prop, 120.0, [92, 98, 108], 8, 0, AIR, false),
     m("booth", Kind::Prop, 20.0, [200, 60, 60], 10, 0, AIR, true),
     m("trunk", Kind::Prop, 40.0, [96, 66, 42], 14, 16, SPLINTERS, false),
-    m("heather", Kind::Prop, 6.0, [118, 70, 112], 26, 26, AIR, false),
+    m("heather", Kind::Prop, 6.0, [112, 78, 106], 20, 26, AIR, false),
     m("bracken", Kind::Prop, 6.0, [104, 98, 46], 26, 30, AIR, false),
     m("dry stone", Kind::Prop, 90.0, [126, 122, 112], 22, 0, RUBBLE, false),
     m("hay", Kind::Prop, 8.0, [186, 152, 78], 22, 50, AIR, false),
