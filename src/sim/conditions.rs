@@ -999,7 +999,7 @@ impl Game {
                 }
             }
             if r.cool <= 0.0 && !mob.is_empty() && !line.is_empty() {
-                r.cool = self.rng.range(0.25, 0.8);
+                r.cool = self.rng.range(0.4, 1.2);
                 let i = *self.rng.pick(&mob);
                 let from = self.people.list[i].head() + vec2(-r.side * 4.0, -4.0);
                 let to = self.people.list[*self.rng.pick(&line)].chest();
@@ -1010,12 +1010,12 @@ impl Game {
                 self.cues.push(Cue::Whoosh(from));
             }
             if r.baton <= 0.0 && !line.is_empty() {
-                r.baton = self.rng.range(0.7, 1.5);
+                r.baton = self.rng.range(0.5, 1.1);
                 let mut cues = std::mem::take(&mut self.cues);
                 // Whichever of them's at the front.
                 let i = line.iter().copied().min_by(|a, b| (self.people.list[*a].x - r.x).abs().total_cmp(&(self.people.list[*b].x - r.x).abs())).unwrap_or(line[0]);
                 let me = self.people.list[i].chest();
-                let near = mob.iter().copied().filter(|j| (self.people.list[*j].chest() - me).length() < 62.0).min_by(|a, b| (self.people.list[*a].chest() - me).length().total_cmp(&(self.people.list[*b].chest() - me).length()));
+                let near = mob.iter().copied().filter(|j| (self.people.list[*j].chest() - me).length() < 70.0).min_by(|a, b| (self.people.list[*a].chest() - me).length().total_cmp(&(self.people.list[*b].chest() - me).length()));
                 if let Some(j) = near {
                     let c = self.people.list[j].chest();
                     self.people.method = How::Other;
@@ -1042,7 +1042,7 @@ impl Game {
             if !hit && m.t > 0.25 {
                 if let Some(i) = self.people.list.iter().position(|p| !p.gone && !p.held && p.alive && r.line.contains(&p.id) && (p.chest() - m.pos).length() < 9.0) {
                     let v = m.vel * 0.35;
-                    self.people.hurt(i, m.pos, v, 11.0, &mut self.world, &mut cues, false);
+                    self.people.hurt(i, m.pos, v, 7.0, &mut self.world, &mut cues, false);
                     hit = true;
                 } else if self.player.alive() && (self.player.chest() - m.pos).length() < 9.0 && self.player.hurt(3.0, m.vel * 0.2) {
                     hit = true;

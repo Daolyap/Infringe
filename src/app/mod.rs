@@ -88,6 +88,8 @@ struct Play {
     photo: Option<Vec<u32>>,
     snapped: f32,
     shutter: f32,
+    /// Captures only: the call key's held.
+    held_call: bool,
 }
 
 struct Debrief {
@@ -337,6 +339,7 @@ impl App {
             photo: None,
             snapped: 0.0,
             shutter: 0.0,
+            held_call: false,
         }));
         self.profile.controls_seen = true;
         show_mouse(false);
@@ -1140,6 +1143,26 @@ pub async fn main() {
                     lines.push((k.into(), v.into()));
                 }
                 app.scene = Scene::Debrief(Debrief { lines, rank: "S".into(), souls: 862, headline: "SUPE FEARED DEAD: DEP 'NOT CONFIRMING' GRUESOME FOOTAGE OF THE FIGHT ON HIGH STREET LAST NIGHT".into(), handler: "You would kill yourself if you did it like that. Again, and this time with some thought.".into(), t: 5.0, ending: false, memory: None, cut: None, epilogue: None, retry: Some(app.dirs[1].clone()), photo: None, caption: "The scene last night. The Post's photographer is missed by all who knew him.".into(), id: "procession".into(), saved: None });
+            }
+            // The night's conditions, and the call panel: COND=, CALLS=, TYPED=<strokes so far>.
+            "conditions" | "signal" => {
+                app.profile.loadout = std::env::var("CALLS").unwrap_or("lash,pod,tendril,eclipse".into()).split(',').map(String::from).collect();
+                app.toys = true;
+                app.descend(None, District::High, 16.5);
+                app.toys = false;
+                if let Scene::Play(p) = &mut app.scene {
+                    p.g.sandbox = None;
+                    let kinds: Vec<_> = std::env::var("COND").unwrap_or_default().split(',').filter_map(crate::sim::conditions::Kind::from_name).collect();
+                    p.g.begin_conditions(kinds);
+                    p.held_call = name == "signal";
+                    if name == "signal" {
+                        if let Some(c) = p.g.support.slots.get(1) {
+                            let n = std::env::var("TYPED").ok().and_then(|n| n.parse().ok()).unwrap_or(2);
+                            p.g.support.typed = c.call.signal().iter().take(n).copied().collect();
+                        }
+                        p.g.support.slots[0].cool = 21.0;
+                    }
+                }
             }
             "play" | "rival" | "debrief" => {
                 let d = app.dirs.iter().find(|d| d.id == "landfall").cloned();
@@ -1993,7 +2016,8 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         let t_sim = get_time();
         let mut steps = 0;
         while p.acc >= DT && steps < 5 {
-            let inp = input_now(&p.latch, aim, &app.binds);
+            let mut inp = input_now(&p.latch, aim, &app.binds);
+            inp.call_h |= p.held_call;
             p.latch = Latch::default();
             p.g.step(&inp);
             p.acc -= DT;

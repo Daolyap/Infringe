@@ -308,13 +308,16 @@ impl Backdrop {
 
     pub fn draw(&mut self, c: &mut Canvas, g: &Game, l: &Look, t: f32, ground: i32) {
         let cam = g.cam.x;
-        let wet = g.rain.clamp(0.0, 1.0);
+        let wet = g.rain.clamp(0.0, 1.0).max(super::conditions::gloom(g));
+        let heat = g.condition(crate::sim::conditions::Kind::Heatwave) as i32 as f32;
         // How much of the town is burning, by the worst it's got today.
         let ruin = (g.heat.max_stars as f32 - 1.0).max(0.0) / 4.0;
         let grey = |c: u32| mix(c, by_hour(l, 0x76828e, 0x5c5560, 0x0c0e16), wet * 0.7);
         let top = grey(by_hour(l, 0x2f6fb8, 0x2c2a5c, 0x04050d));
         let mid = grey(by_hour(l, 0x6ba6dc, 0x9a5470, 0x0b1022));
+        let (top, mid) = (mix(top, by_hour(l, 0x7fa0b4, 0x5a3050, 0x0a0810), heat * 0.6), mix(mid, by_hour(l, 0xe0d4a8, 0xd86a50, 0x1a1218), heat * 0.6));
         let mut low = grey(by_hour(l, 0xc2dcec, 0xf0a060, 0x1c2440));
+        low = mix(low, by_hour(l, 0xf6e6b0, 0xff9048, 0x3a2418), heat * 0.7);
         low = mix(low, by_hour(l, 0xc8a890, 0xe07848, 0x5a2a1c), ruin * 0.55);
         // The gradient, in dithered steps so it reads as pixels, not as a smear.
         let hor = (ground - 40).max(60) as f32;
@@ -333,6 +336,7 @@ impl Backdrop {
         self.clouds(c, l, t, cam, wet, hor);
         // The moors, and past the harbour, the sea.
         let far = mix(by_hour(l, 0x8fb0c8, 0xa8687a, 0x101628), low, 0.35);
+        let far = if l.snow { mix(far, by_hour(l, 0xf0f5fa, 0xd8b8b8, 0x2a3450), 0.7) } else { far };
         let sea = matches!(g.district, District::Docks | District::Seafront);
         let sky: Vec<i32> = {
             let mut v = std::mem::take(&mut self.skyline);
@@ -522,7 +526,9 @@ impl Backdrop {
         let glass = mix(col, haze, 0.28);
         let leaf = mix(mul(col, 0.9), by_hour(l, 0x4a6a58, 0x3a3040, 0x080c12), 0.35);
         let lit = l.night > 0.15;
-        let base = [col, mul(col, 0.86), leaf, glass, if lit { mix(col, 0xc89850, bright) } else { glass }, if lit { mix(col, 0xd8c090, bright) } else { glass }];
+        let white = by_hour(l, 0xf4f8fc, 0xe0c0bc, 0x38435e);
+        let (roof, leaf) = if l.snow { (mix(col, white, 0.8), mix(leaf, white, 0.6)) } else { (mul(col, 0.86), leaf) };
+        let base = [col, roof, leaf, glass, if lit { mix(col, 0xc89850, bright) } else { glass }, if lit { mix(col, 0xd8c090, bright) } else { glass }];
         // The street covers whatever's below it (but not when you're up in the air over the sea).
         for y in (foot - tw.h + 1).max(0)..c.h.min(foot + 30) {
             let up = (foot - y).max(0);

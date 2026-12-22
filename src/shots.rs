@@ -558,6 +558,42 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                 g.spawn_rival(RKind::Warden);
             }
         }
+        // A call, signalled for and thrown at a street with people in it: `call_lash`...
+        _ if name.starts_with("call_") => {
+            use crate::sim::support::{Call, Stroke};
+            let c = Call::from_id(&name[5..]).unwrap_or(Call::Lash);
+            if tick == 0 {
+                g.vehicles.list.retain(|v| (v.pos.x - p.x).abs() > 700.0);
+                for k in 0..9 {
+                    let role = if k % 3 == 2 { Role::Police } else { Role::Civ };
+                    let i = g.people.spawn(role, p.x + 130.0 + k as f32 * 17.0, p.y);
+                    g.people.list[i].xmax = 9000.0;
+                }
+                if c == Call::Tendril && env_f("CAR", 0.0) > 0.0 {
+                    g.people.list.retain(|q| (q.x - p.x).abs() > 260.0);
+                    let v = g.vehicles.spawn(VKind::Car, p.x + 150.0, p.y, 1.0);
+                    g.vehicles.list[v].state = crate::sim::vehicles::VState::Stop;
+                    g.vehicles.list[v].cruise = 0.0;
+                    g.vehicles.list[v].vel = Vec2::ZERO;
+                }
+            }
+            i.call_h = (4..70).contains(&tick) && g.support.armed.is_none() && g.support.markers.is_empty();
+            if i.call_h && tick % 5 < 3 {
+                match c.signal().get((tick as usize - 4) / 5).copied() {
+                    Some(Stroke::Up) => i.up = true,
+                    Some(Stroke::Down) => i.down = true,
+                    Some(Stroke::Left) => i.left = true,
+                    Some(Stroke::Right) => i.right = true,
+                    None => {}
+                }
+            }
+            i.aim = vec2(p.x + env_f("DX", 150.0), p.y - env_f("DY", 6.0));
+            i.punch_p = tick == 72;
+        }
+        _ if name.starts_with("cond_") => {
+            // A look round: a walk, then a stand.
+            i.right = tick < env_f("WALK", 40.0) as u32;
+        }
         _ if name.starts_with("rival_") => {
             if tick == 1 {
                 let k = RKind::from_str(&name[6..]).unwrap_or(RKind::Paragon);
