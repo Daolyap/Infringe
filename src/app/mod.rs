@@ -1138,6 +1138,9 @@ pub async fn main() {
                         p.g.spawn_rival(RKind::Paragon);
                     }
                     if name == "debrief" {
+                        // Something for the photographer, so the page runs a live picture.
+                        p.g.stage_action("crowd:12");
+                        p.g.shot_worth(50.0);
                         p.g.end = Some(End::Recall);
                     }
                 }

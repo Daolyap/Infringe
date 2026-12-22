@@ -53,7 +53,7 @@ pub fn halftone(px: &[u32], w: i32, crop: (i32, i32, i32, i32), ow: i32, oh: i32
             let (u, v) = ((x + y) as f32 * 0.7071 / cell, (x - y) as f32 * 0.7071 / cell);
             let dot = ((u * 6.283).cos() + (v * 6.283).cos()) * 0.25 + 0.5;
             let speck = (hash2(x, y, 3) % 100) as f32 / 100.0 * 0.08;
-            let red = r > 0.24 && r > g * 1.9 && r > b * 1.7;
+            let red = r > 0.24 && r > g * 2.7 && r > b * 2.2;
             let c = if red {
                 if dot + speck > (r * 1.5 - 0.35).clamp(0.05, 0.9) { if l < 0.25 { 0x7a1214 } else { RED } } else { 0xd8645a }
             } else if dot * 0.92 + 0.04 + speck > l * 1.06 {

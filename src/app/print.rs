@@ -107,6 +107,10 @@ pub fn stamp(ui: &Ui, text: &str, cx: f32, cy: f32, size: f32, rot: f32, c: Colo
     let (hw, hh) = (w * 0.5 + 12.0 * s, size * 0.62 * s);
     let r = |x: f32, y: f32| vec2(cx + x * rot.cos() - y * rot.sin(), cy + x * rot.sin() + y * rot.cos());
     let q = [r(-hw, -hh), r(hw, -hh), r(hw, hh), r(-hw, hh)];
+    // The ink takes the picture off under it.
+    let under = Color::new(PAPER.r, PAPER.g, PAPER.b, 0.78 * c.a);
+    draw_triangle(q[0], q[1], q[2], under);
+    draw_triangle(q[0], q[2], q[3], under);
     for i in 0..4 {
         draw_line(q[i].x, q[i].y, q[(i + 1) % 4].x, q[(i + 1) % 4].y, 4.0 * s, c);
     }
