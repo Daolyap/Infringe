@@ -311,6 +311,10 @@ impl Game {
         }
         self.conditions.list = list.clone();
         self.conditions.wind_dir = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+        // A power cut and a curfew are both for after dark.
+        if (list.contains(&Kind::Blackout) || list.contains(&Kind::Curfew)) && (6.0..20.0).contains(&self.hour) && !self.district.off_world() {
+            self.hour = 21.5;
+        }
         if list.iter().any(|k| k.weather()) {
             self.conditions.roof = roofs(&self.world);
         }
@@ -547,7 +551,7 @@ impl Game {
                 let c = self.player.head() - vec2(0.0, 18.0);
                 self.bonus_text(c, "SIGNAL CLEAR", 0x60e0d0);
                 self.cues.push(Cue::QteGood);
-                self.say("J-RV7XBH", "There you are. I'd started talking to myself. Hold X if you want anything sent down.");
+                self.say("J-RV7XBH", "There you are. I'd started talking to myself. Signal if you want anything sent down.");
             }
         }
     }

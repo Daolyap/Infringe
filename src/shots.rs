@@ -571,7 +571,9 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                 }
                 if c == Call::Tendril && env_f("CAR", 0.0) > 0.0 {
                     g.people.list.retain(|q| (q.x - p.x).abs() > 260.0);
-                    let v = g.vehicles.spawn(VKind::Car, p.x + 150.0, p.y, 1.0);
+                    let v = g.vehicles.spawn(VKind::Police, p.x + 150.0, p.y, 1.0);
+                    g.vehicles.list[v].siren = false;
+                    g.vehicles.list[v].unloaded = true;
                     g.vehicles.list[v].state = crate::sim::vehicles::VState::Stop;
                     g.vehicles.list[v].cruise = 0.0;
                     g.vehicles.list[v].vel = Vec2::ZERO;

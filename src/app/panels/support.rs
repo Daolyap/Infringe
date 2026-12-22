@@ -69,17 +69,17 @@ pub fn draw(ui: &Ui, g: &Game, t: f32) {
     let dim = Color::new(0.42, 0.42, 0.45, 1.0);
     if sup.open {
         let rh = 56.0 * s;
-        let (w, h) = (430.0 * s, 46.0 * s + rh * sup.slots.len() as f32);
+        let (w, h) = (430.0 * s, 52.0 * s + rh * sup.slots.len() as f32);
         // On the side you're not looking.
         let left = g.player.aim_pt.x > g.player.m.pos.x;
         let x = if left { sw * 0.5 - w - 60.0 * s } else { sw * 0.5 + 60.0 * s };
-        let y = sh * 0.60 - h * 0.5;
+        let y = sh * 0.45 - h * 0.5;
         ui.panel(x, y, w, h);
         let shake = if sup.cough > 0.0 { (t * 70.0).sin() * 5.0 * s * sup.cough } else { 0.0 };
         let head = if sup.cough > 0.0 { sup.why } else if jam { "NOTHING BUT NOISE" } else { "SPEAK" };
-        ui.shadow_text(head, x + 18.0 * s + shake, y + 28.0 * s, 20.0, if sup.cough > 0.0 || jam { BLOOD } else { TEAL }, &ui.bold);
+        ui.shadow_text(head, x + 18.0 * s + shake, y + 33.0 * s, 20.0, if sup.cough > 0.0 || jam { BLOOD } else { TEAL }, &ui.bold);
         for (k, sl) in sup.slots.iter().enumerate() {
-            let ry = y + 40.0 * s + rh * k as f32;
+            let ry = y + 44.0 * s + rh * k as f32;
             let ready = sl.uses > 0 && sl.cool <= 0.0 && !jam;
             let n = if sl.call.signal().starts_with(&sup.typed) { sup.typed.len() } else { 0 };
             let live = ready && (n > 0 || sup.typed.is_empty());
@@ -130,7 +130,7 @@ pub fn draw(ui: &Ui, g: &Game, t: f32) {
     let n = sup.slots.len() as f32;
     let y = sh - 58.0 * s;
     let x0 = sw - 24.0 * s - n * 32.0 * s;
-    let key = if jam { "JAMMED" } else { "X" };
+    let key = if jam { "JAMMED" } else if sup.key.is_empty() { "X" } else { sup.key };
     let kw = ui.measure(key, 15.0, &ui.semi);
     ui.shadow_text(key, x0 - kw - 10.0 * s, y + 17.0 * s, 15.0, if jam { BLOOD } else { Color::new(0.6, 0.6, 0.62, 1.0) }, &ui.semi);
     for (k, sl) in sup.slots.iter().enumerate() {

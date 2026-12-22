@@ -115,19 +115,19 @@ impl Frame {
             -760.0 - 640.0 * k * k
         } as i32;
         let y0 = -8 + ((t * 0.5).sin() * 3.0) as i32 - (self.c.oy - (g.world.ground_y - 316)) / 8;
+        // It breathes, a little, along its length.
+        let sway: [i32; VIEW_W as usize] = std::array::from_fn(|sx| (((sx as i32 - x0) as f32 * 0.02 - t * 0.8).sin() * 1.6) as i32);
         for y in 0..hull.h {
             let sy = y + y0;
             if sy < 0 || sy >= VIEW_H {
                 continue;
             }
-            // It breathes, a little, along its length.
             for sx in 0..VIEW_W {
                 let u = sx - x0;
                 if u < 0 || u >= hull.w {
                     continue;
                 }
-                let sway = ((u as f32 * 0.02 - t * 0.8).sin() * 1.6) as i32;
-                let v = y + sway;
+                let v = y + sway[sx as usize];
                 if v < 0 || v >= hull.h {
                     continue;
                 }
@@ -210,10 +210,12 @@ impl Frame {
                 let f = 1.0 - (q.y as i32 - y) as f32 / 420.0;
                 let run = ((y as f32 * 0.05 + t * 9.0).fract() < 0.4) as i32 as f32;
                 let a = (0.10 + 0.22 * run + 0.35 * k * k) * f.max(0.0);
-                self.c.glow(q.x as i32, y, col, a);
+                // Its own colour, whatever sky's behind it.
+                self.c.blend(q.x as i32, y, col, a * 1.5);
+                self.c.mark_emit(q.x as i32, y);
                 if k > 0.6 && m.call == Call::Lash {
-                    self.c.glow(q.x as i32 - 1, y, col, a * 0.5);
-                    self.c.glow(q.x as i32 + 1, y, col, a * 0.5);
+                    self.c.blend(q.x as i32 - 1, y, col, a * 0.7);
+                    self.c.blend(q.x as i32 + 1, y, col, a * 0.7);
                 }
             }
             // Rings going out along the ground.
@@ -237,7 +239,8 @@ impl Frame {
                 let y = p.pos.y - 26.0 - k as f32 * 1.6;
                 let q = self.c.to_screen(vec2(p.pos.x + (y * 0.2 + t * 40.0).sin() * f * 3.0, y));
                 for x in -half..=half {
-                    self.c.glow(q.x as i32 + x, q.y as i32, if f < 0.3 { 0xffb080 } else { 0xb03030 }, 0.5 * (1.0 - f));
+                    self.c.blend(q.x as i32 + x, q.y as i32, if f < 0.3 { 0xffb080 } else { 0xc04030 }, 0.75 * (1.0 - f));
+                    self.c.mark_emit(q.x as i32 + x, q.y as i32);
                 }
             }
             pod(&mut self.c, p, t);
@@ -296,7 +299,8 @@ impl Frame {
             for x in -wi..=wi {
                 let d = x.abs() as f32 / w;
                 let (col, a) = if d < 0.45 { (0xf4fff8, 1.0) } else if d < 1.0 { (0xffa040, 0.9) } else { (0xb02818, 0.42 * (2.4 - d) / 1.4) };
-                self.c.glow(q.x as i32 + x, q.y as i32, col, a * fade);
+                self.c.blend(q.x as i32 + x, q.y as i32, col, a * fade);
+                self.c.mark_emit(q.x as i32 + x, q.y as i32);
             }
             // Sinew, winding round it.
             for ph in [0.0f32, 2.1, 4.2] {
@@ -446,7 +450,10 @@ fn tendril(c: &mut Canvas, td: &Tendril, t: f32) {
         let q = bez(root, mid, td.tip, f) + vec2((f * 16.0 - t * 13.0).sin() * 3.5 * (1.0 - f), 0.0);
         let r = 10.0 - 6.8 * f.powf(0.8) + (f * 40.0 - t * 9.0).sin() * 0.5;
         let band = i % 4 == 0;
-        c.capsule(last, q, r, r, if band { 0x52202c } else { 0x6e2c3a }, Some(0xc07080));
+        // Lit on the back, dark along the belly.
+        c.capsule(last, q, r, r, 0x3a1620, None);
+        let off = vec2(-td.dir * r * 0.22, -r * 0.1);
+        c.capsule(last + off, q + off, r * 0.74, r * 0.74, if band { 0x54202e } else { 0x702c3c }, Some(0xb8687a));
         last = q;
     }
     for i in 1..n {
@@ -462,7 +469,11 @@ fn tendril(c: &mut Canvas, td: &Tendril, t: f32) {
         }
         if i % 5 == 0 {
             let k = 0.5 + 0.5 * (t * 8.0 - f * 20.0).sin();
-            c.glow((s.x - td.dir * r * 0.4) as i32, s.y as i32, TEAL, 0.3 + 0.7 * k);
+            let x = (s.x - td.dir * r * 0.4) as i32;
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                c.blend(x + dx, s.y as i32 + dy, mix(0x1a5a54, 0x90fff0, k), 1.0);
+                c.mark_emit(x + dx, s.y as i32 + dy);
+            }
         }
     }
     // Wound round whatever it's got.
@@ -474,7 +485,7 @@ fn tendril(c: &mut Canvas, td: &Tendril, t: f32) {
             _ => 8.0,
         };
         let turns = 2.4 * k;
-        let m = 40;
+        let m = (5.0 * r) as i32;
         for i in 0..(m as f32 * k) as i32 {
             let a = i as f32 / m as f32 * turns * std::f32::consts::TAU;
             let f = i as f32 / m as f32;

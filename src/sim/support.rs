@@ -283,6 +283,8 @@ pub struct Support {
     /// The button that threw a marker is still down: it doesn't punch as well.
     spent: bool,
     told: u8,
+    /// What the call key's called, for the hints (the app fills it in).
+    pub key: &'static str,
 }
 
 const SKY: f32 = -70.0;
@@ -474,7 +476,8 @@ impl Game {
             s.cool = (s.cool - dt).max(0.0);
         }
         if !self.support.slots.is_empty() && !self.jammed() && self.tick % 30 == 0 && (self.heat.stars >= 2 || self.stats.time > 40.0) && self.lines.is_empty() {
-            self.tip(TIP_CALL, "I can help from up here. Hold X and spell it out with the move keys. I'm a good listener.");
+            let key = if self.support.key.is_empty() { "X" } else { self.support.key };
+            self.tip(TIP_CALL, &format!("I can help from up here. Hold {} and spell it out with the move keys. I'm a good listener.", key));
         }
         if !self.support.markers.is_empty() {
             self.step_markers(dt);

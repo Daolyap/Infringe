@@ -2118,6 +2118,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         draw_circle(screen_width() - 18.0 * s, 18.0 * s, 6.0 * s, Color::new(0.9, 0.1, 0.1, if (p.t * 2.0).fract() < 0.5 { 1.0 } else { 0.4 }));
     }
     p.hud.keys = std::array::from_fn(|i| app.binds.label(i));
+    p.g.support.key = p.hud.keys[keys::CALL];
     // A finisher is a cutscene of its own: bars in, the HUD away.
     let fin = if let Some(f) = p.g.finisher { (f.t / 0.25).min(1.0) } else { (p.g.fin_out / 0.6).min(1.0) };
     let cut = p.g.cut.as_ref().map(|c| ((c.t / 0.3).min(1.0) * ((c.dur - c.t) / 0.3).clamp(0.0, 1.0), c.title.clone(), c.sub.clone(), c.t));

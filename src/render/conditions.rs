@@ -24,6 +24,7 @@ pub struct Scratch {
     /// Pixels of snow laid over the sky this frame: they want lighting like the ground.
     laid: Vec<usize>,
     veil: Vec<u8>,
+    turn: i32,
 }
 
 impl Scratch {
@@ -245,9 +246,9 @@ impl Frame {
         let night = look(g.hour).ambient;
         let col = mul(0xf4f8ff, 0.35 + 0.65 * night);
         let t = c.t;
-        for k in 0..190 {
+        for k in 0..260 {
             let h = hash2(k, 5, 23);
-            let big = k % 5 == 0;
+            let big = k % 3 == 0;
             let par = if big { 1.15 } else { 0.7 + (h % 30) as f32 / 100.0 };
             let fall = if big { 46.0 } else { 27.0 + (h % 13) as f32 };
             let x = ((h % 1009) as f32 * 0.72 + (t * 0.8 + k as f32).sin() * 9.0 + g.wind() * t * 60.0 - g.cam.x * par).rem_euclid(VIEW_W as f32 + 20.0) - 10.0;
@@ -278,9 +279,13 @@ impl Frame {
         let you = self.c.to_screen(g.player.chest());
         let (hw, hh) = (VIEW_W / 2, VIEW_H / 2);
         let (cx, cy) = (g.cam.x as i32, g.cam.y as i32);
+        // Half its rows a frame (all of them the first time): it moves too slowly to tell.
+        let all = self.scratch.veil.is_empty();
         self.scratch.veil.resize((hw * hh) as usize, 0);
+        self.scratch.turn ^= 1;
+        let turn = self.scratch.turn;
         let gather = (g.conditions.t / 1.5).min(1.0);
-        for y in 0..hh {
+        for y in (0..hh).filter(|y| all || y & 1 == turn) {
             let dy = (y * 2) as f32 - you.y;
             let row = (y * hw) as usize;
             for x in 0..hw {
@@ -290,9 +295,9 @@ impl Frame {
                 let k = k * k * (3.0 - 2.0 * k);
                 let n = at(&tile, x + (cx + (t * 9.0) as i32) / 2, y + cy / 2) as i32 + at(&tile, x + (cx * 5 / 4 - (t * 15.0) as i32) / 2, y + 40 + cy / 2) as i32;
                 // Banks of it, stepped.
-                let a = 36.0 + 196.0 * k + (n - 256) as f32 * (0.30 + 0.12 * k);
+                let a = 46.0 + 170.0 * k + (n - 256) as f32 * (0.30 + 0.12 * k);
                 let a = (a + ((x & 1) * 2 + (y & 1)) as f32 * 3.0) * gather;
-                self.scratch.veil[row + x as usize] = ((a as i32).clamp(0, 249) & !7) as u8;
+                self.scratch.veil[row + x as usize] = ((a as i32).clamp(0, 236) & !7) as u8;
             }
         }
         for y in 0..VIEW_H {
@@ -315,7 +320,7 @@ impl Frame {
             }
             for k in 0..74 {
                 let half = 1.0 + k as f32 * 0.17;
-                let a = 0.30 * (1.0 - k as f32 / 74.0);
+                let a = 0.24 * (1.0 - k as f32 / 74.0);
                 for y in -(half as i32)..=half as i32 {
                     let (sx, sy) = (q.x as i32 + (p.facing * (k as f32 + 5.0)) as i32, q.y as i32 + y + k / 9);
                     self.c.blend(sx, sy, 0xfff6dc, a * (1.0 - (y as f32 / (half + 1.0)).powi(2)));
@@ -323,7 +328,7 @@ impl Frame {
             }
             self.c.glow(q.x as i32 + (p.facing * 5.0) as i32, q.y as i32, 0xfffae8, 1.0);
             for k in 0..5 {
-                self.add_light(q.x + p.facing * (8.0 + 16.0 * k as f32), q.y, 0xfff4d8, 240.0, 14.0 + k as f32 * 4.0);
+                self.add_light(q.x + p.facing * (8.0 + 16.0 * k as f32), q.y, 0xfff4d8, 70.0, 12.0 + k as f32 * 4.0);
             }
         }
         for v in g.vehicles.list.iter().filter(|v| !v.exploded && !v.kind.flies() && v.cruise > 0.0) {
