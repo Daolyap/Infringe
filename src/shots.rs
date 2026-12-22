@@ -557,6 +557,53 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
             i.grab_p = tick == 3;
             i.punch_p = tick == 30;
         }
+        // One of everything, each hit differently: KIND=van and so on for one kind, HARD=speed.
+        "wreck" => {
+            if tick == 1 {
+                g.vehicles.list.clear();
+                g.player.m.pos.x = p.x - 40.0;
+                let hard = env_f("HARD", 420.0);
+                for (k, (kind, how)) in [(VKind::Car, 0), (VKind::Car, 1), (VKind::Police, 2), (VKind::Van, 0), (VKind::Truck, 0), (VKind::Coach, 0)].iter().enumerate() {
+                    let row = (k % 3) as f32;
+                    let v = g.vehicles.spawn(*kind, p.x - 150.0 + row * 120.0 + if k > 2 { 20.0 } else { 0.0 }, if k > 2 { p.y } else { p.y - 90.0 }, 1.0);
+                    let v = &mut g.vehicles.list[v];
+                    v.park();
+                    v.state = crate::sim::vehicles::VState::Driven;
+                    let (x, y, w, h) = (v.pos.x, v.pos.y, v.w, v.h);
+                    match how {
+                        0 => v.wrap(x + w * 0.5, y - h, y, vec2(-1.0, 0.0), hard),
+                        1 => v.flatten(x, (hard - 50.0) / 26.0),
+                        _ => v.wrap(x - w * 0.5, y - h, y, vec2(1.0, 0.0), hard),
+                    }
+                }
+            }
+        }
+        // A dozen cars and somebody who doesn't stop (`--bench pileup`).
+        "pileup" => {
+            if tick == 0 {
+                pile_up(g, p.x + 60.0, 12);
+            }
+        }
+        // Take the parked car and put your foot down: RAM=1 goes through the buildings, OUT=tick
+        // comes out through the roof.
+        "drive" => {
+            if tick == 1 {
+                g.vehicles.list.clear();
+                g.player.disguised = true;
+                let v = g.vehicles.spawn(VKind::Car, p.x + 16.0, p.y, 1.0);
+                g.vehicles.list[v].park();
+                for k in 0..10 {
+                    let i = g.people.spawn(Role::Civ, p.x + 330.0 + k as f32 * 16.0, p.y);
+                    g.people.list[i].act = crate::sim::people::Act::Chat;
+                }
+            }
+            i.use_p = tick == 5;
+            i.right = tick > 12 && tick < env_f("BRAKE", 1e9) as u32;
+            i.left = tick > env_f("BRAKE", 1e9) as u32 && std::env::var("TURN").is_ok();
+            i.down = tick > env_f("BRAKE", 1e9) as u32 && !i.left;
+            i.dash_h = std::env::var("RAM").is_ok() && tick > 30;
+            i.disguise_p = tick == env_f("OUT", 1e9) as u32;
+        }
         "tower" => {
             if tick == 1 {
                 g.stage_tower(RKind::Hale);
@@ -589,6 +636,27 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
         _ => {}
     }
     i
+}
+
+/// `n` cars nose to tail from `x` on, and a stopped one across the road in front of them.
+pub fn pile_up(g: &mut Game, x: f32, n: usize) {
+    use crate::sim::vehicles::VState;
+    let y = g.ground();
+    g.vehicles.list.clear();
+    let b = g.vehicles.spawn(VKind::Van, x + 90.0, y, -1.0);
+    let v = &mut g.vehicles.list[b];
+    v.park();
+    v.dmg.parked = false;
+    v.dmg.crashed = true;
+    v.by_player = true;
+    for k in 0..n {
+        let kind = if k % 5 == 3 { VKind::Van } else { VKind::Car };
+        let i = g.vehicles.spawn(kind, x - 30.0 - 84.0 * k as f32, y, 1.0);
+        let v = &mut g.vehicles.list[i];
+        v.cruise = 300.0;
+        v.vel.x = 300.0;
+        v.state = VState::Drive;
+    }
 }
 
 /// Time every tick of a scenario (sim step and render) and print the spread. For tuning:

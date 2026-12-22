@@ -343,6 +343,7 @@ pub mod tip {
     pub const SURRENDER: u32 = 11;
     pub const FLASH: u32 = 12;
     pub const FEED: u32 = 13;
+    pub const DRIVE: u32 = 24;
 }
 
 impl Default for GameCfg {
@@ -690,9 +691,7 @@ impl Game {
         while x < g.road.1 - 200.0 && !g.district.off_world() {
             if rng.chance(0.35) {
                 let i = g.vehicles.spawn(VKind::Car, x, gen::GROUND_Y as f32, if rng.chance(0.5) { 1.0 } else { -1.0 });
-                g.vehicles.list[i].state = VState::Stop;
-                g.vehicles.list[i].cruise = 0.0;
-                g.vehicles.list[i].vel = Vec2::ZERO;
+                g.vehicles.list[i].park();
             }
             x += rng.range(160.0, 420.0);
         }
@@ -1004,7 +1003,7 @@ impl Game {
         let mut strikes = std::mem::take(&mut self.strikes);
         strikes.clear();
         let busy_qte = self.qte.is_some() && matches!(self.player.state, PState::Clash);
-        let aboard = self.extract.map(|e| e.grabbed).unwrap_or(false);
+        let aboard = self.extract.map(|e| e.grabbed).unwrap_or(false) || self.wrecks.drive.is_some();
         if !busy_qte && !aboard {
             self.player.step(&mut self.world, inp, pdt, &mut strikes, &mut cues);
         }
@@ -1153,6 +1152,13 @@ impl Game {
         if inp.use_p && self.take_case() {
             return;
         }
+        // At the wheel, E is the door.
+        if self.wrecks.drive.is_some() {
+            if inp.use_p {
+                self.use_car();
+            }
+            return;
+        }
         if inp.drop_p {
             if let Some((weapon, ammo)) = self.player.gun.take() {
                 self.pickups.push(Pickup { pos: self.player.hand(), vel: vec2(self.player.facing * 60.0, -100.0), weapon, ammo });
@@ -1187,6 +1193,10 @@ impl Game {
                     self.heat.seen(c);
                     return;
                 }
+            }
+            // A car beside you: in you get (`wrecks.rs`).
+            if self.use_car() {
+                return;
             }
             // A body at your feet: their clothes, and somebody else's description.
             let body = self.people.list.iter().position(|p| !p.gone && !p.held && (!p.alive || p.ragdoll) && p.role == Role::Civ && (p.body.p[CHEST] - c).length() < 28.0);
@@ -1307,7 +1317,7 @@ impl Game {
     }
 
     /// Witnesses saw you: the police now have your coat.
-    fn describe(&mut self) {
+    pub(crate) fn describe(&mut self) {
         let coat = self.player.coat;
         if self.heat.wanted != Some(coat) {
             self.heat.wanted = Some(coat);
@@ -1514,6 +1524,11 @@ impl Game {
             let hit = if s.radial { (v.center() - s.at).length() < s.r * 0.8 } else { v.contains(s.at, s.r * 0.4) };
             if hit {
                 let dir = if s.radial { (v.center() - s.at).normalize_or(vec2(0.0, -1.0)) } else { s.dir };
+                v.dmg.hit_at = Some(s.at);
+                if s.radial && (s.at.x - v.pos.x).abs() < v.w * 0.5 + 6.0 && matches!(s.kind, SK::Slam | SK::Land | SK::WallRun) {
+                    // Came down on it.
+                    v.flatten(s.at.x, s.dmg * 0.12 + s.imp / 90.0);
+                }
                 v.hurt(s.dmg * 1.6 + s.imp * 0.02, dir * s.imp * 0.9 + vec2(0.0, -s.lift), true);
                 self.cues.push(Cue::CarHit(s.at));
                 hit_any = true;
@@ -1602,7 +1617,7 @@ impl Game {
 
     /// Something violent happened at `at`: those who see it are frightened, and the forces that
     /// see it report it on the spot.
-    fn incident(&mut self, at: Vec2, sev: f32) {
+    pub(crate) fn incident(&mut self, at: Vec2, sev: f32) {
         self.people.alarm(&self.world, at, 200.0 + sev * 80.0, sev);
         if self.heat.unseen < 1.0 {
             self.heat.add(sev * 4.0, self.player.chest());
@@ -3470,6 +3485,7 @@ impl Game {
             VEvent::Explode { at, by_player, kind, relic } => {
                 self.explode(at, 28.0, 240.0, by_player);
                 self.world.ignite(at.x as i32, at.y as i32, 6);
+                let aboard = self.crew_burnt(at, kind == VKind::Coach);
                 if by_player {
                     self.stats.cars += 1;
                     self.stats.souls += 1;
@@ -3483,7 +3499,7 @@ impl Game {
                     VKind::Heli | VKind::Jet => self.count("aircraft", 1.0),
                     VKind::Coach => {
                         self.count("coaches", 1.0);
-                        self.coach_burst(at);
+                        self.coach_burst(at, aboard);
                     }
                     _ => {}
                 }
@@ -3567,10 +3583,10 @@ impl Game {
     }
 
     /// A coach goes up with everyone in it.
-    fn coach_burst(&mut self, at: Vec2) {
+    fn coach_burst(&mut self, at: Vec2, aboard: usize) {
         let mut cues = std::mem::take(&mut self.cues);
         self.people.method = How::Blast;
-        for k in 0..9 {
+        for k in 0..aboard.min(9) {
             let i = self.people.spawn(Role::Civ, at.x + (k as f32 - 4.0) * 9.0, at.y + 8.0);
             let v = vec2((k as f32 - 4.0) * 90.0 + self.rng.sym() * 60.0, -260.0 - 220.0 * self.rng.f());
             self.people.hurt(i, at + vec2((k as f32 - 4.0) * 8.0, -10.0), v, 180.0, &mut self.world, &mut cues, true);
@@ -3625,7 +3641,11 @@ impl Game {
                 // You stop the car dead.
                 let sp = v.vel.x;
                 let v = &mut self.vehicles.list[vi];
-                v.hurt(sp.abs() * 0.8, vec2(-sp * 1.2, -300.0), true);
+                v.wrap(pc.x, pc.y - 26.0, pc.y + 6.0, vec2(-sp.signum(), 0.0), sp.abs() * 1.5);
+                v.dmg.hit_at = Some(front);
+                v.dmg.jolt.x -= sp;
+                v.dmg.crashed = true;
+                v.hurt(sp.abs() * 0.45, vec2(-sp * 1.2, -300.0), true);
                 cues.push(Cue::CarHit(front));
                 self.trauma = (self.trauma + 0.3).min(1.0);
             }
@@ -3681,6 +3701,7 @@ impl Game {
             if d < rr && d > 2.0 && v.state != VState::Held {
                 let k = 1.0 - d / rr;
                 v.hurt(120.0 * k, (v.center() - at).normalize_or_zero() * 700.0 * k + vec2(0.0, -300.0 * k), by_player);
+                v.cook(0.15 + self.rng.f() * 0.75);
             }
         }
         self.fx.push(Fx::Flash { at, r: r * 2.0, t: 0.15 });
@@ -4413,7 +4434,8 @@ impl Game {
                             self.banner = Some((format!("{} IS BROKEN", name), "Get to them. Press E to absorb.".into(), 3.0));
                         }
                         self.world.spray_blood(at, dir, if post { 30 } else { 4 }, 260.0);
-                    } else if let Some(v) = self.vehicles.list.iter_mut().find(|v| !v.gone && !v.exploded && v.state != VState::Held && v.contains(q, 1.0)) {
+                    } else if let Some(v) = self.vehicles.list.iter_mut().find(|v| !v.gone && !v.exploded && !matches!(v.state, VState::Held | VState::Driven) && v.contains(q, 1.0)) {
+                        v.dmg.hit_at = Some(q);
                         v.hurt(if post { 160.0 * pw } else { dmg * 0.5 }, dir * if post { 700.0 } else { 0.0 }, true);
                         cues.push(Cue::CarHit(q));
                         struck = true;
@@ -4795,7 +4817,7 @@ impl Game {
         }
     }
 
-    fn news_once(&mut self, key: &'static str, s: &str) {
+    pub(crate) fn news_once(&mut self, key: &'static str, s: &str) {
         if self.news_done.contains(&key) {
             return;
         }

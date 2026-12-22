@@ -99,4 +99,11 @@ pub enum Cue {
     Creak(Vec2),
     /// The lights going out.
     PowerDown(Vec2),
+    /// Two vehicles meeting, or one and a wall (0-1).
+    Crunch(Vec2, f32),
+    /// A loose part, or a bullet, on metal.
+    Clang(Vec2, f32),
+    /// Tyres.
+    Skid(Vec2),
+    CarHorn(Vec2),
 }

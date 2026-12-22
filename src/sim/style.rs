@@ -41,6 +41,7 @@ impl How {
             How::Execution => "EXECUTED",
             How::Club => "CLUBBED",
             How::Impaled => "IMPALED",
+            How::Seatbelt => "NO SEATBELT",
         }
     }
     fn worth(self) -> f32 {
@@ -64,6 +65,7 @@ impl How {
             How::Execution => 1.3,
             How::Club => 1.4,
             How::Impaled => 1.7,
+            How::Seatbelt => 1.6,
         }
     }
 }

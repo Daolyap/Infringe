@@ -36,6 +36,8 @@ pub enum VState {
     Loose,
     Held,
     Wreck,
+    /// You're at the wheel (`wrecks.rs` moves it).
+    Driven,
 }
 
 #[derive(Clone)]
@@ -63,6 +65,8 @@ pub struct Vehicle {
     pub relic: bool,
     pub stopped_t: f32,
     pub exploded: bool,
+    /// Dents, lost parts, the people in it (`wrecks.rs`).
+    pub dmg: super::wrecks::Damage,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -84,10 +88,10 @@ const CAR_COLS: [u32; 8] = [0xb02a2a, 0x2a4a8a, 0xd0d0d0, 0x2a2a2a, 0x3a6a3a, 0x
 impl Vehicle {
     pub fn new(kind: VKind, x: f32, y: f32, facing: f32, rng: &mut Rng) -> Vehicle {
         let (w, h, hp, color, cruise) = match kind {
-            VKind::Car => (46.0, 16.0, 90.0, *rng.pick(&CAR_COLS), rng.range(110.0, 170.0)),
-            VKind::Van => (56.0, 24.0, 130.0, 0xd8d8d0, 120.0),
-            VKind::Police => (48.0, 17.0, 120.0, 0xe8e8e8, 240.0),
-            VKind::Armed => (58.0, 25.0, 200.0, 0x22262e, 220.0),
+            VKind::Car => (56.0, 20.0, 90.0, *rng.pick(&CAR_COLS), rng.range(130.0, 205.0)),
+            VKind::Van => (60.0, 27.0, 130.0, 0xd8d8d0, 140.0),
+            VKind::Police => (58.0, 21.0, 120.0, 0xe8e8e8, 240.0),
+            VKind::Armed => (62.0, 28.0, 200.0, 0x22262e, 220.0),
             VKind::Truck => (78.0, 32.0, 320.0, 0x4a5236, 180.0),
             VKind::Decon => (64.0, 28.0, 420.0, 0x1a1a1e, 150.0),
             VKind::Heli => (64.0, 20.0, 260.0, 0x1e2630, 160.0),
@@ -119,6 +123,7 @@ impl Vehicle {
             relic: false,
             stopped_t: 0.0,
             exploded: false,
+            dmg: Default::default(),
         }
     }
 
@@ -135,6 +140,7 @@ impl Vehicle {
     }
 
     pub fn hurt(&mut self, dmg: f32, imp: Vec2, by_player: bool) {
+        self.dent(dmg, imp);
         if self.exploded {
             self.vel += imp * 0.5;
             if imp.length() > 200.0 {
@@ -146,9 +152,9 @@ impl Vehicle {
         if by_player {
             self.by_player = true;
         }
-        let mass = self.w * self.h / 800.0;
+        let mass = self.mass();
         self.vel += imp / mass.max(0.6);
-        if imp.length() > 250.0 && self.state != VState::Held {
+        if imp.length() > 250.0 && !matches!(self.state, VState::Held | VState::Driven) {
             self.state = VState::Loose;
             self.av += imp.x.signum() * (imp.length() / 900.0) * 3.0 * if imp.y < -100.0 { 1.0 } else { 0.4 };
             self.siren = false;
@@ -160,11 +166,12 @@ pub struct Vehicles {
     pub list: Vec<Vehicle>,
     pub rng: Rng,
     pub traffic_t: f32,
+    made: u32,
 }
 
 impl Vehicles {
     pub fn new(seed: u64) -> Vehicles {
-        Vehicles { list: Vec::new(), rng: Rng::new(seed ^ 0xCA75), traffic_t: 0.0 }
+        Vehicles { list: Vec::new(), rng: Rng::new(seed ^ 0xCA75), traffic_t: 0.0, made: 0 }
     }
 
     /// Drop finished vehicles (only when no index into the list is held).
@@ -173,7 +180,9 @@ impl Vehicles {
     }
 
     pub fn spawn(&mut self, kind: VKind, x: f32, y: f32, facing: f32) -> usize {
-        let v = Vehicle::new(kind, x, y, facing, &mut self.rng);
+        let mut v = Vehicle::new(kind, x, y, facing, &mut self.rng);
+        self.made += 1;
+        v.dmg = super::wrecks::Damage::new(self.made, kind, v.hp);
         self.list.push(v);
         self.list.len() - 1
     }
@@ -211,7 +220,7 @@ impl Vehicles {
                 }
             }
             match v.state {
-                VState::Held => {}
+                VState::Held | VState::Driven => {}
                 VState::Drive | VState::Stop if v.kind == VKind::Jet => {
                     // A strafing run: low over you, guns, a bomb, then out and round again.
                     let alt = (ground - 250.0).min(player.y - 150.0).max(50.0);
@@ -270,7 +279,9 @@ impl Vehicles {
                             want = v.cruise * v.facing * (d.abs() / 80.0).min(1.0);
                         }
                     }
-                    if panic && matches!(v.kind, VKind::Car | VKind::Van) {
+                    if v.dmg.crashed || v.dmg.crew == 0 && !v.unloaded && v.kind.road() {
+                        want = 0.0;
+                    } else if panic && matches!(v.kind, VKind::Car | VKind::Van) {
                         // Floor it away from you.
                         let away = -(player.x - v.pos.x).signum();
                         if (player.x - v.pos.x).abs() < 300.0 && away != v.facing && v.vel.x.abs() < 40.0 {
@@ -299,8 +310,12 @@ impl Vehicles {
                             v.vel.x *= 1.0 - (dt * 8.0).min(1.0);
                         }
                     }
-                    // Don't drive into the car in front.
-                    v.vel.x += (want - v.vel.x).clamp(-400.0 * dt, 300.0 * dt);
+                    // Brake for what the driver's seen; a wreck slides, one you bailed out of rolls on.
+                    if v.dmg.brake {
+                        want = 0.0;
+                    }
+                    let slow = if v.dmg.coast { 50.0 } else if v.dmg.brake { 560.0 } else { 400.0 };
+                    v.vel.x += if want == 0.0 { -v.vel.x.clamp(-slow * dt, slow * dt) } else { (want - v.vel.x).clamp(-400.0 * dt, 300.0 * dt) };
                     v.pos.x += v.vel.x * dt;
                     v.pos.y = ground;
                     if v.vel.x.abs() < 5.0 {
@@ -353,9 +368,11 @@ impl Vehicles {
                     let (s, co) = v.ang.sin_cos();
                     let mut hit = None;
                     for (lx, ly) in [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5), (0.0, 0.5), (0.0, -0.5), (-0.5, 0.0), (0.5, 0.0)] {
-                        let l = vec2(lx * v.w, ly * v.h);
+                        // The bent body, not the box it left the factory in.
+                        let g = v.give(vec2(lx * v.w * v.facing, (0.5 - ly) * v.h));
+                        let l = vec2(lx * v.w + g.x * v.facing, ly * v.h - g.y);
                         let p = c + vec2(l.x * co - l.y * s, l.x * s + l.y * co);
-                        if w.walk_blocked(p.x as i32, p.y as i32) || p.y >= ground && v.kind != VKind::Heli && p.y >= ground + 1.0 && w.walk_blocked(p.x as i32, ground as i32) {
+                        if w.walk_blocked(p.x as i32, p.y as i32) || p.y >= ground && v.kind != VKind::Heli && p.y >= ground + 1.0 && w.walk_blocked(p.x as i32, ground as i32) || v.kind.road() && v.vel.x.abs() > 160.0 && super::wrecks::upright(w, p) {
                             hit = Some(p);
                             break;
                         }
@@ -363,6 +380,9 @@ impl Vehicles {
                     if let Some(p) = hit {
                         v.pos -= v.vel * dt;
                         let speed = before.length();
+                        if speed > 90.0 {
+                            v.press(w, p, before);
+                        }
                         if speed > 260.0 {
                             out.push(VEvent::Crash { at: p, speed, by_player: v.by_player });
                             let r = (speed / 45.0).min(20.0);
@@ -382,6 +402,7 @@ impl Vehicles {
                             v.vel.x = -v.vel.x * 0.3;
                             v.av = -v.av * 0.5;
                         }
+                        v.dmg.jolt += v.vel - before;
                         if v.vel.length() < 25.0 {
                             v.vel = Vec2::ZERO;
                             v.av = 0.0;

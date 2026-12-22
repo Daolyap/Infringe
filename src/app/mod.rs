@@ -2016,6 +2016,9 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         p.latch = Latch::default();
     } else if (is_key_pressed(KeyCode::Escape) || pad::pressed(pad::START) || p.paused && pad::menu_back() && !p.settings) && !app.keys_open {
         p.paused = !p.paused;
+        if let Some(a) = &mut app.audio {
+            a.engine(None);
+        }
         p.settings = false;
         p.pause_menu = Menu::new();
         show_mouse(p.paused);
@@ -2095,6 +2098,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
             let siren = p.g.vehicles.list.iter().any(|v| v.siren && (v.pos.x - listener.x).abs() < 900.0);
             a.beds(p.g.rain, siren, p.g.heat.stars == 0);
             a.heart(p.g.player.starving() && p.g.player.alive());
+            a.engine(p.g.engine());
             // Comms: a blip every other letter as the line types out.
             if let Some(l) = p.g.lines.first() {
                 let n = ((l.age * 45.0) as usize).min(l.text.chars().count());

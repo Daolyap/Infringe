@@ -675,7 +675,10 @@ impl Frame {
             }
             figs::vehicle(&mut self.c, v, t);
             let s = self.c.to_screen(v.center());
-            if !v.exploded && l.night > 0.1 && !v.kind.flies() {
+            if v.dmg.burning(v.hp) && !v.exploded && v.kind.road() {
+                self.add_light(s.x + v.facing * v.w * 0.35, s.y - 4.0, 0xff7a28, 190.0, 40.0);
+            }
+            if !v.exploded && l.night > 0.1 && !v.kind.flies() && v.dmg.off & crate::sim::wrecks::BUMPER_F == 0 {
                 self.add_light(s.x + v.facing * (v.w * 0.5 + 20.0), s.y, 0xfff0c0, 200.0 * l.night, 46.0);
             }
             if v.siren {
@@ -725,7 +728,7 @@ impl Frame {
         // You.
         let held_car = matches!(g.player.held, Held::Car(_));
         let aboard = g.extract.map(|e| e.grabbed && e.lift >= 1.0).unwrap_or(false);
-        if !aboard {
+        if !aboard && g.wrecks.drive.is_none() {
             figs::player(&mut self.c, &g.player, t, held_car);
         }
         if g.player.net > 0.0 {
