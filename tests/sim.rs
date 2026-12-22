@@ -2581,3 +2581,92 @@ fn the_disarmed_go_back_for_a_gun() {
     assert_eq!(g.people.list[i].weapon(), Some(Weapon::Pistol), "left it lying there");
     assert!(g.pickups.is_empty());
 }
+
+/// A blow to a limb wrecks the limb, not the life: most people it takes an arm or a leg from are
+/// still there afterwards, bleeding.
+#[test]
+fn a_limb_blow_takes_the_limb_not_the_life() {
+    let mut g = power_game(vec![]);
+    let (mut lost, mut lived) = (0, 0);
+    let x0 = g.player.m.pos.x + 200.0;
+    for k in 0..60 {
+        g.people.spawn(Role::Civ, x0 + k as f32 * 12.0, g.world.ground_y as f32);
+        let i = g.people.list.len() - 1;
+        let hand = g.people.list[i].body.p[g.people.list[i].body.ends[10].1];
+        g.people.hurt(i, hand, vec2(500.0, -90.0), 60.0, &mut g.world, &mut Vec::new(), true);
+        let p = &g.people.list[i];
+        if p.body.cut[7..].iter().any(|c| *c) || p.broken & 12 != 0 {
+            lost += 1;
+            lived += p.alive as u32;
+        }
+    }
+    assert!(lost > 15, "limbs do go: {lost}");
+    assert!(lived * 10 >= lost * 9, "and their owners live to see it: {lived} of {lost}");
+}
+
+/// Seeing one of their own torn up costs a squad its nerve even when nobody has died.
+#[test]
+fn watching_a_maiming_shakes_the_squad() {
+    let mut g = power_game(vec![]);
+    let x = g.player.m.pos.x + 120.0;
+    let gy = g.world.ground_y as f32;
+    g.people.list.clear();
+    g.people.spawn(Role::Soldier, x, gy);
+    g.people.spawn(Role::Soldier, x + 60.0, gy);
+    let before = g.people.list[1].morale;
+    g.people.list[0].hp = 1000.0;
+    for _ in 0..20 {
+        let hand = g.people.list[0].body.p[g.people.list[0].body.ends[10].1];
+        g.people.hurt(0, hand, vec2(300.0, 0.0), 80.0, &mut g.world, &mut Vec::new(), true);
+        if g.people.list[0].body.cut[7..].iter().any(|c| *c) {
+            break;
+        }
+    }
+    assert!(g.people.list[0].alive);
+    idle(&mut g, 2, vec2(60.0, 0.0));
+    assert!(g.people.list[1].morale < before - 0.1, "{} from {}", g.people.list[1].morale, before);
+}
+
+/// The numbers from `--balance`, held loosely: a plain brawl shows the injuries and the surrenders
+/// without either taking over.
+#[test]
+fn a_brawl_shows_every_system() {
+    let b = infringe::shots::brawls(6, 60);
+    assert!(b.maimed_per_min > 1.0, "{b:?}");
+    assert!(b.lingered_per_min > 0.5, "{b:?}");
+    assert!((0.05..0.45).contains(&b.knelt), "{b:?}");
+}
+
+/// Once an arm's off, what happens to it is no concern of its owner's.
+#[test]
+fn a_severed_arm_cannot_hurt_its_owner() {
+    let mut g = power_game(vec![]);
+    let (x, gy) = (g.player.m.pos.x + 300.0, g.world.ground_y as f32);
+    g.people.list.clear();
+    g.people.spawn(Role::Civ, x, gy);
+    let p = &mut g.people.list[0];
+    assert!(p.body.sever(9));
+    p.ragdoll = true;
+    let hand = p.body.ends[10].1;
+    assert!(!p.body.attached(hand) && p.body.attached(0) && p.body.attached(p.body.ends[7].1));
+    for k in [p.body.ends[9].0, p.body.ends[9].1, hand] {
+        p.body.p[k] += vec2(30.0, -10.0);
+        p.body.o[k] = p.body.p[k] - vec2(0.0, 1400.0) * infringe::DT;
+    }
+    let (hp, at) = (p.hp, p.body.p[hand]);
+    // Hit it where it is, and let it hit the road.
+    g.people.hurt(0, at, vec2(400.0, 0.0), 60.0, &mut g.world, &mut Vec::new(), true);
+    idle(&mut g, 20, vec2(60.0, 0.0));
+    let p = &g.people.list[0];
+    assert!(p.alive && p.hp > hp - 10.0, "hp {} from {hp}", p.hp);
+}
+
+/// The clip says what was in it.
+#[test]
+fn the_feed_captions_what_it_saw() {
+    let mut g = power_game(vec![]);
+    let plain: Vec<&str> = (0..40).map(|k| g.caption(k)).collect();
+    assert!(!plain.iter().any(|c| c.contains("LAMP POST") || c.contains("FLY") || c.contains("ATE")), "nothing it didn't see: {plain:?}");
+    g.player.held = infringe::sim::player::Held::Club { hp: 5 };
+    assert!((0..40).any(|k| g.caption(k).contains("LAMP POST")));
+}

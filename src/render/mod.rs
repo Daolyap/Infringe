@@ -1154,7 +1154,7 @@ impl Frame {
     /// under you in the air, so you can see where you'll land.
     fn shadows(&mut self, g: &Game, l: &Look, in_view: &dyn Fn(f32) -> bool) {
         let k = 0.42 - 0.2 * l.night;
-        let mut blob = |c: &mut Canvas, x: f32, y: f32, half: f32, a: f32| {
+        let blob = |c: &mut Canvas, x: f32, y: f32, half: f32, a: f32| {
             let s = c.to_screen(vec2(x, y));
             for dy in 0..3 {
                 for dx in -(half as i32)..=half as i32 {

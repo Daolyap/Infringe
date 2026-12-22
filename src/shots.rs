@@ -10,7 +10,7 @@ use crate::sim::player::{Input, Mods};
 use crate::sim::rival::RKind;
 use crate::sim::vehicles::VKind;
 use crate::{DT, VIEW_H, VIEW_W};
-use macroquad::math::vec2;
+use macroquad::math::{vec2, Vec2};
 
 fn env_f(k: &str, d: f32) -> f32 {
     std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
@@ -255,6 +255,9 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                     g.people.spawn(Role::Civ, c.x + 10.0, gy as f32);
                 }
                 g.player.disguised = false;
+            }
+            if tick == 12 {
+                // Only once there's something in your hands, or the grab takes one of them.
                 let x = g.player.m.pos.x;
                 for k in 0..3 {
                     g.people.spawn(Role::Soldier, x + 34.0 + k as f32 * 9.0, gy as f32);
@@ -632,4 +635,168 @@ pub fn run(name: &str, ticks: u32, out: &str, scale: u32) {
     }
     img.save(out).expect("save png");
     eprintln!("wrote {}", out);
+}
+
+/// What one bot run came to.
+#[derive(Default, Clone, Debug)]
+struct Tally {
+    secs: f32,
+    met: u32,
+    knelt: u32,
+    fled: u32,
+    fakes: u32,
+    turned: u32,
+    executed: u32,
+    force_kills: u32,
+    /// The lowest each one's nerve got, summed over the forces met.
+    nerve: f32,
+    kills: u32,
+    flashes: u32,
+    blind: f32,
+    posts: u32,
+    maimed: u32,
+    /// Lived long enough after losing a limb to be seen crawling (2 s).
+    lingered: u32,
+    /// Seconds from losing a limb to dying of it.
+    bled: Vec<f32>,
+    /// When each star came (seconds).
+    stars: [f32; 5],
+    died: Option<f32>,
+}
+
+/// A brawler: runs at whoever's nearest, punches, grabs, swings, throws, and never hides.
+fn brawl(seed: u64, ticks: u32) -> Tally {
+    use crate::sim::people::Act;
+    use crate::sim::player::Held;
+    use std::collections::HashMap;
+    let mut g = Game::new(GameCfg { seed, district: District::High, width: 7680, hour: 14.0, disguised: false, events: true, difficulty: 1, hunters: 2, tips: !0, powers: vec![RKind::Paragon], ..Default::default() });
+    let mut rng = crate::rng::Rng::new(seed ^ 0xB07);
+    let mut t = Tally { stars: [-1.0; 5], ..Default::default() };
+    // Per person: (met, knelt, fled, fake, turned, executed, maimed at)
+    let mut seen: HashMap<u32, ([bool; 6], Option<f32>)> = HashMap::new();
+    let mut was_blind = 0.0;
+    let mut low: HashMap<u32, f32> = HashMap::new();
+    let mut wob = Vec2::ZERO;
+    for tick in 0..ticks {
+        let now = tick as f32 * DT;
+        let c = g.player.chest();
+        // Nobody aims at the exact middle of anyone.
+        if tick % 15 == 0 {
+            wob = vec2(rng.sym() * 7.0, rng.sym() * 14.0);
+        }
+        let near = g.people.list.iter().filter(|p| p.alive && !p.gone && !p.held && !p.indoors && !p.ragdoll && p.act != Act::Surrender).map(|p| p.body.center()).min_by(|a, b| (*a - c).length().total_cmp(&(*b - c).length()));
+        let mut i = Input { aim: near.unwrap_or(c + vec2(60.0, 0.0)) + wob, ..Default::default() };
+        let d = i.aim - c;
+        let every = |n: u32| tick % n == 0;
+        if g.player.held != Held::None {
+            i.punch_p = every(24) && rng.chance(0.6);
+            i.grab_p = every(24) && rng.chance(0.3);
+            i.use_p = every(30) && g.player.biomass < 60.0;
+        } else if d.length() < 34.0 {
+            i.grab_p = every(20) && rng.chance(0.3);
+            i.punch_p = every(11);
+            i.slam_p = every(70) && rng.chance(0.4);
+        } else {
+            i.right = d.x > 0.0;
+            i.left = d.x < 0.0;
+            i.dash_h = d.x.abs() > 160.0;
+            i.jump_p = every(50) && g.player.m.vel.x.abs() < 10.0;
+        }
+        i.power_p = every(400);
+        g.step(&i);
+        for p in g.people.list.iter() {
+            let e = seen.entry(p.id).or_default();
+            if e.1.is_none() && p.alive && p.body.cut[1..].iter().any(|c| *c) {
+                e.1 = Some(now);
+                t.maimed += 1;
+            }
+            if !p.alive {
+                if e.1.map(|at| now - at > 2.0).unwrap_or(false) {
+                    t.lingered += 1;
+                }
+                if let Some(at) = e.1.take().filter(|_| p.blood <= 0.0) {
+                    t.bled.push(now - at);
+                }
+            }
+            // DECON runs rather than kneels, by design: only the regular forces count.
+            if !p.role.is_force() || p.role.is_hunter() {
+                continue;
+            }
+            if p.alive && (p.chest() - c).length() < 380.0 {
+                let l = low.entry(p.id).or_insert(9.0);
+                *l = l.min(p.morale);
+            }
+            let flags = [(p.chest() - c).length() < 380.0, p.act == Act::Surrender, p.act == Act::Flee, p.act == Act::Surrender && p.faking, p.sidearm && e.0[3], !p.alive && p.how == crate::sim::people::How::Execution];
+            for (k, f) in flags.iter().enumerate() {
+                if *f && !e.0[k] {
+                    e.0[k] = true;
+                    *[&mut t.met, &mut t.knelt, &mut t.fled, &mut t.fakes, &mut t.turned, &mut t.executed][k] += 1;
+                }
+            }
+        }
+        if g.blind > was_blind {
+            t.flashes += 1;
+        }
+        was_blind = g.blind;
+        if g.blind > 0.7 {
+            t.blind += DT;
+        }
+        for s in 0..g.heat.stars as usize {
+            if t.stars[s] < 0.0 {
+                t.stars[s] = now;
+            }
+        }
+        t.secs = now;
+        if !g.player.alive() {
+            t.died = Some(now);
+            break;
+        }
+    }
+    t.kills = g.stats.civ_kills + g.stats.force_kills;
+    t.posts = g.stats.posts;
+    t.force_kills = g.stats.force_kills;
+    t.nerve = low.values().sum();
+    t
+}
+
+/// Brawls side by side, on four threads.
+fn many(runs: u32, secs: u32) -> Vec<Tally> {
+    std::thread::scope(|s| {
+        let hs: Vec<_> = (0..4u32).map(|w| s.spawn(move || (0..runs).filter(|k| k % 4 == w).map(|k| brawl(100 + k as u64, secs * 60)).collect::<Vec<_>>())).collect();
+        hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
+    })
+}
+
+/// The few numbers a test holds.
+#[derive(Debug)]
+pub struct Brawls {
+    pub maimed_per_min: f32,
+    pub lingered_per_min: f32,
+    /// Of the forces met.
+    pub knelt: f32,
+}
+
+pub fn brawls(runs: u32, secs: u32) -> Brawls {
+    let v = many(runs, secs);
+    let sum = |f: &dyn Fn(&Tally) -> f32| v.iter().map(f).sum::<f32>();
+    let mins = sum(&|r| r.secs) / 60.0;
+    Brawls { maimed_per_min: sum(&|r| r.maimed as f32) / mins, lingered_per_min: sum(&|r| r.lingered as f32) / mins, knelt: sum(&|r| r.knelt as f32) / sum(&|r| r.met as f32).max(1.0) }
+}
+
+/// `infringe --balance`: a dozen brawls side by side, and what they came to.
+pub fn balance(secs: u32) {
+    let runs = many(12, secs);
+    for (k, r) in runs.iter().enumerate() {
+        println!("{:2}: {:5.0}s kills {:3} met {:3} knelt {:2} fled {:2} fakes {:2} turned {:2} executed {:2} flashes {:2} blind {:4.1}s clips {:2} stars at {:?}{}", k, r.secs, r.kills, r.met, r.knelt, r.fled, r.fakes, r.turned, r.executed, r.flashes, r.blind, r.posts, r.stars.map(|s| s.round() as i32), r.died.map(|d| format!(" died {:.0}s", d)).unwrap_or_default());
+    }
+    let sum = |f: &dyn Fn(&Tally) -> f32| runs.iter().map(f).sum::<f32>();
+    let mins = sum(&|r| r.secs) / 60.0;
+    let met = sum(&|r| r.met as f32).max(1.0);
+    let mut bled: Vec<f32> = runs.iter().flat_map(|r| r.bled.clone()).collect();
+    bled.sort_by(f32::total_cmp);
+    println!("a minute: {:.0} kills, {:.1} flashes, {:.1}s blind, {:.1} clips", sum(&|r| r.kills as f32) / mins, sum(&|r| r.flashes as f32) / mins, sum(&|r| r.blind) / mins, sum(&|r| r.posts as f32) / mins);
+    println!("of the forces met: {:.0}% knelt, {:.0}% fled; fakes {:.0}% of the kneeling, {:.0}% of those got to draw", 100.0 * sum(&|r| r.knelt as f32) / met, 100.0 * sum(&|r| r.fled as f32) / met, 100.0 * sum(&|r| r.fakes as f32) / sum(&|r| r.knelt as f32).max(1.0), 100.0 * sum(&|r| r.turned as f32) / sum(&|r| r.fakes as f32).max(1.0));
+    println!("maimed alive: {}; lingered over 2s: {}; bled out: {}, median {:.1}s", sum(&|r| r.maimed as f32), sum(&|r| r.lingered as f32), bled.len(), bled.get(bled.len() / 2).copied().unwrap_or(0.0));
+    println!("forces killed (DECON too): {}, regulars met: {}; the nerve of the rest got down to {:.2} on average", sum(&|r| r.force_kills as f32), met, sum(&|r| r.nerve) / met);
+    println!("died: {} of {}", runs.iter().filter(|r| r.died.is_some()).count(), runs.len());
 }

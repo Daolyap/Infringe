@@ -28,7 +28,7 @@ fn crash_reports() {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if !args.iter().any(|a| a == "--shot" || a == "--bench") {
+    if !args.iter().any(|a| a == "--shot" || a == "--bench" || a == "--balance") {
         crash_reports();
     }
     if args.iter().any(|a| a == "--crash-test") {
@@ -51,6 +51,10 @@ fn main() {
         }
         std::fs::write(format!("{}/infringe.ico", dir), infringe::render::icon::ico(&[16, 24, 32, 48, 64, 256])).expect("ico");
         println!("icon written to {}", dir);
+        return;
+    }
+    if args.iter().any(|a| a == "--balance") {
+        infringe::shots::balance(arg("--secs").and_then(|s| s.parse().ok()).unwrap_or(120));
         return;
     }
     if let Some(name) = arg("--bench") {

@@ -361,3 +361,38 @@ Witnesses already phoned you in and described your coat. Now the people filming 
 4. **Swing or throw:** does LMB to swing and RMB to throw feel natural, or should it be the other way round?
 5. **The Feed:** is +16 heat a clip too much in a crowd? Is 3.5 s of footage the right wait?
 6. **Bleeding:** do the maimed bleed out at the right speed (about 10 to 20 s), and is the crawl grim enough without being a nuisance?
+
+## Round seven: the second look (v0.6.0)
+
+A review of round six rather than new features. A bot (`infringe --balance`) now plays a brawl over 12 seeds, because the tests proved the new systems worked but not that you'd ever see them.
+
+**What it found**
+
+| 12 brawls of up to 90 s, same bot | Before tuning | After |
+|---|---|---|
+| Lost a limb and lived | 7 | 46 |
+| Still alive two seconds later | 2 | 18 |
+| Bled out (median 21 s) | 0 | 5 |
+| Regular forces who knelt | 5% | 14% |
+| Regular forces who ran | 24% | 15% |
+
+The runs end when the bot dies, so they aren't all the same length.
+
+**Fixed**
+- A severed limb still counted as its owner: an arm hitting a wall, or a punch at one in the road, killed them.
+- A blow that took a limb cost full damage and threw the whole body.
+- Kneeling and disarmed forces blocked reinforcements.
+- Grabbing at a bench destroyed it; a lamp's light stayed after the lamp went; a club swing flung people backwards; a thrown post passed through supes; E was dead with a post in hand; a faker drew the rifle they'd dropped.
+- "it just ATE him" was a stock caption. The Feed now describes what was on screen.
+
+**New**
+- Thrown posts skewer up to three people and pin them to a wall.
+- A fake surrender has a tell: the hand goes behind the back. Turn round and it stops.
+- One-armed people get up and leave the arm. Disarmed forces run for a gun.
+- A drawn sky, clouds, moon, moors or sea, and a different far town for each district. Lamp light reaches the road; contact shadows, rain splashes, curtains, dusk light on the brick.
+
+**Check on your PC**
+- Frame time (F3), especially at night: rendering costs 1 to 2 ms more on average than v0.5.0 on the build machine, and about 2 to 2.6 ms more at the 99th percentile (10.4 ms worst case there, of 16.7).
+- Is a night street too dark or too bright on your screen?
+- Do the wounded feel right, or is there now too much crawling?
+- The bot died in 9 of 12 brawls at normal difficulty, but it never dodges. Does five stars feel fair to you?

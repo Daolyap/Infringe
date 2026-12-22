@@ -69,7 +69,7 @@ const CAPTIONS: [&str; 12] = [
     "not a gas leak then",
     "someone tell the council",
     "i'm shaking. full video",
-    "it just ATE him",
+    "nobody is going to believe me",
     "the church lot were right",
     "can't stop watching this",
 ];
@@ -918,6 +918,10 @@ impl Game {
         let mut cues = std::mem::take(&mut self.cues);
         self.people.step(&mut self.world, &ctx, &mut cues, &mut pev);
         self.cues = cues;
+        // Somebody screaming over what's left of an arm is worse for the nerve than a clean death.
+        for (at, force) in std::mem::take(&mut self.people.maimed) {
+            self.people.shake_morale(at, 340.0, if force { 0.3 } else { 0.1 }, &self.world);
+        }
         for e in pev.iter() {
             self.on_people(*e);
         }
@@ -3131,6 +3135,39 @@ impl Game {
 
     // ----------------------------------------------------------- the street
 
+    /// What they write under the clip: what's in it, if anything stands out, or else the usual.
+    pub fn caption(&self, k: usize) -> &'static str {
+        let s = &self.stats;
+        let c = self.player.chest();
+        let kneeling = self.people.list.iter().filter(|p| p.alive && p.act == Act::Surrender && (p.chest() - c).length() < 400.0).count();
+        let mut seen: Vec<&'static str> = Vec::new();
+        if self.rivals.iter().any(|r| !r.gone && r.dormant.is_none() && (r.m.pos - c).length() < 500.0) {
+            seen.extend(["TWO of them. there's TWO", "the supe is LOSING"]);
+        }
+        if matches!(self.player.held, crate::sim::player::Held::Club { .. }) {
+            seen.push("it's got a LAMP POST");
+        }
+        if kneeling >= 2 {
+            seen.extend(["the police are KNEELING", "they've given up. they've actually given up"]);
+        }
+        if !self.player.m.on_ground && self.world.surface_below(c.x as i32, c.y as i32, 120).is_none() {
+            seen.push("it can FLY??");
+        }
+        if s.toppled > 0 {
+            seen.push("that building was there this morning");
+        }
+        if s.harvested > 0 {
+            seen.push("it just ATE him");
+        }
+        if self.heat.stars >= 4 {
+            seen.push("they sent the ARMY. it's not helping");
+        }
+        if s.cars > 2 {
+            seen.push("that was my CAR");
+        }
+        if seen.is_empty() || k % 4 == 0 { CAPTIONS[k % CAPTIONS.len()] } else { seen[(k / 4) % seen.len()] }
+    }
+
     fn on_people(&mut self, e: PEvent) {
         match e {
             PEvent::Surrendered { at } => {
@@ -3143,7 +3180,7 @@ impl Game {
             PEvent::Posted { at, id } => {
                 // Up online. Now everyone knows where you are, and what you look like.
                 let k = (id as usize).wrapping_mul(2654435761) >> 7;
-                let caption = if self.stats.civ_kills + self.stats.force_kills > 10 && k % 3 == 0 { "it just ATE him" } else { CAPTIONS[k % CAPTIONS.len()] };
+                let caption = self.caption(k);
                 let reach = 400.0 + 300.0 * self.heat.stars as f32 + 40.0 * (self.stats.civ_kills + self.stats.force_kills).min(50) as f32;
                 self.feed.push(Post { handle: HANDLES[(k / 7) % HANDLES.len()].into(), caption: caption.into(), views: 0.0, rate: reach, t: 0.0 });
                 if self.feed.len() > 8 {
@@ -3210,12 +3247,12 @@ impl Game {
                 // more so again when it's ugly.
                 let ugly = matches!(how, How::Smash | How::Wall | How::Crush | How::Grind | How::Harvest | How::Execution | How::Slam | How::WallRun);
                 let shock = match (role.is_force(), ugly) {
-                    (true, true) => 0.52,
-                    (true, false) => 0.32,
+                    (true, true) => 0.6,
+                    (true, false) => 0.4,
                     (false, true) => 0.12,
                     (false, false) => 0.05,
                 };
-                self.people.shake_morale(at, 240.0, shock, &self.world);
+                self.people.shake_morale(at, 340.0, shock, &self.world);
                 // Somebody's phone caught it.
                 if by_player && self.cam_bonus_t > 3.0 && self.people.list.iter().any(|p| p.alive && p.act == Act::Film && (p.chest() - at).length() < 380.0) {
                     self.cam_bonus_t = 0.0;

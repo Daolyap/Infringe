@@ -468,11 +468,13 @@ pub struct People {
     next_id: u32,
     /// What's doing the hurting right now (set by the game around each source of harm).
     pub method: How,
+    /// Limbs lost this tick by people who lived: (where, one of the forces).
+    pub maimed: Vec<(Vec2, bool)>,
 }
 
 impl People {
     pub fn new(seed: u64) -> People {
-        People { list: Vec::new(), limbs: Vec::new(), rng: Rng::new(seed ^ 0xBEEF), impacts: Vec::new(), next_id: 1, method: How::Other }
+        People { list: Vec::new(), limbs: Vec::new(), rng: Rng::new(seed ^ 0xBEEF), impacts: Vec::new(), next_id: 1, method: How::Other, maimed: Vec::new() }
     }
 
     pub fn spawn(&mut self, role: Role, x: f32, y: f32) -> usize {
@@ -547,8 +549,16 @@ impl People {
         if p.gone {
             return (false, false);
         }
+        if p.alive && dmg <= 90.0 && !p.body.attached(p.body.nearest(at)) {
+            // Only the arm they've already lost.
+            p.body.push(at, imp, 8.0);
+            return (false, false);
+        }
         let was_alive = p.alive;
-        p.hp -= dmg;
+        // A blow to an arm or a leg wrecks the limb, not the life: they live to bleed. Past 90 it
+        // isn't the limb that's taking it.
+        let limb = limb_bit(p.body.nearest_bone(at)) != 0 && dmg <= 90.0;
+        p.hp -= if limb { dmg * 0.35 } else { dmg };
         if dmg > 0.0 {
             p.how = if p.act == Act::Surrender && p.alive { How::Execution } else { self.method };
             p.morale -= dmg / 90.0;
@@ -619,10 +629,19 @@ impl People {
                     let at = p.body.p[a];
                     w.spray_blood(at, dir, 24, 220.0);
                     p.bleed = p.bleed.max(5.0);
+                    if limb {
+                        // The blow leaves with the limb. The rest of them drops where it stood,
+                        // rather than being thrown into the next wall with it.
+                        for k in 0..p.body.p.len() {
+                            p.body.o[k] = p.body.p[k] - (p.body.p[k] - p.body.o[k]) * 0.35;
+                        }
+                    }
                     p.body.push(p.body.p[c], imp * 0.6, 6.0);
                     cues.push(Cue::Sever(at));
                     if bone == 2 {
                         p.hp = -1.0;
+                    } else if p.hp > 0.0 {
+                        self.maimed.push((at, p.role.is_force()));
                     }
                 }
             } else {
@@ -923,6 +942,12 @@ impl People {
         // Hard landings and wall slams.
         let mut best: Option<Impact> = None;
         for im in imps.iter() {
+            if self.list[i].alive && !self.list[i].body.attached(im.point) {
+                if im.speed > 560.0 {
+                    w.splat(im.at, 3.0, 120);
+                }
+                continue;
+            }
             if best.map(|b| im.speed > b.speed).unwrap_or(true) {
                 best = Some(*im);
             }
@@ -1291,7 +1316,7 @@ impl People {
                 if seen {
                     out.push(PEvent::Spotted { at: ctx.player });
                 }
-                if p.fear > 2.6 && p.act != Act::Flee && rng.chance(0.01) {
+                if p.fear > 2.6 && !matches!(p.act, Act::Flee | Act::Surrender) && rng.chance(0.003) {
                     p.act = Act::Flee;
                     p.t = 5.0;
                     cues.push(Cue::Scream(me, p.female));

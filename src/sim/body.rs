@@ -267,6 +267,26 @@ impl Body {
         best
     }
 
+    /// Is this point still joined to the chest? A severed limb goes on being simulated with the
+    /// body, but nothing that happens to it happens to them.
+    pub fn attached(&self, point: usize) -> bool {
+        if !self.cut.iter().any(|c| *c) {
+            return true;
+        }
+        let mut on = 1u32 << CHEST;
+        loop {
+            let was = on;
+            for (a, c) in self.ends.iter() {
+                if on >> a & 1 != on >> c & 1 {
+                    on |= 1 << a | 1 << c;
+                }
+            }
+            if on == was {
+                return on >> point & 1 == 1;
+            }
+        }
+    }
+
     /// Cut a bone: its child side gets its own copy of the parent joint.
     pub fn sever(&mut self, b: usize) -> bool {
         if b == 1 || self.cut[b] {
