@@ -788,7 +788,11 @@ impl Game {
         let w = self.wind();
         // Anything in the air goes with it.
         if self.player.flying {
-            self.player.m.vel.x += w * 1500.0 * dt;
+            // You hold your place against nothing: the whole sky's moving.
+            let to = self.player.m.pos + vec2(w * 85.0 * dt, 0.0);
+            if !self.player.m.overlaps(&self.world, to) {
+                self.player.m.pos = to;
+            }
         } else if !self.player.m.on_ground {
             self.player.m.vel.x += w * 240.0 * dt;
         }
@@ -1008,7 +1012,8 @@ impl Game {
             if r.baton <= 0.0 && !line.is_empty() {
                 r.baton = self.rng.range(0.7, 1.5);
                 let mut cues = std::mem::take(&mut self.cues);
-                let i = *self.rng.pick(&line);
+                // Whichever of them's at the front.
+                let i = line.iter().copied().min_by(|a, b| (self.people.list[*a].x - r.x).abs().total_cmp(&(self.people.list[*b].x - r.x).abs())).unwrap_or(line[0]);
                 let me = self.people.list[i].chest();
                 let near = mob.iter().copied().filter(|j| (self.people.list[*j].chest() - me).length() < 62.0).min_by(|a, b| (self.people.list[*a].chest() - me).length().total_cmp(&(self.people.list[*b].chest() - me).length()));
                 if let Some(j) = near {
@@ -1032,7 +1037,8 @@ impl Game {
             m.vel.y += 700.0 * self.world.grav_at(m.pos.y) * dt;
             m.vel.x += self.conditions.wind * 220.0 * dt;
             m.pos += m.vel * dt;
-            let mut hit = self.world.walk_blocked(m.pos.x as i32, m.pos.y as i32);
+            // Over the road, in front of the shops: only the road stops them.
+            let mut hit = m.pos.y >= self.ground() - 1.0;
             if !hit && m.t > 0.25 {
                 if let Some(i) = self.people.list.iter().position(|p| !p.gone && !p.held && p.alive && r.line.contains(&p.id) && (p.chest() - m.pos).length() < 9.0) {
                     let v = m.vel * 0.35;

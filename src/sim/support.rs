@@ -760,7 +760,7 @@ impl Game {
                     self.cues.push(Cue::Splat(at));
                     let d = (self.player.chest() - at).length();
                     let away = vec2((self.player.chest().x - at.x).signum(), -0.7);
-                    if d < 22.0 {
+                    if (self.player.m.pos.x - at.x).abs() < 17.0 && d < 44.0 {
                         if self.player.hurt(46.0, away * 700.0) {
                             self.bonus_text(at - vec2(0.0, 44.0), "MIND YOUR HEAD", 0xff5040);
                         }
@@ -825,7 +825,7 @@ impl Game {
                 if !p.standing() || p.held || !inside_cloud(c, p.head()) || self.support.rabid.iter().any(|r| r.id == p.id) {
                     continue;
                 }
-                if self.rng.chance(dt * 1.3) && self.support.rabid.len() < 40 {
+                if self.rng.chance(dt * 2.4) && self.support.rabid.len() < 40 {
                     let (id, at, f) = (p.id, p.chest(), p.female);
                     self.support.rabid.push(Rabid { id, t: 10.0, cool: 0.3 });
                     self.cues.push(Cue::Scream(at, f));
