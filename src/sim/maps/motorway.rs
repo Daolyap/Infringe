@@ -323,7 +323,7 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
     world.seal_buildings();
     world.land_h = land_h;
     world.road_h = road_h;
-    world.plan = Some(Box::new(land));
+    world.land_plan = Some(Box::new(land));
     Town { world, spawns, lamps, player_spawn, district: District::Motorway, landmarks, road: (0.0, width as f32) }
 }
 

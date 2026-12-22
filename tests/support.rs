@@ -566,17 +566,22 @@ fn out_during_a_curfew_is_suspicious() {
 
 #[test]
 fn unrest_starts_without_you() {
-    let mut g = Game::new(GameCfg { disguised: true, ..cfg(District::High, &[Kind::Unrest], &[]) });
-    let r = g.conditions.riot.clone().unwrap();
-    g.player.m.pos.x = r.x - 420.0;
-    g.update_camera(1.0);
-    for _ in 0..840 {
-        let i = aim(&g);
-        g.step(&i);
+    let (mut line, mut mob) = (0, 0);
+    for seed in 0..5 {
+        let mut g = Game::new(GameCfg { disguised: true, seed, ..cfg(District::High, &[Kind::Unrest], &[]) });
+        let r = g.conditions.riot.clone().unwrap();
+        g.player.m.pos.x = r.x - 420.0;
+        g.update_camera(1.0);
+        for _ in 0..840 {
+            let i = aim(&g);
+            g.step(&i);
+        }
+        let hurt = |ids: &[u32]| g.people.list.iter().filter(|p| ids.contains(&p.id) && (p.hp < p.max_hp || !p.alive)).count();
+        line += hurt(&r.line);
+        mob += hurt(&r.mob);
+        assert!(g.stats.souls == 0 && g.heat.stars == 0, "seed {seed}: none of it's yours: {} souls, {} heat", g.stats.souls, g.heat.points);
     }
-    let hurt = |ids: &[u32]| g.people.list.iter().filter(|p| ids.contains(&p.id) && (p.hp < p.max_hp || !p.alive)).count();
-    assert!(hurt(&r.line) >= 2 && hurt(&r.mob) >= 2, "{} police and {} of the crowd hurt", hurt(&r.line), hurt(&r.mob));
-    assert!(g.stats.souls == 0 && g.heat.stars == 0, "none of it's yours: {} souls, {} heat", g.stats.souls, g.heat.points);
+    assert!(line >= 10 && mob >= 10, "{line} police and {mob} of the crowd hurt in five");
 }
 
 #[test]

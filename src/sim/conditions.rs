@@ -339,7 +339,13 @@ impl Game {
                 Kind::Curfew => self.clear_the_street(),
                 Kind::Unrest => {
                     let x = self.player.m.pos.x + 620.0;
-                    self.start_riot_simple(x);
+                    if self.district == super::gen::District::Prison {
+                        // Inside, they've their own way of doing it.
+                        let at = vec2(x, self.ground());
+                        self.start_riot(at, 26);
+                    } else {
+                        self.start_riot_simple(x);
+                    }
                 }
                 Kind::Hunted => self.hunters_first(),
                 Kind::Jammed => self.park_jammer(),
@@ -1020,12 +1026,12 @@ impl Game {
                 self.cues.push(Cue::Whoosh(from));
             }
             if r.baton <= 0.0 && !line.is_empty() {
-                r.baton = self.rng.range(0.5, 1.1);
+                r.baton = self.rng.range(0.35, 0.8);
                 let mut cues = std::mem::take(&mut self.cues);
                 // Whichever of them's at the front.
                 let i = line.iter().copied().min_by(|a, b| (self.people.list[*a].x - r.x).abs().total_cmp(&(self.people.list[*b].x - r.x).abs())).unwrap_or(line[0]);
                 let me = self.people.list[i].chest();
-                let near = mob.iter().copied().filter(|j| (self.people.list[*j].chest() - me).length() < 70.0).min_by(|a, b| (self.people.list[*a].chest() - me).length().total_cmp(&(self.people.list[*b].chest() - me).length()));
+                let near = mob.iter().copied().filter(|j| (self.people.list[*j].chest() - me).length() < 95.0).min_by(|a, b| (self.people.list[*a].chest() - me).length().total_cmp(&(self.people.list[*b].chest() - me).length()));
                 if let Some(j) = near {
                     let c = self.people.list[j].chest();
                     self.people.method = How::Other;

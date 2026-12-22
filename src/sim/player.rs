@@ -483,6 +483,7 @@ impl Player {
         }
         let axis = inp.axis();
         self.m.drop = inp.down && !self.flying;
+        self.m.climb = (inp.up || inp.jump_h) && !self.flying;
         let speed_k = self.mods.speed;
         let was_ground = self.m.on_ground;
         let mut ram: Option<Ram> = None;

@@ -89,12 +89,14 @@ pub const BRACKEN: u8 = 43;
 /// Stone you walk in front of: field walls, ruins, standing stones, the feet of motorway piers.
 pub const DRYSTONE: u8 = 44;
 pub const HAY: u8 = 45;
+/// Loose earth, down from a tunnel's roof.
+pub const SPOIL: u8 = 46;
 
 const fn m(name: &'static str, kind: Kind, tough: f32, color: [u8; 3], vary: u8, burn: u8, rubble: u8, glow: bool) -> Mat {
     Mat { name, kind, tough, color, vary, burn, rubble, glow }
 }
 
-pub static MATS: [Mat; 46] = [
+pub static MATS: [Mat; 47] = [
     m("air", Kind::Empty, 0.0, [0, 0, 0], 0, 0, AIR, false),
     m("bedrock", Kind::Solid, f32::INFINITY, [28, 24, 26], 6, 0, AIR, false),
     m("dirt", Kind::Solid, 55.0, [74, 54, 40], 14, 0, DIRT, false),
@@ -141,6 +143,7 @@ pub static MATS: [Mat; 46] = [
     m("bracken", Kind::Prop, 6.0, [104, 98, 46], 26, 30, AIR, false),
     m("dry stone", Kind::Prop, 90.0, [126, 122, 112], 22, 0, RUBBLE, false),
     m("hay", Kind::Prop, 8.0, [186, 152, 78], 22, 50, AIR, false),
+    m("spoil", Kind::Powder, 14.0, [80, 60, 46], 18, 0, SPOIL, false),
 ];
 
 #[inline]

@@ -287,7 +287,7 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
     world.seal_buildings();
     world.land_h = surf.clone();
     world.road_h = surf;
-    world.plan = Some(Box::new(land));
+    world.land_plan = Some(Box::new(land));
     Town { world, spawns, lamps, player_spawn, district: District::Moor, landmarks, road: (0.0, width as f32) }
 }
 

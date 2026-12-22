@@ -19,6 +19,7 @@ pub mod wrecks;
 pub mod arsenal;
 pub mod life;
 pub mod land;
+pub mod riot;
 pub mod style;
 pub mod deep;
 pub mod directive;

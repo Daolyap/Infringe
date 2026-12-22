@@ -219,6 +219,9 @@ impl People {
 impl Game {
     /// The level you're on at `x`: the deck if you're up there, or else the ground.
     pub fn level_at(&self, x: f32) -> f32 {
+        if self.world.land_h.is_empty() {
+            return self.world.road_y as f32;
+        }
         self.world.lane_at(x, self.player.m.pos.y - 6.0)
     }
 

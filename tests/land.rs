@@ -353,11 +353,15 @@ fn a_brawl_runs_for_a_minute_on_each() {
                 g.update_camera(1.0);
             }
             let mut slow = Vec::new();
+            let mut stuck = (0u32, 0.0f32);
             for t in 0..3600u32 {
                 let pc = g.player.chest();
                 let near = g.people.list.iter().filter(|p| p.standing() && !p.indoors && (p.y - g.player.m.pos.y).abs() < 60.0).map(|p| p.chest()).min_by(|a, b| (*a - pc).length().total_cmp(&(*b - pc).length())).unwrap_or(pc + vec2(200.0, 0.0));
                 let to = near - pc;
-                let i = Input { right: to.x > 14.0, left: to.x < -14.0, dash_h: to.x.abs() > 160.0, punch_p: t % 14 == 0, aim: near, ..Default::default() };
+                // It digs itself holes, and has the sense to jump out of them.
+                stuck = if (g.player.m.pos.x - stuck.1).abs() > 3.0 { (0, g.player.m.pos.x) } else { (stuck.0 + 1, stuck.1) };
+                let hop = stuck.0 % 60 > 25;
+                let i = Input { jump_p: stuck.0 % 60 == 26, jump_h: hop, right: to.x > 14.0, left: to.x < -14.0, dash_h: to.x.abs() > 160.0, punch_p: t % 14 == 0, aim: near, ..Default::default() };
                 g.player.hp = g.player.max_hp;
                 g.player.biomass = g.player.biomass.max(60.0);
                 if t == 600 {
