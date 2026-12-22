@@ -127,7 +127,7 @@ A superhero destruction sandbox where every pixel is simulated, with a story cam
 
 ## Power fantasies whose missions wore thin: Prototype, Destroy All Humans
 Prototype's movement and Web of Intrigue were praised; its missions were called repetitive and its disguise missions dull. The Destroy All Humans remake was marked down for short, repetitive missions and stealth that fails you at once.
-- Applied: no two story directives share a structure. Each has two to four stages with different verbs. Failing a stage's rule restarts the stage, never the directive, and dying offers the stage you reached.
+- Applied: no two story directives share a structure. Each has three or four stages with different verbs. Failing a stage's rule restarts the stage, never the directive, and dying offers the stage you reached.
 - Sources: [Destructoid](https://destructoid.com/?p=47623), [GameSpot user reviews](https://www.gamespot.com/prototype-2009/user-reviews/2200-583933/), [VideoGamer](https://www.videogamer.com/?p=166447), [GameSpot on Destroy All Humans](https://www.gamespot.com/reviews/destroy-all-humans-review-resistance-is-futile/1900-6417516/), [Trusted Reviews](https://www.trustedreviews.com/reviews/destroy-all-humans-remake/), [WCCFTech](https://wccftech.com/review/destroy-all-humans-2000-game-odyssey).
 
 ## Staged moments inside a sandbox: Hitman, Shadow of War

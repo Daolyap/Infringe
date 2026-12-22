@@ -402,7 +402,7 @@ The runs end when the bot dies, so they aren't all the same length.
 You asked for menus that match the game, cutscenes where they're needed, and missions that aren't samey. You chose big set pieces, "living ship + tabloids", and a rebuild of the story missions. The research is in `docs/RESEARCH.md`.
 
 **Missions**
-- All 26 story directives and both epilogues run in two to four stages, each with its own goal, rule or twist. Side jobs have a trick each (the practice descent is unchanged).
+- All 26 story directives and both epilogues run in three or four stages, each with its own goal, rule or twist. Side jobs have a trick each (the practice descent is unchanged).
 - Set pieces are physical things in the town: a tram you stop with your body, freight and royal trains, a falling airliner you steer, a Ferris wheel that rolls, a church bell, falling blocks to catch, a cargo ship, a tidal wave, an artillery barrage, a rolling fireball, GOLIATH (a walking machine with knees), blackouts, live TV, a race with Blitz, and a fight dragged along the street or up into orbit.
 - Fail a stage's rule and that stage starts again. Die and R puts you back at the stage you reached.
 - 22 new cutscenes: every story directive now has one before it.
