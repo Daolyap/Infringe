@@ -169,6 +169,64 @@ pub struct Person {
     /// Seconds of you on their phone, and whether it's gone up yet.
     pub footage: f32,
     pub posted: bool,
+    /// A fake surrender going for the gun: you have a moment to notice.
+    pub reaching: bool,
+    /// They've knelt once already (nobody gets to fake it twice).
+    pub gave_up: bool,
+    /// All they have is a pistol: drawn from behind the back, or picked up off the road.
+    pub sidearm: bool,
+    /// A gun on the ground they could get to (the game looks for one while they're disarmed).
+    pub fetch: Option<Vec2>,
+    /// Hung by the chest at a point: run through by a post. `skewer` is the post, still flying.
+    pub pin: Option<Vec2>,
+    pub skewer: u32,
+}
+
+/// A limb left on the ground when its owner got up without it.
+#[derive(Clone, Debug)]
+pub struct Limb {
+    /// The torn end, the joint, the hand.
+    pub p: [Vec2; 3],
+    pub o: [Vec2; 3],
+    pub len: [f32; 2],
+    pub scale: f32,
+    pub sleeve: u32,
+    pub skin: u32,
+    pub still: f32,
+}
+
+impl Limb {
+    fn step(&mut self, w: &World, dt: f32) {
+        if self.still > 1.0 {
+            // Wakes when what it's lying on goes.
+            if w.body_blocked(self.p[1].x as i32, self.p[1].y as i32 + 2) {
+                return;
+            }
+            self.still = 0.0;
+        }
+        let mut most = 0.0f32;
+        for k in 0..3 {
+            let v = (self.p[k] - self.o[k]) * 0.98;
+            self.o[k] = self.p[k];
+            let np = self.p[k] + v + vec2(0.0, G_BODY * w.grav_k * dt * dt);
+            if w.body_blocked(np.x.floor() as i32, np.y.floor() as i32) {
+                self.o[k] = self.p[k] - vec2(v.x * 0.4, 0.0);
+            } else {
+                self.p[k] = np;
+            }
+            most = most.max((self.p[k] - self.o[k]).length());
+        }
+        for _ in 0..3 {
+            for k in 0..2 {
+                let d = self.p[k + 1] - self.p[k];
+                let l = d.length().max(0.001);
+                let off = d * ((l - self.len[k]) / l * 0.5);
+                self.p[k] += off;
+                self.p[k + 1] -= off;
+            }
+        }
+        self.still = if most < 0.2 { self.still + dt } else { 0.0 };
+    }
 }
 
 /// Seconds of footage before a clip goes up.
@@ -268,6 +326,12 @@ impl Person {
             faking: false,
             footage: 0.0,
             posted: false,
+            reaching: false,
+            gave_up: false,
+            sidearm: false,
+            fetch: None,
+            pin: None,
+            skewer: 0,
             climbing: false,
             job: None,
         }
@@ -289,6 +353,9 @@ impl Person {
     pub fn weapon(&self) -> Option<Weapon> {
         if self.disarmed || self.broken & 12 != 0 {
             return None;
+        }
+        if self.sidearm {
+            return Some(Weapon::Pistol);
         }
         match self.role {
             Role::Police => Some(Weapon::Pistol),
@@ -381,6 +448,10 @@ pub enum PEvent {
     Dropped { at: Vec2, weapon: Weapon },
     /// Someone's nerve broke: they've surrendered.
     Surrendered { at: Vec2 },
+    /// A fake surrender, going for the gun behind their back.
+    Reaching { at: Vec2 },
+    /// Caught at it: the hand comes back up.
+    Caught { at: Vec2 },
     /// A fake surrender, turning on you.
     Betrayed { at: Vec2 },
     /// A clip of you went up online.
@@ -391,6 +462,7 @@ pub enum PEvent {
 
 pub struct People {
     pub list: Vec<Person>,
+    pub limbs: Vec<Limb>,
     pub rng: Rng,
     impacts: Vec<Impact>,
     next_id: u32,
@@ -400,7 +472,7 @@ pub struct People {
 
 impl People {
     pub fn new(seed: u64) -> People {
-        People { list: Vec::new(), rng: Rng::new(seed ^ 0xBEEF), impacts: Vec::new(), next_id: 1, method: How::Other }
+        People { list: Vec::new(), limbs: Vec::new(), rng: Rng::new(seed ^ 0xBEEF), impacts: Vec::new(), next_id: 1, method: How::Other }
     }
 
     pub fn spawn(&mut self, role: Role, x: f32, y: f32) -> usize {
@@ -434,7 +506,6 @@ impl People {
         }
     }
 
-    /// Hit someone. `imp` is an impulse (cells/s). Returns (killed now, burst).
     /// Something terrible happened at `at`: forces within `r` who can see it lose nerve.
     pub fn shake_morale(&mut self, at: Vec2, r: f32, amount: f32, w: &World) {
         for p in self.list.iter_mut() {
@@ -448,6 +519,28 @@ impl People {
         }
     }
 
+    /// Run through by a thrown post: dead on it, whole, and carried along by it.
+    pub fn impale(&mut self, i: usize, at: Vec2, dir: Vec2, post: u32, w: &mut World, cues: &mut Vec<Cue>) {
+        let p = &mut self.list[i];
+        if p.alive {
+            p.how = How::Impaled;
+            p.by_player = true;
+            p.alive = false;
+            p.hp = 0.0;
+            cues.push(Cue::Death(at, p.female));
+        }
+        p.ragdoll = true;
+        p.down_t = 0.0;
+        p.bleed = 14.0;
+        p.skewer = post;
+        p.pin = Some(p.body.p[CHEST]);
+        p.body.asleep = false;
+        w.spray_blood(at, dir, 40, 380.0);
+        w.spray_blood(at, -dir, 14, 180.0);
+        cues.push(Cue::Splat(at));
+    }
+
+    /// Hit someone. `imp` is an impulse (cells/s). Returns (killed now, burst).
     pub fn hurt(&mut self, i: usize, at: Vec2, imp: Vec2, dmg: f32, w: &mut World, cues: &mut Vec<Cue>, by_player: bool) -> (bool, bool) {
         let rng = &mut self.rng;
         let p = &mut self.list[i];
@@ -630,6 +723,7 @@ impl People {
                 let p = &mut self.list[i];
                 if p.alive && p.broken & 12 != 0 && !p.disarmed {
                     let gun = match p.role {
+                        _ if p.sidearm => Some(Weapon::Pistol),
                         Role::Police => Some(Weapon::Pistol),
                         Role::Armed | Role::Soldier => Some(Weapon::Rifle),
                         _ => None,
@@ -696,6 +790,9 @@ impl People {
             }
         }
         self.pile();
+        for l in self.limbs.iter_mut() {
+            l.step(w, dt);
+        }
         // Thrown bodies bowl others over.
         for i in 0..n {
             if self.list[i].thrown <= 0.0 || self.list[i].gone {
@@ -803,12 +900,25 @@ impl People {
         {
             let p = &mut self.list[i];
             if p.held {
+                p.pin = None;
+                p.skewer = 0;
                 return;
+            }
+            // Hung on a post: until the post goes.
+            if let (Some(at), 0) = (p.pin, p.skewer) {
+                let there = (-5..=5).any(|dy| (-5..=5).any(|dx| w.get(at.x as i32 + dx, at.y as i32 + dy) == POST));
+                if !there {
+                    p.pin = None;
+                }
             }
             pre = p.body.vel(CHEST);
             let gk = w.grav_at(p.body.p[CHEST].y);
-            p.body.step(w, G_BODY * gk, dt, None, &mut imps);
+            p.body.step(w, G_BODY * gk, dt, p.pin.map(|at| (CHEST, at)), &mut imps);
             p.down_t += dt;
+            if p.pin.is_some() {
+                // The post did the damage; the wall behind it doesn't get a turn.
+                imps.clear();
+            }
         }
         // Hard landings and wall slams.
         let mut best: Option<Impact> = None;
@@ -863,7 +973,7 @@ impl People {
         self.impacts = imps;
         // Get up, if they can: not out cold, not on two broken legs, nothing missing.
         let p = &mut self.list[i];
-        let lame = p.body.cut.iter().any(|c| *c) || p.broken & 3 == 3;
+        let lame = p.body.cut[1..7].iter().any(|c| *c) || p.broken & 3 == 3;
         let awake = p.blood > 22.0;
         if p.alive && !p.gone && lame && awake && p.down_t > 1.2 && p.body.speed() < 70.0 {
             // Can't stand: drag themselves away from you on their elbows, leaving a smear.
@@ -887,6 +997,29 @@ impl People {
                 let c = p.body.p[PELVIS];
                 if let Some(gy) = w.surface_below(c.x as i32, c.y as i32 - 4, 30) {
                     if !w.walk_blocked(c.x as i32, gy - 20) {
+                        // An arm short: it stays on the ground.
+                        for (up, fore) in [(7usize, 8usize), (9, 10)] {
+                            let b = if p.body.cut[up] { up } else if p.body.cut[fore] { fore } else { continue };
+                            if p.body.lost[b] {
+                                continue;
+                            }
+                            let (k, joint) = p.body.ends[b];
+                            let hand = p.body.ends[fore].1;
+                            let (torn, joint) = (p.body.p[k], p.body.p[joint]);
+                            let end = p.body.p[hand];
+                            let whole = b == up;
+                            p.body.lost[fore] = true;
+                            p.body.lost[up] |= whole;
+                            p.broken |= limb_bit(b);
+                            let mid = if whole { joint } else { (torn + end) * 0.5 };
+                            let pts = [torn, mid, end];
+                            let len = if whole { [p.body.len[up], p.body.len[fore]] } else { [p.body.len[fore] * 0.5; 2] };
+                            let sleeve = if p.hairstyle == 2 && p.role == Role::Civ && !whole { p.skin } else { p.shirt };
+                            self.limbs.push(Limb { p: pts, o: pts, len, scale: p.body.scale, sleeve, skin: p.skin, still: 0.0 });
+                            if self.limbs.len() > 60 {
+                                self.limbs.remove(0);
+                            }
+                        }
                         p.ragdoll = false;
                         p.x = c.x;
                         p.y = gy as f32;
@@ -1089,20 +1222,21 @@ impl People {
                     } else {
                         p.act = Act::Surrender;
                         p.t = 25.0;
-                        p.faking = rng.chance(match p.role {
-                            Role::Police => 0.08,
-                            _ => 0.2,
-                        });
-                        let gun = match p.role {
-                            Role::Police => Some(Weapon::Pistol),
-                            Role::Armed | Role::Soldier => Some(Weapon::Rifle),
-                            _ => None,
-                        };
-                        if let Some(weapon) = gun.filter(|_| !p.disarmed) {
+                        // Only with a gun to fake about, a hand to draw it, and only once.
+                        p.faking = !p.gave_up
+                            && !p.disarmed
+                            && rng.chance(match p.role {
+                                Role::Police => 0.08,
+                                _ => 0.2,
+                            });
+                        p.gave_up = true;
+                        p.reaching = false;
+                        let gun = p.weapon().filter(|g| matches!(g, Weapon::Pistol | Weapon::Rifle));
+                        if let Some(weapon) = gun {
                             out.push(PEvent::Dropped { at: p.body.p[RHAND], weapon });
                         }
-                        // The real ones are unarmed now; the fakes have a sidearm under the vest.
-                        p.disarmed = !p.faking;
+                        // They've all put the gun down. The fakes have another under the vest.
+                        p.disarmed = true;
                         p.facing = to_player.x.signum();
                         out.push(PEvent::Surrendered { at: me });
                         cues.push(Cue::Pain(me, p.female));
@@ -1111,20 +1245,35 @@ impl People {
                 if p.act == Act::Surrender {
                     p.vx = 0.0;
                     let back_turned = ctx.player_facing * (p.x - ctx.player.x) < 0.0;
-                    if p.faking && pd < 220.0 && back_turned {
-                        // Your back. Now.
-                        p.t = p.t.min(0.5);
+                    if p.faking && p.broken & 12 != 0 {
+                        // No hand to draw it with.
+                        p.faking = false;
+                        p.reaching = false;
+                    }
+                    if p.faking && !p.reaching && pd < 220.0 && back_turned {
+                        // Your back. The hand goes down.
+                        p.reaching = true;
+                        p.t = 0.75;
+                        out.push(PEvent::Reaching { at: me });
+                    } else if p.reaching && !back_turned {
+                        // You looked. The hand comes back up.
+                        p.reaching = false;
+                        p.t = 25.0;
+                        out.push(PEvent::Caught { at: me });
                     }
                     if p.t <= 0.0 {
-                        if p.faking {
+                        if p.reaching {
                             p.faking = false;
+                            p.reaching = false;
                             p.disarmed = false;
+                            p.sidearm = true;
+                            p.ammo = 8;
                             p.morale = 0.6;
                             p.act = Act::Shoot;
                             p.cool = 0.0;
                             p.facing = to_player.x.signum();
                             out.push(PEvent::Betrayed { at: me });
-                        } else if pd > 420.0 {
+                        } else if pd > 420.0 && !p.faking {
                             p.act = Act::Flee;
                             p.t = 8.0;
                             p.facing = -to_player.x.signum();
@@ -1134,7 +1283,7 @@ impl People {
                     }
                     let breathe = (p.phase * 0.3 + p.id as f32).sin() * 0.5;
                     p.phase += dt * 2.0;
-                    let args = PoseArgs { root: vec2(p.x, p.y), facing: p.facing, phase: p.phase, pose: Pose::Surrender, aim: vec2(p.facing, 0.0), breathe };
+                    let args = PoseArgs { root: vec2(p.x, p.y), facing: p.facing, phase: p.phase, pose: if p.reaching { Pose::Reach } else { Pose::Surrender }, aim: vec2(p.facing, 0.0), breathe };
                     p.body.pose(&args, Vec2::ZERO, false);
                     return;
                 }
@@ -1244,6 +1393,21 @@ impl People {
                     _ => {
                         // Pursue: toward where they think you are.
                         let goal = if seen { Some(ctx.player) } else { ctx.target };
+                        if p.disarmed {
+                            // Nothing to fight with: back to a gun if there's one to get to and
+                            // you're not on top of it, or else away from you.
+                            let gun = p.fetch.filter(|g| p.broken & 12 == 0 && (*g - ctx.player).length() > 50.0);
+                            if let Some(g) = gun {
+                                p.facing = if g.x >= p.x { 1.0 } else { -1.0 };
+                                speed = 105.0;
+                                pose = Pose::Run;
+                            } else if ctx.hostile && pd < 380.0 {
+                                p.facing = if to_player.x > 0.0 { -1.0 } else { 1.0 };
+                                speed = 95.0;
+                                pose = Pose::Panic;
+                            }
+                            p.act = Act::Pursue;
+                        } else
                         if seen && pd < 320.0 {
                             p.act = Act::Shoot;
                             p.cool = p.cool.max(rng.range(0.2, 0.7));

@@ -676,6 +676,9 @@ impl Frame {
                 }
             }
         }
+        for lm in g.people.limbs.iter().filter(|l| in_view(l.p[0].x)) {
+            figs::limb(&mut self.c, lm);
+        }
         // Outdoor people and the dead.
         for p in g.people.list.iter() {
             if p.gone || !in_view(p.body.p[3].x) {
@@ -800,7 +803,7 @@ impl Frame {
                 _ => 4.0,
             };
             match pr.kind {
-                ProjK::Pole => {
+                ProjK::Pole { .. } => {
                     // The post in flight, head first.
                     let d = pr.vel.normalize_or(vec2(1.0, 0.0));
                     self.c.capsule(pr.pos - d * 30.0, pr.pos, 1.3, 1.3, 0x5a6068, Some(0x8a929a));
@@ -927,7 +930,7 @@ impl Frame {
             }
             for lp in g.lamps.iter() {
                 let s = self.c.to_screen(*lp);
-                if s.x > -60.0 && s.x < VIEW_W as f32 + 60.0 {
+                if s.x > -60.0 && s.x < VIEW_W as f32 + 60.0 && g.lamp_lit(*lp) {
                     self.add_light(s.x, s.y + 10.0, 0xffd8a0, 560.0 * (l.night + l.dusk * 0.5), 64.0);
                 }
             }

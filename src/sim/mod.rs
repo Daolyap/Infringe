@@ -80,4 +80,6 @@ pub enum Cue {
     SuperHit(Vec2),
     /// A flashbang going off (and the ringing after).
     Flashbang(Vec2),
+    /// Metal against leather: someone's gone for a gun.
+    Reach(Vec2),
 }

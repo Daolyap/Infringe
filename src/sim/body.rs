@@ -48,6 +48,8 @@ pub enum Pose {
     Panic,
     /// On the knees, hands up.
     Surrender,
+    /// On the knees, one hand up, the other going behind the back.
+    Reach,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -65,6 +67,8 @@ pub struct Body {
     pub ends: [(usize, usize); 11],
     pub len: [f32; 11],
     pub cut: [bool; 11],
+    /// Bones no longer on this body at all: the limb was left lying where it fell.
+    pub lost: [bool; 11],
     pub scale: f32,
     pub still_t: f32,
     pub asleep: bool,
@@ -87,6 +91,7 @@ impl Body {
             ends: BONES,
             len: [0.0; 11],
             cut: [false; 11],
+            lost: [false; 11],
             scale,
             still_t: 0.0,
             asleep: false,
@@ -117,13 +122,13 @@ impl Body {
             Pose::Walk => (0.45, 0.35, 0.05, 0.0),
             Pose::Run | Pose::Panic => (0.85, 0.9, 0.22, 0.03),
             Pose::Cower => (0.0, 1.2, 0.5, 0.28),
-            Pose::Kneel | Pose::Surrender => (0.0, 1.6, 0.1, 0.25),
+            Pose::Kneel | Pose::Surrender | Pose::Reach => (0.0, 1.6, 0.1, 0.25),
         };
         let pelvis_y = a.root.y - (thigh_l + shin_l) * (1.0 - crouch) + (ph * 2.0).sin().abs() * swing * 1.2 - a.breathe * 0.3;
         let pelvis = vec2(a.root.x, pelvis_y);
         let leg_at = |s: f32| -> (Vec2, Vec2) {
             // s in -1..1 swing; returns knee, foot
-            let kneel = matches!(a.pose, Pose::Kneel | Pose::Surrender);
+            let kneel = matches!(a.pose, Pose::Kneel | Pose::Surrender | Pose::Reach);
             let th = s * swing + if kneel { -0.2 } else { 0.0 };
             let knee = pelvis + vec2(th.sin() * f, th.cos()) * thigh_l;
             let kb = (bend * (0.4 + 0.6 * (-s).max(0.0))).max(0.0);
@@ -169,7 +174,12 @@ impl Body {
                     let e = neck + vec2(f * up_arm * 0.7, up_arm * 0.5);
                     (e, neck + vec2(f * up_arm * 0.9, -2.0))
                 }
-                Pose::Surrender => {
+                Pose::Reach if side > 0.0 => {
+                    // Down, and round to the small of the back.
+                    let e = neck + vec2(-f * up_arm * 0.55, up_arm * 0.75);
+                    (e, e + vec2(-f * 0.5, fore * 0.8))
+                }
+                Pose::Surrender | Pose::Reach => {
                     // Hands up, shaking.
                     let shake = (ph * 9.0 + side).sin() * 0.4;
                     let e = neck + vec2(f * side * 2.5, -up_arm * 0.55);

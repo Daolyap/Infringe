@@ -44,6 +44,14 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
     for &bi in order.iter() {
         let (a, e) = b.ends[bi];
         let r = THICK[bi] * s;
+        if b.lost[bi] {
+            // Left behind: only the stump, where it tore.
+            if b.cut[bi] {
+                c.disc(b.p[BONES[bi].0], r * 1.05, 0x8a1018);
+                c.disc(b.p[BONES[bi].0] + vec2(0.0, 0.8), 0.7, 0xe0d4c4);
+            }
+            continue;
+        }
         let (ra, rb) = match bi {
             2 => (r * 1.05, r * 0.9),
             3 | 5 => (r, r * 0.8),
@@ -88,10 +96,10 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
     if p.standing() {
         let hand = b.p[RHAND];
         let fore = (b.p[RHAND] - b.p[RELB]).normalize_or(vec2(p.facing, 0.0));
-        let armed = !p.disarmed && p.act != Act::Surrender && p.broken & 12 == 0;
+        let armed = p.act != Act::Surrender && p.weapon().is_some();
         match p.role {
             _ if !armed && p.role.is_force() => {}
-            Role::Police => c.capsule(hand - fore * 1.0, hand + fore * 4.0, 0.9, 0.9, 0x18181c, None),
+            _ if p.sidearm || p.role == Role::Police => c.capsule(hand - fore * 1.0, hand + fore * 4.0, 0.9, 0.9, 0x18181c, None),
             Role::Armed | Role::Soldier => c.capsule(hand - fore * 5.0, hand + fore * 8.0, 1.1, 0.8, 0x141416, None),
             Role::Rocket => c.capsule(hand - fore * 8.0, hand + fore * 8.0, 2.0, 2.0, 0x4a5236, None),
             Role::Netter => {
@@ -174,6 +182,16 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
             }
         }
     }
+}
+
+/// An arm lying in the road.
+pub fn limb(c: &mut Canvas, l: &crate::sim::people::Limb) {
+    let r = 1.3 * l.scale;
+    c.capsule(l.p[0], l.p[1], r, r * 0.85, l.sleeve, Some(mul(l.sleeve, 1.35)));
+    c.capsule(l.p[1], l.p[2], r * 0.9, r * 0.7, l.sleeve, Some(mul(l.sleeve, 1.35)));
+    c.disc(l.p[2], 1.3 * l.scale, l.skin);
+    c.disc(l.p[0], r * 0.95, 0x8a1018);
+    c.disc(l.p[0], 0.7, 0xe0d4c4);
 }
 
 /// Joints for a standing figure from the shared pose code, scaled up.

@@ -7,7 +7,7 @@ use infringe::sim::mat::*;
 use infringe::sim::people::Role;
 use infringe::sim::player::Input;
 use infringe::sim::world::World;
-use macroquad::math::vec2;
+use macroquad::math::{vec2, Vec2};
 
 fn game(w: i32) -> Game {
     Game::new(GameCfg { seed: 3, width: w, district: District::High, hour: 14.0, directive: None, disguised: false, events: false, ..Default::default() })
@@ -2302,4 +2302,282 @@ fn a_filmer_posts_the_clip_unless_you_get_to_them_first() {
         g.step(&Input { aim: g.player.chest(), ..Default::default() });
     }
     assert!(g.feed.is_empty(), "a dead filmer posted");
+}
+
+// ---- round seven: the second look
+
+/// Step with nothing pressed, aiming at `aim` from the chest.
+fn idle(g: &mut Game, n: usize, aim: Vec2) {
+    for _ in 0..n {
+        g.step(&Input { aim: g.player.chest() + aim, ..Default::default() });
+    }
+}
+
+#[test]
+fn grabbing_at_a_bench_leaves_the_bench_alone() {
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y;
+    for x in 1510..1512 {
+        for y in gy - 5..gy {
+            g.world.set(x, y, POST);
+        }
+    }
+    g.people.list.clear();
+    g.step(&Input { grab_p: true, aim: g.player.chest() + vec2(40.0, 0.0), ..Default::default() });
+    idle(&mut g, 2, vec2(40.0, 0.0));
+    assert_eq!(count(&g.world, POST, 1505, 1520), 10, "a failed grab tore the bench up");
+    assert_eq!(g.player.held, infringe::sim::player::Held::None);
+}
+
+#[test]
+fn a_lamp_goes_dark_when_its_head_is_gone() {
+    let mut g = game(3000);
+    let x = lamp_post(&g, 900.0);
+    let lp = *g.lamps.iter().min_by(|a, b| (a.x - x as f32).abs().total_cmp(&(b.x - x as f32).abs())).unwrap();
+    assert!(g.lamp_lit(lp), "a whole lamp isn't lit");
+    for xx in x - 14..x + 14 {
+        for y in lp.y as i32 - 10..lp.y as i32 + 10 {
+            g.world.set(xx, y, AIR);
+        }
+    }
+    assert!(!g.lamp_lit(lp), "a lamp with no head still shines");
+}
+
+#[test]
+fn a_squad_on_its_knees_does_not_hold_off_reinforcements() {
+    use infringe::sim::people::Act;
+    let run = |kneel: bool| {
+        let mut g = power_game(vec![]);
+        let gy = g.world.ground_y as f32;
+        g.people.list.retain(|p| p.role == Role::Civ);
+        for k in 0..14 {
+            let i = g.people.spawn(Role::Police, 1560.0 + k as f32 * 9.0, gy);
+            if kneel {
+                let p = &mut g.people.list[i];
+                p.act = Act::Surrender;
+                p.t = 60.0;
+                p.disarmed = true;
+            }
+        }
+        g.difficulty = 1;
+        g.events = true;
+        for _ in 0..400 {
+            g.player.hp = g.player.max_hp;
+            g.heat.points = 60.0;
+            let at = g.player.chest();
+            g.heat.seen(at);
+            g.step(&Input { aim: at, ..Default::default() });
+        }
+        g.vehicles.list.iter().filter(|v| v.kind == infringe::sim::vehicles::VKind::Police).count()
+    };
+    assert_eq!(run(false), 0, "more were sent while a full squad was on you");
+    assert!(run(true) > 0, "nobody came because the kneeling were counted");
+}
+
+#[test]
+fn a_swing_sends_them_away_from_you_even_up_close() {
+    use infringe::sim::player::Held;
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y as f32;
+    g.people.list.clear();
+    g.player.held = Held::Club { hp: 7 };
+    // One nearer you than the middle of the swing, one beyond it.
+    let near = g.people.spawn(Role::Soldier, 1516.0, gy);
+    let far = g.people.spawn(Role::Soldier, 1552.0, gy);
+    let aim = vec2(80.0, 0.0);
+    g.player.facing = 1.0;
+    g.step(&Input { punch_p: true, aim: g.player.chest() + aim, ..Default::default() });
+    idle(&mut g, 40, aim);
+    let x = |g: &Game, i: usize| g.people.list[i].body.center().x;
+    assert!(x(&g, near) > 1535.0, "the near one wasn't batted away: {}", x(&g, near));
+    assert!(x(&g, far) > 1575.0, "the far one wasn't batted away: {}", x(&g, far));
+}
+
+#[test]
+fn a_fresh_body_has_all_its_swings() {
+    use infringe::sim::player::Held;
+    let mut g = power_game(vec![]);
+    grab_someone(&mut g);
+    let aim = vec2(80.0, 0.0);
+    for _ in 0..3 {
+        g.step(&Input { punch_p: true, aim: g.player.chest() + aim, ..Default::default() });
+        idle(&mut g, 30, aim);
+    }
+    // Throw it, and take another.
+    g.step(&Input { grab_p: true, aim: g.player.chest() + aim, ..Default::default() });
+    idle(&mut g, 40, aim);
+    g.people.list.clear();
+    grab_someone(&mut g);
+    g.step(&Input { punch_p: true, aim: g.player.chest() + aim, ..Default::default() });
+    idle(&mut g, 30, aim);
+    assert!(matches!(g.player.held, Held::Person(_)), "the second body wore out on the first one's swings");
+}
+
+/// Put a post in hand and throw it flat to the right.
+fn throw_post(g: &mut Game) {
+    g.player.held = infringe::sim::player::Held::Club { hp: 7 };
+    g.player.facing = 1.0;
+    let aim = vec2(100.0, 0.0);
+    idle(g, 2, aim);
+    g.step(&Input { grab_p: true, aim: g.player.chest() + aim, ..Default::default() });
+}
+
+#[test]
+fn a_thrown_post_carries_people_into_the_wall_and_pins_them_there() {
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y;
+    g.people.list.clear();
+    for x in 1720..1732 {
+        for y in gy - 90..gy {
+            g.world.set(x, y, CONCRETE);
+        }
+    }
+    let a = g.people.spawn(Role::Soldier, 1580.0, gy as f32);
+    let b = g.people.spawn(Role::Soldier, 1620.0, gy as f32);
+    throw_post(&mut g);
+    idle(&mut g, 90, vec2(100.0, 0.0));
+    for i in [a, b] {
+        let p = &g.people.list[i];
+        assert!(p.pin.is_some(), "not on the post: x {}", p.body.center().x);
+        let c = p.body.p[infringe::sim::body::CHEST];
+        assert!(c.x > 1685.0, "not carried to the wall: {}", c.x);
+        assert!(c.y < gy as f32 - 12.0, "slid to the floor: {}", c.y);
+        assert!(!p.body.cut.iter().any(|c| *c), "burst instead of run through");
+    }
+    // Take the post away and they drop.
+    for x in 1660..1720 {
+        for y in gy - 90..gy {
+            if g.world.get(x, y) == POST {
+                g.world.set(x, y, AIR);
+            }
+        }
+    }
+    idle(&mut g, 90, vec2(100.0, 0.0));
+    assert!(g.people.list[a].pin.is_none());
+    assert!(g.people.list[a].body.center().y > gy as f32 - 14.0, "still hanging in the air");
+}
+
+#[test]
+fn a_thrown_post_hits_supes_and_aircraft() {
+    use infringe::sim::rival::RKind;
+    use infringe::sim::vehicles::{VKind, VState};
+    let mut g = power_game(vec![]);
+    g.people.list.clear();
+    let gy = g.world.ground_y as f32;
+    let r = g.spawn_rival_at(RKind::Bulwark, vec2(1600.0, gy));
+    g.rivals[r].m.pos = vec2(1600.0, gy);
+    idle(&mut g, 1, vec2(100.0, 0.0));
+    let hp = g.rivals[r].hp;
+    throw_post(&mut g);
+    idle(&mut g, 12, vec2(100.0, 0.0));
+    assert!(g.rivals[r].hp < hp - 5.0, "went straight through a supe: {} of {}", g.rivals[r].hp, hp);
+    g.rivals.clear();
+    let c = g.player.chest();
+    let v = g.vehicles.spawn(VKind::Heli, c.x + 120.0, c.y, 1.0);
+    g.vehicles.list[v].state = VState::Drive;
+    g.vehicles.list[v].pos.y = c.y + 6.0;
+    let hp = g.vehicles.list[v].hp;
+    throw_post(&mut g);
+    idle(&mut g, 12, vec2(100.0, 0.0));
+    assert!(g.vehicles.list[v].hp < hp, "went straight through a helicopter");
+}
+
+#[test]
+fn a_fake_reaches_first_and_thinks_better_of_it_if_you_turn_round() {
+    use infringe::sim::people::{Act, Weapon};
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y as f32;
+    g.people.list.clear();
+    let i = g.people.spawn(Role::Soldier, 1590.0, gy);
+    {
+        let p = &mut g.people.list[i];
+        p.act = Act::Surrender;
+        p.t = 20.0;
+        p.morale = 0.0;
+        p.faking = true;
+        p.disarmed = true;
+    }
+    let look = |g: &mut Game, f: f32| {
+        g.player.facing = f;
+        g.step(&Input { aim: g.player.chest() + vec2(f * 100.0, 0.0), ..Default::default() });
+        g.player.facing = f;
+    };
+    let mut n = 0;
+    while !g.people.list[i].reaching && n < 120 {
+        look(&mut g, -1.0);
+        n += 1;
+    }
+    assert!(g.people.list[i].reaching, "never reached for it");
+    assert_eq!(g.people.list[i].act, Act::Surrender, "no warning before it turned");
+    // Look back at it: hands up again.
+    for _ in 0..6 {
+        look(&mut g, 1.0);
+    }
+    assert!(!g.people.list[i].reaching, "carried on reaching while you watched");
+    for _ in 0..90 {
+        look(&mut g, 1.0);
+    }
+    assert_eq!(g.people.list[i].act, Act::Surrender);
+    // Turn away for good: it draws a pistol, not the rifle it dropped.
+    for _ in 0..90 {
+        look(&mut g, -1.0);
+    }
+    assert_eq!(g.people.list[i].weapon(), Some(Weapon::Pistol));
+}
+
+#[test]
+fn you_can_absorb_a_supe_with_a_post_in_your_hand() {
+    use infringe::sim::player::Held;
+    use infringe::sim::rival::{RKind, RState};
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y as f32;
+    let r = g.spawn_rival_at(RKind::Bulwark, vec2(1520.0, gy));
+    g.rivals[r].m.pos = vec2(1520.0, gy);
+    g.rivals[r].state = RState::Broken;
+    g.player.held = Held::Club { hp: 5 };
+    g.step(&Input { use_p: true, aim: g.player.chest(), ..Default::default() });
+    assert!(g.finisher.is_some(), "E did nothing with a post in hand");
+    assert_eq!(g.player.held, Held::None);
+}
+
+#[test]
+fn someone_who_lost_an_arm_gets_up_and_the_arm_stays_where_it_fell() {
+    let mut g = power_game(vec![]);
+    g.people.list.clear();
+    let i = downed(&mut g, 1640.0);
+    g.people.list[i].body.sever(9);
+    g.people.list[i].bleed = 5.0;
+    let mut up = false;
+    for _ in 0..300 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        up |= g.people.list[i].standing();
+    }
+    assert!(up, "an arm short, and still on the floor");
+    assert!(g.people.list[i].body.lost[9] && g.people.list[i].body.lost[10], "the arm came back up with them");
+    assert_eq!(g.people.limbs.len(), 1, "no arm left on the road");
+    // A lost leg still keeps you down.
+    let j = downed(&mut g, 1700.0);
+    g.people.list[j].body.sever(5);
+    for _ in 0..240 {
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+        assert!(!g.people.list[j].standing(), "stood up on one leg");
+    }
+}
+
+#[test]
+fn the_disarmed_go_back_for_a_gun() {
+    use infringe::sim::game::Pickup;
+    use infringe::sim::people::Weapon;
+    let mut g = power_game(vec![]);
+    let gy = g.world.ground_y as f32;
+    g.people.list.clear();
+    let i = g.people.spawn(Role::Armed, 1760.0, gy);
+    g.people.list[i].disarmed = true;
+    g.pickups.push(Pickup { pos: vec2(1810.0, gy - 4.0), vel: Vec2::ZERO, weapon: Weapon::Pistol, ammo: 12 });
+    for _ in 0..300 {
+        g.player.hp = g.player.max_hp;
+        g.step(&Input { aim: g.player.chest(), ..Default::default() });
+    }
+    assert_eq!(g.people.list[i].weapon(), Some(Weapon::Pistol), "left it lying there");
+    assert!(g.pickups.is_empty());
 }

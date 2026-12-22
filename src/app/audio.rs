@@ -187,6 +187,20 @@ fn synth(kind: &str) -> Vec<f32> {
                 out.push(tone * env * 0.22);
             }
         }
+        "cock" => {
+            // A pistol's slide: two dry clicks, back and home.
+            let n = (0.22 * rate) as usize;
+            let mut seed = 0x9E37u32;
+            for i in 0..n {
+                let t = i as f32 / rate;
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                let noise = (seed as f32 / u32::MAX as f32) * 2.0 - 1.0;
+                let hit = |at: f32, f: f32| if t > at { let u = t - at; (noise * 0.6 + (u * f * 6.283).sin() * 0.5) * (-u * 130.0).exp() } else { 0.0 };
+                out.push((hit(0.0, 2300.0) + hit(0.11, 1500.0) * 1.2) * 0.7);
+            }
+        }
         "boom" => {
             // A sonic boom: the N-wave's two sharp cracks a few hundredths apart, then the
             // rolling low tail of it coming off the buildings.
@@ -354,7 +368,7 @@ impl Audio {
             }
         }
         let mut synthd = HashMap::new();
-        for k in ["jet", "cannon", "laser", "sonic", "boom", "ring", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "heart"] {
+        for k in ["jet", "cannon", "laser", "sonic", "boom", "ring", "cock", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "heart"] {
             if let Ok(s) = load_sound_from_bytes(&wav(&synth(k))).await {
                 synthd.insert(k, s);
             }
@@ -539,6 +553,7 @@ impl Audio {
                 self.play_bank("glass", at(p) * 0.4, 0.2);
                 self.play_bank("ring", (at(p) * 1.4).min(1.0), 1.0);
             }
+            Cue::Reach(p) => self.play_bank("cock", (at(p) * 1.2).min(1.0), 0.1),
             Cue::SuperHit(p) => {
                 self.play_bank("boom", at(p) * 0.8, 0.2);
                 self.play_bank("impact_heavy", at(p), 0.05);
