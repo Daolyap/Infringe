@@ -306,6 +306,10 @@ pub struct GameCfg {
     pub sandbox: Option<Vec<RKind>>,
     /// Start a staged directive at this stage (a checkpoint, after dying on it).
     pub stage: usize,
+    /// What the night is like (`conditions.rs`).
+    pub conditions: Vec<super::conditions::Kind>,
+    /// What the ship will send if you signal for it (`support.rs`).
+    pub support: Vec<super::support::Call>,
 }
 
 /// Mutations that change the rules rather than the numbers.
@@ -343,7 +347,7 @@ pub mod tip {
 
 impl Default for GameCfg {
     fn default() -> Self {
-        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true, difficulty: 1, hunters: 0, tips: 0, rules: Rules::default(), power_tiers: [0; 9], sandbox: None, stage: 0 }
+        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true, difficulty: 1, hunters: 0, tips: 0, rules: Rules::default(), power_tiers: [0; 9], sandbox: None, stage: 0, conditions: Vec::new(), support: Vec::new() }
     }
 }
 

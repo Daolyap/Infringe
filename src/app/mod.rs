@@ -299,6 +299,8 @@ impl App {
             rules: self.run.as_ref().map(|r| crate::sim::deep::run_mods(Default::default(), &r.taken).rules).unwrap_or_default(),
             sandbox: if self.toys && dir.is_none() { Some(self.sandbox_supes()) } else { None },
             stage: dir.as_ref().and_then(|d| self.checkpoint.as_ref().filter(|(id, _)| *id == d.id).map(|c| c.1)).unwrap_or(0),
+            conditions: Vec::new(),
+            support: Vec::new(),
         };
         self.checkpoint = None;
         let deep = self.run.as_ref().map(|r| (crate::sim::deep::run_mods(cfg.mods, &r.taken), crate::sim::deep::escalation(r.depth), r.biomass, r.hp));

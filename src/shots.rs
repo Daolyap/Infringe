@@ -46,6 +46,8 @@ pub fn make(name: &str) -> Game {
         rules: Default::default(),
         sandbox: None,
         stage: 0,
+        conditions: Vec::new(),
+        support: Vec::new(),
     };
     let mut g = Game::new(cfg);
     g.rain = env_f("RAIN", 0.0);
