@@ -411,3 +411,39 @@ fn a_dozen_cars_stay_in_budget() {
     let avg = ms.iter().sum::<f64>() / ms.len() as f64;
     assert!(avg < 4.0, "average {:.2} ms, p99 {:.2}", avg, ms[296]);
 }
+
+/// A joyrider with no plan, wanted, in three towns: nothing panics, nobody ends up in two places,
+/// and every number stays a number.
+#[test]
+fn a_joyrider_breaks_nothing_in_the_works() {
+    let mut drove = 0;
+    for (seed, d) in [(1, District::High), (2, District::Docks), (3, District::Seafront)] {
+        let mut g = Game::new(GameCfg { seed, width: d.width(), district: d, hour: 14.0, disguised: true, events: true, tips: !0, ..Default::default() });
+        let mut rng = infringe::rng::Rng::new(seed);
+        let (mut way, mut ram, mut stop) = (true, false, false);
+        for t in 0..2400 {
+            if t % 90 == 0 {
+                (way, ram, stop) = (rng.chance(0.7), rng.chance(0.5), rng.chance(0.15));
+            }
+            if t == 1500 {
+                let c = g.player.chest();
+                g.heat.add(200.0, c);
+            }
+            let near = g.near_car().is_some();
+            let out = g.driving().is_some() && rng.chance(0.004);
+            let burst = rng.chance(0.001);
+            let i = Input { right: way, left: !way, down: stop, dash_h: ram && g.driving().is_some(), use_p: near || out, disguise_p: burst || !g.player.disguised && t % 40 == 0, ..idle(&g) };
+            g.player.hp = g.player.max_hp;
+            g.step(&i);
+            drove += g.driving().is_some() as u32;
+            if let Some(v) = g.driving() {
+                assert_eq!(g.vehicles.list[v].state, VState::Driven);
+            } else {
+                assert!(g.vehicles.list.iter().all(|v| v.state != VState::Driven), "a car's driving itself at {}", t);
+            }
+            assert!(g.vehicles.list.iter().all(|v| v.pos.is_finite() && v.vel.is_finite() && v.dmg.shape.worst.is_finite()));
+            assert!(g.wrecks.parts.len() <= MAX_PARTS && g.wrecks.parts.iter().all(|p| p.pos.is_finite()));
+        }
+    }
+    assert!(drove > 1200, "hardly drove: {} ticks", drove);
+}
