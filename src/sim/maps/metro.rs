@@ -388,14 +388,14 @@ fn shaft_up(g: &mut Gen, (foot, dir, _): (i32, i32, i32), (h0, h1): (i32, i32), 
     for d in 0..=rise {
         let x = foot + d * dir;
         let tread = GROUND_Y - d;
-        for y in (tread - 50).max(STREET + 4)..tread + 6 {
+        for y in (tread - 62).max(STREET + 4)..tread + 6 {
             if y >= VAULT || y < STREET {
                 continue;
             }
             let i = g.w.idx(x, y);
             g.w.mat[i] = AIR;
         }
-        g.paint(x, (tread - 50).max(STREET), x + 1, (tread + 6).min(VAULT + 14), |x, y| Some(wall(x, y)));
+        g.paint(x, (tread - 62).max(STREET), x + 1, (tread + 6).min(VAULT + 14), |x, y| Some(wall(x, y)));
         if tread + 6 < VAULT && tread + 6 >= STREET + 4 {
             // Concrete under the machinery.
             for y in tread + 6..(tread + 12).min(VAULT) {
@@ -406,7 +406,7 @@ fn shaft_up(g: &mut Gen, (foot, dir, _): (i32, i32, i32), (h0, h1): (i32, i32), 
     let top = foot + dir * rise;
     g.w.plan.shafts.push((foot.min(top) - 60, foot.max(top) + 60));
     // The grating over it, and the steps.
-    let (a, b) = if dir > 0 { (top - 52, top) } else { (top + 1, top + 53) };
+    let (a, b) = if dir > 0 { (top - 64, top) } else { (top + 1, top + 65) };
     g.slab(a, b, STREET, 4, STEEL);
     g.stair(foot, GROUND_Y, STREET, dir, 0x6a6e76);
     // The ticket hall.
@@ -721,7 +721,7 @@ impl Game {
         // The escalator, once.
         let p = self.player.m.pos;
         if self.world.stairs.iter().any(|(lo, hi)| (lo.x - p.x).abs() < 40.0 && (lo.y - p.y).abs() < 20.0 || (hi.x - p.x).abs() < 40.0 && (hi.y - p.y).abs() < 20.0) {
-            self.tip(tip::STAIRS, "Stairs: hop on and walk up. Hold down to drop back through. Or go through the roof.");
+            self.tip(tip::STAIRS, "Stairs: hold jump and walk into them. Hold down to drop back through. Or use the roof, once.");
         }
         // Somewhere it's always dripping.
         if self.tick % 9 == 0 {

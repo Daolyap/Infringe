@@ -51,6 +51,7 @@ pub struct Riot {
     pub n: u32,
     at: Vec2,
     quiet: f32,
+    squad: f32,
     shout: f32,
     counted: Vec<u32>,
     /// Blasts this tick, for the locks: (where, how wide, how hard).
@@ -143,6 +144,10 @@ impl People {
                 }
             }
             foe = best.map(|b| b.0);
+        }
+        if foe.is_none() && b.foe != YOU && ctx.monster && mood >= 2 && to_you.length() < 320.0 {
+            // Nobody else left. There's you.
+            b.foe = YOU;
         }
         b.foe = if b.foe == YOU { YOU } else { foe.map(|j| self.list[j].id).unwrap_or(0) };
         let target = if b.foe == YOU { Some(ctx.player) } else { foe.map(|j| self.list[j].chest()) };
@@ -282,9 +287,6 @@ impl People {
             f.bleed = f.bleed.max(7.0);
             f.blood -= 9.0;
         }
-        if kind == 2 {
-            f.thrown = 0.45;
-        }
         // Hurt by the other side isn't frightened out of it, not yet.
         f.fear = f.fear.min(0.7);
         f.vx += dir * 50.0;
@@ -296,6 +298,15 @@ impl People {
                 q.foe = id;
             }
             q.cool = q.cool.max(0.12);
+        }
+        if kind == 2 {
+            // Over, and into whoever's behind them.
+            let c = self.list[j].body.p[CHEST];
+            let next = self.list.iter().position(|p| p.id != id && p.standing() && p.side != 0 && p.side != side && (p.chest().x - c.x) * dir > 2.0 && (p.chest().x - c.x) * dir < 30.0 && (p.chest().y - c.y).abs() < 20.0);
+            if let Some(n) = next {
+                let at = self.list[n].chest();
+                self.hurt(n, at, vec2(dir * 210.0, -90.0), 4.0, w, cues, false);
+            }
         }
         // Your own going down next to you.
         if !self.list[j].alive {
@@ -391,7 +402,7 @@ impl Game {
                 p.side = OFFICERS;
                 p.shirt = 0xe6e8ea;
                 p.pants = 0x1a1c22;
-                p.max_hp = 74.0;
+                p.max_hp = 82.0;
                 p.film_k = 1.0;
             }
             Job::Governor => {
@@ -573,6 +584,24 @@ impl Game {
                 self.start_riot(c, 24);
             }
         }
+        // Not fighting anybody, and then they see you. Half of them don't run.
+        if self.tick % 15 == 0 && !self.player.disguised && self.player.alive() {
+            let you = self.player.chest();
+            for k in 0..self.people.list.len() {
+                let p = &self.people.list[k];
+                if p.kit == 0 || p.side == 0 || p.role.is_force() || p.fight.is_some() || !p.standing() || p.held || p.hp < p.max_hp * 0.55 || p.morale < 0.3 || hash_pair(p.id, 77) % 4 < 2 {
+                    continue;
+                }
+                if (p.chest() - you).length() < 190.0 && self.world.line_of_sight(p.chest() - vec2(0.0, 6.0), you) {
+                    let side = p.side;
+                    let p = &mut self.people.list[k];
+                    p.enlist(side);
+                    if let Some(f) = &mut p.fight {
+                        f.foe = YOU;
+                    }
+                }
+            }
+        }
         self.step_searchlights(dt);
         if !self.riot.on {
             return;
@@ -607,6 +636,28 @@ impl Game {
                 self.bonus_text(heads[k % heads.len()] - vec2(0.0, 10.0), cry, 0xe8e4d8);
             }
         }
+        // Control and Restraint: shields, two at a time, in through the end doors until it's even.
+        self.riot.squad -= 0.25;
+        if self.district == District::Prison && self.riot.t < 32.0 && self.riot.squad <= 0.0 && in_it[1] * 10 < in_it[0] * 7 && all < 46 {
+            self.riot.squad = 2.2;
+            let at = self.riot.at;
+            let wing = self.world.plan.wings.iter().find(|w| at.x > w.0 && at.x < w.1).map(|w| (w.0 + 20.0, w.1 - 20.0)).unwrap_or((at.x - 150.0, at.x + 150.0));
+            // Whichever end's nearer the trouble.
+            let floor = self.people.list.iter().filter(|p| p.standing() && p.fight.is_some() && p.side == RIOTERS && p.x > wing.0 && p.x < wing.1).map(|p| vec2(p.x, p.y)).nth((self.tick / 15) as usize % in_it[0].max(1));
+            let spot = floor.unwrap_or(at);
+            let x = if spot.x - wing.0 < wing.1 - spot.x { wing.0 } else { wing.1 };
+            for k in 0..2 {
+                if let Some(f) = floor_at(&self.world, vec2(x + k as f32 * 9.0, spot.y - 8.0)) {
+                    let i = self.hire(Job::Officer, f);
+                    let p = &mut self.people.list[i];
+                    p.kit = SHIELD;
+                    p.shirt = 0x232838;
+                    p.max_hp = 96.0;
+                    p.hp = 96.0;
+                    p.enlist(OFFICERS);
+                }
+            }
+        }
         // It wears itself out.
         if self.riot.t > 45.0 {
             for p in self.people.list.iter_mut().filter(|p| p.fight.is_some()) {
@@ -626,19 +677,12 @@ impl Game {
         }
     }
 
-    /// Someone's out: whoever's within earshot joins in, and more officers come running.
+    /// Someone's out: whoever's within earshot joins in.
     fn spark(&mut self, at: Vec2) {
-        let officers = self.people.list.iter().filter(|p| p.standing() && p.side == OFFICERS && (p.chest() - at).length() < 460.0).count();
         if !self.riot.on {
             self.start_riot(at, 14);
-        } else if officers < 6 && self.people.list.iter().filter(|p| p.fight.is_some()).count() < 44 {
-            // Control and Restraint, whose job this is.
-            for side in [1.0, -1.0] {
-                if let Some(f) = floor_at(&self.world, at + vec2(side * 90.0, 0.0)) {
-                    let i = self.hire(Job::Officer, f);
-                    self.people.list[i].enlist(OFFICERS);
-                }
-            }
+        } else {
+            self.riot.at = at;
         }
         for p in self.people.list.iter_mut().filter(|p| p.standing() && p.side != 0 && p.fight.is_none() && !p.role.is_force() && (p.chest() - at).length() < 260.0) {
             p.enlist(p.side);

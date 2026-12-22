@@ -844,7 +844,7 @@ impl People {
                 continue;
             }
             for j in 0..n {
-                if i == j || self.list[j].gone || self.list[j].held {
+                if i == j || self.list[j].gone || self.list[j].held || self.list[j].side != 0 && self.list[j].thrown > 0.25 {
                     continue;
                 }
                 let cj = self.list[j].chest();

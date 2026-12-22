@@ -19,6 +19,8 @@ pub struct Mover {
     pub on_ground: bool,
     /// Holding down: fall through floor slabs.
     pub drop: bool,
+    /// Holding up: take a stair you come to, from the floor or in the air.
+    pub climb: bool,
 }
 
 #[derive(Default, Debug, Clone)]
@@ -38,7 +40,7 @@ pub struct Ram {
 
 impl Mover {
     pub fn new(pos: Vec2, hw: i32, h: i32) -> Mover {
-        Mover { pos, vel: Vec2::ZERO, hw, h, on_ground: false, drop: false }
+        Mover { pos, vel: Vec2::ZERO, hw, h, on_ground: false, drop: false, climb: false }
     }
 
     fn col_blocked(&self, w: &World, x: i32, y0: i32, y1: i32, plough: bool) -> Option<i32> {
@@ -151,10 +153,14 @@ impl Mover {
                 None => {
                     self.pos.x = nx;
                     // On a stair: up onto the next tread.
-                    if self.on_ground && !self.drop && w.slab(edge, iy - 1) && (ix - self.hw..ix + self.hw).any(|xx| w.tread(xx, iy)) {
-                        let rise = (2..=STEP_UP + 1).find(|k| !w.slab(edge, iy - k)).unwrap_or(STEP_UP + 2) - 1;
+                    let taking = self.climb && self.vel.y > -330.0 || self.on_ground && (ix - self.hw..ix + self.hw).any(|xx| w.tread(xx, iy));
+                    let step = if taking && !self.drop && !w.stairs.is_empty() { (1..=STEP_UP).find(|k| w.slab(edge, iy - k)).filter(|k| w.tread(edge, iy - k) || self.on_ground) } else { None };
+                    if let Some(first) = step {
+                        let rise = (first + 1..=STEP_UP + 1).find(|k| !w.slab(edge, iy - k)).unwrap_or(STEP_UP + 2) - 1;
                         if rise <= STEP_UP && !(1..=rise).any(|k| self.row_blocked(w, iy - self.h - k, ix, true)) {
                             self.pos.y -= rise as f32;
+                            self.vel.y = self.vel.y.max(0.0);
+                            self.on_ground = true;
                         }
                     }
                 }

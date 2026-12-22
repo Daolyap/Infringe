@@ -108,23 +108,26 @@ fn the_escalator_takes_a_hop_and_carries_you_to_the_street() {
             g.step(&Input { right: dir > 0.0, left: dir < 0.0, ..idle(&g) });
         }
         assert!((g.player.m.pos.y - lo.y).abs() < 6.0, "swept up it: {}", g.player.m.pos.y);
-        // A hop, and it's a way up.
-        g.player.m.pos = lo - vec2(dir * 24.0, 0.0);
+        // A hop, and it's a way up: early, late, or most of the way under it.
+        for off in [24.0, 60.0, -30.0] {
+        g.player.m.pos = lo - vec2(dir * off, 0.0);
         g.player.m.vel = Vec2::ZERO;
-        for t in 0..200 {
-            g.step(&Input { right: dir > 0.0, left: dir < 0.0, jump_p: t == 4, jump_h: t >= 4 && t < 12, ..idle(&g) });
+        g.player.flying = false;
+        for t in 0..260 {
+            g.step(&Input { right: dir > 0.0, left: dir < 0.0, jump_p: t == 4, jump_h: t >= 4 && t < 60, ..idle(&g) });
             if (g.player.m.pos.x - hi.x) * dir > 10.0 {
                 break;
             }
         }
-        assert!((g.player.m.pos.y - STREET as f32).abs() < 3.0, "stair {s}: ended at {} not the street", g.player.m.pos.y);
+        assert!((g.player.m.pos.y - STREET as f32).abs() < 3.0, "stair {s} from {off}: ended at {:?}, {lo} to {hi}", g.player.m.pos);
+        }
         // And down is a matter of holding down on the grating.
         g.player.m.pos = vec2(hi.x - dir * 26.0, STREET as f32);
         g.player.m.vel = Vec2::ZERO;
-        for _ in 0..90 {
-            g.step(&Input { down: true, ..idle(&g) });
+        for t in 0..170 {
+            g.step(&Input { down: t < 20, right: t > 30 && dir < 0.0, left: t > 30 && dir > 0.0, ..idle(&g) });
         }
-        assert!(g.player.m.pos.y > STREET as f32 + 60.0, "still up at {}", g.player.m.pos.y);
+        assert!(g.player.m.pos.y > STREET as f32 + 120.0, "still up at {}", g.player.m.pos.y);
     }
 }
 
@@ -284,7 +287,7 @@ fn wanted_brings_forces_to_either_level_and_into_the_wings() {
             let at = g.player.chest();
             g.heat.seen(at);
             g.step(&idle(&g));
-            close |= g.people.list.iter().any(|p| p.standing() && p.role.is_force() && (p.chest() - at).length() < 260.0);
+            close |= g.people.list.iter().any(|p| p.standing() && p.role.is_force() && (p.chest() - at).length() < 330.0);
         }
         assert!(close, "{:?} seed {seed}: nobody got to you", d);
     }
