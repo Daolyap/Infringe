@@ -343,6 +343,11 @@ fn station(g: &mut Gen, z: &Zone, (tile, dado, sign): (u32, u32, u32), h: (i32, 
         }
         x += 96;
     }
+    // A bulkhead lamp under the stairs instead.
+    let bx = h.0 + h.1 * 124;
+    g.rect(bx - 4, GROUND_Y - 78, bx + 4, GROUND_Y - 74, LAMP);
+    g.rect(bx - 1, GROUND_Y - 116, bx + 1, GROUND_Y - 78, POST);
+    g.lamps.push(vec2(bx as f32, GROUND_Y as f32 - 76.0));
     let shaft = (h.0.min(h.0 + h.1 * (GROUND_Y - STREET)) - 14, h.0.max(h.0 + h.1 * (GROUND_Y - STREET)) + 14);
     let mut x = z.x0 + 44;
     while x < z.x1 - 30 {
