@@ -287,6 +287,21 @@ fn a_tendril_takes_what_you_marked() {
 }
 
 #[test]
+fn a_tendril_takes_a_supe_too() {
+    use infringe::sim::rival::{RKind, RState};
+    let mut g = bare(&[]);
+    let at = g.player.m.pos + vec2(180.0, 0.0);
+    let r = g.spawn_rival_at(RKind::Bulwark, at);
+    g.rivals[r].m.pos = at;
+    g.rivals[r].state = RState::Idle { t: 1.0 };
+    let hp = g.rivals[r].hp;
+    let c = g.rivals[r].chest();
+    g.arrive(Call::Tendril, c, 1.0);
+    run(&mut g, 2.6);
+    assert!(g.rivals[r].hp < hp - 40.0, "{} of {}", g.rivals[r].hp, hp);
+}
+
+#[test]
 fn a_polyp_lashes_what_comes_near_and_can_be_killed() {
     let mut g = bare(&[]);
     let near = stand(&mut g, Role::Soldier, 330.0);
@@ -561,7 +576,7 @@ fn unrest_starts_without_you() {
     }
     let hurt = |ids: &[u32]| g.people.list.iter().filter(|p| ids.contains(&p.id) && (p.hp < p.max_hp || !p.alive)).count();
     assert!(hurt(&r.line) >= 2 && hurt(&r.mob) >= 2, "{} police and {} of the crowd hurt", hurt(&r.line), hurt(&r.mob));
-    assert_eq!(g.stats.civ_kills, 0, "none of it's yours");
+    assert!(g.stats.souls == 0 && g.heat.stars == 0, "none of it's yours");
 }
 
 #[test]
