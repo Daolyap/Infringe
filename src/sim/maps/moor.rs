@@ -93,6 +93,13 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
     for x in (0..width as usize - 1).rev() {
         h[x] = h[x].min(h[x + 1] + 0.4);
     }
+    // Dead level where things are built.
+    for (_, x0, x1) in sites.iter() {
+        let v = h[((x0 + x1) / 2) as usize].round();
+        for x in x0 + 6..x1 - 6 {
+            h[x as usize] = v;
+        }
+    }
     // The bog's a basin: its bed is the land.
     let mut water = Vec::new();
     for (s, x0, x1) in sites.iter() {
@@ -220,10 +227,7 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
                 x += n + 30;
             }
             3 | 4 => {
-                let keep = g.w.ground_y;
-                g.w.ground_y = at(x) + 1;
-                g.tree(x);
-                g.w.ground_y = keep;
+                thorn(&mut g, x, &at, seed32);
                 x += g.rng.int(40, 120);
             }
             5 => {
@@ -313,12 +317,57 @@ fn wall_col(g: &mut Gen, x: i32, s: i32, tall: i32, seed: u32) {
     }
 }
 
+/// The feet of a shed's steel columns and an office's low lintels, made something you walk past.
+pub(super) fn walk_through(g: &mut Gen, b: &crate::sim::world::Building) {
+    for y in b.ground - 46..b.ground {
+        for x in b.x0 + 4..b.x1 - 3 {
+            match g.w.get(x, y) {
+                STEEL => g.put_s(x, y, POST, 120),
+                CONCRETE if y >= b.ground - 40 => g.put(x, y, DOOR),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// A thorn tree, all of it leaning away from the weather. High enough to walk under.
+fn thorn(g: &mut Gen, x: i32, at: &dyn Fn(i32) -> i32, seed: u32) {
+    let s = at(x);
+    let tall = g.rng.int(58, 76);
+    let lean = g.rng.range(0.2, 0.55);
+    let bend = |k: i32| (lean * k as f32 * k as f32 / tall as f32) as i32;
+    for k in -3..tall {
+        let half = if k < 5 { 3 } else if k < tall / 2 { 2 } else { 1 };
+        for dx in -half..half {
+            let (xx, y) = (x + bend(k.max(0)) + dx, s - 1 - k);
+            if g.w.get(xx, y) == AIR {
+                g.put(xx, y, TRUNK);
+            }
+        }
+    }
+    // Shelves of leaf, longest downwind.
+    for n in 0..5 {
+        let k = tall + 4 - n * 2 + (hash2(x, n, seed) % 9) as i32;
+        let cx = x + bend(tall) - 10 + n * 9;
+        let (rx, ry) = (15 + (hash2(x, n + 9, seed) % 8) as i32, 6 + (hash2(x, n + 19, seed) % 4) as i32);
+        for dy in -ry..=ry {
+            for dx in -rx..=rx {
+                let rough = (hash2((cx + dx) / 2, (s - k + dy) / 2, seed) % 34) as i32;
+                if (dx * dx * 100 / (rx * rx) + dy * dy * 100 / (ry * ry)) < 72 + rough && s - k + dy < at(cx + dx) - 52 {
+                    let sh = 150 - (dy + ry) * 70 / (ry * 2) + rough;
+                    g.put_s(cx + dx, s - k + dy, FOLIAGE, sh.clamp(50, 200) as u8);
+                }
+            }
+        }
+    }
+}
+
 /// A sign on two posts at `x`.
 pub(super) fn sign(g: &mut Gen, land: &mut Land, x: i32, board: Board, lines: &[&str]) {
     let w = lines.iter().map(|l| l.len() as i32 * 4 - 1).max().unwrap_or(20) + 9;
     let h = lines.len() as i32 * 8 + 5;
     let gy = g.w.ground_y;
-    let y = gy - 46 - h;
+    let y = gy - 64 - h;
     for px in [x + 4, x + w - 6] {
         let foot = g.w.surface_below(px, gy - 30, 60).unwrap_or(gy);
         g.rect(px, y + h, px + 2, foot, POST);
@@ -412,6 +461,7 @@ fn farm(g: &mut Gen, x0: i32, x1: i32) {
             }
         }
     }
+    walk_through(g, &b);
     for k in 0..3 {
         bale(g, bx + 30 + k * 26, gy);
     }
@@ -600,7 +650,10 @@ fn pylon(g: &mut Gen, x: i32, gy: i32) -> macroquad::math::Vec2 {
         let half = (15.0 * (1.0 - t).powf(1.4) + 3.0) as i32;
         let m = if k < 46 { POST } else { STEEL };
         let c = |g: &mut Gen, xx: i32| {
-            g.put_s(xx, gy - 1 - k, m, 112);
+            // (Never into the hillside.)
+            if kind(g.w.get(xx, gy - 1 - k)) != Kind::Solid {
+                g.put_s(xx, gy - 1 - k, m, 112);
+            }
         };
         for s in [-1, 1] {
             c(g, x + s * half);

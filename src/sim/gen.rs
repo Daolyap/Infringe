@@ -322,7 +322,8 @@ impl<'a> Gen<'a> {
         self.rect(x, g - 44, x + 14, g - 42, BOOTH);
         self.rect(x, g - 42, x + 2, g, BOOTH);
         self.rect(x + 12, g - 42, x + 14, g, BOOTH);
-        self.rect(x + 2, g - 40, x + 12, g - 36, GLASS);
+        // (Above head height: your head's at 38.)
+        self.rect(x + 2, g - 42, x + 12, g - 39, GLASS);
     }
 
     pub(crate) fn container(&mut self, x: i32, y: i32) {

@@ -1287,13 +1287,24 @@ impl World {
                         hit = Some(vec2(wx, wy));
                         break;
                     }
-                    if blocks_walk(self.get(x, y)) {
+                    let m = self.get(x, y);
+                    // A span of road isn't held up by the grit falling with it.
+                    if blocks_walk(m) && !(kind(m) == Kind::Powder && p.mass > 900.0 && !self.land_h.is_empty() && (y as f32) < self.land_at(wx) - 24.0) {
                         hit = Some(vec2(wx, wy));
                         break;
                     }
                 }
                 hit
             };
+            // A span of road goes through whatever was standing under it, down to the ground.
+            let slab = !self.land_h.is_empty() && self.pieces[i].radius > 100.0 && self.pieces[i].mass > 900.0;
+            if let Some(at) = crashed.filter(|at| slab && at.y < self.land_at(at.x) - 24.0 && self.pieces[i].age < 3.0) {
+                let v = vec2(0.0, self.pieces[i].vy);
+                self.blast(at.x, at.y + 4.0, 15.0, 420.0, v);
+                self.pieces[i].vy *= 0.97;
+                i += 1;
+                continue;
+            }
             if let Some(at) = crashed {
                 let p = self.pieces.swap_remove(i);
                 self.crash_piece(p, at);

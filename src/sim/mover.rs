@@ -152,7 +152,7 @@ impl Mover {
                 Some(top) => {
                     let rise = iy - top;
                     // A kerb or a step: climb it if there's room above.
-                    if rise <= STEP_UP && !(1..=rise).any(|k| self.row_blocked(w, iy - self.h - k, ix, plough)) && self.col_blocked(w, edge, iy - self.h - rise, iy - rise, plough).is_none() {
+                    if rise <= STEP_UP && !(1..=rise).any(|k| self.row_blocked(w, iy - self.h - k, ix, plough || !w.land_h.is_empty())) && self.col_blocked(w, edge, iy - self.h - rise, iy - rise, plough).is_none() {
                         self.pos.x = nx;
                         self.pos.y -= rise as f32;
                         continue;

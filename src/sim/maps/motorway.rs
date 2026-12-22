@@ -2,7 +2,7 @@
 //! viaduct; every span of it stands on one pier, cut off from the next by a joint, so one pier
 //! gone is one span down. A ramp nobody finished, a services nobody wanted.
 
-use super::moor::sign;
+use super::moor::{sign, walk_through};
 use crate::rng::hash2;
 use crate::sim::gen::*;
 use crate::sim::land::{Board, Land, Pump, Sign, Span};
@@ -138,21 +138,17 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
     for (a, b) in bays.iter().copied() {
         // The deck runs a little way over the bank on its own bearings.
         let reach = |x: i32, d: i32| {
-            let mut x = x;
-            while x > 0 && x < width && land_h[x as usize] as i32 > DECK {
-                x += d;
-            }
-            x
+            // (Only if there's a bank there: the ramp's far end has nothing.)
+            (0..BATTER + 4).map(|k| x + d * k).find(|x| *x > 0 && *x < width && land_h[*x as usize] as i32 <= DECK)
         };
         let (from, to) = (reach(a - 1, -1), reach(b, 1));
-        let open_l = a > 0 && land_h[(a - 1).max(0) as usize] as i32 >= DECK && from != a - 1;
-        let open_r = b < width && to != b;
-        let (d0, d1) = (if open_l { from } else { a }, if open_r { to } else { b });
+        let (open_l, open_r) = (from.is_some(), to.is_some());
+        let (d0, d1) = (from.unwrap_or(a), to.unwrap_or(b));
         // Anchored aprons over the batter, then spans.
         let s0 = if open_l { a - 40 } else { a };
         let s1 = if open_r { b + 40 } else { b };
         for x in d0.max(0)..d1.min(width) {
-            deck_col(&mut g, x, road_h[x as usize] as i32, s32);
+            deck_col(&mut g, x, road_h[x as usize] as i32, land_h[x as usize] as i32, s32);
         }
         let n = ((s1 - s0) as f32 / 262.0).round().max(1.0) as i32;
         for k in 0..n {
@@ -229,6 +225,7 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
         }
     }
     let mut yard_named = false;
+    let mut shop_n = g.rng.int(0, 6) as usize;
     for (n, (a, b)) in slots.iter().copied().enumerate() {
         match kinds[n % kinds.len()] {
             0 => lockups(&mut g, a, b),
@@ -245,6 +242,7 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
                 let w = g.rng.int(190, 212).min(b - a - 14);
                 let x = a + (b - a - w) / 2;
                 let bd = g.building(x, w, 1, Style::Warehouse);
+                walk_through(&mut g, &bd);
                 g.w.buildings.push(bd);
                 street_people(&mut g, a, a + 8, 1);
             }
@@ -254,7 +252,8 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
                 for k in 0..2 {
                     let style = if g.rng.chance(0.3) { Style::Pub } else { Style::Shop };
                     let mut bd = g.building(a + 8 + k * (w + 18), w.clamp(80, 120), 1, style);
-                    bd.name = g.rng.pick(&["CAFE UNDERPASS", "TYRES (USED)", "KEBAB VIADUCT", "BETS & DEBTS", "THE LOW BRIDGE", "NOISE CLINIC"]).to_string();
+                    bd.name = ["CAFE UNDERPASS", "TYRES (USED)", "THE LOW BRIDGE", "BETS & DEBTS", "KEBAB VIADUCT", "NOISE CLINIC"][shop_n % 6].to_string();
+                    shop_n += 1;
                     g.w.buildings.push(bd);
                 }
                 street_people(&mut g, a, b, 2);
@@ -268,7 +267,8 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
         }
         // Sodium light under the deck, every other bay.
         if n % 2 == 0 {
-            let x = (a + b) / 2;
+            // (Clear of the joint, or it would hold the two spans together.)
+            let x = (a + b) / 2 + 30;
             let under = DECK + THICK;
             g.rect(x - 5, under, x + 5, under + 3, LAMP);
             g.lamps.push(vec2(x as f32, under as f32 + 2.0));
@@ -294,8 +294,13 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
             g.put_s(bx + d, by - 13 + y, BOOTH, if (d + y + 40) / 4 % 2 == 0 { 230 } else { 110 });
         }
     }
-    g.rect(bx - 9, by - 8, bx - 7, by, POST);
-    g.rect(bx + 7, by - 8, bx + 9, by, POST);
+    for px in [bx - 9, bx - 8, bx + 7, bx + 8] {
+        for y in by - 8..by + 4 {
+            if g.w.get(px, y) == AIR {
+                g.put(px, y, POST);
+            }
+        }
+    }
     g.w.ground_y = road_h[(end - dir * 250) as usize] as i32;
     sign(&mut g, &mut land, end - dir * 250 - 40, Board::Works, &["ROAD CLOSED AHEAD", "OPENS SPRING 1994"]);
     g.w.ground_y = gy;
@@ -325,7 +330,7 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
 const RUBBLE_BASE: u8 = CONCRETE;
 
 /// A column of deck: tarmac on a concrete slab with a lip, a slab to come up through from below.
-fn deck_col(g: &mut Gen, x: i32, y: i32, seed: u32) {
+fn deck_col(g: &mut Gen, x: i32, y: i32, land: i32, seed: u32) {
     for d in 0..THICK {
         let (m, s) = if d < 3 {
             (ASPHALT, 118 + (hash2(x / 3, d, seed) % 30) as i32)
@@ -334,7 +339,8 @@ fn deck_col(g: &mut Gen, x: i32, y: i32, seed: u32) {
             (CONCRETE, 138 - (d - 3) * 5 - if x % 22 == 0 { 26 } else { 0 } - if hash2(x / 5, 3, seed) % 9 == 0 { d * 3 } else { 0 })
         };
         g.put_s(x, y + d, m, s.clamp(50, 200) as u8);
-        if g.w.inb(x, y + d) {
+        // (Where the bank comes up into it, the bank's solid: that's your way up.)
+        if g.w.inb(x, y + d) && y + d < land {
             let i = g.w.idx(x, y + d);
             g.w.flags[i] |= F_SLAB;
         }
@@ -443,7 +449,8 @@ fn services(g: &mut Gen, land: &mut Land, a: i32, b: i32) {
         g.rect(p - 6, gy - 25, p + 7, gy, BOOTH);
         g.rect(p - 3, gy - 21, p + 4, gy - 1, GASPIPE);
         g.rect(p - 4, gy - 24, p + 5, gy - 20, SCREEN);
-        g.rect(p, gy, p + 2, gy + 12, GASPIPE);
+        // (Its riser stops short of the surface, or people fall down the hole.)
+        g.rect(p, gy + 4, p + 2, gy + 12, GASPIPE);
         g.rect(p + 8, gy - 18, p + 9, gy - 6, POST);
         land.pumps.push(Pump { at: vec2(p as f32, gy as f32), live: true });
     }
@@ -461,6 +468,7 @@ fn services(g: &mut Gen, land: &mut Land, a: i32, b: i32) {
             break;
         }
         let mut bd = g.building(x, w, st, s);
+        walk_through(g, &bd);
         bd.name = name.into();
         g.w.buildings.push(bd);
         x += w + 12;
@@ -477,6 +485,7 @@ fn depot(g: &mut Gen, land: &mut Land, a: i32, b: i32) {
     let x = if a < 60 { a + 330 } else { a + 30 };
     sign(g, land, x, Board::Works, &["ROAD WORKS 1997-", "SORRY FOR ANY PROGRESS"]);
     let mut bd = g.building(x + 116, 150, 2, Style::Module);
+    walk_through(g, &bd);
     bd.name = "SITE OFFICE".into();
     bd.face = [178, 170, 132];
     g.w.buildings.push(bd);

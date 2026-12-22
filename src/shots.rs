@@ -74,14 +74,14 @@ fn land_scene(g: &mut Game, what: &str) {
         "span" | "rope" => near(l.spans.iter().map(|s| s.pier as f32).collect()) - 110.0,
         "rotor" | "blade" => near(l.rotors.iter().map(|r| r.hub.x).collect()) - 80.0,
         "pylon" => near(l.pylons.iter().map(|p| p.top.x).collect()) - 60.0,
-        "pumps" => near(l.pumps.iter().map(|p| p.at.x).collect()) - 170.0,
+        "pumps" => near(l.pumps.iter().map(|p| p.at.x).collect()) - 70.0,
         "altar" => l.altar.map(|a| a.x - 70.0).unwrap_or(mid),
         "bog" => l.bogs.first().map(|b| (b.0 + b.1) * 0.5).unwrap_or(mid),
-        "ramp" => l.ramp_end,
+        "ramp" => l.ramp_end + l.ramp_dir * 120.0,
         mark => g.landmarks.iter().find(|m| !mark.is_empty() && m.1.starts_with(mark)).map(|m| m.0).unwrap_or(mid),
     };
     let mut y = g.world.land_at(x);
-    if matches!(what, "ramp" | "rope") {
+    if what == "rope" {
         y = g.world.road_at(x);
     }
     g.player.m.pos = vec2(x, y);
@@ -126,12 +126,12 @@ fn land_act(g: &mut Game, what: &str) {
             }
         }
         "pumps" => {
-            g.world.blast(x + 170.0, g.world.land_at(x) - 12.0, 9.0, 400.0, v(0.0, 0.0));
+            g.world.blast(x + 70.0, g.world.land_at(x) - 12.0, 9.0, 400.0, v(0.0, 0.0));
         }
         "ramp" => {
             for k in 0..3 {
                 let dir = if g.land.ramp_dir < 0.0 { -1.0 } else { 1.0 };
-                let cx = x - dir * (150.0 + 90.0 * k as f32);
+                let cx = x - dir * (270.0 + 90.0 * k as f32);
                 let i = g.vehicles.spawn(VKind::Car, cx, g.world.road_at(cx), dir);
                 g.vehicles.list[i].vel.x = dir * 340.0;
                 g.vehicles.list[i].cruise = 340.0;
