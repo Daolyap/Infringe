@@ -576,7 +576,7 @@ fn unrest_starts_without_you() {
     }
     let hurt = |ids: &[u32]| g.people.list.iter().filter(|p| ids.contains(&p.id) && (p.hp < p.max_hp || !p.alive)).count();
     assert!(hurt(&r.line) >= 2 && hurt(&r.mob) >= 2, "{} police and {} of the crowd hurt", hurt(&r.line), hurt(&r.mob));
-    assert!(g.stats.souls == 0 && g.heat.stars == 0, "none of it's yours");
+    assert!(g.stats.souls == 0 && g.heat.stars == 0, "none of it's yours: {} souls, {} heat", g.stats.souls, g.heat.points);
 }
 
 #[test]

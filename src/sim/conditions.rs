@@ -958,6 +958,12 @@ impl Game {
             let shown = !self.player.disguised && self.player.alive() && (you.x - r.x).abs() < 420.0;
             let turned = |g: &Game, id: u32| g.support.rabid.iter().any(|q| q.id == id);
             let (mut mob, mut line) = (Vec::new(), Vec::new());
+            // It's been rung in already. Nobody blames you for this one.
+            if !shown {
+                for p in self.people.list.iter_mut().filter(|p| p.role == Role::Civ && (p.x - r.x).abs() < 420.0) {
+                    p.called = true;
+                }
+            }
             for i in 0..self.people.list.len() {
                 let p = &self.people.list[i];
                 if !p.standing() || p.held || turned(self, p.id) {
