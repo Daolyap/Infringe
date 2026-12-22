@@ -334,8 +334,13 @@ fn station(g: &mut Gen, z: &Zone, (tile, dado, sign): (u32, u32, u32), h: (i32, 
     }
     // Strip lights, columns, benches, machines.
     let mut x = z.x0 + 40;
+    // Nothing hung where heads go by on the escalator.
+    let (m0, m1) = (h.0 + h.1 * 56, h.0 + h.1 * 136);
+    let (m0, m1) = (m0.min(m1), m0.max(m1));
     while x < z.x1 - 50 {
-        g.strip(x, c, 12);
+        if x + 26 < m0 || x > m1 + 4 {
+            g.strip(x, c, 12);
+        }
         x += 96;
     }
     let shaft = (h.0.min(h.0 + h.1 * (GROUND_Y - STREET)) - 14, h.0.max(h.0 + h.1 * (GROUND_Y - STREET)) + 14);
@@ -363,6 +368,7 @@ fn station(g: &mut Gen, z: &Zone, (tile, dado, sign): (u32, u32, u32), h: (i32, 
     }
     // Departure boards.
     for x in [z.x0 + (z.x1 - z.x0) / 3, z.x0 + (z.x1 - z.x0) * 3 / 4] {
+        let x = if x + 44 < m0 || x - 44 > m1 { x } else if x < (m0 + m1) / 2 { m0 - 46 } else { m1 + 46 };
         g.rect(x - 30, c, x - 29, c + 16, POST);
         g.rect(x + 29, c, x + 30, c + 16, POST);
         g.board(x, c + 16, "", 0xffb030, SCREEN, true);
