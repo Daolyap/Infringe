@@ -1028,7 +1028,14 @@ impl Frame {
             let ar = amb * (night_tint.0 + (1.0 - night_tint.0) * tn) * (1.0 + 0.16 * low);
             let ag = amb * (night_tint.1 + (1.0 - night_tint.1) * tn) * (1.0 - 0.04 * low);
             let ab = amb * (night_tint.2 + (1.0 - night_tint.2) * tn) * (1.0 - 0.14 * low);
+            let mut across = vec![0.0f32; lw * 3];
             for sy in 0..VIEW_H {
+                // This row of the light map, blended down between its two neighbours once.
+                let (y0, ty) = ((sy >> 2) as usize, (sy & 3) as f32 / 4.0);
+                let (a, b) = (y0 * lw * 3, (y0 + 1).min(lh - 1) * lw * 3);
+                for k in 0..lw * 3 {
+                    across[k] = self.light[a + k] * (1.0 - ty) + self.light[b + k] * ty;
+                }
                 for sx in 0..VIEW_W {
                     let i = (sy * VIEW_W + sx) as usize;
                     if self.c.emit[i] > 0 {
@@ -1044,20 +1051,12 @@ impl Frame {
                         continue;
                     }
                     // Bilinear sample of the light map.
-                    let fx = sx as f32 / 4.0;
-                    let fy = sy as f32 / 4.0;
-                    let x0 = fx as i32;
-                    let y0 = fy as i32;
-                    let tx = fx - x0 as f32;
-                    let ty = fy - y0 as f32;
+                    let tx = (sx & 3) as f32 / 4.0;
+                    let q = (sx >> 2) as usize * 3;
+                    let r = (q + 3).min(lw * 3 - 3);
                     let mut lr = [0.0f32; 3];
-                    for (dx, dy, w) in [(0, 0, (1.0 - tx) * (1.0 - ty)), (1, 0, tx * (1.0 - ty)), (0, 1, (1.0 - tx) * ty), (1, 1, tx * ty)] {
-                        let xx = (x0 + dx).min(self.lw - 1);
-                        let yy = (y0 + dy).min(self.lh - 1);
-                        let li = ((yy * self.lw + xx) * 3) as usize;
-                        lr[0] += self.light[li] * w;
-                        lr[1] += self.light[li + 1] * w;
-                        lr[2] += self.light[li + 2] * w;
+                    for (k, v) in lr.iter_mut().enumerate() {
+                        *v = across[q + k] * (1.0 - tx) + across[r + k] * tx;
                     }
                     if is_sky[i] {
                         // The air itself glows a little round a light.

@@ -374,6 +374,12 @@ impl Body {
             // Started inside something (debris landed on it): float up.
             if w.body_blocked(np.x.floor() as i32, np.y.floor() as i32) {
                 for up in 1..8 {
+                    // Pressed up into a ceiling: back down, not out through the floor above.
+                    if w.slab(np.x.floor() as i32, np.y.floor() as i32) && !w.body_blocked(np.x.floor() as i32, (np.y + up as f32).floor() as i32) {
+                        np.y += up as f32;
+                        self.o[i].y = np.y;
+                        break;
+                    }
                     if !w.body_blocked(np.x.floor() as i32, (np.y - up as f32).floor() as i32) {
                         np.y -= up as f32;
                         self.o[i].y = np.y;

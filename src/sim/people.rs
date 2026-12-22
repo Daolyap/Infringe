@@ -828,7 +828,7 @@ impl People {
                 }
             }
         }
-        self.pile();
+        self.pile(w);
         for l in self.limbs.iter_mut() {
             l.step(w, dt);
         }
@@ -866,7 +866,7 @@ impl People {
 
     /// Limp bodies rest on each other: a point sinking into another body's bone from above is
     /// lifted back onto it, so the dead stack into heaps instead of sharing the same cells.
-    fn pile(&mut self) {
+    fn pile(&mut self, w: &World) {
         let mut limp: Vec<(f32, usize)> = (0..self.list.len())
             .filter(|&i| {
                 let p = &self.list[i];
@@ -917,6 +917,11 @@ impl People {
                         }
                         let nrm = if dist > 0.01 { d / dist } else { vec2(0.0, -1.0) };
                         let nrm = (nrm + vec2(0.0, -0.6)).normalize();
+                        let to = near + nrm * *r;
+                        if w.body_blocked(to.x as i32, to.y as i32) || w.raycast(q, to, false).is_some() {
+                            // A ceiling: the heap stops there.
+                            continue;
+                        }
                         moved = moved.max((near + nrm * *r - q).length());
                         bi.p[k] = near + nrm * *r;
                         // Rest there: lose the fall, and most of the slide.

@@ -168,6 +168,8 @@ impl People {
             return;
         };
         let d = at - chest;
+        // Room to swing: no more than three deep in one spot, the newcomers hang back.
+        let crowd = self.list.iter().filter(|p| p.fight.is_some() && p.id < id && p.alive && !p.gone && (p.chest().x - chest.x).abs() < 9.0 && (p.y - chest.y).abs() < 40.0).count();
         let down = foe.map(|j| self.list[j].ragdoll).unwrap_or(false);
         let reach = if down { 10.0 } else { 15.0 };
         let level = d.y.abs() < 26.0;
@@ -225,6 +227,10 @@ impl People {
             }
         }
         let p = &mut self.list[i];
+        if crowd >= 3 && b.swing <= 0.0 && level {
+            speed = if crowd >= 5 { -46.0 } else { -24.0 };
+            pose = Pose::Fists;
+        }
         let speed = if p.broken & 3 != 0 { speed * 0.42 } else { speed };
         let stuck = tread(p, w, speed, dt);
         if stuck && speed > 0.0 && b.foe != YOU {
@@ -267,9 +273,9 @@ impl People {
             3 => (b.p[if r < 0.5 { HEAD } else { CHEST }], vec2(dir * 150.0, -30.0), 9.0 + r * 6.0),
             // Round the neck and over.
             2 => (b.p[CHEST], vec2(dir * 340.0, -270.0), 6.0),
-            1 => (b.p[HEAD], vec2(dir * (130.0 + 200.0 * r), -110.0), (13.0 + 7.0 * r) * k),
+            1 => (b.p[HEAD], vec2(dir * (70.0 + 170.0 * r), -60.0), (13.0 + 7.0 * r) * k),
             // Low with a baton: the knee.
-            _ if club && r < 0.25 => (b.p[RKNEE], vec2(dir * 280.0, 20.0), 22.0 * k),
+            _ if club && r < 0.1 => (b.p[RKNEE], vec2(dir * 280.0, 20.0), 22.0 * k),
             _ if r < 0.45 => (b.p[HEAD], vec2(dir * 70.0, -10.0), (6.0 + 6.0 * r) * k),
             _ => (b.p[CHEST], vec2(dir * 60.0, 0.0), (5.0 + 5.0 * r) * k),
         };
