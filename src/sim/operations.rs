@@ -630,7 +630,7 @@ pub fn make(kind: Kind, district: District, grade: u8, seed: u64, know: Know, su
     dir.escalate = Some(0.9 + 0.12 * grade as f32);
     dir.side = true;
     dir.paper = vec![before, after];
-    dir.done_lines = vec![format!("{} Hold R to rise, or see what else is lying about.", p.done)];
+    dir.done_lines = vec![s(p.done), s("Hold R to rise, or see what else is lying about.")];
     let base = 40.0 + 34.0 * grade as f32 + match kind {
         Kind::Heist => 30.0,
         Kind::Supe | Kind::Goliath => 25.0,
@@ -667,7 +667,7 @@ fn last_op(district: District, grade: u8, seed: u64, know: Know, supe: RKind) ->
     ];
     op.dir.goals = op.dir.stages[0].goals.clone();
     op.dir.paper = vec![format!("{} 'WILL NEVER FALL'", short(district)), format!("{} FALLS", short(district))];
-    op.dir.done_lines = vec![s("That's the last of them. Hold R to rise, and let it grow.")];
+    op.dir.done_lines = vec![s("That's the last of them. Now let it grow."), s("Hold R to rise.")];
     op.dir.souls += 80;
     op
 }

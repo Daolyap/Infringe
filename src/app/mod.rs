@@ -995,8 +995,10 @@ pub async fn main() {
                 app.scene = Scene::Ship;
                 warmap::stage(&mut app, &name);
             }
-            // An operation in the real window: KIND, DISTRICT, GRADE; FOUND=1 shows you round first.
+            // An operation in the real window: KIND, DISTRICT, GRADE; FOUND=1 shows you round first,
+            // ALARM=1 takes one as well, DONE=1 is the morning after.
             "operation" => {
+                app.profile.war.begin(11);
                 use crate::sim::operations as ops;
                 let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.into());
                 let k = ops::Kind::ALL.into_iter().find(|k| k.id() == env("KIND", "heist")).unwrap_or(ops::Kind::Heist);
@@ -1007,6 +1009,11 @@ pub async fn main() {
                 app.descend(Some(dir), d, hour);
                 if let Scene::Play(p) = &mut app.scene {
                     p.g.banner = None;
+                    // DONE=1 finishes it, for the page the morning after.
+                    if let (Ok(_), Some(d)) = (std::env::var("DONE"), &mut p.g.dir) {
+                        d.done = true;
+                        p.g.end = Some(End::Recall);
+                    }
                     if std::env::var("FOUND").is_ok() && !p.g.ops.cases.is_empty() {
                         p.g.player.m.pos = p.g.ops.cases[1].pos - vec2(8.0, 0.0);
                         p.g.ops.cases[0].cased = true;

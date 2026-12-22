@@ -505,6 +505,9 @@ fn opportunities_are_found_by_looking_and_pay() {
         run(&mut g, 3, |_, _| {});
         assert!(g.ops.extras[i].found, "{:?}", g.ops.extras[i].k);
     }
+    let m = g.ops.marks[g.ops.extras[3].i].i;
+    g.people.list[m].alive = false;
+    run(&mut g, 2, |_, _| {});
     g.heat.add(100.0, vec2(1200.0, 440.0));
     let p = g.ops.extras[0].at;
     g.explode(p - vec2(0.0, 20.0), 30.0, 500.0, true);
@@ -516,8 +519,6 @@ fn opportunities_are_found_by_looking_and_pay() {
     g.world.buildings[b].toppled = true;
     let c = g.ops.extras[2].i;
     take(&mut g, c);
-    let m = g.ops.marks[g.ops.extras[3].i].i;
-    g.people.list[m].alive = false;
     run(&mut g, 3, |_, _| {});
     let f = g.op_facts();
     assert_eq!(f.finds, 4, "{:?}", g.ops.extras);

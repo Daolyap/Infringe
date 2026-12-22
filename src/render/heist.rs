@@ -251,7 +251,7 @@ impl Frame {
         if !front {
             // The light's wrong here.
             for p in self.c.px.iter_mut() {
-                *p = mix(*p, 0x2a5a4c, 0.17);
+                *p = (*p & 0xffffff) - ((*p >> 3) & 0x1f1f1f) + 0x050c0a;
             }
             // Up the fronts, wherever there's still a front.
             for b in g.world.buildings.iter().filter(|b| b.x1 > ox && b.x0 < ox + VIEW_W) {
