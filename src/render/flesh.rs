@@ -25,6 +25,13 @@ pub fn noise(x: f32, y: f32, s: u32) -> f32 {
     a + (b - a) * uy
 }
 
+/// A picture that doesn't change, worked out once and kept (by `key`; again if its size changes).
+fn still(key: u8, w: i32, h: i32, f: impl Fn(i32, i32) -> u32) -> std::rc::Rc<Vec<u32>> {
+    type Kept = std::collections::HashMap<(u8, i32, i32), std::rc::Rc<Vec<u32>>>;
+    thread_local!(static KEPT: std::cell::RefCell<Kept> = Default::default());
+    KEPT.with(|k| k.borrow_mut().entry((key, w, h)).or_insert_with(|| std::rc::Rc::new((0..w * h).map(|i| f(i % w, i / w)).collect())).clone())
+}
+
 fn fbm(x: f32, y: f32, s: u32) -> f32 {
     noise(x, y, s) * 0.6 + noise(x * 2.1, y * 2.1, s + 7) * 0.27 + noise(x * 4.3, y * 4.3, s + 13) * 0.13
 }
@@ -63,8 +70,18 @@ pub fn membrane(w: i32, h: i32, seed: u32) -> (i32, i32, Vec<u8>, Vec<u8>) {
         let q = vec2((px - cx).abs() - (cx - r), (py - cy).abs() - (cy - r));
         let d = q.max(Vec2::ZERO).length() + q.x.max(q.y).min(0.0) - r;
         let wob = if small { 2.0 } else { 5.5 };
+        // Well inside, the wobble can't matter.
+        if d < -14.0 {
+            return -d;
+        }
         -d - (fbm(px * 0.05, py * 0.05, seed) - 0.35) * wob
     };
+    // The weave at half size: it's soft, and it shows through the dark at a tenth.
+    let hw = tw / 2 + 1;
+    let weave: Vec<u32> = (0..(th / 2 + 1) * hw).map(|i| {
+        let (fx, fy) = ((i % hw * 2) as f32, (i / hw * 2) as f32);
+        mix(tissue(fx, fy, seed), 0x1c0b12, (noise(fx * 0.02, fy * 0.03, seed + 2) - 0.4).max(0.0) * 0.4)
+    }).collect();
     for y in 0..th {
         for x in 0..tw {
             let d = inside(x, y);
@@ -74,8 +91,7 @@ pub fn membrane(w: i32, h: i32, seed: u32) -> (i32, i32, Vec<u8>, Vec<u8>) {
             let (fx, fy) = (x as f32, y as f32);
             // The middle is thin and dark, so text sits on it cleanly.
             let deep = (d / 26.0).min(1.0);
-            let c = mix(tissue(fx, fy, seed), 0x12080d, 0.45 + 0.45 * deep);
-            let c = mix(c, 0x1c0b12, (fbm(fx * 0.02, fy * 0.03, seed + 2) - 0.4).max(0.0) * 0.9);
+            let c = mix(weave[(y / 2 * hw + x / 2) as usize], 0x12080d, 0.45 + 0.45 * deep);
             let (c, a) = if d < 1.4 {
                 (0x240a10, 1.0)
             } else if d < 4.5 {
@@ -221,17 +237,23 @@ pub fn wall(c: &mut Canvas, t: f32, dim: f32) {
     c.ox = 0;
     c.oy = 0;
     let breathe = (t * 0.7).sin() * 3.0;
-    for y in 0..c.h {
-        for x in 0..c.w {
-            // Every other pixel in x is enough for something this soft.
-            let i = (y * c.w + x) as usize;
-            if x % 2 == 1 {
-                c.px[i] = c.px[i - 1];
-                continue;
-            }
-            let (fx, fy) = (x as f32, y as f32);
-            let v = vec2(fx / c.w as f32 - 0.5, fy / c.h as f32 - 0.5).length();
-            c.px[i] = mul(tissue(fx, fy + breathe * (fx * 0.013).sin(), 77), dim * (1.15 - v * 0.9));
+    let (w, h) = (c.w, c.h);
+    // Grown once (it's far too dear to grow every frame), then only stretched as it breathes.
+    // Every other pixel in x is enough for something this soft.
+    let grown = still(0, w / 2, h + 8, |x, y| {
+        let v = vec2((x * 2) as f32 / w as f32 - 0.5, (y - 4) as f32 / h as f32 - 0.5).length();
+        mul(tissue((x * 2) as f32, (y - 4) as f32, 77), 1.15 - v * 0.9)
+    });
+    for x in 0..w / 2 {
+        let off = 4.0 + breathe * (x as f32 * 0.026).sin();
+        let (o, f) = (off.floor() as i32, off.fract());
+        for y in 0..h {
+            let a = grown[((y + o) * (w / 2) + x) as usize];
+            let b = grown[((y + o + 1).min(h + 7) * (w / 2) + x) as usize];
+            let p = mul(mix(a, b, f), dim);
+            let i = (y * w + x * 2) as usize;
+            c.px[i] = p;
+            c.px[i + 1] = p;
         }
     }
     for k in 0..7 {
@@ -274,21 +296,25 @@ pub fn body(c: &mut Canvas, tiers: &[f32], can: &[bool], sel: usize, t: f32) {
     let o = |k: usize| vec2(ORGANS[k].0, ORGANS[k].1);
     let v = |x: f32, y: f32| vec2(x, y);
     // The slab, with a drain.
+    let slab = still(1, 232, 318, |x, y| mix(0x171c22, 0x232a30, noise((x + 74) as f32 * 0.05, (y + 24) as f32 * 0.05, 4)));
     for y in 24..342 {
         for x in 74..306 {
             let e = (x - 74).min(305 - x).min(y - 24).min(341 - y);
-            let k = noise(x as f32 * 0.05, y as f32 * 0.05, 4);
-            let col = mix(0x171c22, 0x232a30, k);
+            let col = slab[((y - 24) * 232 + x - 74) as usize];
             c.blend(x, y, if e < 2 { 0x3c464c } else if e < 4 { 0x0c1014 } else { col }, 0.96);
         }
     }
     // What's run out of you.
+    let pool = still(2, 220, 280, |x, y| {
+        let (fx, fy) = ((x + 80) as f32, (y + 60) as f32);
+        let k = vec2((fx - 190.0) / 92.0, (fy - 200.0) / 130.0).length() + fbm(fx * 0.04, fy * 0.04, 9) * 0.9;
+        if k > 1.15 { 0 } else if k > 1.1 { 0x0a3030 } else { 0x0c2426 }
+    });
     for y in 60..340 {
         for x in 80..300 {
-            let d = (vec2((x - 190) as f32 / 92.0, (y - 200) as f32 / 130.0)).length();
-            let k = fbm(x as f32 * 0.04, y as f32 * 0.04, 9);
-            if d + k * 0.9 < 1.15 {
-                c.blend(x, y, if d + k * 0.9 > 1.1 { 0x0a3030 } else { 0x0c2426 }, 0.75);
+            let col = pool[((y - 60) * 220 + x - 80) as usize];
+            if col != 0 {
+                c.blend(x, y, col, 0.75);
             }
         }
     }

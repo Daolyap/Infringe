@@ -493,3 +493,28 @@ fn every_stage_starts_and_runs() {
         j.join().unwrap();
     }
 }
+
+/// A heavy blow throws the camera its own way, and it springs back quickly.
+#[test]
+fn the_camera_goes_with_the_blow() {
+    let mut g = Game::new(GameCfg { seed: 7, events: false, ..Default::default() });
+    g.kick(vec2(1.0, 0.0), 12.0);
+    assert!(g.kick.x > 11.0);
+    g.kick(vec2(-1.0, 0.0), 3.0);
+    assert!(g.kick.x > 11.0, "a jab doesn't cancel a haymaker");
+    g.kick(vec2(0.0, 1.0), 500.0);
+    assert!(g.kick.length() <= 16.0, "never enough to lose sight of yourself");
+    run(&mut g, 20, 0, |_, _| {});
+    assert!(g.kick.length() < 0.5, "still thrown after a third of a second: {}", g.kick);
+}
+
+/// Every directive has a headline and a photograph, and every story one has tomorrow's too.
+#[test]
+fn every_directive_makes_the_paper() {
+    for d in directives() {
+        assert!(!d.paper.is_empty() && d.paper.iter().all(|h| !h.is_empty()), "{} has no headline", d.id);
+        assert!(d.side || d.paper.len() == 2, "{} has no headline for afterwards", d.id);
+        assert!(d.photo.map(|p| p.0 < d.stages.len().max(1)).unwrap_or(true), "{}'s photograph is of a stage it hasn't got", d.id);
+        assert!(infringe::app::papers_list::PAPERS.iter().any(|p| p.0 == d.id), "{}: run --papers assets/papers", d.id);
+    }
+}

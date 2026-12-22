@@ -113,3 +113,39 @@ From the 2026 gameplay reveal and previews: a crime must be witnessed or set off
 Suspects have morale; compliance shouts, less-lethal weapons, breaching, gunfire and ordnance drain it, and at zero they drop their weapons and give up. Some fake surrender and fire. Shooting the restrained is punished. Flashbangs and tear gas are core tools.
 - Applied, turned round for a monster: police and soldiers carry nerve. Watching their own die nearby drains it, far more when it's ugly; so do being hurt, the clap, a sonic boom and a finisher. When it breaks, DECON hunters run and the rest mostly kneel, hands up, gun dropped, begging. A fifth of soldiers are faking and come up shooting when your back is turned. Killing the surrendered is an EXECUTION for style (rewarded, not punished: there's no good path). DECON lobs flashbangs at three stars.
 - Sources: [Wikipedia](https://www.wikipedia.org/wiki/Ready_or_Not_(video_game)), [Switchblade Gaming guide](https://www.switchbladegaming.com/ready-or-not/beginners-guide-33/), [Windows Central](https://www.windowscentral.com/ready-or-not-great-swat-sim-controversial-undertones), [GamingBolt guide](https://gamingbolt.com/ready-or-not-guide-15-essential-tips-and-tricks).
+
+---
+
+# Round eight (2026-12-22): why missions feel samey, and how to stand out
+
+The owner found the missions "kind of samey and fairly straight forward" and asked for the juice and feel of popular games with similar mechanics, and for something that stands out on Steam. Sources are reviews, previews, interviews and store pages, read as opinion. The owner chose bigger set pieces, menus as "living ship + tabloids", and a rebuild of every story mission.
+
+## The competition: MOLTYN
+A superhero destruction sandbox where every pixel is simulated, with a story campaign, kaiju, a rival copy of you and a level editor. Early Access on 12 November 2026, well reviewed as a demo.
+- So: pixel destruction isn't a selling point by itself. Ours are being the monster, the injury and nerve simulation, the staged missions and a town with a voice (its newspaper).
+- Source: [Steam store page](https://store.steampowered.com/app/4992430/MOLTYN/).
+
+## Power fantasies whose missions wore thin: Prototype, Destroy All Humans
+Prototype's movement and Web of Intrigue were praised; its missions were called repetitive and its disguise missions dull. The Destroy All Humans remake was marked down for short, repetitive missions and stealth that fails you at once.
+- Applied: no two story directives share a structure. Each has two to four stages with different verbs. Failing a stage's rule restarts the stage, never the directive, and dying offers the stage you reached.
+- Sources: [Destructoid](https://destructoid.com/?p=47623), [GameSpot user reviews](https://www.gamespot.com/prototype-2009/user-reviews/2200-583933/), [VideoGamer](https://www.videogamer.com/?p=166447), [GameSpot on Destroy All Humans](https://www.gamespot.com/reviews/destroy-all-humans-review-resistance-is-futile/1900-6417516/), [Trusted Reviews](https://www.trustedreviews.com/reviews/destroy-all-humans-remake/), [WCCFTech](https://wccftech.com/review/destroy-all-humans-2000-game-odyssey).
+
+## Staged moments inside a sandbox: Hitman, Shadow of War
+Hitman scripts opportunities inside a sim that would run without them, though too many markers become overbearing. The Nemesis system puts crafted surprises inside systemic pools.
+- Applied: a set piece (tram, airliner, Ferris wheel, GOLIATH) is a physical thing in the same simulation. A train stopped, steered or thrown into a house all count, and the tower falls because the plane hit it. One objective line, one marker.
+- Sources: [PC Gamer on Hitman](https://pcgamer.com/hitman-the-complete-first-season-review), [GameSpot on Hitman 3](https://Gamespot.com/reviews/hitman-3-review-perfect-execution/1900-6417632/), [Game Developer on Nemesis](https://gamedeveloper.com/design/upgrading-the-nemesis-system-for-i-middle-earth-shadow-of-war-i-).
+
+## Pace: Katana Zero, Carrion
+Short segments, instant restarts and dialogue you can cut off; self-contained zones without a quest log.
+- Applied: stages are checkpoints, cutscenes skip, and later stages are hidden on the front page until you've seen them.
+- Sources: [PC Gamer on Katana Zero](https://www.pcgamer.com/katana-zero-review/), [Red Bull interview](https://redbull.com/us-en/katana-zero-developer-justin-stander-interview), [Game Developer on Carrion](https://www.gamedeveloper.com/design/carrion-game-level-designer-krzysztof-chomicki-on-managing-amorphousness-gravity-and-screams).
+
+## Feel
+The usual list: a brief freeze on hits, the camera kicked by the blow, shake that dies quickly.
+- We already had hit freezes, shake, zoom and impact frames. Applied: the camera now lurches the way the blow went and springs back in about a tenth of a second (`Game::kick`), scaled by the screen shake setting.
+- Sources: [Game Developer on Vlambeer](https://gamedeveloper.com/design/vlambeer-co-founder-shares-advice-on-building-better-action-games), [infovore](https://infovore.org/?p=5275), [Game Design Skills](https://gamedesignskills.com/game-design/game-feel/).
+
+## Menus that belong to the world: Persona 5, Dead Space
+Both are remembered for interfaces that could belong to no other game.
+- Applied: your side is flesh, the town's is print. See the handover.
+- Sources: [Giant Bomb on Dead Space's UI](https://www.giantbomb.com/profile/gamer_152/blog/markers-i-a-deep-dive-into-dead-spaces-ui/249377/), [Super Jump's top five UIs](https://medium.com/super-jump/top-5-best-video-game-uis-db941d6a9357).

@@ -396,3 +396,31 @@ The runs end when the bot dies, so they aren't all the same length.
 - Is a night street too dark or too bright on your screen?
 - Do the wounded feel right, or is there now too much crawling?
 - The bot died in 9 of 12 brawls at normal difficulty, but it never dodges. Does five stars feel fair to you?
+
+## Round eight: staged missions, the living ship and the Post (v0.7.0)
+
+You asked for menus that match the game, cutscenes where they're needed, and missions that aren't samey. You chose big set pieces, "living ship + tabloids", and a rebuild of the story missions. The research is in `docs/RESEARCH.md`.
+
+**Missions**
+- All 26 story directives and both epilogues run in two to four stages, each with its own goal, rule or twist. Side jobs have a trick each (the practice descent is unchanged).
+- Set pieces are physical things in the town: a tram you stop with your body, freight and royal trains, a falling airliner you steer, a Ferris wheel that rolls, a church bell, falling blocks to catch, a cargo ship, a tidal wave, an artillery barrage, a rolling fireball, GOLIATH (a walking machine with knees), blackouts, live TV, a race with Blitz, and a fight dragged along the street or up into orbit.
+- Fail a stage's rule and that stage starts again. Die and R puts you back at the stage you reached.
+- 22 new cutscenes: every story directive now has one before it.
+
+**Menus**
+- Title: an eye in the wall follows the cursor.
+- EVOLVE is your own body, opened up. Pick an organ, feed it. POWERS are what you took, in jars.
+- Every panel is a membrane whose veins light on the ship's pulse.
+- Directives are front pages of the Peyle Post. Later stages show as ??? until you've finished that directive once.
+- The debrief is tomorrow's edition, with a photograph of your worst moment. P saves the page as a PNG in a `front_pages` folder beside your saves.
+
+**Feel**
+- The camera lurches the way a blow went.
+
+**Check on your PC**
+- The brace (hammering to hold a train or a plane): too much mashing, too little? "QTEs: hold" in Settings applies to it.
+- Which stages drag, and which end before they've got going? Name the directive and stage.
+- Steering the airliner, and catching falling blocks: fair, or fiddly?
+- The camera kick: Screen shake in Settings scales it. Is 100% too much?
+- Frame time (F3) during trains, GOLIATH and the fireball, and on the title and EVOLVE screens.
+- The menus on a controller: arrows and the stick move between organs and jars. I can't test a pad here.

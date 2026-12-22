@@ -566,13 +566,6 @@ impl App {
         vec2((m.x - (sw - VIEW_W as f32 * scale) * 0.5) / scale, (m.y - (sh - VIEW_H as f32 * scale) * 0.5) / scale)
     }
 
-    /// Canvas pixels to the screen (no zoom).
-    fn canvas_to_screen(&self, a: Vec2) -> Vec2 {
-        let (sw, sh) = (screen_width(), screen_height());
-        let scale = (sw / VIEW_W as f32).min(sh / VIEW_H as f32);
-        vec2((sw - VIEW_W as f32 * scale) * 0.5 + a.x * scale, (sh - VIEW_H as f32 * scale) * 0.5 + a.y * scale)
-    }
-
     /// Move a selection among things laid out in space: arrows (or the pad) go to the nearest one
     /// that way, the cursor to whatever it's over. True when it's chosen.
     fn pick_spatial(&mut self, at: &[Vec2], r: f32) -> bool {
@@ -2044,7 +2037,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
     // Draw.
     let tr = p.g.trauma * p.g.trauma * app.profile.settings.shake;
     let tt = p.t;
-    let shake = vec2(((tt * 61.0).sin() + (tt * 37.0).sin() * 0.6) * tr * 9.0, ((tt * 53.0).cos() + (tt * 29.0).sin() * 0.5) * tr * 7.0);
+    let shake = vec2(((tt * 61.0).sin() + (tt * 37.0).sin() * 0.6) * tr * 9.0, ((tt * 53.0).cos() + (tt * 29.0).sin() * 0.5) * tr * 7.0) + p.g.kick * app.profile.settings.shake;
     let t_draw = get_time();
     app.frame.render(&p.g, shake, p.t);
     let draw_ms = ((get_time() - t_draw) * 1000.0) as f32;
@@ -2233,8 +2226,12 @@ fn front_page(app: &mut App, d: &Directive, x: f32, y: f32, w: f32, h: f32) {
     let head = d.paper.first().cloned().unwrap_or_else(|| d.title.clone());
     yy = print::headline(ui, &head, ix, yy, iw, 60.0, 2, print::INK) + 2.0 * s;
     // The picture, and a column beside it.
-    let pw = iw * 0.60;
-    let ph = pw * print::PHOTO.1 as f32 / print::PHOTO.0 as f32;
+    // It gives way to the words when they need the room.
+    let brief = ui.wrap(&d.brief, iw, 21.0, &ui.serif).len() as f32 * 21.0 * 1.18 * s * ui.ts;
+    let room = y + h - yy - brief - 154.0 * s;
+    let shape = print::PHOTO.0 as f32 / print::PHOTO.1 as f32;
+    let pw = (iw * 0.60).min(room.max(90.0 * s) * shape);
+    let ph = pw / shape;
     let t = app.press.photo(&d.id).cloned();
     print::photo(ui, t.as_ref(), ix, yy, pw, ph, District::from_str(&d.district).name());
     let cx = ix + pw + 14.0 * s;

@@ -564,6 +564,27 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
 /// Time every tick of a scenario (sim step and render) and print the spread. For tuning:
 /// `infringe --bench stress --ticks 900`.
 pub fn bench(name: &str, ticks: u32) {
+    if name == "menus" {
+        // What the flesh behind the menus costs a frame.
+        use crate::render::flesh;
+        let mut f = Frame::new();
+        let n = ticks.min(200);
+        let mut time = |what: &str, g: &dyn Fn(&mut crate::render::draw::Canvas, f32)| {
+            let t0 = std::time::Instant::now();
+            for i in 0..n {
+                g(&mut f.c, i as f32 / 60.0);
+            }
+            eprintln!("  {}: {:.2} ms", what, t0.elapsed().as_secs_f32() * 1000.0 / n as f32);
+        };
+        time("wall", &|c, t| flesh::wall(c, t, 0.6));
+        time("eye", &|c, t| flesh::eye(c, vec2(462.0, 150.0), 92.0, vec2(100.0, 100.0), 0.1, 0.5, t));
+        time("body", &|c, t| flesh::body(c, &[0.5; 13], &[true; 13], 2, t));
+        time("jars", &|c, t| flesh::jars(c, &[true; 9], &[1; 9], 2, t));
+        let t0 = std::time::Instant::now();
+        flesh::membrane(420, 260, 5);
+        eprintln!("  a big panel, once: {:.1} ms", t0.elapsed().as_secs_f32() * 1000.0);
+        return;
+    }
     let mut frame = Frame::new();
     let mut g = make(name);
     let mut step = Vec::with_capacity(ticks as usize);

@@ -16,6 +16,8 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 - Play: `cargo run --release`. `INFRINGE_MUTE=1` skips sound.
 - `cargo test` builds only the test binary: run `cargo build --release` before shots.
 - Timing: `infringe --bench <scenario> --ticks N` prints sim and render ms (avg, p99, max) and render time by section (`Frame::laps`); F3 in game shows them live.
+- Set pieces: shot `set` with `SET=<stage action[,action]>` (`RIVAL=<id>` for drag, orbit and race; MASH=n, DARK=1, RIGHT=1, JUMP=1); capture `stage` with `DIR=<directive>` `STAGE=<n>`; capture `directives` with `DIR=<id>`. `--bench set` reads SET; `--bench menus` times the flesh screens.
+- Front pages: `infringe --papers assets/papers` re-takes every directive's photograph (`ONLY=id,id`) and rewrites `src/app/papers_list.rs`. Run it, then build again, after adding a directive.
 - Balance: `infringe --balance [--secs 90]` runs a brawler bot over 12 seeds (seconds, not minutes) and prints kills, surrenders, maimings, bleed-outs, clips and deaths. Run it before and after touching damage, morale or heat; `a_brawl_shows_every_system` holds the loose bounds. The bot never dodges, so its deaths are pessimistic.
 - Release: `tools/release [linux|windows]` tests, builds and stages `build/release/Infringe-<ver>-<os>/` (+ zip) with music and credits. Steam steps are in `docs/STEAM.md`; nothing uploads.
 - Store art: `tools/store` (window mode, `infringe --store <dir>`) renders the capsules and 1080p screenshots; framing in `src/app/store.rs`. Icon: `infringe --icon assets/icon` (PNGs and the `.ico` that `build.rs` embeds in the exe). `--crash-test` checks the crash log. NOTEXT=1 drops floating texts from shots.
@@ -77,6 +79,15 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 - Stages can hold people with lines (`cine::human_look`: the presenter, Mother Agnes). Street scenes stand on the pavement beside the landmark. Memories play over `cine::memory_stage` with `memory_look`. Act cards (`Scene::Act`, story.json `acts`) open each act and the epilogue, recorded in `Profile::seen` as `act_N`.
 - Epilogue: after the ending, `Scene::Offer` (story.json `offer`) sets `Profile::choice` (obey/turn); directives with `epilogue` open only on that path, and finishing one plays `endings[path]`. `RKind::Handler` is the Turn boss (gutted like Hale, no power).
 
+## Stages and set pieces
+- `Directive::stages` (`StageDef`): title, goals, `enter` actions (`setpiece::ACTIONS`), rules (`STAGE_RULES`), an optional reveal and time limit. Failing a rule restarts the stage. `Goal::Do` counts a `setpiece::TALLIES` entry (`Game::tally`). `App::checkpoint` keeps the stage you died on.
+- `src/sim/setpiece.rs`: `Game::bigs` (trains, planes, wheels, GOLIATH...), `duel`, `relic`; most share the brace (get in the way and hammer). A missing set piece a goal needs is started again (`BIG_GOALS`). Drawing: `src/render/sets.rs`. Tests: `tests/sets.rs` (every stage starts and runs).
+- `Game::kick(dir, px)` throws the camera along a blow.
+
+## Menus
+- Your side is flesh, `src/render/flesh.rs`: `membrane` (behind `Ui::panel`, cached by size), `wall`, `eye`, `body` (EVOLVE; `ORGANS` is in `SKILLS` order), `jars` (POWERS). Anything per-pixel that doesn't change goes through `still`: growing tissue every frame cost 31 ms.
+- The town's side is print, `src/app/print.rs` and `src/render/press.rs` (halftone, newsprint): `front_page` and `debrief` in `app/mod.rs`. Headlines are `Directive::paper` ([before, after]); `Play::photo` is the frame of your worst moment (`Game::shot_worth`).
+
 ## Challenge systems
 - Difficulty (Settings): `game::difficulty_k` scales damage taken, hunger, unit numbers and supe strength.
 - Souls: `game::kill_souls(kills, rank, armed)` pays fractions (banked in `soul_frac`); harvest 4, absorb 50. Upgrade costs are `skill_cost`/`power_cost` in `profile.rs`. Replayed side jobs pay half, arena repeats a third.
@@ -94,7 +105,7 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 - Disguise: H toggles any time (seen changing exposes you). Disguised, E takes or snatches a gun (`Player::gun`), LMB fires, G drops. Gunfire is a "gunman": heat capped below three stars, no reveal.
 - Police climb rubble (`Person::climbing`) and, unwatched, mend craters with `PLATE` (`people::mend_road`). Jets come at five stars (`heat.jet_t`); the Lance hits aircraft.
 - Hunters (DECON, not the DEP): `Role::Netter`, `Role::Sonic`, and `RKind::Warden` (gutted for biomass, never absorbed as a power). `GameCfg.hunters` 0-3; directives default by act.
-- Campaign: 26 story directives, 2 epilogue directives and 18 repeatable side jobs (`side: true`, one is the practice descent) in `data/directives.json`. The Deep and the daily descent (`deep::daily_seed(date)`, best per date in `Profile::daily`) unlock after `the_party` or the ending.
+- Campaign: 26 story directives and 2 epilogue directives (all staged, each with a `cut_in`) and 19 repeatable side jobs (`side: true`, one is the practice descent) in `data/directives.json`. The Deep and the daily descent (`deep::daily_seed(date)`, best per date in `Profile::daily`) unlock after `the_party` or the ending.
 - Every directive has three challenges (`Directive::challenges_met`: par time, S style, never below half vitae); profile keeps bits in `challenges`. Dying on a directive offers R to retry.
 - `tower: true` on a directive stages the DEP Tower (`Game::stage_tower`): guards on each floor, the `rival` (Hale) dormant on the roof until you get close.
 - First-time tips: `Game::tip(bit, text)`, bits in `game::tip`, saved in `Profile::tips`.

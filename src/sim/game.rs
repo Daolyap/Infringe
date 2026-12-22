@@ -389,6 +389,8 @@ pub struct Game {
     pub trauma: f32,
     pub flash: f32,
     pub zoom: f32,
+    /// The camera thrown the way a blow went (pixels). Springs back in about a tenth of a second.
+    pub kick: Vec2,
     pub stats: RunStats,
     pub dir: Option<DirState>,
     pub lines: Vec<Line>,
@@ -575,6 +577,7 @@ impl Game {
             trauma: 0.0,
             flash: 0.0,
             zoom: 0.0,
+            kick: Vec2::ZERO,
             stats: RunStats::default(),
             dir: cfg.directive.map(DirState::new),
             lines: Vec::new(),
@@ -793,6 +796,14 @@ impl Game {
         self.trauma = (self.trauma + k).min(1.0);
     }
 
+    /// Throw the camera along a blow. The biggest one wins; they don't add up.
+    pub fn kick(&mut self, dir: Vec2, px: f32) {
+        let k = dir.normalize_or_zero() * px.min(16.0);
+        if k.length() > self.kick.length() {
+            self.kick = k;
+        }
+    }
+
     pub fn stop(&mut self, s: f32) {
         self.hitstop = self.hitstop.max(s);
     }
@@ -862,6 +873,7 @@ impl Game {
         self.trauma = (self.trauma - DT * 1.6).max(0.0);
         self.flash = (self.flash - DT * 4.0).max(0.0);
         self.zoom *= 1.0 - DT * 6.0;
+        self.kick *= 1.0 - DT * 15.0;
         self.impact = (self.impact - DT).max(0.0);
         // The power card waits for any banner to clear, then has its turn.
         if self.banner.is_none() {
@@ -1515,6 +1527,7 @@ impl Game {
                 self.cues.push(if matches!(s.kind, SK::Jab | SK::Cross) { Cue::Punch(s.at) } else { Cue::PunchHeavy(s.at) });
             }
             self.shake(tr * if hit_any { 1.0 } else { 0.5 });
+            self.kick(s.dir, tr * if hit_any { 22.0 } else { 9.0 });
             if matches!(s.kind, SK::Smash | SK::Slam | SK::WallRun) {
                 self.zoom = 0.06;
             }
@@ -2301,6 +2314,8 @@ impl Game {
             self.cues.push(Cue::SuperHit(at));
             self.impact(at, 0.09 + 0.05 * k);
             self.shake(0.75 * k.min(1.3));
+            let along = at - self.player.chest();
+            self.kick(along, 14.0 * k.min(1.1));
             self.slowmo = self.slowmo.max(0.35);
             self.fx.push(Fx::Ring { at, r: 4.0, max: 110.0 * k, t: 0.35, col: 0xffe8d8 });
             self.fx.push(Fx::Ring { at, r: 2.0, max: 60.0 * k, t: 0.22, col: 0xc01424 });

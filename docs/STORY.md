@@ -143,6 +143,9 @@ The owner found the story "dead": lines at the start of a mission and nothing af
 - **Act cards** open each act and the epilogue (`story.json` `acts`).
 - **Memories** are illustrated: each plays over a stage (`cine::memory_stage`), graded as recovered footage (`cine::memory_look`).
 
+### The Peyle Post (round eight, 2026-12-22)
+The town's voice is its newspaper: chirpy, wrong, and loyal to whoever is in charge. Every directive is that morning's front page and the debrief is tomorrow's. It never says what you are. Up to The Prime it finds something else to blame ("SUBSIDENCE EATS ESTATE"); after The Prime the page is blank, and the last headline is "GOODBYE".
+
 ### The cast and their arcs
 - **J-RV7XBH**, the ship's mind. She stays seductive and cold, and her half-truths read differently after the ending ("I can't make more of me").
 - **Rolo Bancroft-Fry**, presenter of Peyleofshire Tonight. Act 1: smug denial ("a gas main"). Act 2: broadcasting from car parks, unravelling. Act 3: he goes to St Ragnar's and kneels; on the pier (`the_pier`) he apologises on air; on Yield Day he signs off for good. He doesn't die on screen.
