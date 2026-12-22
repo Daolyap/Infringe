@@ -144,7 +144,7 @@ pub const CONTROLS: &[(&str, &[(&str, &str)])] = &[
     ("HOLDING", &[("RMB", "throw where you aim (hard enough: through walls)"), ("LMB", "swing them as a club (four swings and they're done)"), ("{use}", "eat them (harvest: heals, feeds)"), ("{slam}", "slam them down; facing a wall, into it (x3)"), ("sprint / fly", "drag them along a wall to grind them")]),
     ("POWERS", &[("1-9", "choose an absorbed power"), ("{power}", "use it (hold {power} for the Lance)"), ("{use}", "absorb a broken supe")]),
     ("DISGUISE", &[("{disguise}", "put on or drop the human shape"), ("{use}", "take a gun from a body, or snatch one from a cop's hands"), ("LMB", "fire the gun (disguised only)"), ("{drop}", "drop the gun")]),
-    ("THE STREET", &[("hold {recall}", "call the ship down for you"), ("ESC", "pause (rebind keys in Settings)"), ("{controls}", "this card")]),
+    ("THE STREET", &[("hold {recall}", "call the ship down for you"), ("hold {call}", "signal the ship: spell a call with the move keys, LMB throws the marker"), ("ESC", "pause (rebind keys in Settings)"), ("{controls}", "this card")]),
     ("CONTROLLER", &[("sticks", "move / aim"), ("A  X  B  Y", "jump, punch (hold: smash), grab / throw, slam"), ("RB  LB", "dash / sprint, power (hold for the Lance)"), ("LT  RT", "eat / absorb / take, punch"), ("d-pad", "up disguise, down drop gun, left / right power"), ("Back held  Start", "recall, pause")]),
 ];
 
@@ -299,8 +299,8 @@ impl App {
             rules: self.run.as_ref().map(|r| crate::sim::deep::run_mods(Default::default(), &r.taken).rules).unwrap_or_default(),
             sandbox: if self.toys && dir.is_none() { Some(self.sandbox_supes()) } else { None },
             stage: dir.as_ref().and_then(|d| self.checkpoint.as_ref().filter(|(id, _)| *id == d.id).map(|c| c.1)).unwrap_or(0),
-            conditions: Vec::new(),
-            support: Vec::new(),
+            conditions: if dir.is_none() && !self.toys { crate::sim::conditions::roll(self.seed, district) } else { Vec::new() },
+            support: crate::sim::support::loadout(&self.profile),
         };
         self.checkpoint = None;
         let deep = self.run.as_ref().map(|r| (crate::sim::deep::run_mods(cfg.mods, &r.taken), crate::sim::deep::escalation(r.depth), r.biomass, r.hp));
@@ -841,8 +841,8 @@ fn gather(latch: &mut Latch, b: &keys::Binds) {
     latch.slam |= is_key_pressed(b.key(k::SLAM)) || pad::pressed(pad::Y);
     latch.power |= is_key_pressed(b.key(k::POWER)) || pad::pressed(pad::LB);
     latch.use_ |= is_key_pressed(b.key(k::USE)) || pad::pressed(pad::LT);
-    latch.disguise |= is_key_pressed(b.key(k::DISGUISE)) || pad::pressed(pad::UP);
-    latch.drop |= is_key_pressed(b.key(k::DROP)) || pad::pressed(pad::DOWN);
+    latch.disguise |= is_key_pressed(b.key(k::DISGUISE)) || pad::pressed(pad::UP) && !pad::down(pad::L3);
+    latch.drop |= is_key_pressed(b.key(k::DROP)) || pad::pressed(pad::DOWN) && !pad::down(pad::L3);
     latch.sense |= is_key_pressed(b.key(k::SENSE)) || pad::pressed(pad::R3);
     for (key, i) in [(KeyCode::Key1, 0), (KeyCode::Key2, 1), (KeyCode::Key3, 2), (KeyCode::Key4, 3), (KeyCode::Key5, 4), (KeyCode::Key6, 5), (KeyCode::Key7, 6), (KeyCode::Key8, 7), (KeyCode::Key9, 8)] {
         if is_key_pressed(key) && !b.0.contains(&key) {
@@ -853,12 +853,14 @@ fn gather(latch: &mut Latch, b: &keys::Binds) {
 
 fn input_now(latch: &Latch, aim: Vec2, b: &keys::Binds) -> Input {
     use keys as k;
-    let ps = pad::state();
+    // Signalling (L3 held) reads the d-pad alone: the stick wanders under your thumb.
+    let sig = pad::down(pad::L3);
+    let ps = if sig { pad::State::default() } else { pad::state() };
     Input {
         left: is_key_down(b.key(k::LEFT)) || is_key_down(KeyCode::Left) || ps.l.x < -0.3 || pad::down(pad::LEFT),
         right: is_key_down(b.key(k::RIGHT)) || is_key_down(KeyCode::Right) || ps.l.x > 0.3 || pad::down(pad::RIGHT),
-        up: is_key_down(b.key(k::UP)) || is_key_down(KeyCode::Up) || ps.l.y < -0.5,
-        down: is_key_down(b.key(k::DOWN)) || is_key_down(KeyCode::Down) || ps.l.y > 0.5,
+        up: is_key_down(b.key(k::UP)) || is_key_down(KeyCode::Up) || ps.l.y < -0.5 || sig && pad::down(pad::UP),
+        down: is_key_down(b.key(k::DOWN)) || is_key_down(KeyCode::Down) || ps.l.y > 0.5 || sig && pad::down(pad::DOWN),
         jump_p: latch.jump,
         jump_h: is_key_down(b.key(k::JUMP)) || pad::down(pad::A),
         dash_p: latch.dash,
@@ -2033,6 +2035,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
                 p.voiced = (l.age, n);
             }
             a.hum(p.g.district == District::Orbit);
+            a.gale(p.g.wind().abs());
             let boss = p.g.rivals.iter().any(|r| r.fighting() && r.dormant.is_none());
             let layer = if boss {
                 "boss"

@@ -98,4 +98,12 @@ pub enum Cue {
     Creak(Vec2),
     /// The lights going out.
     PowerDown(Vec2),
+    /// A stroke of a signal, by how many so far (it climbs).
+    Stroke(u8),
+    /// The ship didn't catch that.
+    Cough,
+    /// The ship answering: very large, and wet.
+    Groan(Vec2),
+    /// A marker (or the air before lightning) humming.
+    Hum(Vec2),
 }

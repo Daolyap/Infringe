@@ -148,6 +148,8 @@ pub struct Person {
     pub climbing: bool,
     /// Police: the road repair they're heading for.
     pub job: Option<f32>,
+    /// Forces: the stretch of street they walk while there's nobody to chase.
+    pub beat: Option<(f32, f32)>,
     /// Soaked (seconds): rain, standing water, an Undertow. Lightning hits the wet twice as hard.
     pub wet: f32,
     /// Blood left (100 full). Bleeding drains it: pale below 60, out cold below 22, dead at 0.
@@ -334,6 +336,7 @@ impl Person {
             skewer: 0,
             climbing: false,
             job: None,
+            beat: None,
         }
     }
 
@@ -1445,6 +1448,10 @@ impl People {
                                 speed = 80.0;
                                 pose = Pose::Run;
                             }
+                        } else if let Some((a, b)) = p.beat {
+                            p.facing = if p.x < a { 1.0 } else if p.x > b { -1.0 } else { p.facing };
+                            speed = 32.0;
+                            pose = Pose::Walk;
                         }
                         p.act = if p.act == Act::Shoot { Act::Shoot } else { Act::Pursue };
                     }

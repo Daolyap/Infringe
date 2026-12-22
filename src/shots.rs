@@ -16,6 +16,11 @@ fn env_f(k: &str, d: f32) -> f32 {
     std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
 }
 
+/// A comma-separated variable: `COND=snow,curfew`, `CALLS=lash,pod`.
+fn list(k: &str) -> Vec<String> {
+    std::env::var(k).map(|v| v.split(',').map(|s| s.trim().to_lowercase()).collect()).unwrap_or_default()
+}
+
 pub fn make(name: &str) -> Game {
     let district = std::env::var("DISTRICT").map(|s| District::from_str(&s)).unwrap_or(match name {
         "docks" => District::Docks,
@@ -46,11 +51,13 @@ pub fn make(name: &str) -> Game {
         rules: Default::default(),
         sandbox: None,
         stage: 0,
-        conditions: Vec::new(),
-        support: Vec::new(),
+        conditions: list("COND").iter().chain(name.strip_prefix("cond_").map(|s| s.to_string()).iter()).filter_map(|s| crate::sim::conditions::Kind::from_name(s)).collect(),
+        support: list("CALLS").iter().chain(name.strip_prefix("call_").map(|s| s.to_string()).iter()).filter_map(|s| crate::sim::support::Call::from_id(s)).collect(),
     };
     let mut g = Game::new(cfg);
-    g.rain = env_f("RAIN", 0.0);
+    if std::env::var("RAIN").is_ok() {
+        g.rain = env_f("RAIN", 0.0);
+    }
     if let Ok(at) = std::env::var("AT") {
         if let Ok(x) = at.parse::<f32>() {
             g.player.m.pos = vec2(x, GROUND_Y as f32);
