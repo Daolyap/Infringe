@@ -330,7 +330,9 @@ impl Game {
             }
             ExtraK::Post => {
                 // Real metal, like a lamp post: anything that breaks it breaks it.
-                e.at = self.case_ground(x);
+                // Clear of trees and awnings.
+                let clear = |g: &Game, at: Vec2| (-7..=7).all(|dx| (1..46).all(|dy| g.world.get(at.x as i32 + dx, at.y as i32 - dy) == AIR));
+                e.at = (0..60).map(|k| self.case_ground(x + (k / 2) as f32 * 14.0 * if k % 2 == 0 { 1.0 } else { -1.0 })).find(|at| clear(self, *at)).unwrap_or_else(|| self.case_ground(x));
                 let (cx, gy) = (e.at.x as i32, e.at.y as i32);
                 for y in gy - 40..gy {
                     let hw = if y < gy - 32 { 4 } else { 1 };

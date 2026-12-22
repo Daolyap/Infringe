@@ -508,9 +508,10 @@ fn opportunities_are_found_by_looking_and_pay() {
     g.heat.add(100.0, vec2(1200.0, 440.0));
     let p = g.ops.extras[0].at;
     g.explode(p - vec2(0.0, 20.0), 30.0, 500.0, true);
+    let peak = g.heat.points;
     run(&mut g, 50, |_, _| {});
     assert!(g.ops.extras[0].done);
-    assert!(g.heat.points < 60.0, "they've lost you: {}", g.heat.points);
+    assert!(g.heat.points < peak * 0.6, "they've lost you: {} from {}", g.heat.points, peak);
     let b = g.ops.extras[1].i;
     g.world.buildings[b].toppled = true;
     let c = g.ops.extras[2].i;

@@ -71,6 +71,34 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
         "walk" => {
             i.right = true;
         }
+        // DECON's specimens (AT=<case>: 0 is A; ALARM=1 has the clock running; POST, HOUSE or
+        // INFORMER beside you with FIND=<k>), or ground that's already ours.
+        "heist" | "infested" => {
+            if tick == 1 {
+                g.player.max_hp = 9000.0;
+                g.player.hp = 9000.0;
+                if name == "infested" {
+                    g.infest();
+                } else if let Ok(k) = std::env::var("FIND") {
+                    use crate::sim::heist::ExtraK;
+                    let k = ExtraK::ALL[k.parse::<usize>().unwrap_or(0) % 4];
+                    g.place_extra(k, p.x + 330.0);
+                    let at = g.ops.extras[0].at;
+                    g.player.m.pos = vec2(at.x - 70.0, if k == ExtraK::Stray { at.y } else { GROUND_Y as f32 });
+                } else {
+                    g.stage_action("heist:31");
+                    let k = env_f("CASE", 0.0) as usize;
+                    let h = g.ops.heist.as_mut().unwrap();
+                    if std::env::var("ALARM").is_ok() {
+                        h.left = Some(41.0);
+                        h.got = h.need;
+                        g.ops.cases[0].taken = true;
+                    }
+                    g.player.m.pos = if k > 8 { h.ship - vec2(60.0, 0.0) } else { g.ops.cases[k].pos - vec2(20.0, 0.0) };
+                }
+                g.update_camera(1.0);
+            }
+        }
         // Any set piece: SET is a stage action ("train:royal", "walker", "orbit"). RIVAL drops a
         // supe first, MASH=1 hammers, DARK=1 puts the lights out, LIVE=1 is on air.
         "set" => {

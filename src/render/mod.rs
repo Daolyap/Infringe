@@ -16,6 +16,8 @@ mod support;
 mod wrecks;
 mod arsenal;
 mod life;
+mod heist;
+pub mod county;
 pub mod press;
 
 use crate::rng::hash2;
@@ -663,6 +665,7 @@ impl Frame {
         self.draw_wrecks(g, t, false);
         self.draw_arsenal(g, t, false);
         self.draw_life(g, t, false);
+        self.draw_ops(g, t, false);
         self.lap("fronts");
         self.shadows(g, &l, &in_view);
         // Vehicles.
@@ -779,6 +782,7 @@ impl Frame {
         self.draw_wrecks(g, t, true);
         self.draw_arsenal(g, t, true);
         self.draw_life(g, t, true);
+        self.draw_ops(g, t, true);
         // Particles.
         for p in g.world.parts.iter() {
             let sx = p.x.floor() as i32 - ox;
