@@ -17,6 +17,10 @@ pub enum VKind {
     Heli,
     /// A fighter: strafing runs and bombs at five stars.
     Jet,
+    /// The army's: rolls up to range and shells you. Heavy, but you can lift it.
+    Tank,
+    /// Peyle Coaches, full.
+    Coach,
 }
 
 impl VKind {
@@ -69,6 +73,8 @@ pub enum VEvent {
     HeliShot { from: Vec2, dir: Vec2 },
     /// A jet's cannon (heavier than the gunner's rifle).
     Cannon { from: Vec2, dir: Vec2 },
+    /// A tank's gun.
+    Shell { from: Vec2, dir: Vec2 },
     /// A bomb let go from a jet.
     Bomb { from: Vec2, vel: Vec2 },
 }
@@ -86,6 +92,8 @@ impl Vehicle {
             VKind::Decon => (64.0, 28.0, 420.0, 0x1a1a1e, 150.0),
             VKind::Heli => (64.0, 20.0, 260.0, 0x1e2630, 160.0),
             VKind::Jet => (58.0, 12.0, 150.0, 0x5a6470, 620.0),
+            VKind::Tank => (84.0, 30.0, 520.0, 0x4a5236, 90.0),
+            VKind::Coach => (104.0, 36.0, 300.0, 0xe8e0cc, 205.0),
         };
         Vehicle {
             kind,
@@ -237,6 +245,22 @@ impl Vehicles {
                 }
                 VState::Drive | VState::Stop if v.kind != VKind::Heli => {
                     // Road plane: no grid collision, just the ground line.
+                    if v.kind == VKind::Tank {
+                        // Up to range, then stand and shell.
+                        let d = player.x - v.pos.x;
+                        v.facing = d.signum();
+                        v.goal = player.x - v.facing * 300.0;
+                        if d.abs() < 330.0 {
+                            v.goal = v.pos.x;
+                        }
+                        let from = v.center() + vec2(v.facing * 50.0, -13.0);
+                        if v.cool <= 0.0 && d.abs() < 520.0 {
+                            v.cool = 3.2;
+                            let aim = player + vec2(rng.sym() * 24.0, rng.sym() * 12.0);
+                            out.push(VEvent::Shell { from, dir: (aim - from).normalize_or(vec2(v.facing, 0.0)) });
+                            v.vel.x -= v.facing * 60.0;
+                        }
+                    }
                     let mut want = v.cruise * v.facing;
                     if !v.goal.is_nan() {
                         let d = v.goal - v.pos.x;
@@ -261,7 +285,7 @@ impl Vehicles {
                     let span = (v.pos.x + v.facing * v.w * 0.5) as i32;
                     let (a, b) = if fx < span { (fx, span) } else { (span, fx) };
                     let mut obstacle = false;
-                    let mut x = a;
+                    let mut x = if v.kind == VKind::Tank { b + 1 } else { a };
                     while x <= b {
                         if w.inb(x, gy) && (!w.walk_blocked(x, gy) && !w.walk_blocked(x, gy + 1) || w.walk_blocked(x, gy - 6)) {
                             obstacle = true;

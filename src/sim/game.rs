@@ -304,6 +304,8 @@ pub struct GameCfg {
     pub power_tiers: [u8; 9],
     /// Sandbox: the toys are out, with these supes to drop.
     pub sandbox: Option<Vec<RKind>>,
+    /// Start a staged directive at this stage (a checkpoint, after dying on it).
+    pub stage: usize,
 }
 
 /// Mutations that change the rules rather than the numbers.
@@ -341,7 +343,7 @@ pub mod tip {
 
 impl Default for GameCfg {
     fn default() -> Self {
-        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true, difficulty: 1, hunters: 0, tips: 0, rules: Rules::default(), power_tiers: [0; 9], sandbox: None }
+        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true, difficulty: 1, hunters: 0, tips: 0, rules: Rules::default(), power_tiers: [0; 9], sandbox: None, stage: 0 }
     }
 }
 
@@ -485,6 +487,31 @@ pub struct Game {
     rout: Vec<ROut>,
     imps: Vec<Impact>,
     hold_x: f32,
+    /// The set pieces (`setpiece.rs`): what's out there, and what's been done to it this stage.
+    pub bigs: Vec<super::setpiece::Big>,
+    pub(crate) big_id: u32,
+    pub tallies: std::collections::BTreeMap<&'static str, f32>,
+    /// Blasts on a fuse: (where, radius, power, seconds left).
+    pub(crate) booms: Vec<(Vec2, f32, f32, f32)>,
+    /// The camera away looking at something arriving.
+    pub cut: Option<super::setpiece::Cut>,
+    /// The lights are out (0-1), and where that's heading.
+    pub dark: f32,
+    pub dark_to: f32,
+    pub live: Option<super::setpiece::Live>,
+    pub duel: Option<super::setpiece::Duel>,
+    /// When your last few kills were (for "eight at once").
+    pub(crate) kill_ts: Vec<f32>,
+    /// What to do about the set piece in front of you, and how far along it is (under 0: no bar).
+    pub prompt: Option<(String, f32)>,
+    pub(crate) rule_fed: bool,
+    pub(crate) rule_shrug: bool,
+    pub(crate) shrug_off: bool,
+    /// How bad the worst thing you've done so far was. The window photographs it when this rises,
+    /// for tomorrow's front page.
+    pub snap: Option<f32>,
+    /// The stage this run started at (over 0 after dying on a staged directive: no challenges).
+    pub from_stage: usize,
 }
 
 impl Game {
@@ -517,6 +544,7 @@ impl Game {
         player.dmg_taken = dmg_k;
         player.hunger_k = hunger_k;
         let escalate = cfg.directive.as_ref().and_then(|d| d.escalate).unwrap_or(1.0);
+        let start_stage = cfg.stage;
         let tutor = cfg.directive.as_ref().filter(|d| d.tutorial).map(|_| super::tutor::Tutor::default());
         let mut g = Game {
             world,
@@ -619,6 +647,22 @@ impl Game {
             rout: Vec::new(),
             imps: Vec::new(),
             hold_x: 0.0,
+            bigs: Vec::new(),
+            big_id: 0,
+            tallies: Default::default(),
+            booms: Vec::new(),
+            cut: None,
+            dark: 0.0,
+            dark_to: 0.0,
+            live: None,
+            duel: None,
+            kill_ts: Vec::new(),
+            prompt: None,
+            rule_fed: false,
+            rule_shrug: false,
+            shrug_off: false,
+            snap: None,
+            from_stage: start_stage,
         };
         // Parked cars along the road.
         let mut x = 500.0;
@@ -642,11 +686,21 @@ impl Game {
             g.player.disguised = false;
         }
         if let Some(d) = &g.dir {
+            let d_stages = d.def.stages.len();
             let title = d.def.title.clone();
             let brief = d.def.brief.clone();
             g.banner = Some((title, brief, 4.5));
             for l in d.def.lines.clone() {
                 g.say("J-RV7XBH", &l);
+            }
+            let n = d_stages;
+            if n > 0 {
+                if start_stage > 0 {
+                    g.lines.clear();
+                    g.banner = None;
+                }
+                g.update_camera(1.0);
+                g.enter_stage(start_stage.min(n - 1));
             }
         }
         g.update_camera(1.0);
@@ -741,6 +795,16 @@ impl Game {
         self.impact = self.impact.max(s);
         self.impact_at = at;
         self.hitstop = self.hitstop.max(s);
+        // One for the papers: the worse it is, the better the picture.
+        let big = self.bigs.iter().any(|b| b.t < 1.0 && !b.alive() || b.phase == super::setpiece::BPhase::Brace) as u32 as f32;
+        self.shot_worth(s * 100.0 + 4.0 * self.kill_ts.len() as f32 + 24.0 * big);
+    }
+
+    /// Something worth a photograph, `v` its worth. The window keeps the best (`snap`).
+    pub fn shot_worth(&mut self, v: f32) {
+        if self.snap.map(|s| v > s).unwrap_or(v > 5.0) {
+            self.snap = Some(v);
+        }
     }
 
     /// A floating text. The same text again nearby while the first still shows merges into a
@@ -833,6 +897,18 @@ impl Game {
             self.step_finisher();
             return;
         }
+        // The camera's away: the world goes on, slower, and leaves you alone.
+        let cut_inp;
+        let inp = if let Some(c) = &self.cut {
+            let rival = matches!(c.focus, super::setpiece::Focus::Rival(_));
+            self.slowmo = self.slowmo.max(DT * 2.0);
+            self.slow_k = if rival { 0.9 } else { 0.5 };
+            self.step_cut(inp);
+            cut_inp = Input { aim: inp.aim, ..Default::default() };
+            &cut_inp
+        } else {
+            inp
+        };
         // Time: QTEs and finishers slow the world; Time Bend slows it but not you.
         let mut world_k = 1.0;
         if self.slowmo > 0.0 {
@@ -912,6 +988,7 @@ impl Game {
             hold_fire: self.qte.is_some(),
             road: self.road.1,
             player_facing: self.player.facing,
+            dark: self.dark,
         };
         let mut pev = std::mem::take(&mut self.pev);
         pev.clear();
@@ -944,6 +1021,7 @@ impl Game {
 
         self.step_rivals(wdt);
         self.step_extract(wdt);
+        self.step_sets(inp, wdt);
         self.step_proj(wdt);
         self.step_beams(wdt);
         self.step_waves(wdt);
@@ -1384,6 +1462,9 @@ impl Game {
                 self.cues.push(Cue::CarHit(s.at));
                 hit_any = true;
             }
+        }
+        if s.kind != SK::Ram && self.strike_bigs(s.at, s.r, s.dmg, s.dir, s.imp) {
+            hit_any = true;
         }
         for r in self.rivals.iter_mut() {
             if r.gone || matches!(r.state, RState::Absorbed | RState::Dead) {
@@ -3271,6 +3352,11 @@ impl Game {
                     self.pickups.push(Pickup { pos: at, vel: vec2(self.rng.sym() * 80.0, -150.0), weapon, ammo: if weapon == Weapon::Rifle { 30 } else { 12 } });
                 }
                 if by_player {
+                    self.kill_ts.push(self.stats.time);
+                    if self.dark > 0.5 && !self.people.list.iter().any(|p| p.standing() && p.role.is_force() && p.act != Act::Surrender && (p.chest() - at).length() < 150.0 && self.world.line_of_sight(p.head(), at - vec2(0.0, 8.0))) {
+                        self.count("unseen", 1.0);
+                        self.text(at - vec2(0.0, 26.0), "NOBODY SAW", 0x8090a8);
+                    }
                     let fresh = self.style.kill(how, !self.player.m.on_ground, role.is_force());
                     self.stats.best_style = self.stats.best_style.max(self.style.rank());
                     self.stats.style_points = self.style.total;
@@ -3332,6 +3418,15 @@ impl Game {
                 if kind == VKind::Decon {
                     self.stats.convoy += 1;
                 }
+                match kind {
+                    VKind::Tank => self.count("tanks", 1.0),
+                    VKind::Heli | VKind::Jet => self.count("aircraft", 1.0),
+                    VKind::Coach => {
+                        self.count("coaches", 1.0);
+                        self.coach_burst(at);
+                    }
+                    _ => {}
+                }
                 if relic {
                     self.relic = Some((at, vec2(0.0, -300.0)));
                     self.banner = Some(("THE RELIC".into(), "Your peer's remains. Take them.".into(), 3.0));
@@ -3392,6 +3487,13 @@ impl Game {
                 self.cues.push(Cue::Cannon(from));
                 self.fx.push(Fx::Tracer { a: from, b: from + dir * 60.0, t: 0.05, col: 0xffe080 });
             }
+            VEvent::Shell { from, dir } => {
+                self.proj.push(Proj { pos: from, vel: dir * 680.0, kind: ProjK::Rocket, life: 2.0 });
+                self.fx.push(Fx::Flash { at: from, r: 16.0, t: 0.08 });
+                self.cues.push(Cue::Explosion(from, 0.5));
+                let d = (self.cam - from).length();
+                self.shake((0.3 - d / 2000.0).max(0.0));
+            }
             VEvent::Bomb { from, vel } => {
                 self.proj.push(Proj { pos: from, vel, kind: ProjK::Bomb, life: 4.0 });
                 self.cues.push(Cue::Jet(from));
@@ -3402,6 +3504,19 @@ impl Game {
                 self.fx.push(Fx::Flash { at: from, r: 5.0, t: 0.04 });
             }
         }
+    }
+
+    /// A coach goes up with everyone in it.
+    fn coach_burst(&mut self, at: Vec2) {
+        let mut cues = std::mem::take(&mut self.cues);
+        self.people.method = How::Blast;
+        for k in 0..9 {
+            let i = self.people.spawn(Role::Civ, at.x + (k as f32 - 4.0) * 9.0, at.y + 8.0);
+            let v = vec2((k as f32 - 4.0) * 90.0 + self.rng.sym() * 60.0, -260.0 - 220.0 * self.rng.f());
+            self.people.hurt(i, at + vec2((k as f32 - 4.0) * 8.0, -10.0), v, 180.0, &mut self.world, &mut cues, true);
+            self.people.list[i].burning = 3.0;
+        }
+        self.cues = cues;
     }
 
     /// Loose vehicles hit people and you.
@@ -3485,6 +3600,9 @@ impl Game {
         }
         cues.push(Cue::Explosion(at, r / 30.0));
         self.cues = cues;
+        if by_player {
+            self.strike_big(at, r * 1.4, power * 0.3, vec2(0.0, 0.0), 0.0, true);
+        }
         let d = (self.player.chest() - at).length();
         if d < rr && !by_player {
             let k = 1.0 - d / rr;
@@ -3762,6 +3880,9 @@ impl Game {
             }
             let r = &mut self.rivals[ri];
             let busy = self.qte.map(|q| q.rival == ri).unwrap_or(false);
+            if self.duel.map(|d| d.ri == ri).unwrap_or(false) || self.cut.is_some() && !matches!(r.state, RState::Arrive { .. } | RState::Dead) {
+                continue;
+            }
             if busy && !matches!(self.qte.map(|q| q.what), Some(QteWhat::Rush) | Some(QteWhat::Laser)) {
                 continue;
             }
@@ -4439,7 +4560,7 @@ impl Game {
         let Some(mut d) = self.dir.take() else { return };
         // Rival on cue.
         if let Some(k) = d.def.rival.as_deref().and_then(RKind::from_str) {
-            if !d.rival_spawned && !d.def.tower && self.stats.time > d.def.rival_at {
+            if !d.rival_spawned && !d.def.tower && d.def.stages.is_empty() && self.stats.time > d.def.rival_at {
                 d.rival_spawned = true;
                 self.spawn_rival(k);
             }
@@ -4479,8 +4600,19 @@ impl Game {
                 }
             }
         }
+        let staged = !d.def.stages.is_empty();
         for (gi, g) in d.def.goals.iter().enumerate() {
             let v = match g {
+                Goal::Do { .. } => self.goal_count(g).max(d.progress[gi]),
+                Goal::Reach { to, .. } => {
+                    let at = self.place(to);
+                    let you = self.player.m.pos;
+                    let up = to != "roof" || you.y < at.y + 60.0;
+                    if d.progress[gi] > 0.0 || self.cut.is_none() && (you.x - at.x).abs() < if to == "roof" { 90.0 } else { 46.0 } && up { 1.0 } else { 0.0 }
+                }
+                Goal::Stars { .. } if staged => d.progress[gi].max(self.heat.stars as f32),
+                Goal::Style { .. } if staged => d.progress[gi].max(self.style.rank() as f32),
+                g if staged && !matches!(g, Goal::Survive { .. } | Goal::Absorb { .. } | Goal::Defeat { .. } | Goal::Convoy { .. } | Goal::Style { .. } | Goal::Stars { .. } | Goal::Rush { .. } | Goal::Learn { .. }) => self.goal_count(g) - d.base.get(gi).copied().unwrap_or(0.0),
                 Goal::Harvest { .. } => self.stats.harvested as f32,
                 Goal::Kill { .. } => (self.stats.civ_kills + self.stats.force_kills) as f32,
                 Goal::KillForces { .. } => self.stats.force_kills as f32,
@@ -4520,7 +4652,13 @@ impl Game {
             d.progress[gi] = v.min(g.target());
         }
         let all = d.def.goals.iter().enumerate().all(|(i, g)| d.progress[i] >= g.target() - 0.0001 && (!matches!(g, Goal::Convoy { .. }) || self.stats.relic));
-        if all && !d.done {
+        let last = d.def.stages.is_empty() || d.stage + 1 >= d.def.stages.len();
+        if let Some(n) = self.step_stage(&mut d, all, dt) {
+            self.dir = Some(d);
+            self.enter_stage(n);
+            return;
+        }
+        if all && last && !d.done {
             d.done = true;
             self.banner = Some(("DIRECTIVE COMPLETE".into(), "Hold R to recall, or stay and play.".into(), 5.0));
             for l in d.def.done_lines.clone() {
@@ -4659,8 +4797,24 @@ impl Game {
         // On the street, keep the ground low in frame.
         let g = self.ground();
         tgt.y = tgt.y.min(g + 40.0 - vh * 0.5);
+        // A set piece worth seeing whole: pull back towards it.
+        if let Some(b) = self.bigs.iter().find(|b| matches!(b.phase, super::setpiece::BPhase::Brace) && matches!(b.kind, super::setpiece::BigK::Plane | super::setpiece::BigK::Wheel | super::setpiece::BigK::Ship | super::setpiece::BigK::Train)) {
+            tgt.x = tgt.x * 0.55 + b.focus().x * 0.45;
+        }
+        if let Some(d) = &self.duel {
+            tgt.x = p.x + d.dir * 60.0;
+        }
         let k = if dt >= 1.0 { 1.0 } else { (dt * 7.0).min(1.0) };
         let ky = if dt >= 1.0 { 1.0 } else { (dt * 4.5).min(1.0) };
+        let (mut k, mut ky) = (k, ky);
+        if let Some((at, c)) = self.cut_view() {
+            tgt = tgt.lerp(vec2(at.x, (at.y - 10.0).min(g + 40.0 - vh * 0.5)), c);
+            k = k.max((dt * 14.0).min(1.0));
+            ky = k;
+        }
+        if self.duel.is_some() {
+            k = k.max((dt * 16.0).min(1.0));
+        }
         self.cam.x += (tgt.x - self.cam.x) * k;
         self.cam.y += (tgt.y - self.cam.y) * ky;
         self.cam.x = self.cam.x.clamp(vw * 0.5, self.world.w as f32 - vw * 0.5);

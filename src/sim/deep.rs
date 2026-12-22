@@ -224,6 +224,7 @@ pub fn floor(depth: u32, seed: u64) -> Directive {
         brief: if boss { "Something with a name is waiting.".into() } else { "Clear the floor, then rise and go deeper.".into() },
         lines: vec![if boss { "A supe. Take it into you.".into() } else { "Clear it. Hold R to rise and go deeper.".into() }],
         goals,
+        stages: Vec::new(),
         rival,
         rival_at: 8.0,
         after: None,

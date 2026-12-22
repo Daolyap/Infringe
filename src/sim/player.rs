@@ -147,6 +147,7 @@ impl Default for Mods {
     }
 }
 
+#[derive(Clone)]
 pub struct Player {
     pub m: Mover,
     pub facing: f32,

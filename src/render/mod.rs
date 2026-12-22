@@ -9,6 +9,7 @@ pub mod ship;
 pub mod cine;
 pub mod icon;
 pub mod portrait;
+pub mod sets;
 
 use crate::rng::hash2;
 use crate::sim::game::{BeamOwner, Fx, Game, ProjK};
@@ -504,7 +505,10 @@ impl Frame {
         self.laps.clear();
         self.lap_t = std::time::Instant::now();
         let (ox, oy) = origin(g, shake);
-        let l = look(g.hour);
+        let mut l = look(g.hour);
+        // A blackout: no light but what somebody's carrying.
+        l.ambient *= 1.0 - 0.62 * g.dark;
+        let l = l;
         {
             let c = &mut self.c;
             c.ox = ox;
@@ -521,6 +525,12 @@ impl Frame {
             moon_sky(&mut self.c, t, g.cam.x, ground_screen);
         } else {
             self.back.draw(&mut self.c, g, &l, t, ground_screen);
+        }
+        if g.dark > 0.02 {
+            // The far town goes out as well.
+            for p in self.c.px.iter_mut() {
+                *p = mul(*p, 1.0 - 0.5 * g.dark);
+            }
         }
         self.lap("backdrop");
         // Is a pixel still sky (for lighting)?
@@ -610,7 +620,7 @@ impl Frame {
                     }
                     let si = ((y - oy) * VIEW_W + (x - ox)) as usize;
                     let interior = self.c.px[si];
-                    let lit = g.world.flags[i] & F_LIT != 0;
+                    let lit = g.world.flags[i] & F_LIT != 0 && g.dark < 0.15 + 0.7 * ((bi * 7) % 11) as f32 / 11.0;
                     let (col, glow) = facade_px(b, x, y, interior, lit, &l);
                     self.c.px[si] = mix(interior, col, k);
                     is_sky[si] = false;
@@ -640,6 +650,7 @@ impl Frame {
                 }
             }
         }
+        self.sets(g, t, false);
         self.lap("fronts");
         self.shadows(g, &l, &in_view);
         // Vehicles.
@@ -750,6 +761,7 @@ impl Frame {
             self.add_light(s.x - side * 50.0, s.y, 0x40e0c8, 300.0, 50.0);
             self.add_light(s.x, s.y + 14.0, 0x40e0c8, 160.0, 30.0);
         }
+        self.sets(g, t, true);
         // Particles.
         for p in g.world.parts.iter() {
             let sx = p.x.floor() as i32 - ox;
@@ -928,7 +940,7 @@ impl Frame {
                 let s = self.c.to_screen(*lp);
                 if s.x > -60.0 && s.x < VIEW_W as f32 + 60.0 && g.lamp_lit(*lp) {
                     // Down onto the pavement, not just round the head.
-                    let k = l.night + l.dusk * 0.5;
+                    let k = (l.night + l.dusk * 0.5) * (1.0 - g.dark).max(0.0);
                     self.add_light(s.x, s.y + 6.0, 0xffd8a0, 700.0 * k, 46.0);
                     self.add_light(s.x, s.y + 48.0, 0xffcf90, 1150.0 * k, 86.0);
                 }
@@ -1026,7 +1038,7 @@ impl Frame {
         }
         self.lap("light");
         // The cones under the street lamps, rain and dust hanging in them.
-        let k = l.night + l.dusk * 0.4;
+        let k = (l.night + l.dusk * 0.4) * (1.0 - g.dark).max(0.0);
         if k > 0.1 && !g.district.off_world() {
             for lp in g.lamps.iter() {
                 let s = self.c.to_screen(*lp);
@@ -1105,6 +1117,7 @@ impl Frame {
                 self.c.text(sp.x as i32 - wpx / 2, sp.y as i32, s, c, 1, true);
             }
         }
+        self.orbit(g, t);
         // Impact frame: two tones and lines bursting from the blow.
         if g.impact > 0.0 && g.flashes {
             for p in self.c.px.iter_mut() {

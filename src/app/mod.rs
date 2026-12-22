@@ -79,6 +79,10 @@ struct Play {
     toy_msg: (String, f32),
     /// Comms voices: how much of the current line had typed out last frame.
     voiced: (f32, usize),
+    /// Tomorrow's photograph: the frame, how bad it was, and seconds until the shutter goes.
+    photo: Option<Vec<u32>>,
+    snapped: f32,
+    shutter: f32,
 }
 
 struct Debrief {
@@ -203,6 +207,8 @@ struct App {
     slot_peek: Vec<Option<Profile>>,
     /// "Not yet" to the handler's offer, this session.
     offer_later: bool,
+    /// Died on a staged directive: (its id, the stage to try again from).
+    checkpoint: Option<(String, usize)>,
     /// F3: frame timings over the game.
     perf: bool,
     perf_ms: [f32; 3],
@@ -277,7 +283,9 @@ impl App {
             power_tiers: self.profile.power_tiers(),
             rules: self.run.as_ref().map(|r| crate::sim::deep::run_mods(Default::default(), &r.taken).rules).unwrap_or_default(),
             sandbox: if self.toys && dir.is_none() { Some(self.sandbox_supes()) } else { None },
+            stage: dir.as_ref().and_then(|d| self.checkpoint.as_ref().filter(|(id, _)| *id == d.id).map(|c| c.1)).unwrap_or(0),
         };
+        self.checkpoint = None;
         let deep = self.run.as_ref().map(|r| (crate::sim::deep::run_mods(cfg.mods, &r.taken), crate::sim::deep::escalation(r.depth), r.biomass, r.hp));
         let mut cfg = cfg;
         if let Some((rm, _, _, _)) = &deep {
@@ -309,6 +317,9 @@ impl App {
             pick: 0,
             toy_msg: (String::new(), 0.0),
             voiced: (0.0, 0),
+            photo: None,
+            snapped: 0.0,
+            shutter: 0.0,
         }));
         self.profile.controls_seen = true;
         show_mouse(false);
@@ -365,7 +376,7 @@ impl App {
                 if order(&rk) < order(&best) || !replay {
                     self.profile.done.insert(d.def.id.clone(), rk.clone());
                 }
-                let met = d.def.challenges_met(st.time, st.best_style, g.low_hp);
+                let met = if g.from_stage > 0 { 0 } else { d.def.challenges_met(st.time, st.best_style, g.low_hp) };
                 let had = self.profile.challenges.get(&d.def.id).copied().unwrap_or(0);
                 let new = met & !had;
                 souls += (d.def.souls as f32 * 0.2 * new.count_ones() as f32) as u32;
@@ -448,13 +459,16 @@ impl App {
                 }
             } else if !in_run {
                 if done {
-                    let met = d.def.challenges_met(st.time, st.best_style, g.low_hp);
+                    let met = if g.from_stage > 0 { 0 } else { d.def.challenges_met(st.time, st.best_style, g.low_hp) };
                     for (i, l) in d.def.challenge_labels().iter().enumerate() {
                         lines.push((l.clone(), if met & (1 << i) != 0 { "MET".into() } else { "missed".into() }));
                     }
                 }
                 if died {
                     retry = Some(d.def.clone());
+                    if d.stage > 0 {
+                        self.checkpoint = Some((d.def.id.clone(), d.stage));
+                    }
                 }
             }
         }
@@ -821,6 +835,7 @@ pub async fn main() {
         slots_open: false,
         slot_peek: Vec::new(),
         offer_later: false,
+        checkpoint: None,
         perf: false,
         perf_ms: [0.0; 3],
         toys: false,
@@ -983,6 +998,15 @@ pub async fn main() {
                     p.g.toy(crate::sim::toys::Toy::Supe, at + vec2(80.0, 0.0), 1);
                     p.toy_msg = ("Blitz dropped".into(), 2.0);
                 }
+            }
+            // A stage of a story directive in the real window: DIR=<id>, STAGE=<n>.
+            "stage" => {
+                let id = std::env::var("DIR").unwrap_or_else(|_| "landfall".into());
+                let d = app.dirs.iter().find(|d| d.id == id).cloned().expect("no such directive");
+                let n = std::env::var("STAGE").ok().and_then(|n| n.parse().ok()).unwrap_or(0);
+                app.checkpoint = Some((id, n));
+                let (district, hour) = (District::from_str(&d.district), d.hour);
+                app.descend(Some(d), district, hour);
             }
             "finisher" => {
                 let d = app.dirs.iter().find(|d| d.id == "the_party").cloned();
@@ -1916,6 +1940,21 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
     let t_draw = get_time();
     app.frame.render(&p.g, shake, p.t);
     let draw_ms = ((get_time() - t_draw) * 1000.0) as f32;
+    // The worst of it goes on the front page: a moment after the blow, once the frame's clear.
+    if let Some(v) = p.g.snap.filter(|v| *v > p.snapped) {
+        p.snapped = v;
+        p.shutter = 0.22;
+    }
+    if p.shutter > 0.0 && !p.paused {
+        p.shutter -= dt;
+        if p.shutter <= 0.0 {
+            if p.g.impact > 0.0 || p.g.flash > 0.35 || p.g.blind > 0.1 {
+                p.shutter = 0.03;
+            } else {
+                p.photo = Some(app.frame.c.px.clone());
+            }
+        }
+    }
     app.perf_ms[2] += (draw_ms - app.perf_ms[2]) * 0.1;
     app.perf_ms[0] += (dt * 1000.0 - app.perf_ms[0]) * 0.1;
     if is_key_pressed(KeyCode::F3) {
@@ -1941,12 +1980,25 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
     p.hud.keys = std::array::from_fn(|i| app.binds.label(i));
     // A finisher is a cutscene of its own: bars in, the HUD away.
     let fin = if let Some(f) = p.g.finisher { (f.t / 0.25).min(1.0) } else { (p.g.fin_out / 0.6).min(1.0) };
+    let cut = p.g.cut.as_ref().map(|c| ((c.t / 0.3).min(1.0) * ((c.dur - c.t) / 0.3).clamp(0.0, 1.0), c.title.clone(), c.sub.clone(), c.t));
+    let fin = fin.max(cut.as_ref().map(|c| c.0).unwrap_or(0.0));
     if fin > 0.0 {
         let bar = screen_height() * 0.11 * fin;
         draw_rectangle(0.0, 0.0, screen_width(), bar, BLACK);
         draw_rectangle(0.0, screen_height() - bar, screen_width(), bar, BLACK);
     }
-    if (!app.clean || p.paused) && p.g.finisher.is_none() {
+    if let Some((k, a, b, age)) = &cut {
+        hud::cut_title(&app.ui, a, b, *k, *age);
+    }
+    let orbit = p.g.duel.map(|d| d.kind == crate::sim::setpiece::DuelK::Orbit).unwrap_or(false);
+    if orbit && !app.clean {
+        hud::prompt(&app.ui, &p.g, &p.hud, p.t);
+    }
+    if (!app.clean || p.paused) && p.g.finisher.is_none() && cut.is_none() && !orbit {
+        if let Some(at) = p.g.marker() {
+            let q = app.world_to_screen(&p.g, at, zoom);
+            hud::marker(&app.ui, q, (at - p.g.player.m.pos).length(), p.t);
+        }
         hud::draw(&app.ui, &p.g, &mut p.hud, mouse, p.t, dt);
         if let Some(list) = &p.g.sandbox {
             toy_bar(&app.ui, &p, list);

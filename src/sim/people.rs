@@ -386,6 +386,8 @@ pub struct Ctx {
     pub road: f32,
     /// Which way you're facing (a fake surrender waits for your back).
     pub player_facing: f32,
+    /// The lights are out (0-1): nobody sees far.
+    pub dark: f32,
 }
 
 thread_local! {
@@ -1068,7 +1070,7 @@ impl People {
         let me = p.chest();
         let to_player = ctx.player - me;
         let pd = to_player.length();
-        let sees = |w: &World| pd < 380.0 && w.line_of_sight(me + vec2(0.0, -8.0), ctx.player);
+        let sees = |w: &World| pd < 380.0 - 270.0 * ctx.dark && w.line_of_sight(me + vec2(0.0, -8.0), ctx.player);
         // Fear fades slowly.
         p.fear = (p.fear - dt * 0.05).max(0.0);
         let mut speed = 0.0;

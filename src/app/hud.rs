@@ -160,6 +160,103 @@ fn feed(ui: &Ui, g: &Game) {
 }
 
 /// The comms panel: who's talking, on what channel, their face, the line typing out.
+/// What to do about the thing in front of you. In a brace it's a meter: hammer to fill it.
+pub fn prompt(ui: &Ui, g: &Game, hs: &HudState, t: f32) {
+    let Some((text, k)) = &g.prompt else { return };
+    if g.cut.is_some() || g.banner.is_some() && *k < 0.0 {
+        return;
+    }
+    let s = ui.s;
+    let (cx, y) = (screen_width() * 0.5, screen_height() * 0.76);
+    let braced = g.player.state == crate::sim::player::PState::Clash && *k >= 0.0;
+    if !braced {
+        let w = ui.measure(text, 22.0, &ui.bold);
+        draw_rectangle(cx - w * 0.5 - 16.0 * s, y - 22.0 * s, w + 32.0 * s, 32.0 * s, Color::new(0.03, 0.01, 0.02, 0.62));
+        ui.center(text, cx, y, 22.0, BONE, &ui.bold);
+        if *k >= 0.0 {
+            draw_rectangle(cx - 90.0 * s, y + 14.0 * s, 180.0 * s, 5.0 * s, Color::new(0.1, 0.1, 0.1, 0.8));
+            draw_rectangle(cx - 90.0 * s, y + 14.0 * s, 180.0 * s * k.min(1.0), 5.0 * s, BLOOD);
+        }
+        return;
+    }
+    // The strain of it: the words shake, the bar's a muscle pulling tight.
+    let j = vec2((t * 71.0).sin(), (t * 57.0).cos()) * 2.5 * s * (0.4 + k);
+    ui.center(text, cx + j.x, y - 16.0 * s + j.y, 40.0, BONE, &ui.bold);
+    let w = 420.0 * s;
+    organ_bar(ui, cx - w * 0.5, y, w, 18.0 * s, k.clamp(0.0, 1.0), if *k > 0.75 { TEAL } else { BLOOD }, t, 3.0);
+    let beat = 0.5 + 0.5 * (t * 26.0).sin();
+    let label = if g.player.qte_hold { format!("HOLD {}", hs.keys[4]) } else { "HAMMER LEFT CLICK".to_string() };
+    ui.center(&label, cx, y + 42.0 * s, 20.0 + 3.0 * beat, Color::new(1.0, 0.85, 0.4, 0.6 + 0.4 * beat), &ui.semi);
+}
+
+/// On air: the programme's furniture over the game, and how many are watching you.
+fn live(ui: &Ui, g: &Game, t: f32) {
+    let Some(l) = g.live else { return };
+    let s = ui.s;
+    let (sw, sh) = (screen_width(), screen_height());
+    let red = Color::new(0.78, 0.05, 0.08, 1.0);
+    let y = sh - 86.0 * s;
+    let x = 24.0 * s;
+    draw_rectangle(x, y, 84.0 * s, 34.0 * s, red);
+    if l.lost > 0.0 || (t * 2.0).fract() < 0.6 {
+        draw_circle(x + 16.0 * s, y + 17.0 * s, 6.0 * s, WHITE);
+    }
+    ui.text("LIVE", x + 28.0 * s, y + 25.0 * s, 24.0, WHITE, &ui.bold);
+    draw_rectangle(x + 84.0 * s, y, 330.0 * s, 34.0 * s, Color::new(0.96, 0.96, 0.94, 0.95));
+    let line = if l.lost > 0.0 { "PICTURE LOST: STAND BY".to_string() } else { format!("{:.2} MILLION WATCHING", l.viewers) };
+    ui.text(&line, x + 96.0 * s, y + 25.0 * s, 22.0, Color::new(0.08, 0.06, 0.1, 1.0), &ui.bold);
+    let sub = if l.lost > 0.0 { "The camera's gone. They'll send another." } else if l.dull > 3.0 { "They're turning over. Do something." } else if l.dull < 1.0 { "They can't look away." } else { "Peyleofshire Tonight, with Rolo Bancroft-Fry" };
+    draw_rectangle(x + 84.0 * s, y + 34.0 * s, 330.0 * s, 21.0 * s, Color::new(0.1, 0.05, 0.16, 0.92));
+    ui.text(sub, x + 96.0 * s, y + 50.0 * s, 15.0, if l.dull > 3.0 { Color::new(1.0, 0.5, 0.45, 1.0) } else { BONE }, &ui.med);
+    // The viewfinder's corners.
+    if l.lost <= 0.0 {
+        let (m, len, c) = (14.0 * s, 34.0 * s, Color::new(1.0, 1.0, 1.0, 0.35));
+        for (cx, cy, dx, dy) in [(m, m, 1.0, 1.0), (sw - m, m, -1.0, 1.0), (sw - m, sh - 40.0 * s, -1.0, -1.0)] {
+            draw_line(cx, cy, cx + dx * len, cy, 2.0 * s, c);
+            draw_line(cx, cy, cx, cy + dy * len, 2.0 * s, c);
+        }
+    }
+}
+
+/// The way to the goal: a hook over it when it's on the screen, an arrow at the edge when not.
+pub fn marker(ui: &Ui, at: Vec2, dist: f32, t: f32) {
+    let s = ui.s;
+    let (sw, sh) = (screen_width(), screen_height());
+    let gold = Color::new(1.0, 0.8, 0.4, 0.95);
+    let m = 46.0 * s;
+    let bob = (t * 4.0).sin() * 3.0 * s;
+    if at.x > m && at.x < sw - m && at.y > m && at.y < sh - m {
+        let y = (at.y - 58.0 * s + bob).max(130.0 * s);
+        draw_triangle(vec2(at.x - 8.0 * s, y - 12.0 * s), vec2(at.x + 8.0 * s, y - 12.0 * s), vec2(at.x, y), gold);
+        return;
+    }
+    let p = vec2(at.x.clamp(m, sw - m), at.y.clamp(sh * 0.3, sh * 0.62));
+    let d = (at - p).normalize_or(vec2(1.0, 0.0));
+    let tip = p + d * (18.0 * s + bob);
+    draw_triangle(tip, tip - d * 18.0 * s + d.perp() * 11.0 * s, tip - d * 18.0 * s - d.perp() * 11.0 * s, gold);
+    ui.center(&format!("{:.0} m", dist * 0.055), p.x - d.x * 14.0 * s, p.y + 30.0 * s, 16.0, gold, &ui.semi);
+}
+
+/// Something's arriving: its name, across the frame.
+pub fn cut_title(ui: &Ui, title: &str, sub: &str, k: f32, age: f32) {
+    let s = ui.s;
+    let (sw, sh) = (screen_width(), screen_height());
+    let slide = (1.0 - (1.0 - (age / 0.5).min(1.0)).powi(3)) * k;
+    let x = 60.0 * s - (1.0 - slide) * 500.0 * s;
+    let y = sh * 0.74;
+    let size = 78.0;
+    let w = ui.measure(title, size, &ui.bold);
+    // A slash of blood behind it.
+    let c = Color::new(0.62, 0.02, 0.06, 0.92 * k);
+    draw_triangle(vec2(x - 80.0 * s, y - 60.0 * s), vec2(x + w + 70.0 * s, y - 54.0 * s), vec2(x - 80.0 * s, y + 16.0 * s), c);
+    draw_triangle(vec2(x + w + 70.0 * s, y - 54.0 * s), vec2(x + w + 26.0 * s, y + 10.0 * s), vec2(x - 80.0 * s, y + 16.0 * s), c);
+    ui.shadow_text(title, x, y, size, Color::new(BONE.r, BONE.g, BONE.b, k), &ui.bold);
+    if age > 0.35 {
+        ui.shadow_text(sub, x + 4.0 * s, y + 42.0 * s, 24.0, Color::new(1.0, 0.86, 0.6, k * ((age - 0.35) / 0.3).min(1.0)), &ui.semi);
+    }
+    let _ = sw;
+}
+
 fn comms(ui: &Ui, g: &Game, hs: &mut HudState, t: f32, top: f32) {
     use crate::render::portrait::{channel, portrait, PN};
     let Some(l) = g.lines.first() else { return };
@@ -338,7 +435,25 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
         let title = &d.def.title;
         let w = ui.measure(title, 20.0, &ui.bold);
         ui.shadow_text(title, rx - w, dy, 20.0, if d.done { TEAL } else { BONE }, &ui.bold);
+        // Which act of it you're in: a tooth for each stage, the done ones bloody.
+        let n = d.def.stages.len();
+        for k in 0..n {
+            let cx = rx - w - 16.0 * s - (n - 1 - k) as f32 * 13.0 * s;
+            let c = if k < d.stage || d.done { BLOOD } else if k == d.stage { BONE } else { Color::new(0.35, 0.35, 0.38, 0.8) };
+            let big = if k == d.stage && !d.done { 1.2 } else { 1.0 };
+            draw_triangle(vec2(cx - 4.5 * s * big, dy - 12.0 * s), vec2(cx + 4.5 * s * big, dy - 12.0 * s), vec2(cx, dy - 1.0 * s), c);
+        }
         dy += 22.0 * s;
+        if let Some(st) = d.def.stages.get(d.stage).filter(|_| !d.done) {
+            let mut line = st.title.clone();
+            if let Some(l) = st.limit {
+                line = format!("{}   {:.0}", line, (l - d.stage_t).max(0.0).ceil());
+            }
+            let hot = st.limit.map(|l| l - d.stage_t < 10.0).unwrap_or(false);
+            let w = ui.measure(&line, 17.0, &ui.semi);
+            ui.shadow_text(&line, rx - w, dy, 17.0, if hot && (t * 6.0).sin() > 0.0 { BLOOD } else { Color::new(1.0, 0.8, 0.45, 1.0) }, &ui.semi);
+            dy += 20.0 * s;
+        }
         for (gi, goal) in d.def.goals.iter().enumerate() {
             let prog = d.progress[gi];
             let tgt = goal.target();
@@ -346,6 +461,10 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
             let line = if let crate::sim::directive::Goal::Style { .. } = goal {
                 let rk = crate::sim::style::RANKS;
                 format!("{}  best {}", goal.label(), rk[(prog as usize).min(6)].0)
+            } else if matches!(goal, crate::sim::directive::Goal::Do { what, .. } if what == "viewers") {
+                format!("{}  {:.1}M/{:.1}M", goal.label(), prog.min(tgt), tgt)
+            } else if tgt <= 1.0 && !d.def.stages.is_empty() {
+                goal.label()
             } else {
                 format!("{}  {:.0}/{:.0}", goal.label(), prog.floor().min(tgt), tgt)
             };
@@ -390,6 +509,8 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
             ui.center(b, sw * 0.5, sh * 0.22 + 32.0 * s, 20.0, Color::new(TEAL.r, TEAL.g, TEAL.b, alpha), &ui.semi);
         }
     }
+    prompt(ui, g, hs, t);
+    live(ui, g, t);
     // Landmark.
     if let Some((name, lt)) = &g.at_mark {
         if *lt > 0.0 {

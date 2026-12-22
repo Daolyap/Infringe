@@ -45,6 +45,7 @@ pub fn make(name: &str) -> Game {
         power_tiers: [0; 9],
         rules: Default::default(),
         sandbox: None,
+        stage: 0,
     };
     let mut g = Game::new(cfg);
     g.rain = env_f("RAIN", 0.0);
@@ -67,6 +68,32 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
     match name {
         "walk" => {
             i.right = true;
+        }
+        // Any set piece: SET is a stage action ("train:royal", "walker", "orbit"). RIVAL drops a
+        // supe first, MASH=1 hammers, DARK=1 puts the lights out, LIVE=1 is on air.
+        "set" => {
+            if tick == 1 {
+                g.player.max_hp = 9000.0;
+                g.player.hp = 9000.0;
+                g.player.disguised = false;
+                if let Some(k) = std::env::var("RIVAL").ok().and_then(|k| RKind::from_str(&k)) {
+                    g.spawn_rival_at(k, vec2(p.x + 60.0, p.y));
+                    let r = g.rivals.last_mut().unwrap();
+                    r.m.pos = vec2(p.x + 60.0, p.y);
+                    r.state = crate::sim::rival::RState::Idle { t: 1.0 };
+                }
+                if std::env::var("DARK").is_ok() {
+                    g.dark_to = 1.0;
+                }
+                for a in std::env::var("SET").unwrap_or("train".into()).split(',') {
+                    g.stage_action(a);
+                }
+            }
+            let every = env_f("MASH", 0.0) as u32;
+            i.punch_p = every > 0 && tick > 30 && tick % (5 * every) == 0;
+            i.right = std::env::var("RIGHT").is_ok();
+            i.jump_h = std::env::var("JUMP").is_ok() && tick % 60 < 30;
+            i.jump_p = std::env::var("JUMP").is_ok() && tick % 60 == 1;
         }
         "sprint" => {
             i.right = true;

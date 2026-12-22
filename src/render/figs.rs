@@ -684,6 +684,53 @@ fn vehicle_px(v: &Vehicle, lx: f32, ly: f32, t: f32) -> Option<(u32, bool)> {
     let fx = lx * f; // forward is +
     let burnt = v.exploded;
     let body = if burnt { mul(v.color, 0.8) } else { v.color };
+    if v.kind == VKind::Tank {
+        // Tracks, a low hull, a turret and a long gun.
+        if ly < 0.0 {
+            return None;
+        }
+        if ly < 11.0 {
+            let half = hw - 2.0 - (5.5 - ly).abs() * 0.9;
+            if lx.abs() > half {
+                return None;
+            }
+            for k in 0..6 {
+                let d = vec2(lx - (k as f32 - 2.5) * 12.5, ly - 5.0).length();
+                if d < 4.4 {
+                    return Some((if d < 1.4 { 0x8a8a80 } else { 0x3a3e30 }, false));
+                }
+            }
+            return Some((if ((lx + v.pos.x) / 3.0).floor() as i32 & 1 == 0 { 0x24241f } else { 0x181814 }, false));
+        }
+        if ly < 18.0 && lx.abs() < hw - 3.0 - (ly - 11.0) * 0.6 {
+            return Some((mul(body, if ly > 16.5 { 1.2 } else { 0.95 }), false));
+        }
+        if (18.0..29.0).contains(&ly) && fx > -22.0 + (ly - 18.0) * 0.5 && fx < 16.0 - (ly - 18.0) * 0.8 {
+            return Some((mul(body, if ly > 27.5 { 1.25 } else { 1.05 }), false));
+        }
+        if (22.0..25.5).contains(&ly) && fx >= 8.0 && fx < 54.0 {
+            return Some((if fx > 49.0 { 0x22241c } else { mul(body, 0.8) }, false));
+        }
+        return None;
+    }
+    if v.kind == VKind::Coach && !burnt && ly > 4.0 && ly < h && lx.abs() < hw - 1.0 {
+        // Big windows with everyone looking out, a swoosh down the side.
+        let slope = (ly - 12.0).max(0.0) * 0.12;
+        if fx > hw - 1.0 - slope {
+            return None;
+        }
+        if ly > 18.0 && ly < h - 5.0 {
+            let cell = (fx + hw).rem_euclid(15.0);
+            if fx > hw - 14.0 || cell > 1.5 {
+                let id = ((fx + hw) / 15.0).floor() as i32;
+                let head = vec2(cell - 8.0, ly - 23.0).length() < 2.8 && fx < hw - 14.0 && crate::rng::hash2(id, v.w as i32, 3) % 4 != 0;
+                return Some((if head { 0x3a2c28 } else { 0xa8d0dc }, false));
+            }
+        }
+        if ly > 9.0 && ly < 17.0 && (ly - 9.0 - (fx + hw) * 0.07).abs() < 1.6 {
+            return Some((0xc83a4a, false));
+        }
+    }
     let wheel_r = if matches!(v.kind, VKind::Truck | VKind::Decon | VKind::Armed) { 5.0 } else { 4.2 };
     if v.kind == VKind::Jet {
         // Fuselage, nose cone, swept wing, tail fin.
@@ -802,7 +849,7 @@ fn vehicle_px(v: &Vehicle, lx: f32, ly: f32, t: f32) -> Option<(u32, bool)> {
 
 pub fn vehicle(c: &mut Canvas, v: &Vehicle, t: f32) {
     let ctr = v.pos;
-    let r = (v.w * 0.5).hypot(v.h) + 2.0;
+    let r = (v.w * 0.5).hypot(v.h) + if v.kind == VKind::Tank { 14.0 } else { 2.0 };
     let s = c.to_screen(ctr);
     let (sn, cs) = (-v.ang).sin_cos();
     let x0 = (s.x - r) as i32;

@@ -152,7 +152,7 @@ fn directives_and_story_parse() {
         if let Some(r) = &x.rival {
             assert!(infringe::sim::rival::RKind::from_str(r).is_some(), "{}: unknown rival {}", x.id, r);
         }
-        assert!(!x.goals.is_empty(), "{} has no goals", x.id);
+        assert!(!x.all_goals().is_empty(), "{} has no goals", x.id);
     }
 }
 
@@ -555,7 +555,7 @@ fn every_cutscene_and_memory_named_by_a_directive_exists() {
     }
     // Every supe whose power you can take has a story directive to take it.
     for k in infringe::sim::rival::RKind::POWERS {
-        assert!(dirs.iter().any(|d| !d.side && d.goals.iter().any(|g| matches!(g, infringe::sim::directive::Goal::Absorb { kind } if infringe::sim::rival::RKind::from_str(kind) == Some(k)))), "no directive absorbs {:?}", k);
+        assert!(dirs.iter().any(|d| !d.side && d.all_goals().iter().any(|g| matches!(g, infringe::sim::directive::Goal::Absorb { kind } if infringe::sim::rival::RKind::from_str(kind) == Some(k)))), "no directive absorbs {:?}", k);
     }
 }
 

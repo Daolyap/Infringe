@@ -306,6 +306,7 @@ pub enum ROut {
     Fire { at: Vec2 },
 }
 
+#[derive(Clone)]
 pub struct Rival {
     pub kind: RKind,
     pub m: Mover,

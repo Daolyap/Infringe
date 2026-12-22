@@ -9,6 +9,7 @@ pub mod vehicles;
 pub mod heat;
 pub mod rival;
 pub mod game;
+pub mod setpiece;
 pub mod style;
 pub mod deep;
 pub mod directive;
@@ -82,4 +83,12 @@ pub enum Cue {
     Flashbang(Vec2),
     /// Metal against leather: someone's gone for a gun.
     Reach(Vec2),
+    /// A train's horn, or a ship's.
+    Horn(Vec2),
+    /// A church bell, struck.
+    Bell(Vec2),
+    /// Something enormous giving way.
+    Creak(Vec2),
+    /// The lights going out.
+    PowerDown(Vec2),
 }

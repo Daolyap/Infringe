@@ -29,6 +29,12 @@ pub enum Goal {
     Rush { n: u32 },
     /// The practice descent: finish its lessons.
     Learn { n: u32 },
+    /// Anything a set piece counts: `what` is one of `setpiece::TALLIES`, counted from the start
+    /// of the stage. `text` is what the HUD says.
+    Do { what: String, n: f32, text: String },
+    /// Get somewhere: a landmark by the start of its name, "end", "start", "roof" (the tallest
+    /// roof), or "x:0.5" (that far along the road).
+    Reach { to: String, text: String },
 }
 
 impl Goal {
@@ -50,6 +56,7 @@ impl Goal {
             Goal::Spaced { n } => format!("Vent {} into space", n),
             Goal::Rush { n } => format!("Beat all {} supes in a row", n),
             Goal::Learn { n } => format!("Finish the {} lessons", n),
+            Goal::Do { text, .. } | Goal::Reach { text, .. } => text.clone(),
         }
     }
     pub fn target(&self) -> f32 {
@@ -58,10 +65,40 @@ impl Goal {
             Goal::Style { rank } => *rank as f32,
             Goal::Stars { n } => *n as f32,
             Goal::Survive { secs, .. } => *secs,
-            Goal::Absorb { .. } | Goal::Defeat { .. } => 1.0,
+            Goal::Absorb { .. } | Goal::Defeat { .. } | Goal::Reach { .. } => 1.0,
+            Goal::Do { n, .. } => *n,
         }
     }
 }
+
+/// One part of a directive: what starts, what you're told, what you have to do before the next.
+#[derive(Deserialize, Clone, Debug, Default)]
+pub struct StageDef {
+    /// Shown as the objective, and as a banner when the stage starts.
+    pub title: String,
+    pub goals: Vec<Goal>,
+    /// What happens as it starts: `name` or `name:arg`, one of `setpiece::ACTIONS`.
+    #[serde(default)]
+    pub enter: Vec<String>,
+    /// Lines over comms as it starts: [speaker, text].
+    #[serde(default)]
+    pub say: Vec<(String, String)>,
+    /// A cut to the set piece as it arrives, with its name card: [title, line].
+    #[serde(default)]
+    pub reveal: Option<(String, String)>,
+    /// What's different while it lasts: "dark", "live", "fed" (the supe heals while masts
+    /// stand), "shrug" (the supe can't be beaten below a third until something big hits him).
+    #[serde(default)]
+    pub rules: Vec<String>,
+    /// Seconds to do it in; when they run out the stage starts again (`late` is said).
+    #[serde(default)]
+    pub limit: Option<f32>,
+    #[serde(default)]
+    pub late: Option<(String, String)>,
+}
+
+/// Rules a stage can set.
+pub const STAGE_RULES: [&str; 4] = ["dark", "live", "fed", "shrug"];
 
 #[derive(Deserialize, Clone, Debug)]
 pub struct Directive {
@@ -73,7 +110,12 @@ pub struct Directive {
     pub brief: String,
     #[serde(default)]
     pub lines: Vec<String>,
+    /// What has to be done, all at once. With `stages`, the current stage's goals.
+    #[serde(default)]
     pub goals: Vec<Goal>,
+    /// The parts, in order (empty for a flat directive).
+    #[serde(default)]
+    pub stages: Vec<StageDef>,
     #[serde(default)]
     pub rival: Option<String>,
     #[serde(default = "default_rival_at")]
@@ -162,7 +204,12 @@ pub const CHALLENGES: usize = 3;
 impl Directive {
     /// Par time in seconds.
     pub fn par(&self) -> f32 {
-        self.par.unwrap_or(150.0 + 90.0 * self.goals.len() as f32 + if self.rival.is_some() { 120.0 } else { 0.0 } + if self.tower { 180.0 } else { 0.0 })
+        self.par.unwrap_or(150.0 + 90.0 * self.stages.iter().map(|s| s.goals.len()).sum::<usize>().max(self.goals.len()) as f32 + if self.rival.is_some() { 120.0 } else { 0.0 } + if self.tower { 180.0 } else { 0.0 })
+    }
+
+    /// Every goal in every stage.
+    pub fn all_goals(&self) -> Vec<&Goal> {
+        if self.stages.is_empty() { self.goals.iter().collect() } else { self.stages.iter().flat_map(|s| s.goals.iter()).collect() }
     }
 
     pub fn challenge_labels(&self) -> [String; CHALLENGES] {
@@ -265,12 +312,24 @@ pub struct DirState {
     pub rush_i: usize,
     pub rush_wait: f32,
     pub convoy_spawned: bool,
+    /// The stage you're on, how long it's lasted, and the counters' readings when it started.
+    pub stage: usize,
+    pub stage_t: f32,
+    pub base: Vec<f32>,
+    /// The pause before the next stage starts (seconds left), once this one is done.
+    pub next: Option<f32>,
+    /// Seconds with nothing left in the world that could finish the stage (it starts again).
+    pub idle_t: f32,
 }
 
 impl DirState {
     pub fn new(def: Directive) -> DirState {
+        let mut def = def;
+        if let Some(s) = def.stages.first() {
+            def.goals = s.goals.clone();
+        }
         let n = def.goals.len();
-        DirState { def, progress: vec![0.0; n], done: false, announced: false, rival_spawned: false, convoy_spawned: false, rush_i: 0, rush_wait: 0.0 }
+        DirState { stage: 0, stage_t: 0.0, base: vec![0.0; n], next: None, idle_t: 0.0, def, progress: vec![0.0; n], done: false, announced: false, rival_spawned: false, convoy_spawned: false, rush_i: 0, rush_wait: 0.0 }
     }
 }
 
@@ -300,6 +359,7 @@ fn arena(id: String, title: String, district: &str, brief: String, rush: Vec<RKi
         brief,
         lines: vec!["They grew it back. Take it again.".into()],
         goals: vec![Goal::Rush { n }],
+        stages: Vec::new(),
         rival: None,
         rival_at: 3.0,
         after: None,

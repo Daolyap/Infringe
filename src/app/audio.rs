@@ -216,6 +216,51 @@ fn synth(kind: &str) -> Vec<f32> {
                 out.push((lp * crack * 2.4 + lp2 * 3.0 * (-t * 2.2).exp() + thud * 0.8).clamp(-1.0, 1.0));
             }
         }
+        "horn" => {
+            // Two reeds a minor third apart, driven hard.
+            let n = (1.7 * rate) as usize;
+            for i in 0..n {
+                let t = i as f32 / rate;
+                let env = (t / 0.06).min(1.0) * ((1.7 - t) / 0.35).clamp(0.0, 1.0);
+                let a = (t * 233.0 * 6.283).sin() + (t * 277.0 * 6.283).sin() * 0.9 + (t * 116.5 * 6.283).sin() * 0.7;
+                out.push(((a * 1.8).tanh() * 0.6 + rng.sym() * 0.05) * env * 0.8);
+            }
+        }
+        "bell" => {
+            // A cracked church bell: inharmonic partials, the low ones ringing longest.
+            let n = (2.6 * rate) as usize;
+            for i in 0..n {
+                let t = i as f32 / rate;
+                let mut s = 0.0;
+                for (f, a, d) in [(98.0f32, 0.5f32, 0.9f32), (196.0, 0.8, 1.3), (235.0, 0.6, 1.8), (294.0, 0.4, 2.4), (392.0, 0.5, 3.0), (588.0, 0.25, 5.0), (823.0, 0.18, 8.0)] {
+                    s += (t * f * 6.283).sin() * a * (-t * d).exp();
+                }
+                out.push((s * 0.4 + rng.sym() * 0.4 * (-t * 90.0).exp()).clamp(-1.0, 1.0));
+            }
+        }
+        "creak" => {
+            // Steel giving way: a slipping, stuttering groan.
+            let n = (1.5 * rate) as usize;
+            let (mut ph, mut lp) = (0.0f32, 0.0f32);
+            for i in 0..n {
+                let t = i as f32 / rate;
+                let f = 74.0 + 30.0 * (t * 5.1).sin() + 46.0 * (t * 2.3).sin().max(0.0);
+                ph += f / rate;
+                let saw = ph.fract() * 2.0 - 1.0;
+                lp += (saw * (0.6 + 0.4 * (t * 31.0).sin()) + rng.sym() * 0.25 - lp) * 0.16;
+                out.push((lp * 1.8).tanh() * (t / 0.05).min(1.0) * ((1.5 - t) / 0.5).clamp(0.0, 1.0) * 0.8);
+            }
+        }
+        "powerdown" => {
+            let n = (1.1 * rate) as usize;
+            let mut ph = 0.0f32;
+            for i in 0..n {
+                let t = i as f32 / rate;
+                ph += 420.0 * (-t * 3.2).exp() / rate + 28.0 / rate;
+                let x = ph * 6.283;
+                out.push(((x.sin() + (x * 2.0).sin() * 0.4) * 0.5 * (1.0 - t / 1.1) + rng.sym() * 0.7 * (-t * 60.0).exp()).clamp(-1.0, 1.0));
+            }
+        }
         "qte" => {
             for i in 0..(0.07 * rate) as usize {
                 let t = i as f32 / rate;
@@ -368,7 +413,7 @@ impl Audio {
             }
         }
         let mut synthd = HashMap::new();
-        for k in ["jet", "cannon", "laser", "sonic", "boom", "ring", "cock", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "heart"] {
+        for k in ["horn", "bell", "creak", "powerdown", "jet", "cannon", "laser", "sonic", "boom", "ring", "cock", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "heart"] {
             if let Ok(s) = load_sound_from_bytes(&wav(&synth(k))).await {
                 synthd.insert(k, s);
             }
@@ -553,6 +598,10 @@ impl Audio {
                 self.play_bank("glass", at(p) * 0.4, 0.2);
                 self.play_bank("ring", (at(p) * 1.4).min(1.0), 1.0);
             }
+            Cue::Horn(p) => self.play_bank("horn", (at(p) * 1.4).min(1.0), 1.5),
+            Cue::Bell(p) => self.play_bank("bell", at(p), 0.12),
+            Cue::Creak(p) => self.play_bank("creak", at(p), 0.5),
+            Cue::PowerDown(p) => self.play_bank("powerdown", (at(p) * 1.4).min(1.0), 0.5),
             Cue::Reach(p) => self.play_bank("cock", (at(p) * 1.2).min(1.0), 0.1),
             Cue::SuperHit(p) => {
                 self.play_bank("boom", at(p) * 0.8, 0.2);
