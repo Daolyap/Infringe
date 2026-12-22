@@ -305,6 +305,8 @@ impl Vehicle {
                 let n = j * NX + i;
                 let q = self.dmg.shape.d[n];
                 p[n] = self.rest(i, j) + vec2(q.x.clamp(-w * 0.44, w * 0.44), q.y.clamp(-h * 0.7, h * 0.4));
+                // It gets shorter, never longer.
+                p[n].x = p[n].x.clamp(-w * 0.5 - 1.0 + i as f32 * gx, w * 0.5 + 1.0 - (NX - 1 - i) as f32 * gx);
             }
         }
         for j in 0..NY {
@@ -351,7 +353,11 @@ impl Vehicle {
         let half = vec2(self.w * 0.5, self.h * 0.5);
         let c = self.center();
         let at = match hit {
-            Some(p) => c + (p - c).clamp(-half, half),
+            Some(p) => {
+                // Back along the blow to the outside of the body.
+                let q = (p - c).clamp(-half, half);
+                c + if dir.x.abs() * half.y > dir.y.abs() * half.x { vec2(-dir.x.signum() * half.x, q.y) } else { vec2(q.x, -dir.y.signum() * half.y) }
+            }
             None if imp.length() < 30.0 => return,
             None => c - vec2(dir.x * half.x, dir.y * half.y),
         };
@@ -369,20 +375,29 @@ impl Vehicle {
     /// A loose vehicle met the world at `p`: whatever's touching pushes in, so a kerb, a post and
     /// a flat wall each leave their own mark.
     pub(super) fn press(&mut self, w: &World, p: Vec2, vel: Vec2) {
-        let dir = vel.normalize_or(vec2(0.0, 1.0));
-        let mut at = vec![p];
+        let (sx, sy) = (vel.x.signum(), vel.y.signum());
+        let (mut side, mut flat) = (Vec::new(), Vec::new());
         for j in 0..NY {
             for i in 0..NX {
                 if i > 0 && i < NX - 1 && j > 0 && j < NY - 1 {
                     continue;
                 }
-                let q = self.to_world(self.bent(self.rest(i, j))) + dir * 4.0;
-                if w.walk_blocked(q.x as i32, q.y as i32) || post_at(w, q) {
-                    at.push(q);
+                let q = self.to_world(self.bent(self.rest(i, j)));
+                // Sliding along the road isn't running into it: look a little above the ground.
+                let a = q + vec2(sx * 4.0, -4.0);
+                if w.walk_blocked(a.x as i32, a.y as i32) || post_at(w, a) {
+                    side.push(q);
+                }
+                if w.walk_blocked(q.x as i32, (q.y + sy * 4.0) as i32) {
+                    flat.push(q);
                 }
             }
         }
-        self.crumple(&at, -dir, force(vel.length()));
+        if side.is_empty() && flat.is_empty() {
+            if vel.x.abs() > vel.y.abs() { side.push(p) } else { flat.push(p) }
+        }
+        self.crumple(&side, vec2(-sx, 0.0), force(vel.x.abs()));
+        self.crumple(&flat, vec2(0.0, -sy), force(vel.y.abs()));
     }
 
     /// Bent round something upright it ran into (you, a post): between two heights at `x`.
@@ -536,7 +551,6 @@ pub struct Wrecks {
     recent: Vec<(u32, f32)>,
     /// Collisions so far (tests and the pile-up tip read it).
     pub crashes: u32,
-    ejected: u32,
     horn_t: f32,
     skid_t: f32,
 }
@@ -725,7 +739,6 @@ impl Game {
         {
             let p = &mut self.people.list[i];
             p.ragdoll = true;
-            p.thrown = 1.2;
             p.by_player = by;
             // Head first.
             let c = p.body.p[CHEST];
@@ -744,7 +757,9 @@ impl Game {
         cues.push(Cue::Scream(at, self.people.list[i].female));
         self.cues = cues;
         self.world.spray_blood(at, dir, 12, 200.0);
-        self.wrecks.ejected += 1;
+        // Clear of their own car's wreckage.
+        let id = self.people.list[i].id;
+        self.wrecks.recent.push((id, 0.7));
         if by {
             self.bonus_text(at - vec2(0.0, 24.0), "NO SEATBELT", 0xffc060);
             self.style.add_bonus(20.0);
@@ -1168,7 +1183,7 @@ impl Game {
             }
             for i in 0..self.people.list.len() {
                 let q = &self.people.list[i];
-                if q.gone || q.held || q.id == p.hit || (q.x - p.pos.x).abs() > 80.0 && !q.ragdoll {
+                if q.gone || q.held || q.id == p.hit || self.wrecks.recent.iter().any(|r| r.0 == q.id) || (q.x - p.pos.x).abs() > 80.0 && !q.ragdoll {
                     continue;
                 }
                 let near = q.body.p[q.body.nearest(p.pos)];
@@ -1516,7 +1531,9 @@ impl Game {
             return;
         }
         let way = v.vel.x.signum();
-        let (pos, h, hw) = (v.pos, v.h, v.w * 0.5);
+        let (h, hw) = (v.h, v.w * 0.5);
+        // The nose is up when the car's climbing.
+        let pos = v.pos + vec2(0.0, v.ang.clamp(-0.8, 0.8).tan() * way * hw);
         let ahead = (s * DT).ceil() as i32 + 2;
         let x0 = (pos.x + way * (hw - 3.0)) as i32;
         let (mut wall, mut stuff, mut post) = (0, 0, false);
@@ -1529,7 +1546,7 @@ impl Game {
                     continue;
                 }
                 let solid = self.world.walk_blocked(x, y);
-                if solid && y < pos.y as i32 - 11 {
+                if solid && y < pos.y as i32 - 12 {
                     wall += 1;
                 } else if ram && kind(m) == Kind::Prop {
                     stuff += 1;
