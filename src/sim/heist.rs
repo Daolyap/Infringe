@@ -32,7 +32,7 @@ impl ExtraK {
             ExtraK::Stray => true,
             ExtraK::Informer => !d.off_world(),
             ExtraK::House => street(d),
-            ExtraK::Post => street(d) || d == District::Moon,
+            ExtraK::Post => street(d) || d.off_world(),
         }
     }
     pub fn souls(self) -> u32 {
@@ -196,7 +196,9 @@ impl Game {
             if !self.outdoors(cx) {
                 continue;
             }
-            if let Some(y) = self.world.surface_below(cx as i32, 8, self.world.h - 20).filter(|y| self.case_fits(cx as i32, *y, false)) {
+            // The floor nearest street level, whatever's over it (a tunnel roof, a hull).
+            let (x, gy) = (cx as i32, self.world.ground_y);
+            if let Some(y) = (30..self.world.h - 8).filter(|y| self.world.walk_blocked(x, *y) && !self.world.walk_blocked(x, *y - 1) && self.case_fits(x, *y, false)).min_by_key(|y| (*y - gy).abs()) {
                 return vec2(cx, y as f32);
             }
         }

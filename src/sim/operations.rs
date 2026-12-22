@@ -195,7 +195,7 @@ pub struct Operation {
 impl Operation {
     /// What finishing it takes off the district.
     pub fn cut(&self) -> f32 {
-        if self.kind == Kind::Supe { 40.0 + 5.0 * self.grade as f32 } else { 20.0 + 6.0 * self.grade as f32 }
+        if self.kind == Kind::Supe { 45.0 + 5.0 * self.grade as f32 } else { 25.0 + 7.0 * self.grade as f32 }
     }
     /// Extra pay from the night's conditions (0.2 is 20%).
     pub fn bonus(&self) -> f32 {
@@ -868,7 +868,7 @@ impl War {
                 continue;
             }
             let creep = if d == visited { 0.0 } else { (1.0 + 0.5 * f.ignored.min(6) as f32) * if f.dug { 2.0 } else { 1.0 } };
-            f.resist = (f.resist + creep - 3.5 * near).clamp(0.0, strength(d, n));
+            f.resist = (f.resist + creep - 5.0 * near).clamp(0.0, strength(d, n));
         }
         // A raid already coming comes closer.
         if let Some((id, t)) = self.raid.clone() {

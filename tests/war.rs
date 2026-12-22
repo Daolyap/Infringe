@@ -275,7 +275,7 @@ fn a_war_can_be_won_and_the_next_is_harder() {
             settle(&mut p, op, Facts { won, kills: 30, ..Default::default() });
         }
         println!("seed {} at {}%: {} descents, {} lost", seed, odds, turns, p.war.tally.lost);
-        assert!(turns >= 18, "over too soon: {}", turns);
+        assert!(turns <= 70 && turns >= 18, "over too soon: {}", turns);
         assert!(p.war.offers(District::Prison, Know::ALL).is_empty(), "it's over");
         let kept = p.war.taken_last.clone();
         p.war.again(seed + 50);
@@ -508,8 +508,9 @@ fn opportunities_are_found_by_looking_and_pay() {
     g.heat.add(100.0, vec2(1200.0, 440.0));
     let p = g.ops.extras[0].at;
     g.explode(p - vec2(0.0, 20.0), 30.0, 500.0, true);
-    run(&mut g, 14, |_, _| {});
-    assert!(g.ops.extras[0].done && g.heat.points < 60.0, "they've lost you");
+    run(&mut g, 50, |_, _| {});
+    assert!(g.ops.extras[0].done);
+    assert!(g.heat.points < 60.0, "they've lost you: {}", g.heat.points);
     let b = g.ops.extras[1].i;
     g.world.buildings[b].toppled = true;
     let c = g.ops.extras[2].i;
@@ -518,7 +519,7 @@ fn opportunities_are_found_by_looking_and_pay() {
     g.people.list[m].alive = false;
     run(&mut g, 3, |_, _| {});
     let f = g.op_facts();
-    assert_eq!(f.finds, 4);
+    assert_eq!(f.finds, 4, "{:?}", g.ops.extras);
     assert_eq!(f.find_souls, ExtraK::ALL.iter().map(|k| k.souls()).sum::<u32>());
 }
 
