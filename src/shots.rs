@@ -247,6 +247,8 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                     let x0 = g.player.m.pos.x as i32;
                     if let Some(x) = (x0..x0 + 2000).find(|x| g.world.get(*x - 6, gy - 61) == crate::sim::mat::LAMP && g.world.get(*x, gy - 30) == crate::sim::mat::POST) {
                         g.player.m.pos.x = x as f32 - 10.0;
+                        // Nobody in reach, or the grab takes them instead.
+                        g.people.list.retain(|p| (p.x - x as f32).abs() > 60.0);
                     }
                 } else {
                     let c = g.player.chest();
@@ -261,6 +263,51 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
             i.aim = g.player.chest() + vec2(80.0, 0.0);
             i.grab_p = tick == 6;
             i.punch_p = tick == 20;
+        }
+        "spear" => {
+            // A lamp post thrown through three soldiers and into the wall behind them.
+            use crate::sim::people::Role;
+            let gy = GROUND_Y as f32;
+            let b = next_building(g, g.player.m.pos.x + 60.0);
+            let wall = g.world.buildings[b].x0 as f32;
+            if tick == 1 {
+                g.people.list.retain(|p| (p.x - wall).abs() > 260.0);
+                g.player.m.pos.x = wall - 170.0;
+                g.player.held = crate::sim::player::Held::Club { hp: 7 };
+                for k in 0..3 {
+                    g.people.spawn(Role::Soldier, wall - 100.0 + k as f32 * 26.0, gy);
+                }
+            }
+            i.aim = g.player.chest() + vec2(90.0, 0.0);
+            i.grab_p = tick == 12;
+        }
+        "maimed" => {
+            // One missing an arm, one going for a hidden gun behind your back, one really beaten.
+            use crate::sim::people::{Act, Role};
+            let x = g.player.m.pos.x;
+            let gy = GROUND_Y as f32;
+            if tick == 1 {
+                g.player.disguised = false;
+                let a = g.people.spawn(Role::Civ, x + 70.0, gy);
+                g.people.list[a].ragdoll = true;
+                g.people.list[a].body.sever(9);
+                g.people.list[a].bleed = 6.0;
+                for (k, fake) in [(0, true), (1, false)] {
+                    let i = g.people.spawn(Role::Soldier, x - 60.0 - 26.0 * k as f32, gy);
+                    let p = &mut g.people.list[i];
+                    p.act = Act::Surrender;
+                    p.facing = 1.0;
+                    p.t = 30.0;
+                    p.morale = 0.0;
+                    p.disarmed = true;
+                    p.faking = fake;
+                }
+            }
+            if tick > 1 {
+                let looking = if tick < 60 { -1.0 } else { 1.0 };
+                g.player.facing = looking;
+                i.aim = g.player.chest() + vec2(80.0 * looking, 0.0);
+            }
         }
         "surrender" => {
             // A squad watches three of its own torn apart, and breaks.
@@ -492,6 +539,7 @@ pub fn bench(name: &str, ticks: u32) {
     let mut step = Vec::with_capacity(ticks as usize);
     let mut draw = Vec::with_capacity(ticks as usize);
     let mut worst = (0.0f64, 0u32);
+    let mut laps: Vec<(&'static str, f32)> = Vec::new();
     for t in 0..ticks {
         let inp = scripted(name, &mut g, t);
         let a = std::time::Instant::now();
@@ -502,6 +550,12 @@ pub fn bench(name: &str, ticks: u32) {
         let s = (b - a).as_secs_f64() * 1000.0;
         step.push(s);
         draw.push((c - b).as_secs_f64() * 1000.0);
+        for (name, ms) in frame.laps.iter() {
+            match laps.iter_mut().find(|l| l.0 == *name) {
+                Some(l) => l.1 += ms,
+                None => laps.push((name, *ms)),
+            }
+        }
         if s > worst.0 {
             worst = (s, t);
         }
@@ -515,6 +569,7 @@ pub fn bench(name: &str, ticks: u32) {
     let (sa, sp, sm) = stat(&mut step);
     let (da, dp, dm) = stat(&mut draw);
     eprintln!("bench {} ({} ticks): step avg {:.2} ms, p99 {:.2}, max {:.2} (tick {}) | render avg {:.2}, p99 {:.2}, max {:.2} | budget 16.7", name, ticks, sa, sp, sm, worst.1, da, dp, dm);
+    eprintln!("  render: {}", laps.iter().map(|(n, ms)| format!("{} {:.2}", n, ms / ticks as f32)).collect::<Vec<_>>().join(" | "));
     eprintln!("  end: {} people, {} parts, {} pieces, {} awake chunks, {} fire cells", g.people.list.len(), g.world.parts.len(), g.world.pieces.len(), g.world.awake_chunks(), g.world.mat.iter().filter(|m| **m == crate::sim::mat::FIRE).count());
 }
 

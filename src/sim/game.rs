@@ -4248,7 +4248,7 @@ impl Game {
                                 self.stop(0.05);
                                 self.violence_t = 3.0;
                                 if n >= 1 {
-                                    texts.push((near - vec2(0.0, 26.0), ["KEBAB", "FULL KEBAB"][(n - 1).min(1)], 0xffc060));
+                                    texts.push((near - vec2(0.0, 16.0 + 12.0 * n as f32), ["KEBAB", "FULL KEBAB"][(n - 1).min(1)], 0xffc060));
                                     self.style.add_bonus(80.0 * n as f32);
                                 }
                                 continue;
