@@ -26,7 +26,7 @@ pub fn noise(x: f32, y: f32, s: u32) -> f32 {
 }
 
 /// A picture that doesn't change, worked out once and kept (by `key`; again if its size changes).
-fn still(key: u8, w: i32, h: i32, f: impl Fn(i32, i32) -> u32) -> std::rc::Rc<Vec<u32>> {
+pub(super) fn still(key: u8, w: i32, h: i32, f: impl Fn(i32, i32) -> u32) -> std::rc::Rc<Vec<u32>> {
     type Kept = std::collections::HashMap<(u8, i32, i32), std::rc::Rc<Vec<u32>>>;
     thread_local!(static KEPT: std::cell::RefCell<Kept> = Default::default());
     KEPT.with(|k| k.borrow_mut().entry((key, w, h)).or_insert_with(|| std::rc::Rc::new((0..w * h).map(|i| f(i % w, i / w)).collect())).clone())

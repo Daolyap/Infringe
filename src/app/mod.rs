@@ -135,6 +135,8 @@ enum ShipView {
     Powers,
     Controls,
     Arena,
+    /// The war map (`warmap.rs`).
+    War,
 }
 
 /// Every control, grouped, for the controls screen and the in-game card (F1).
@@ -200,6 +202,9 @@ struct App {
     free_district: usize,
     free_hour: usize,
     seed: u64,
+    /// The war map, and the operation you're on (or were last on).
+    war: warmap::WarUi,
+    op: Option<crate::sim::operations::Operation>,
     run: Option<Run>,
     /// Settings: reset progress needs a second click.
     reset_arm: bool,
@@ -282,6 +287,11 @@ impl App {
             self.seed = run.seed ^ (run.depth as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         }
         let hour = if district.off_world() { 13.0 } else { hour };
+        // An operation is always the same town, so what you learned on a bad night still holds.
+        let op = self.op.clone().filter(|o| dir.as_ref().map(|d| d.id == o.dir.id).unwrap_or(false));
+        if let Some(o) = &op {
+            self.seed = o.seed;
+        }
         let cfg = GameCfg {
             seed: self.seed,
             width: district.width(),
@@ -299,8 +309,8 @@ impl App {
             rules: self.run.as_ref().map(|r| crate::sim::deep::run_mods(Default::default(), &r.taken).rules).unwrap_or_default(),
             sandbox: if self.toys && dir.is_none() { Some(self.sandbox_supes()) } else { None },
             stage: dir.as_ref().and_then(|d| self.checkpoint.as_ref().filter(|(id, _)| *id == d.id).map(|c| c.1)).unwrap_or(0),
-            conditions: Vec::new(),
-            support: Vec::new(),
+            conditions: op.as_ref().map(|o| o.conditions.clone()).unwrap_or_default(),
+            support: if op.is_some() { crate::sim::operations::loadout(&self.profile) } else { Vec::new() },
         };
         self.checkpoint = None;
         let deep = self.run.as_ref().map(|r| (crate::sim::deep::run_mods(cfg.mods, &r.taken), crate::sim::deep::escalation(r.depth), r.biomass, r.hp));
@@ -309,6 +319,11 @@ impl App {
             cfg.mods = rm.mods;
         }
         let mut g = Game::new(cfg);
+        if let Some(o) = &op {
+            g.begin_op(o);
+        } else if dir.is_none() && self.profile.war.holds(district) {
+            g.infest();
+        }
         if let Some((rm, esc, bio, hp)) = deep {
             g.escalate = esc;
             g.player.dmg_taken *= rm.taken * esc.sqrt();
@@ -358,8 +373,15 @@ impl App {
         let in_run = self.run.is_some();
         let arena = g.dir.as_ref().map(|d| d.def.id.starts_with("arena_")).unwrap_or(false);
         let mut arena_lines: Vec<(String, String)> = Vec::new();
+        let op = self.op.clone().filter(|o| g.dir.as_ref().map(|d| d.def.id == o.dir.id).unwrap_or(false));
         if let Some(d) = &g.dir {
-            if d.done && in_run {
+            if let Some(o) = &op {
+                let f = g.op_facts();
+                done = f.won;
+                let r = crate::sim::operations::settle(&mut self.profile, o, f);
+                souls += r.souls;
+                arena_lines = r.lines;
+            } else if d.done && in_run {
                 done = true;
                 souls += d.def.souls;
             } else if d.done && arena {
@@ -481,9 +503,9 @@ impl App {
                         lines.push((l.clone(), if met & (1 << i) != 0 { "MET".into() } else { "missed".into() }));
                     }
                 }
-                if died {
+                if died || op.is_some() && !done {
                     retry = Some(d.def.clone());
-                    if d.stage > 0 {
+                    if died && d.stage > 0 {
                         self.checkpoint = Some((d.def.id.clone(), d.stage));
                     }
                 }
@@ -903,6 +925,8 @@ pub async fn main() {
         ship_line: None,
         free_district: 0,
         free_hour: 1,
+        war: Default::default(),
+        op: None,
         run: None,
         reset_arm: false,
         archive_scenes: false,
@@ -967,6 +991,33 @@ pub async fn main() {
         }
         match name.as_str() {
             "ship" => app.scene = Scene::Ship,
+            "war" | "war_won" | "loadout" => {
+                app.scene = Scene::Ship;
+                warmap::stage(&mut app, &name);
+            }
+            // An operation in the real window: KIND, DISTRICT, GRADE; FOUND=1 shows you round first.
+            "operation" => {
+                use crate::sim::operations as ops;
+                let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.into());
+                let k = ops::Kind::ALL.into_iter().find(|k| k.id() == env("KIND", "heist")).unwrap_or(ops::Kind::Heist);
+                let d = District::from_str(&env("DISTRICT", "high"));
+                let o = ops::make(k, d, env("GRADE", "2").parse().unwrap_or(2), 3, ops::Know::ALL, ops::warden_of(d));
+                let (dir, hour) = (o.dir.clone(), o.dir.hour);
+                app.op = Some(o);
+                app.descend(Some(dir), d, hour);
+                if let Scene::Play(p) = &mut app.scene {
+                    p.g.banner = None;
+                    if std::env::var("FOUND").is_ok() && !p.g.ops.cases.is_empty() {
+                        p.g.player.m.pos = p.g.ops.cases[1].pos - vec2(8.0, 0.0);
+                        p.g.ops.cases[0].cased = true;
+                        for e in p.g.ops.extras.iter_mut().take(1) {
+                            e.found = true;
+                        }
+                        p.latch.use_ = std::env::var("ALARM").is_ok();
+                        p.g.lines.clear();
+                    }
+                }
+            }
             "title" => app.scene = Scene::Title,
             "warning" => app.scene = Scene::Warning { t: 1.0 },
             "credits" => {
@@ -1453,6 +1504,7 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             let sel = ps.get(app.sub.sel).and_then(|k| k.slot()).unwrap_or(99);
             flesh::jars(&mut app.frame.c, &have, &tiers, sel, app.t);
         }
+        ShipView::War => warmap::paint(app),
         ShipView::Main => ship::ship(&mut app.frame.c, app.t, specimens, beat),
         _ => flesh::wall(&mut app.frame.c, app.t, 0.62),
     }
@@ -1502,8 +1554,18 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 ("SETTINGS".into(), true),
                 ("LEAVE".into(), true),
             ];
+            // The war sits next to the free descents.
+            let mut items = items;
+            let war_open = crate::sim::operations::open(&app.profile);
+            let w = &app.profile.war;
+            items.insert(1, (if !war_open { "THE COUNTY  (after Act I)".into() } else if w.raid.is_some() { format!("THE COUNTY  ({} of 11, RAID)", w.held()) } else { format!("THE COUNTY  ({} of 11)", w.held()) }, war_open));
             app.menu.nav(items.len());
-            if let Some(i) = app.menu.draw(&app.ui, &items, x, 144.0 * s, 30.0, 36.0) {
+            if let Some(i) = app.menu.draw(&app.ui, &items, x, 142.0 * s, 30.0, 34.5) {
+                if i == 1 {
+                    warmap::enter(app);
+                    return Scene::Ship;
+                }
+                let i = if i > 1 { i - 1 } else { i };
                 if let Some(a) = &mut app.audio {
                     a.cue(crate::sim::Cue::Ui, Vec2::ZERO);
                 }
@@ -1640,6 +1702,11 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             }
             if back {
                 app.view = ShipView::Main;
+            }
+        }
+        ShipView::War => {
+            if let Some(next) = warmap::screen(app, back) {
+                return next;
             }
         }
         ShipView::Free => {
@@ -2254,7 +2321,7 @@ fn front_page(app: &mut App, d: &Directive, x: f32, y: f32, w: f32, h: f32) {
         d.goals.iter().map(|g| g.label()).collect()
     } else {
         // What comes after the first is a surprise until you've done it once.
-        let done = app.profile.done.contains_key(&d.id);
+        let done = app.profile.done.contains_key(&d.id) || crate::sim::operations::is_op(&d.id);
         d.stages.iter().enumerate().map(|(i, st)| if i == 0 || done { st.title.clone() } else { "?".repeat(st.title.len().clamp(4, 9)) }).collect()
     };
     for (i, l) in stages.iter().enumerate() {
@@ -2415,6 +2482,9 @@ fn debrief(app: &mut App, mut d: Debrief, dt: f32) -> Scene {
         }
         greet(app);
         app.view = ShipView::Main;
+        if crate::sim::operations::is_op(&d.id) {
+            warmap::enter(app);
+        }
         return Scene::Ship;
     }
     Scene::Debrief(d)

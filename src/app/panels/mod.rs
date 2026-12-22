@@ -3,6 +3,7 @@
 pub mod arsenal;
 pub mod conditions;
 pub mod life;
+pub mod ops;
 pub mod support;
 pub mod wrecks;
 
@@ -15,4 +16,5 @@ pub fn draw(ui: &Ui, g: &Game, t: f32) {
     wrecks::draw(ui, g, t);
     arsenal::draw(ui, g, t);
     life::draw(ui, g, t);
+    ops::draw(ui, g, t);
 }

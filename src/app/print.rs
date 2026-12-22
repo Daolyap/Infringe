@@ -32,6 +32,8 @@ impl Press {
 
     /// The photograph that goes with a directive (from `assets/papers`).
     pub fn photo(&mut self, id: &str) -> Option<&Texture2D> {
+        // The war's operations use whichever of these fits.
+        let id = crate::sim::operations::photo_of(id);
         if !self.photos.contains_key(id) {
             let (_, png) = super::papers_list::PAPERS.iter().find(|p| p.0 == id)?;
             let img = image::load_from_memory(png).ok()?.to_rgb8();

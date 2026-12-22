@@ -665,7 +665,7 @@ impl Game {
             specimens: o.cases.iter().filter(|c| c.taken).count() as u32,
             finds: done.clone().count() as u32,
             find_souls: done.map(|e| e.k.souls()).sum::<u32>() + 25 * over,
-            challenges: d.filter(|_| won).map(|d| d.def.challenges_met(self.stats.time, self.stats.best_style, self.low_hp).count_ones()).unwrap_or(0),
+            challenges: d.filter(|_| won && self.from_stage == 0).map(|d| d.def.challenges_met(self.stats.time, self.stats.best_style, self.low_hp).count_ones()).unwrap_or(0),
             spare: o.heist.as_ref().and_then(|h| h.left),
         }
     }

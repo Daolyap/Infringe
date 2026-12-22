@@ -123,17 +123,17 @@ pub fn short(d: District) -> &'static str {
 pub fn neighbours(d: District) -> &'static [District] {
     use District::*;
     match d {
-        High => &[Civic, Estate, Metro],
-        Estate => &[High, Works, Moor],
-        Docks => &[Civic, Seafront, Works],
+        High => &[Estate, Motorway, Civic, Metro],
+        Estate => &[Moor, Prison, High, Works],
+        Docks => &[Civic, Seafront],
         Seafront => &[Docks, Sprawl],
-        Civic => &[High, Docks, Metro, Motorway],
-        Works => &[Docks, Estate, Motorway],
-        Sprawl => &[Seafront, Motorway],
-        Moor => &[Estate, Motorway, Prison],
-        Motorway => &[Civic, Works, Sprawl, Moor],
-        Metro => &[High, Civic],
-        Prison => &[Moor],
+        Civic => &[High, Motorway, Docks, Metro],
+        Works => &[Estate, Sprawl],
+        Sprawl => &[Works, Metro, Seafront],
+        Moor => &[Prison, Estate, Motorway],
+        Motorway => &[Moor, High, Civic],
+        Metro => &[High, Civic, Sprawl],
+        Prison => &[Moor, Estate],
         Moon | Orbit => &[],
     }
 }
@@ -974,7 +974,7 @@ pub fn settle(p: &mut Profile, op: &Operation, f: Facts) -> Outcome {
         if op.kind == Kind::Supe {
             fr.supe.clear();
         }
-        if op.defend {
+        if op.defend && was.infested {
             w.raid = None;
             w.say(format!("HELD: whoever went into {} is part of it now.", d.name()));
             out.lines.push((s("The raid"), s("BROKEN")));
