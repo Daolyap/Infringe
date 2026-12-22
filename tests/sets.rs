@@ -413,3 +413,83 @@ fn staged_directives_name_real_things() {
         }
     }
 }
+
+/// Every story directive is staged, opens with a scene, and its stages can be finished.
+#[test]
+fn every_story_directive_has_stages_and_a_scene() {
+    for d in directives().iter().filter(|d| !d.side) {
+        assert!(d.stages.len() >= 2, "{} has {} stages", d.id, d.stages.len());
+        assert!(d.cut_in.is_some(), "{} opens with nothing", d.id);
+        assert!(d.stages.iter().any(|s| s.reveal.is_some()), "{} has no big moment", d.id);
+        // A goal only a set piece can meet needs the set piece.
+        for s in d.stages.iter() {
+            for g in s.goals.iter() {
+                if let Goal::Do { what, .. } = g {
+                    let want: &[&str] = match what.as_str() {
+                        "train" => &["train"],
+                        "plane" => &["plane"],
+                        "wheel" => &["wheel"],
+                        "bell" => &["bell"],
+                        "slab" => &["slab"],
+                        "mast" => &["masts"],
+                        "substation" => &["substations"],
+                        "walker" => &["walker"],
+                        "balloon" => &["balloon"],
+                        "ship" => &["ship"],
+                        "wave" => &["wave"],
+                        "barrage" => &["barrage"],
+                        "outrun" => &["fireball"],
+                        "escaped" => &["doom"],
+                        "race" => &["race"],
+                        "duel" => &["drag"],
+                        "orbit" => &["orbit"],
+                        "beamed" => &["beam"],
+                        "tanks" => &["tanks"],
+                        "coaches" => &["coaches"],
+                        "vans" => &["convoy"],
+                        "aircraft" => &["heli", "jets"],
+                        "wrecked" => &["train", "ship"],
+                        "relic" => &["train", "plane"],
+                        _ => &[],
+                    };
+                    assert!(want.is_empty() || s.enter.iter().any(|a| want.contains(&a.split(':').next().unwrap())), "{}: {} wants {:?}", d.id, s.title, want);
+                    if what == "viewers" {
+                        assert!(s.rules.iter().any(|r| r == "live"), "{}: nobody is watching {}", d.id, s.title);
+                    }
+                }
+                if let Goal::Reach { to, .. } = g {
+                    let g = Game::new(GameCfg { directive: None, district: District::from_str(&d.district), ..Default::default() });
+                    assert!(["end", "start", "house", "roof"].contains(&to.as_str()) || to.starts_with("x:") || g.landmarks.iter().any(|(_, n)| n.starts_with(to.as_str())), "{}: where is {}?", d.id, to);
+                }
+            }
+        }
+    }
+}
+
+/// A bot that punches, runs and steers through every stage of the story: nothing panics, and
+/// jumping straight to any stage starts it.
+#[test]
+fn every_stage_starts_and_runs() {
+    let dirs = directives();
+    let mut jobs = Vec::new();
+    for k in 0..4 {
+        let dirs = dirs.clone();
+        jobs.push(std::thread::spawn(move || {
+            for (n, d) in dirs.iter().enumerate().filter(|(n, d)| n % 4 == k && !d.stages.is_empty()) {
+                for i in 0..d.stages.len() {
+                    let di = District::from_str(&d.district);
+                    let mut g = Game::new(GameCfg { seed: 5, width: di.width(), district: di, hour: d.hour, directive: Some(d.clone()), stage: i, ..Default::default() });
+                    g.player.max_hp = 9000.0;
+                    g.player.hp = 9000.0;
+                    run(&mut g, 260, 6, |_, inp| inp.right = true);
+                    let s = g.dir.as_ref().unwrap();
+                    assert!(s.stage >= i, "{} stage {} fell back to {}", d.id, i, s.stage);
+                    assert!(g.player.m.pos.is_finite() && g.cam.is_finite(), "{} stage {} ({})", d.id, i, n);
+                }
+            }
+        }));
+    }
+    for j in jobs {
+        j.join().unwrap();
+    }
+}

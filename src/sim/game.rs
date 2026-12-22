@@ -720,6 +720,13 @@ impl Game {
     }
 
     /// Has a beat's condition been met yet?
+    /// Stop the camera shaking and forget the noises (a scene being set up).
+    pub fn shake_off(&mut self) {
+        self.trauma = 0.0;
+        self.flash = 0.0;
+        self.cues.clear();
+    }
+
     fn beat_ready(&self, when: &str) -> bool {
         let (k, n) = Beat::parse(when);
         let s = &self.stats;
@@ -3416,6 +3423,7 @@ impl Game {
                     self.stats.souls += 1;
                 }
                 if kind == VKind::Decon {
+                    self.count("vans", 1.0);
                     self.stats.convoy += 1;
                 }
                 match kind {
@@ -4544,6 +4552,7 @@ impl Game {
             if (self.player.chest() - p).length() < 24.0 {
                 self.relic = None;
                 self.stats.relic = true;
+                self.count("relic", 1.0);
                 self.banner = Some(("RECOVERED".into(), "A peer's remains. Their memory is yours now.".into(), 3.5));
                 self.cues.push(Cue::Absorb(p));
                 self.flash = 0.5;

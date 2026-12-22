@@ -19,16 +19,22 @@ use crate::DT;
 use macroquad::math::{vec2, Vec2};
 
 /// Everything a stage goal can count.
-pub const TALLIES: [&str; 28] = [
+pub const TALLIES: [&str; 30] = [
+    "vans", "relic",
     "train", "plane", "wheel", "bell", "slab", "mast", "substation", "walker", "balloon", "ship", "wave", "barrage", "outrun", "escaped", "race", "duel", "orbit", "crushed", "beamed", "unseen",
     "viewers", "burst", "tanks", "coaches", "aircraft", "half", "wrecked", "revealed",
 ];
 
 /// Everything a stage can start.
-pub const ACTIONS: [&str; 30] = [
+pub const ACTIONS: [&str; 31] = [
+    "convoy",
     "train", "plane", "wheel", "bell", "slab", "masts", "substations", "walker", "balloon", "ship", "wave", "barrage", "fireball", "doom", "race", "drag", "orbit", "beam", "rival", "raid", "hunters", "riot", "tanks",
     "coaches", "heli", "jets", "warden", "crowd", "faithful", "stars",
 ];
+
+/// Goals only a set piece can meet, and the actions that bring one.
+const BIG_GOALS: [&str; 18] = ["relic", "race", "train", "plane", "wheel", "bell", "slab", "mast", "substation", "walker", "balloon", "ship", "wave", "barrage", "outrun", "escaped", "wrecked", "beamed"];
+const BIG_ACTIONS: [&str; 18] = ["train", "plane", "wheel", "bell", "slab", "masts", "substations", "walker", "balloon", "ship", "wave", "barrage", "fireball", "doom", "race", "drag", "orbit", "beam"];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BigK {
@@ -280,6 +286,9 @@ impl Game {
     // ------------------------------------------------------------ counting
 
     pub fn tally(&self, what: &str) -> f32 {
+        if what == "revealed" {
+            return !self.player.disguised as u8 as f32;
+        }
         self.tallies.get(what).copied().unwrap_or(0.0)
     }
 
@@ -434,6 +443,11 @@ impl Game {
         match to {
             "end" => vec2(self.road.1 - 160.0, g),
             "start" => vec2(200.0, g),
+            // The foot of the tallest building there is.
+            "house" => match self.tallest(None) {
+                Some(b) => vec2((self.world.buildings[b].x0 + self.world.buildings[b].x1) as f32 * 0.5, g),
+                None => vec2(self.road.1 * 0.5, g),
+            },
             "roof" => match self.tallest(None) {
                 Some(b) => {
                     let b = &self.world.buildings[b];
@@ -749,6 +763,15 @@ impl Game {
                 }
                 Some(Focus::At(vec2((you.x + side * 520.0).clamp(self.road.0 + 60.0, self.road.1 - 60.0), g)))
             }
+            "convoy" => {
+                // DECON's vans, coming through from behind you.
+                let n = if n > 0.0 { n as usize } else { 3 };
+                for k in 0..n {
+                    let x = (you.x - side * (520.0 + 120.0 * k as f32)).clamp(self.road.0 + 30.0, self.road.1 - 30.0);
+                    self.vehicles.spawn(VKind::Decon, x, g, side);
+                }
+                Some(Focus::At(vec2((you.x - side * 520.0).max(self.road.0 + 60.0), g)))
+            }
             "coaches" => {
                 let n = if n > 0.0 { n as usize } else { 2 };
                 for k in 0..n {
@@ -920,14 +943,23 @@ impl Game {
         let needs = d.def.goals.iter().enumerate().any(|(i, g)| d.progress[i] < g.target() - 0.001 && matches!(g, Goal::Do { .. } | Goal::Absorb { .. } | Goal::Defeat { .. } | Goal::Wardens { .. } | Goal::Hunters { .. } | Goal::KillForces { .. }));
         let something = self.bigs.iter().any(|b| b.alive() && b.kind != BigK::Drone)
             || self.duel.is_some()
+            || self.relic.is_some()
             || self.live.is_some()
             || self.vehicles.list.iter().any(|v| !v.gone && !v.exploded && (matches!(v.kind, VKind::Tank | VKind::Coach | VKind::Heli) || v.kind == VKind::Decon && v.state == VState::Drive))
             || self.rivals.iter().any(|r| r.fighting() || r.state == RState::Broken)
             || self.people.list.iter().any(|p| p.standing() && p.role.is_force() && p.act != Act::Surrender && (p.x - you).abs() < 1100.0);
-        d.idle_t = if needs && !something { d.idle_t + dt } else { 0.0 };
+        // Or the goal wants a set piece and there isn't one, whoever else is still about.
+        let wants = d.def.goals.iter().enumerate().any(|(i, g)| d.progress[i] < g.target() - 0.001 && matches!(g, Goal::Do { what, .. } if BIG_GOALS.contains(&what.as_str())));
+        let big = self.duel.is_some() || self.relic.is_some() || self.bigs.iter().any(|b| b.alive() && b.kind != BigK::Drone);
+        let bare = wants && !big && s.enter.iter().any(|a| BIG_ACTIONS.contains(&a.split(':').next().unwrap_or("")));
+        d.idle_t = if needs && !something || bare { d.idle_t + dt } else { 0.0 };
         if d.idle_t > 6.0 {
             d.idle_t = 0.0;
             for a in s.enter.clone() {
+                // Never a second riot on top of the first.
+                if something && !BIG_ACTIONS.contains(&a.split(':').next().unwrap_or("")) {
+                    continue;
+                }
                 if !matches!(a.as_str(), "stars") && !a.starts_with("crowd") && !a.starts_with("faithful") {
                     self.stage_action(&a);
                 }
@@ -1233,6 +1265,11 @@ impl Game {
             self.bigs[i].t += dt;
             self.bigs[i].hit = (self.bigs[i].hit - dt).max(0.0);
             self.bigs[i].cool -= dt;
+            if self.cinematic {
+                // On a cutscene's stage it only stands there, breathing.
+                self.bigs[i].t += dt;
+                continue;
+            }
             match self.bigs[i].kind {
                 BigK::Train => self.step_train(i, inp, dt),
                 BigK::Plane => self.step_plane(i, inp, dt),
@@ -1263,6 +1300,8 @@ impl Game {
         let masts = self.bigs.iter().any(|b| b.kind == BigK::Mast && b.alive());
         let mut half = false;
         let mut note = None;
+        // He isn't yours to finish until the stage says so.
+        let early = self.dir.as_ref().map(|d| !d.def.stages.is_empty() && !d.done && !d.def.goals.iter().any(|g| matches!(g, Goal::Absorb { .. } | Goal::Defeat { .. }))).unwrap_or(false);
         for r in self.rivals.iter_mut().filter(|r| r.kind != RKind::Warden && r.dormant.is_none()) {
             if r.hp < r.max_hp * 0.5 {
                 half = true;
@@ -1272,7 +1311,10 @@ impl Game {
             }
             if self.rule_fed && masts && r.hp < r.max_hp * 0.8 {
                 r.hp += r.max_hp * 0.5 * dt;
-                note = Some((r.head(), "THE MASTS ARE FEEDING HIM", 0x90c8ff));
+                note = Some((r.head(), if r.kind == RKind::Handler { "THE RACKS ARE FEEDING IT" } else { "THE MASTS ARE FEEDING HIM" }, 0x90c8ff));
+            }
+            if early && r.hp < r.max_hp * 0.2 {
+                r.hp = r.max_hp * 0.2;
             }
             if self.rule_shrug && !self.shrug_off && r.hp < r.max_hp * 0.4 {
                 r.hp = r.max_hp * 0.4;
@@ -1495,14 +1537,21 @@ impl Game {
             let at = nose - vec2(dir * (60.0 + 120.0 * c as f32), 20.0);
             self.booms.push((at, 14.0, 130.0, 0.5 + 0.35 * c as f32));
         }
-        if variant == 1 && self.dir.as_ref().map(|d| d.def.all_goals().iter().any(|g| matches!(g, Goal::Convoy { .. }))).unwrap_or(false) && !self.stats.relic {
-            self.relic = Some((nose - vec2(dir * 40.0, 30.0), vec2(0.0, -320.0)));
+        if variant == 1 {
+            self.drop_relic(nose - vec2(dir * 40.0, 30.0));
         }
         self.news.push(match variant {
             1 => "FREIGHT 'DELAYED DUE TO AN INCIDENT ON THE LINE'",
             2 => "ROYAL TRAIN: PALACE 'AWARE OF REPORTS'",
             _ => "TRAM SERVICE SUSPENDED. REPLACEMENT BUSES ALSO SUSPENDED",
         }.into());
+    }
+
+    /// What's left of a peer was on board, if this stage wants it.
+    fn drop_relic(&mut self, at: Vec2) {
+        if !self.stats.relic && self.dir.as_ref().map(|d| d.def.goals.iter().any(|g| matches!(g, Goal::Do { what, .. } if what == "relic"))).unwrap_or(false) {
+            self.relic = Some((at, vec2(0.0, -320.0)));
+        }
     }
 
     /// Passengers, thrown.
@@ -1672,6 +1721,9 @@ impl Game {
             self.bigs[i].parts.push(part);
         }
         self.throw_people(pos, 14, vec2(vel.x * 1.2, -340.0), 60.0);
+        if self.bigs[i].variant == 1 {
+            self.drop_relic(pos - vec2(0.0, 30.0));
+        }
         let near = held || (nose.x - goal).abs() < 230.0 || (pos.x - goal).abs() < 230.0;
         if near {
             self.count("plane", 1.0);

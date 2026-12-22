@@ -1925,7 +1925,9 @@ fn every_beat_and_chatter_line_waits_on_a_real_condition_and_has_a_speaker() {
             assert!(!b.say.is_empty());
         }
         if !d.side && d.act > 0 {
-            assert!(d.beats.len() >= 3, "story directive {} has only {} beats", d.id, d.beats.len());
+            // Lines said as a stage starts count: they're reactions too.
+            let n = d.beats.len() + d.stages.iter().map(|s| s.say.len()).sum::<usize>();
+            assert!(n >= 3, "story directive {} has only {} beats", d.id, n);
         }
     }
     for (when, lines) in chatter().iter() {

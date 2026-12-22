@@ -598,6 +598,398 @@
      "If you're watching, love: the pier's yours. We'll leave the lights on."
     ]
    ]
+  },
+  {
+   "id": "the_papers",
+   "backdrop": "ship",
+   "lines": [
+    [
+     "",
+     "The morning edition, picked up by the ship's long ears."
+    ],
+    [
+     "J-RV7XBH",
+     "FOG, says the front page. The tram, the clock, the three on the pavement. Fog."
+    ],
+    [
+     "J-RV7XBH",
+     "They'll need a bigger word by Friday."
+    ]
+   ]
+  },
+  {
+   "id": "the_estate",
+   "backdrop": "estate",
+   "lines": [
+    [
+     "",
+     "Gorsefield, nine at night. Four hundred front doors, all of them locked."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "Residents are advised to stay indoors, where the walls are."
+    ],
+    [
+     "J-RV7XBH",
+     "They think a wall is a promise. Take it back."
+    ]
+   ]
+  },
+  {
+   "id": "the_constable",
+   "backdrop": "city",
+   "lines": [
+    [
+     "ROLO BANCROFT-FRY",
+     "The Chief Constable has told this programme there is no monster. There is a man. With a knife. Possibly several knives."
+    ],
+    [
+     "",
+     "Behind him, a constable tapes off the outline of a tram."
+    ],
+    [
+     "J-RV7XBH",
+     "They've sent for the ones with whistles. Be patient with them. Once."
+    ]
+   ]
+  },
+  {
+   "id": "off_air",
+   "backdrop": "city",
+   "lines": [
+    [
+     "",
+     "A test card. Then the promenade again, from the pavement, on its side. The camera is still running."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "Dev? Dev, are we... is the light on? The light's still on."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "I'd like to correct something I said earlier. About the rubber suit."
+    ]
+   ]
+  },
+  {
+   "id": "the_paragon",
+   "backdrop": "city",
+   "lines": [
+    [
+     "PARAGON",
+     "Is this my good side? Great. Hey, Peyleofshire! Who's ready to feel safe?"
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "Paragon, the whole county wants to know: are you frightened?"
+    ],
+    [
+     "PARAGON",
+     "Of what? It eats bus drivers. I bench buses."
+    ],
+    [
+     "J-RV7XBH",
+     "I grew fond of that one, watching. He really does believe it."
+    ]
+   ]
+  },
+  {
+   "id": "the_house",
+   "backdrop": "house",
+   "lines": [
+    [
+     "",
+     "The best address in Peyleofshire. Ice in glasses, a string quartet, a hand in a block of resin going round for people to hold."
+    ],
+    [
+     "HALE",
+     "It was alive when he bought it. He never asks. None of them ever ask."
+    ],
+    [
+     "HALE",
+     "The tall guest by the door. Don't stare. Let it finish its drink."
+    ]
+   ]
+  },
+  {
+   "id": "the_army",
+   "backdrop": "civic_tanks",
+   "lines": [
+    [
+     "HALE",
+     "General, I don't want it stopped. I want it measured."
+    ],
+    [
+     "HALE",
+     "Every shell you land tells me how much it takes. Every shell you miss tells me how fast. So miss a few."
+    ],
+    [
+     "J-RV7XBH",
+     "She's counting. Give her a number she can't write down."
+    ]
+   ]
+  },
+  {
+   "id": "the_gate",
+   "backdrop": "docks",
+   "lines": [
+    [
+     "BULWARK",
+     "Thirty years on this gate. Lorries, mostly. A train, once. Nothing's got past."
+    ],
+    [
+     "BULWARK",
+     "You can hit me first if you like. Everyone wants to. I don't mind."
+    ],
+    [
+     "J-RV7XBH",
+     "He isn't boasting. That's what makes it sad."
+    ]
+   ]
+  },
+  {
+   "id": "his_skin",
+   "backdrop": "ship",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "Bulwark's skin, in you now. Feel how quiet it is in there."
+    ],
+    [
+     "J-RV7XBH",
+     "He never once felt rain. It's in the memory, if you look. He used to stand out in it and wait."
+    ]
+   ]
+  },
+  {
+   "id": "one_of_us",
+   "backdrop": "ship",
+   "lines": [
+    [
+     "",
+     "What was in the box is laid in the warm part of the ship. It is not very much."
+    ],
+    [
+     "J-RV7XBH",
+     "I knew this one. Fourth row, second from the end. It used to twitch in its sleep."
+    ],
+    [
+     "J-RV7XBH",
+     "There's another. She'll have moved it by now."
+    ]
+   ]
+  },
+  {
+   "id": "the_ceiling",
+   "backdrop": "lab",
+   "lines": [
+    [
+     "",
+     "The same white room. The table's been hosed down."
+    ],
+    [
+     "HALE",
+     "The second one never fought. It lay there and looked up. I thought it was dying. It was counting."
+    ],
+    [
+     "HALE",
+     "Four hundred and twelve ceiling tiles. I had them counted, after. It was right."
+    ],
+    [
+     "J-RV7XBH",
+     "Bring it home. Please."
+    ]
+   ]
+  },
+  {
+   "id": "the_estate_run",
+   "backdrop": "estate",
+   "lines": [
+    [
+     "BLITZ",
+     "Right, ground rules. No flying. No eating. First one to the end of the road's the winner."
+    ],
+    [
+     "BLITZ",
+     "I've already been there, by the way. While you were blinking. It's nice. There's a chip shop."
+    ],
+    [
+     "J-RV7XBH",
+     "He's told every newspaper he's never been touched. Think about how that must feel."
+    ]
+   ]
+  },
+  {
+   "id": "lights_out",
+   "backdrop": "estate",
+   "lines": [
+    [
+     "MOTHER AGNES",
+     "If you can hear me, brothers and sisters: when the lights go, don't be frightened."
+    ],
+    [
+     "MOTHER AGNES",
+     "It was dark when the first one fell, too. That's why we could see it."
+    ],
+    [
+     "J-RV7XBH",
+     "She's right about the dark. Give it to them."
+    ]
+   ]
+  },
+  {
+   "id": "the_shoot",
+   "backdrop": "front_wheel",
+   "lines": [
+    [
+     "LUMEN",
+     "Okay, so the light's gorgeous, the wheel's gorgeous, I'm gorgeous. Can we get some extras? Tall ones?"
+    ],
+    [
+     "LUMEN",
+     "You. Big coat. Stand at the back and look scared. Amazing. Do you do that professionally?"
+    ],
+    [
+     "J-RV7XBH",
+     "Do as she says. For now."
+    ]
+   ]
+  },
+  {
+   "id": "stream_ended",
+   "backdrop": "ship",
+   "lines": [
+    [
+     "",
+     "Eleven million people watched a ceiling of cloud for nine minutes, waiting for her to pick the camera up."
+    ],
+    [
+     "J-RV7XBH",
+     "She counted them every night before she slept. The number. Not the people."
+    ],
+    [
+     "J-RV7XBH",
+     "Her light's yours. Hold it down. It burns while you hold it."
+    ]
+   ]
+  },
+  {
+   "id": "the_plate",
+   "backdrop": "works",
+   "lines": [
+    [
+     "",
+     "The collection plate is still warm. There's four pounds in it, a button and somebody's wedding ring."
+    ],
+    [
+     "MOTHER AGNES",
+     "Forty years he took from us. I'd like the ring back, if you find it. It's mine."
+    ]
+   ]
+  },
+  {
+   "id": "gareth",
+   "backdrop": "docks_night",
+   "lines": [
+    [
+     "GARETH",
+     "It pinches a bit under the arms. Is it meant to pinch?"
+    ],
+    [
+     "HALE",
+     "It cost more than the hospital, Gareth. It doesn't pinch."
+    ],
+    [
+     "GARETH",
+     "No, ma'am. Tell Shirley I said it was comfortable, would you? If she asks."
+    ]
+   ]
+  },
+  {
+   "id": "the_seabed",
+   "backdrop": "earth",
+   "lines": [
+    [
+     "",
+     "In Riptide's memory: green water, a long way down. Something pale on the sand with too many fingers."
+    ],
+    [
+     "J-RV7XBH",
+     "That's the third. It must have come down in the sea. It walked, I think. It got quite close to the shore."
+    ],
+    [
+     "J-RV7XBH",
+     "She told them. They gave her an award and asked her not to say it again."
+    ]
+   ]
+  },
+  {
+   "id": "agnes_last",
+   "backdrop": "church",
+   "lines": [
+    [
+     "MOTHER AGNES",
+     "Is it over? I kept my eyes shut for the last of it. I wanted it to be a surprise."
+    ],
+    [
+     "MOTHER AGNES",
+     "Forty years I told them it would be warm. Is it warm?"
+    ],
+    [
+     "",
+     "You take her up gently. It is the only one you do."
+    ]
+   ]
+  },
+  {
+   "id": "the_crater",
+   "backdrop": "church",
+   "lines": [
+    [
+     "",
+     "Under St Ragnar's, where the altar was: a hollow, glassed at the edges, about your size."
+    ],
+    [
+     "J-RV7XBH",
+     "The first of you. This is where it came down. He built a church on it, and then he burned everyone who asked why."
+    ]
+   ]
+  },
+  {
+   "id": "goliath",
+   "backdrop": "goliath",
+   "lines": [
+    [
+     "HALE",
+     "The Wardens were the prototype. I should have said. Everything's a prototype for something."
+    ],
+    [
+     "HALE",
+     "It took four hundred tonnes of ship and every engineer who still answers the phone. We call it GOLIATH."
+    ],
+    [
+     "HALE",
+     "I'm aware of how that story ends. I'd ask you to consider that I've read it too."
+    ]
+   ]
+  },
+  {
+   "id": "one_word",
+   "backdrop": "city",
+   "lines": [
+    [
+     "ROLO BANCROFT-FRY",
+     "The palace has issued its statement. I'll read it in full."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "'Ouch.'"
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "That's it. That's the whole thing. Good night."
+    ]
+   ]
   }
  ],
  "offer": [

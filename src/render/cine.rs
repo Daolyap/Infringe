@@ -9,7 +9,9 @@ use crate::rng::hash2;
 use crate::sim::game::{Game, GameCfg};
 use crate::sim::gen::District;
 use crate::sim::player::{Input, Player};
+use crate::sim::people::Act;
 use crate::sim::rival::{RKind, RState, Rival};
+use crate::sim::vehicles::{VKind, VState};
 use crate::{VIEW_H, VIEW_W};
 use macroquad::math::{vec2, Vec2};
 
@@ -63,6 +65,20 @@ fn plan(id: &str, backdrop: &str) -> Plan {
         "on_air" => p("world", District::Seafront, 19.0, 0.0, "The Pier Pavilion", false, false),
         "the_pier" => p("world", District::Seafront, 20.5, 0.2, "The Pier Pavilion", false, false),
         "the_faithful" => p("world", District::Estate, 22.0, 0.0, "St Ragnar's Church", false, true),
+        "off_air" => p("world", District::Seafront, 21.5, 0.0, "The Pier Pavilion", false, false),
+        "the_shoot" => p("world", District::Seafront, 19.5, 0.0, "The Pier Pavilion", false, false),
+        "the_house" => p("world", District::High, 23.0, 0.0, "", false, false),
+        "the_army" => p("world", District::Civic, 13.0, 0.0, "", false, false),
+        "goliath" => p("world", District::High, 0.5, 0.3, "", false, false),
+        "gareth" => p("world", District::Docks, 20.0, 0.2, "", false, false),
+        "the_gate" => p("world", District::Docks, 6.5, 0.0, "", false, false),
+        "the_estate" => p("world", District::Estate, 21.0, 0.5, "", false, false),
+        "the_estate_run" => p("world", District::Estate, 15.0, 0.0, "", false, true),
+        "lights_out" => p("world", District::Estate, 22.5, 0.0, "", false, false),
+        "the_plate" => p("world", District::Works, 23.0, 0.6, "No. 2 Gasholder", false, false),
+        "agnes_last" => p("world", District::Civic, 19.0, 0.0, "", false, true),
+        "the_constable" => p("world", District::High, 12.5, 0.0, "", false, false),
+        "the_paragon" => p("world", District::High, 15.0, 0.0, "The Jubilee Clock", false, false),
         "to_the_moon" | "the_reply" => p("world", District::Moon, 13.0, 0.0, "Tranquillity Relay", false, true),
         _ => match backdrop {
             "earth" => p("earth", District::High, 0.0, 0.0, "", false, false),
@@ -105,6 +121,21 @@ fn human_look(name: &str) -> Option<(crate::sim::people::Role, bool, u32, u32, u
     match name {
         "ROLO BANCROFT-FRY" => Some((Role::Civ, false, 0xf0b090, 0x5a3a22, 0x1c2440, 0x1c2440)),
         "MOTHER AGNES" => Some((Role::Believer, true, 0xe0b898, 0x9a9690, 0xe8e2d0, 0xe8e2d0)),
+        "HALE" => Some((Role::Civ, true, 0xe8c4a8, 0xb8b4b0, 0x24262c, 0x1c1e24)),
+        "GARETH" => Some((Role::Soldier, false, 0xe8b090, 0x3a2a1a, 0x4a4f58, 0x3a3f48)),
+        _ => None,
+    }
+}
+
+/// The big thing standing behind a scene, if it has one: a set-piece action and how far along.
+fn prop_of(id: &str) -> Option<(&'static str, f32)> {
+    match id {
+        "goliath" => Some(("walker", 120.0)),
+        "the_shoot" | "off_air" => Some(("wheel", 110.0)),
+        "the_army" => Some(("tanks:2", 100.0)),
+        "lights_out" => Some(("substations:1", 70.0)),
+        "regal" => Some(("balloon", 90.0)),
+        "the_house" | "the_paragon" => Some(("crowd:9", 60.0)),
         _ => None,
     }
 }
@@ -124,15 +155,15 @@ impl Stage {
                 g.cinematic = true;
                 g.rain = pl.rain;
                 g.tips = !0;
-                let x = if pl.mark.is_empty() { g.player.m.pos.x } else { g.landmarks.iter().find(|(_, n)| n.starts_with(pl.mark)).map(|(x, _)| *x).unwrap_or(g.player.m.pos.x) };
+                let x = if pl.mark.is_empty() { 900.0 } else { g.landmarks.iter().find(|(_, n)| n.starts_with(pl.mark)).map(|(x, _)| *x).unwrap_or(g.player.m.pos.x) };
                 // Street scenes stand on the pavement beside the landmark, not on its roof: the
                 // nearest stretch with open air up to head height and a little more.
-                let x = if pl.roof || pl.mark.is_empty() {
+                let x = if pl.roof {
                     x
                 } else {
                     let gy = g.world.ground_y;
-                    let open = |xx: i32| (-40..=40).step_by(8).all(|dx| (gy - 70..gy - 1).all(|y| !g.world.walk_blocked(xx + dx, y)));
-                    (0..600).step_by(4).flat_map(|d| [x as i32 - d, x as i32 + d]).find(|xx| open(*xx)).map(|xx| xx as f32).unwrap_or(x)
+                    let open = |xx: i32, r: i32| xx > 320 && (-r..=r).step_by(6).all(|dx| (gy - 190..gy - 2).all(|y| !g.world.walk_blocked(xx + dx, y)));
+                    [(48, 900), (36, 1300), (24, 2000), (36, 5000)].iter().find_map(|(r, far)| (0..*far).step_by(4).flat_map(|d| [x as i32 - d, x as i32 + d]).find(|xx| open(*xx, *r))).map(|xx| xx as f32).unwrap_or(x)
                 };
                 // The floor to stand on: the street, or the highest roof near the mark.
                 let floor_at = |g: &Game, x: f32| -> f32 {
@@ -161,7 +192,10 @@ impl Stage {
                     }
                 };
                 let fy = floor_at(&g, x);
-                let rivals: Vec<RKind> = speakers.iter().filter_map(|s| actor_of(s)).collect();
+                // Hale wears the suit only at the Tower.
+                let plain = !matches!(id, "the_tower" | "hale_falls");
+                let human_look = |n: &str| if n == "HALE" && !plain { None } else { human_look(n) };
+                let rivals: Vec<RKind> = speakers.iter().filter(|s| !(plain && s.as_str() == "HALE")).filter_map(|s| actor_of(s)).collect();
                 let people_too = speakers.iter().any(|s| human_look(s).is_some());
                 let (you_x, them_x) = if rivals.is_empty() && !people_too { (x, x) } else { (x - 34.0, x + 34.0) };
                 if pl.you {
@@ -220,11 +254,37 @@ impl Stage {
                     p.vx = 0.0;
                     st.humans.push(((*name).clone(), i));
                 }
+                if let Some((act, off)) = prop_of(id) {
+                    let keep = g.player.m.pos;
+                    g.player.m.pos = vec2(x, fy);
+                    g.stage_action(act);
+                    g.player.m.pos = keep;
+                    for b in g.bigs.iter_mut() {
+                        let d = x + off - b.pos.x;
+                        b.pos.x += d;
+                        for f in b.feet.iter_mut() {
+                            f.x += d;
+                        }
+                    }
+                    for (k, v) in g.vehicles.list.iter_mut().filter(|v| v.kind == VKind::Tank).enumerate() {
+                        v.pos.x = x + off + k as f32 * 100.0;
+                        v.cruise = 0.0;
+                        v.vel = Vec2::ZERO;
+                        v.state = VState::Stop;
+                    }
+                    g.shake_off();
+                }
                 // Wide on the place first, then in close on whoever is there.
                 st.cam0 = vec2(x - 40.0, fy - 10.0);
                 // Close in, the pavement just above the dialogue bar.
                 st.cam1 = vec2(x, fy - 20.0);
                 st.close = pl.you || !st.humans.is_empty();
+                if id == "goliath" || id == "the_shoot" {
+                    // Room for what's behind them.
+                    st.close = false;
+                    st.cam0 = vec2(x + 40.0, fy - 70.0);
+                    st.cam1 = vec2(x + 50.0, fy - 50.0);
+                }
                 g.cam = st.cam0;
                 st.set = Set::World(Box::new(g));
             }
@@ -263,6 +323,18 @@ impl Stage {
         }
         if let Set::World(g) = &mut self.set {
             let aim = g.player.chest() + vec2(30.0, 0.0);
+            // The people with lines stay where they were put, whatever goes on around them.
+            for (_, i) in self.humans.iter() {
+                if let Some(p) = g.people.list.get_mut(*i) {
+                    if p.act != Act::Kneel {
+                        p.act = Act::Idle;
+                    }
+                    p.t = 9.0;
+                    p.vx = 0.0;
+                    p.fear = 0.0;
+                }
+            }
+            g.vehicles.list.retain(|v| v.kind == VKind::Tank);
             g.step(&Input { aim, ..Default::default() });
             g.cues.clear();
             g.banner = None;
