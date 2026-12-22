@@ -11,6 +11,11 @@ pub mod icon;
 pub mod portrait;
 pub mod sets;
 pub mod flesh;
+mod conditions;
+mod support;
+mod wrecks;
+mod arsenal;
+mod life;
 pub mod press;
 
 use crate::rng::hash2;
@@ -653,6 +658,11 @@ impl Frame {
             }
         }
         self.sets(g, t, false);
+        self.draw_conditions(g, t, false);
+        self.draw_support(g, t, false);
+        self.draw_wrecks(g, t, false);
+        self.draw_arsenal(g, t, false);
+        self.draw_life(g, t, false);
         self.lap("fronts");
         self.shadows(g, &l, &in_view);
         // Vehicles.
@@ -764,6 +774,11 @@ impl Frame {
             self.add_light(s.x, s.y + 14.0, 0x40e0c8, 160.0, 30.0);
         }
         self.sets(g, t, true);
+        self.draw_conditions(g, t, true);
+        self.draw_support(g, t, true);
+        self.draw_wrecks(g, t, true);
+        self.draw_arsenal(g, t, true);
+        self.draw_life(g, t, true);
         // Particles.
         for p in g.world.parts.iter() {
             let sx = p.x.floor() as i32 - ox;

@@ -491,6 +491,12 @@ pub struct Game {
     hold_x: f32,
     /// The set pieces (`setpiece.rs`): what's out there, and what's been done to it this stage.
     pub bigs: Vec<super::setpiece::Big>,
+    /// The systems with their own modules.
+    pub conditions: super::conditions::Conditions,
+    pub support: super::support::Support,
+    pub wrecks: super::wrecks::Wrecks,
+    pub arsenal: super::arsenal::Arsenal,
+    pub life: super::life::Life,
     pub(crate) big_id: u32,
     pub tallies: std::collections::BTreeMap<&'static str, f32>,
     /// Blasts on a fuse: (where, radius, power, seconds left).
@@ -651,6 +657,11 @@ impl Game {
             imps: Vec::new(),
             hold_x: 0.0,
             bigs: Vec::new(),
+            conditions: Default::default(),
+            support: Default::default(),
+            wrecks: Default::default(),
+            arsenal: Default::default(),
+            life: Default::default(),
             big_id: 0,
             tallies: Default::default(),
             booms: Vec::new(),
@@ -958,6 +969,15 @@ impl Game {
 
         self.people.method = How::Other;
         self.style.step(DT);
+        // Signalling the ship: the move keys spell it out, and you stand still.
+        let call_inp;
+        let inp = match self.support_input(inp) {
+            Some(i) => {
+                call_inp = i;
+                &call_inp
+            }
+            None => inp,
+        };
         self.input_actions(inp);
         // A disguised gunman: the left button fires instead of punching.
         let gun_inp;
@@ -1047,6 +1067,11 @@ impl Game {
         self.step_wells(wdt);
         self.step_gas(wdt);
         self.step_breaches(wdt);
+        self.step_conditions(inp, wdt);
+        self.step_support(inp, wdt);
+        self.step_wrecks(inp, wdt);
+        self.step_arsenal(inp, wdt);
+        self.step_life(inp, wdt);
 
         // The world itself (cells move on the fixed step only when time runs).
         self.world.rain = self.rain;

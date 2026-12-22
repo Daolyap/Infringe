@@ -49,7 +49,7 @@ pub struct HudState {
     pub recall: f32,
     pub news_x: f32,
     /// The player's keys, by `keys::ACTIONS` index, for the hints.
-    pub keys: [&'static str; 13],
+    pub keys: [&'static str; 15],
     /// The comms portrait's texture (made on first use).
     pub face: Option<(Image, Texture2D)>,
     /// Sandbox: the cursor in the world, for the inspector.

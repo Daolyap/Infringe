@@ -26,10 +26,18 @@ pub enum District {
     Moon,
     /// The Halo: DECON's platform in orbit. One long pressurised deck; break the hull and it vents.
     Orbit,
+    /// Peyle Moor: open country (`maps/moor.rs`).
+    Moor,
+    /// The motorway: a raised road over the town (`maps/motorway.rs`).
+    Motorway,
+    /// The Underground: stations and tunnels (`maps/metro.rs`).
+    Metro,
+    /// HMP Dreadnought: a prison (`maps/prison.rs`).
+    Prison,
 }
 
 impl District {
-    pub const ALL: [District; 9] = [District::High, District::Estate, District::Docks, District::Seafront, District::Civic, District::Works, District::Sprawl, District::Moon, District::Orbit];
+    pub const ALL: [District; 13] = [District::High, District::Estate, District::Docks, District::Seafront, District::Civic, District::Works, District::Sprawl, District::Moor, District::Motorway, District::Metro, District::Prison, District::Moon, District::Orbit];
     pub fn id(self) -> &'static str {
         match self {
             District::High => "high",
@@ -41,6 +49,10 @@ impl District {
             District::Sprawl => "sprawl",
             District::Moon => "moon",
             District::Orbit => "orbit",
+            District::Moor => "moor",
+            District::Motorway => "motorway",
+            District::Metro => "metro",
+            District::Prison => "prison",
         }
     }
     /// Map width in cells.
@@ -64,6 +76,10 @@ impl District {
             District::Sprawl => "Greater Peyle",
             District::Moon => "Tranquillity Relay (Moon)",
             District::Orbit => "The Halo (orbit)",
+            District::Moor => "Peyle Moor",
+            District::Motorway => "The Peyle Orbital",
+            District::Metro => "The Peyle Underground",
+            District::Prison => "HMP Dreadnought",
             District::High => "Notting Hell High Street",
             District::Estate => "St Ragnar's Estate",
             District::Docks => "Peyle Docks",
@@ -81,6 +97,10 @@ impl District {
             "sprawl" => District::Sprawl,
             "moon" => District::Moon,
             "orbit" => District::Orbit,
+            "moor" => District::Moor,
+            "motorway" => District::Motorway,
+            "metro" => District::Metro,
+            "prison" => District::Prison,
             _ => District::High,
         }
     }
@@ -155,38 +175,48 @@ fn brick_shade(x: i32, y: i32, seed: u32) -> u8 {
     }
 }
 
-struct Gen<'a> {
-    w: &'a mut World,
-    rng: Rng,
-    spawns: Vec<Spawn>,
-    lamps: Vec<Vec2>,
-    landmarks: Vec<(f32, String)>,
-    night_lit: f32,
+pub(crate) struct Gen<'a> {
+    pub(crate) w: &'a mut World,
+    pub(crate) rng: Rng,
+    pub(crate) spawns: Vec<Spawn>,
+    pub(crate) lamps: Vec<Vec2>,
+    pub(crate) landmarks: Vec<(f32, String)>,
+    pub(crate) night_lit: f32,
 }
 
 impl<'a> Gen<'a> {
-    fn put(&mut self, x: i32, y: i32, m: u8) {
+    pub(crate) fn new(w: &'a mut World, seed: u64, hour: f32) -> Gen<'a> {
+        let night = !(6.5..19.5).contains(&hour);
+        Gen { w, rng: Rng::new(seed ^ 0xC17E), spawns: Vec::new(), lamps: Vec::new(), landmarks: Vec::new(), night_lit: if night { 0.6 } else { 0.25 } }
+    }
+
+    /// What it laid out besides the cells: (people, lamps, landmarks).
+    pub(crate) fn finish(self) -> (Vec<Spawn>, Vec<Vec2>, Vec<(f32, String)>) {
+        (self.spawns, self.lamps, self.landmarks)
+    }
+
+    pub(crate) fn put(&mut self, x: i32, y: i32, m: u8) {
         if self.w.inb(x, y) {
             let i = self.w.idx(x, y);
             self.w.mat[i] = m;
             self.w.shade[i] = 100 + (hash2(x, y, m as u32 * 77) % 57) as u8;
         }
     }
-    fn put_s(&mut self, x: i32, y: i32, m: u8, s: u8) {
+    pub(crate) fn put_s(&mut self, x: i32, y: i32, m: u8, s: u8) {
         if self.w.inb(x, y) {
             let i = self.w.idx(x, y);
             self.w.mat[i] = m;
             self.w.shade[i] = s;
         }
     }
-    fn rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, m: u8) {
+    pub(crate) fn rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, m: u8) {
         for y in y0..y1 {
             for x in x0..x1 {
                 self.put(x, y, m);
             }
         }
     }
-    fn wall(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, m: u8, seed: u32) {
+    pub(crate) fn wall(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, m: u8, seed: u32) {
         for y in y0..y1 {
             for x in x0..x1 {
                 match m {
@@ -207,7 +237,7 @@ impl<'a> Gen<'a> {
             }
         }
     }
-    fn bg_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, b: u8, lit: bool) {
+    pub(crate) fn bg_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, b: u8, lit: bool) {
         for y in y0.max(0)..y1.min(self.w.h) {
             for x in x0.max(0)..x1.min(self.w.w) {
                 let i = self.w.idx(x, y);
@@ -219,7 +249,7 @@ impl<'a> Gen<'a> {
         }
     }
 
-    fn ground(&mut self, x0: i32, x1: i32, surface: u8) {
+    pub(crate) fn ground(&mut self, x0: i32, x1: i32, surface: u8) {
         let g = self.w.ground_y;
         let h = self.w.h;
         for x in x0..x1 {
@@ -240,7 +270,7 @@ impl<'a> Gen<'a> {
         }
     }
 
-    fn lamp(&mut self, x: i32) {
+    pub(crate) fn lamp(&mut self, x: i32) {
         let g = self.w.ground_y;
         self.rect(x, g - 64, x + 2, g, POST);
         self.rect(x - 6, g - 64, x + 2, g - 62, POST);
@@ -248,7 +278,7 @@ impl<'a> Gen<'a> {
         self.lamps.push(vec2(x as f32 - 5.0, g as f32 - 58.0));
     }
 
-    fn tree(&mut self, x: i32) {
+    pub(crate) fn tree(&mut self, x: i32) {
         let g = self.w.ground_y;
         let h = self.rng.int(40, 70);
         self.rect(x - 2, g - h, x + 2, g, TRUNK);
@@ -264,7 +294,7 @@ impl<'a> Gen<'a> {
         }
     }
 
-    fn bench(&mut self, x: i32) {
+    pub(crate) fn bench(&mut self, x: i32) {
         let g = self.w.ground_y;
         self.rect(x, g - 8, x + 18, g - 6, PROP);
         self.rect(x, g - 14, x + 2, g - 6, PROP);
@@ -272,12 +302,12 @@ impl<'a> Gen<'a> {
         self.rect(x + 16, g - 6, x + 17, g, POST);
     }
 
-    fn bin(&mut self, x: i32) {
+    pub(crate) fn bin(&mut self, x: i32) {
         let g = self.w.ground_y;
         self.rect(x, g - 12, x + 8, g, PROP);
     }
 
-    fn bus_stop(&mut self, x: i32) {
+    pub(crate) fn bus_stop(&mut self, x: i32) {
         let g = self.w.ground_y;
         // An open shelter: posts, a roof, a seat, the timetable sign. Nothing to walk into.
         self.rect(x, g - 46, x + 2, g, POST);
@@ -287,7 +317,7 @@ impl<'a> Gen<'a> {
         self.rect(x + 39, g - 40, x + 40, g - 20, BOOTH);
     }
 
-    fn phone_box(&mut self, x: i32) {
+    pub(crate) fn phone_box(&mut self, x: i32) {
         let g = self.w.ground_y;
         self.rect(x, g - 44, x + 14, g - 42, BOOTH);
         self.rect(x, g - 42, x + 2, g, BOOTH);
@@ -295,7 +325,7 @@ impl<'a> Gen<'a> {
         self.rect(x + 2, g - 40, x + 12, g - 36, GLASS);
     }
 
-    fn container(&mut self, x: i32, y: i32) {
+    pub(crate) fn container(&mut self, x: i32, y: i32) {
         let w = 64;
         let h = 26;
         for yy in y - h..y {
@@ -311,7 +341,7 @@ impl<'a> Gen<'a> {
         }
     }
 
-    fn furniture(&mut self, style: Style, x0: i32, x1: i32, floor: i32) {
+    pub(crate) fn furniture(&mut self, style: Style, x0: i32, x1: i32, floor: i32) {
         // floor is the y of the floor surface (first solid row below the room).
         let room = x1 - x0;
         if room < 24 {
@@ -395,7 +425,7 @@ impl<'a> Gen<'a> {
     }
 
     /// One building. Returns its record.
-    fn building(&mut self, x0: i32, width: i32, storeys: i32, style: Style) -> Building {
+    pub(crate) fn building(&mut self, x0: i32, width: i32, storeys: i32, style: Style) -> Building {
         let g = self.w.ground_y;
         let x1 = x0 + width - 1;
         let seed = self.rng.next_u64() as u32;
@@ -659,7 +689,7 @@ impl<'a> Gen<'a> {
         }
     }
 
-    fn clock_tower(&mut self, x: i32) -> i32 {
+    pub(crate) fn clock_tower(&mut self, x: i32) -> i32 {
         let g = self.w.ground_y;
         let w = 40;
         let h = 300;
@@ -704,7 +734,7 @@ impl<'a> Gen<'a> {
         w
     }
 
-    fn crane(&mut self, x: i32) -> i32 {
+    pub(crate) fn crane(&mut self, x: i32) -> i32 {
         let g = self.w.ground_y;
         let h = 330;
         // Lattice mast.
@@ -738,7 +768,7 @@ impl<'a> Gen<'a> {
         14
     }
 
-    fn water_tower(&mut self, x: i32) -> i32 {
+    pub(crate) fn water_tower(&mut self, x: i32) -> i32 {
         let g = self.w.ground_y;
         let legs = 150;
         for (k, lx) in [0, 36].iter().enumerate() {
@@ -764,7 +794,7 @@ impl<'a> Gen<'a> {
         40
     }
 
-    fn pier(&mut self, x0: i32, x1: i32, deck: i32) {
+    pub(crate) fn pier(&mut self, x0: i32, x1: i32, deck: i32) {
         for x in x0..x1 {
             for y in deck..deck + 4 {
                 let s = if (x - x0) % 10 == 0 { 80 } else { 125 };
@@ -789,7 +819,7 @@ impl<'a> Gen<'a> {
         self.landmarks.push(((px + 80) as f32, "The Pier Pavilion".into()));
     }
 
-    fn building_at_deck(&mut self, x0: i32, width: i32, deck: i32) -> Building {
+    pub(crate) fn building_at_deck(&mut self, x0: i32, width: i32, deck: i32) -> Building {
         // A one-storey pavilion standing on the pier deck.
         let save = self.w.ground_y;
         self.w.ground_y = deck;
@@ -812,6 +842,10 @@ pub fn town(seed: u64, width: i32, district: District, hour: f32) -> Town {
     if district == District::Orbit {
         drop(g);
         return orbit(world, seed, width);
+    }
+    if let Some(build) = super::maps::builder(district) {
+        drop(g);
+        return build(world, seed, width, hour);
     }
     let sea_x = if matches!(district, District::Seafront | District::Docks | District::Sprawl) { width - 900 } else { width };
     g.ground(0, sea_x, ASPHALT);
@@ -903,7 +937,7 @@ pub fn town(seed: u64, width: i32, district: District, hour: f32) -> Town {
         if !landmark_done && x > si as i32 * seg_w + seg_w / 2 - 400 {
             landmark_seg[si] = true;
             let used = match district {
-                District::High | District::Seafront | District::Sprawl | District::Moon | District::Orbit => g.clock_tower(x),
+                District::High | District::Seafront | District::Sprawl | District::Moon | District::Orbit | District::Moor | District::Motorway | District::Metro | District::Prison => g.clock_tower(x),
                 District::Docks => g.crane(x),
                 District::Works => g.gasholder(x),
                 District::Estate => g.water_tower(x),
@@ -981,6 +1015,8 @@ fn district_styles(d: District) -> &'static [(Style, i32)] {
         District::Civic => &[(Style::Office, 6), (Style::Shop, 2), (Style::Tower, 1)],
         District::Works => &[(Style::Warehouse, 7), (Style::Office, 2), (Style::Terrace, 1), (Style::Pub, 1)],
         District::Moon | District::Orbit => &[(Style::Module, 1)],
+        // These lay themselves out (`maps/`).
+        District::Moor | District::Motorway | District::Metro | District::Prison => &[(Style::Terrace, 1)],
     }
 }
 
@@ -1140,7 +1176,7 @@ pub const WATER_DEPTH: i32 = 22;
 impl<'a> Gen<'a> {
     /// Gas and water mains under the street, in runs with valves (gaps) between them so a
     /// chain of gas explosions stops somewhere. Gas risers climb into houses, shops and pubs.
-    fn utilities(&mut self, end: i32) {
+    pub(crate) fn utilities(&mut self, end: i32) {
         let gy = self.w.ground_y;
         let mut x = 40;
         while x < end - 40 {
@@ -1170,7 +1206,7 @@ impl<'a> Gen<'a> {
     }
 
     /// The gasholder: a steel lattice frame round a tall tank.
-    fn gasholder(&mut self, x: i32) -> i32 {
+    pub(crate) fn gasholder(&mut self, x: i32) -> i32 {
         let gy = self.w.ground_y;
         let w = 160;
         let h = 200;
@@ -1206,7 +1242,7 @@ impl<'a> Gen<'a> {
     }
 
     /// The relay dish: a lattice mast and a tilted bowl aimed at the Earth.
-    fn relay_dish(&mut self, x: i32) -> i32 {
+    pub(crate) fn relay_dish(&mut self, x: i32) -> i32 {
         let gy = self.w.ground_y;
         let h = 150;
         for y in gy - h..gy {

@@ -10,7 +10,7 @@ pub struct Action {
     pub default: KeyCode,
 }
 
-pub const ACTIONS: [Action; 13] = [
+pub const ACTIONS: [Action; 15] = [
     Action { id: "left", label: "Move left", default: KeyCode::A },
     Action { id: "right", label: "Move right", default: KeyCode::D },
     Action { id: "up", label: "Up / climb", default: KeyCode::W },
@@ -24,6 +24,8 @@ pub const ACTIONS: [Action; 13] = [
     Action { id: "drop", label: "Drop the gun", default: KeyCode::G },
     Action { id: "recall", label: "Recall (hold)", default: KeyCode::R },
     Action { id: "controls", label: "Controls card", default: KeyCode::F1 },
+    Action { id: "sense", label: "Hunting sense", default: KeyCode::V },
+    Action { id: "call", label: "Call the ship (hold)", default: KeyCode::X },
 ];
 
 pub const LEFT: usize = 0;
@@ -39,6 +41,8 @@ pub const DISGUISE: usize = 9;
 pub const DROP: usize = 10;
 pub const RECALL: usize = 11;
 pub const CONTROLS: usize = 12;
+pub const SENSE: usize = 13;
+pub const CALL: usize = 14;
 
 /// Keys a player may bind, with the names saved and shown.
 const NAMES: &[(KeyCode, &str)] = &[
@@ -75,11 +79,11 @@ pub fn bindable(k: KeyCode) -> bool {
 
 /// The live bindings.
 #[derive(Clone)]
-pub struct Binds(pub [KeyCode; 13]);
+pub struct Binds(pub [KeyCode; 15]);
 
 impl Binds {
     pub fn from_settings(saved: &BTreeMap<String, String>) -> Binds {
-        let mut b = [KeyCode::Space; 13];
+        let mut b = [KeyCode::Space; 15];
         for (i, a) in ACTIONS.iter().enumerate() {
             b[i] = saved.get(a.id).and_then(|n| from_name(n)).unwrap_or(a.default);
         }

@@ -9,6 +9,8 @@ pub mod pad;
 pub mod ui;
 pub mod sfx_list;
 pub mod print;
+pub mod panels;
+pub mod warmap;
 pub mod papers_list;
 mod record;
 mod credits;
@@ -57,6 +59,7 @@ struct Latch {
     use_: bool,
     disguise: bool,
     drop: bool,
+    sense: bool,
     select: Option<usize>,
 }
 
@@ -319,7 +322,7 @@ impl App {
             paused: false,
             pause_menu: Menu::new(),
             settings: false,
-            hud: HudState { recall: 0.0, news_x: screen_width(), keys: [""; 13], face: None, inspect: None },
+            hud: HudState { recall: 0.0, news_x: screen_width(), keys: [""; 15], face: None, inspect: None },
             recall: 0.0,
             dir_id: dir.map(|d| d.id),
             t: 0.0,
@@ -838,6 +841,7 @@ fn gather(latch: &mut Latch, b: &keys::Binds) {
     latch.use_ |= is_key_pressed(b.key(k::USE)) || pad::pressed(pad::LT);
     latch.disguise |= is_key_pressed(b.key(k::DISGUISE)) || pad::pressed(pad::UP);
     latch.drop |= is_key_pressed(b.key(k::DROP)) || pad::pressed(pad::DOWN);
+    latch.sense |= is_key_pressed(b.key(k::SENSE)) || pad::pressed(pad::R3);
     for (key, i) in [(KeyCode::Key1, 0), (KeyCode::Key2, 1), (KeyCode::Key3, 2), (KeyCode::Key4, 3), (KeyCode::Key5, 4), (KeyCode::Key6, 5), (KeyCode::Key7, 6), (KeyCode::Key8, 7), (KeyCode::Key9, 8)] {
         if is_key_pressed(key) && !b.0.contains(&key) {
             latch.select = Some(i);
@@ -866,6 +870,9 @@ fn input_now(latch: &Latch, aim: Vec2, b: &keys::Binds) -> Input {
         use_p: latch.use_,
         disguise_p: latch.disguise,
         drop_p: latch.drop,
+        sense_p: latch.sense,
+        sense_h: is_key_down(b.key(k::SENSE)) || pad::down(pad::R3),
+        call_h: is_key_down(b.key(k::CALL)) || pad::down(pad::L3),
         select: latch.select,
         aim,
     }
@@ -2104,6 +2111,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
             hud::marker(&app.ui, q, (at - p.g.player.m.pos).length(), p.t);
         }
         hud::draw(&app.ui, &p.g, &mut p.hud, mouse, p.t, dt);
+        panels::draw(&app.ui, &p.g, p.t);
         if let Some(list) = &p.g.sandbox {
             toy_bar(&app.ui, &p, list);
         }

@@ -47,6 +47,11 @@ pub struct Input {
     pub use_p: bool,
     pub disguise_p: bool,
     pub drop_p: bool,
+    /// The hunting sense (`arsenal.rs`).
+    pub sense_p: bool,
+    pub sense_h: bool,
+    /// The call key held (`support.rs`): the move keys enter the signal.
+    pub call_h: bool,
     pub select: Option<usize>,
     pub aim: Vec2,
 }
