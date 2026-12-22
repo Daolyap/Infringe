@@ -71,7 +71,7 @@ fn land_scene(g: &mut Game, what: &str) {
     let near = |xs: Vec<f32>| xs.into_iter().min_by(|a, b| (a - mid).abs().total_cmp(&(b - mid).abs())).unwrap_or(mid);
     let l = &g.land;
     let x = match what {
-        "span" | "rope" => near(l.spans.iter().map(|s| s.pier as f32).collect()) - 110.0,
+        "span" | "rope" | "traffic" => near(l.spans.iter().map(|s| s.pier as f32).collect()) - 110.0,
         "rotor" | "blade" => near(l.rotors.iter().map(|r| r.hub.x).collect()) - 80.0,
         "pylon" => near(l.pylons.iter().map(|p| p.top.x).collect()) - 60.0,
         "pumps" => near(l.pumps.iter().map(|p| p.at.x).collect()) - 70.0,
@@ -86,6 +86,17 @@ fn land_scene(g: &mut Game, what: &str) {
     }
     g.player.m.pos = vec2(x, y);
     g.update_camera(1.0);
+    if what == "traffic" {
+        // The road as it is with nobody watching: a wave of traffic, and the police if STARS says so.
+        g.events = true;
+        let stars = env_f("STARS", 0.0) as usize;
+        g.player.disguised = stars == 0;
+        if stars > 0 {
+            let c = g.player.chest();
+            g.heat.add(crate::sim::heat::STARS[stars.min(5) - 1] + 4.0, c);
+            g.heat.seen(c);
+        }
+    }
     if what == "rope" {
         g.player.disguised = false;
         g.heat.last_known = Some(vec2(x, y));
@@ -621,7 +632,7 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
             i.grab_p = tick == 3;
             i.punch_p = tick == 30;
         }
-        // The moor and the motorway: LAND=span, rotor, blade, pylon, pumps, ramp, rope, altar, bog.
+        // The moor and the motorway: LAND=span, traffic, rotor, blade, pylon, pumps, ramp, rope, altar, bog.
         "land" => {
             let what = std::env::var("LAND").unwrap_or_default();
             if tick == 1 {

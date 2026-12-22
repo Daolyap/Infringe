@@ -92,6 +92,13 @@ fn lot(d: District, h: u32) -> Lot {
             3..=6 => Lot::Stack,
             _ => Lot::Terrace,
         },
+        District::Motorway => match k {
+            0..=4 => Lot::Block,
+            5..=7 => Lot::Stack,
+            8 => Lot::Holder,
+            9..=10 => Lot::Crane,
+            _ => Lot::Terrace,
+        },
         District::Civic => match k {
             0 => Lot::Spire,
             1..=9 => Lot::Block,

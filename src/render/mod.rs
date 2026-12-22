@@ -515,6 +515,10 @@ impl Frame {
         let (ox, oy) = origin(g, shake);
         let mut l = look(g.hour);
         // A blackout: no light but what somebody's carrying.
+        if g.district == crate::sim::gen::District::Moor {
+            // No lamps out here: the moon has to do.
+            l.ambient = l.ambient.max(0.58);
+        }
         l.ambient *= 1.0 - 0.62 * g.dark;
         let l = l;
         {
@@ -624,7 +628,7 @@ impl Frame {
                     let m = g.world.mat[i];
                     let km = kind(m);
                     // Only where there's still building: the back wall, furniture or structure.
-                    let has = g.world.bg[i] != 0 && g.world.bg[i] < 16 || km == Kind::Solid && m != GLASS || km == Kind::Prop;
+                    let has = g.world.bg[i] != 0 && (g.world.bg[i] < 16 || g.world.bg[i] == 17) || km == Kind::Solid && m != GLASS || km == Kind::Prop;
                     if !has || km == Kind::Fire || m == SMOKE {
                         continue;
                     }
@@ -646,7 +650,7 @@ impl Frame {
                 let (tx, ty) = match style {
                     Style::Shop | Style::Pub => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - b.storey_h + 3),
                     Style::Dep => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, body_top + 6),
-                    Style::Church => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - 52),
+                    Style::Church => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - 113),
                     _ => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - 44),
                 };
                 let col = if style == Style::Pub { 0xe8c870 } else { 0xf0f0e8 };
