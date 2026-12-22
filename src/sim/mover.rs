@@ -191,6 +191,14 @@ impl Mover {
                 }
             }
         }
+        // Hills: keep your feet on the slope going down instead of skipping off every step.
+        if self.on_ground && self.vel.y >= 0.0 && self.vel.y < 60.0 && !w.land_h.is_empty() {
+            let (ix, iy) = (self.pos.x.floor() as i32, self.pos.y.floor() as i32);
+            let reach = 2 + (n as f32 * 0.7) as i32;
+            if let Some(d) = (0..=reach).find(|d| self.row_blocked(w, iy + d, ix, false)) {
+                self.pos.y = (iy + d) as f32;
+            }
+        }
         // ---- Y
         let dy = self.vel.y * dt;
         let n = dy.abs().ceil() as i32;

@@ -144,6 +144,12 @@ pub struct World {
     /// In orbit: (top of the ceiling skin, bottom of the floor skin). Outside them is vacuum and
     /// nothing falls.
     pub space: Option<(i32, i32)>,
+    /// Hills and raised roads, a height for every x (both empty where the map is flat): the
+    /// natural surface, and the road, which can run above it on a deck.
+    pub land_h: Vec<i16>,
+    pub road_h: Vec<i16>,
+    /// What the map's builder left for `sim/land.rs` (taken when the game starts).
+    pub plan: Option<Box<super::land::Land>>,
 }
 
 impl World {
@@ -177,6 +183,9 @@ impl World {
             springs: Vec::new(),
             rain: 0.0,
             space: None,
+            land_h: Vec::new(),
+            road_h: Vec::new(),
+            plan: None,
             broken_total: 0,
             grav_k: 1.0,
         }
@@ -284,6 +293,26 @@ impl World {
             Some((top, bottom)) if y < top as f32 || y > bottom as f32 => 0.0,
             _ => self.grav_k,
         }
+    }
+
+    fn height(h: &[i16], x: f32, flat: i32) -> f32 {
+        if h.is_empty() { flat as f32 } else { h[(x.max(0.0) as usize).min(h.len() - 1)] as f32 }
+    }
+
+    /// The natural surface at `x` (hills; the plain ground elsewhere).
+    pub fn land_at(&self, x: f32) -> f32 {
+        Self::height(&self.land_h, x, self.ground_y)
+    }
+
+    /// The road at `x`: over the hills, or up on its deck.
+    pub fn road_at(&self, x: f32) -> f32 {
+        Self::height(&self.road_h, x, self.ground_y)
+    }
+
+    /// Which of the two something at height `y` is on.
+    pub fn lane_at(&self, x: f32, y: f32) -> f32 {
+        let r = self.road_at(x);
+        if y <= r + 10.0 { r } else { self.land_at(x) }
     }
 
     pub fn surface_below(&self, x: i32, y: i32, maxd: i32) -> Option<i32> {
@@ -1193,11 +1222,12 @@ impl World {
             self.stain[i] = 0;
             self.stamp[i] = 0;
         }
-        // Clear the back wall the piece leaves behind, so nothing floats.
+        // Clear the back wall the piece leaves behind, so nothing floats (a hillside keeps its earth).
+        let hills = !self.land_h.is_empty();
         for y in y0..=y1 {
             for x in x0..=x1 {
                 let i = self.idx(x, y);
-                if self.mat[i] == AIR && y < self.ground_y {
+                if self.mat[i] == AIR && y < if hills { self.land_at(x as f32) as i32 } else { self.ground_y } {
                     self.bg[i] = 0;
                     self.stain[i] = 0;
                 }
@@ -1212,11 +1242,14 @@ impl World {
         let mass = cells.len() as f32;
         // Lopsided pieces tip: spin from where the last blow came and the shape's offset.
         let tip = self.last_push.x.signum() * 0.25 + self.rng.sym() * 0.2;
+        // A span of deck drops flat between its neighbours instead of swinging into them.
+        let flat = hills && x1 - x0 > 150;
+        let (swing, tip) = if flat { (0.0, 0.0) } else { (0.15, tip) };
         self.pieces.push(Piece {
             cells: pcs,
             x: mx,
             y: my,
-            vx: self.last_push.x * 0.15,
+            vx: self.last_push.x * swing,
             vy: self.last_push.y.min(0.0) * 0.1,
             ang: 0.0,
             av: tip / (1.0 + mass / 4000.0),

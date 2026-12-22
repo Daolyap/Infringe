@@ -501,6 +501,7 @@ pub struct Game {
     pub wrecks: super::wrecks::Wrecks,
     pub arsenal: super::arsenal::Arsenal,
     pub life: super::life::Life,
+    pub land: super::land::Land,
     pub(crate) big_id: u32,
     pub tallies: std::collections::BTreeMap<&'static str, f32>,
     /// Blasts on a fuse: (where, radius, power, seconds left).
@@ -530,6 +531,7 @@ impl Game {
     pub fn new(cfg: GameCfg) -> Game {
         let Town { mut world, spawns, lamps, player_spawn, district, landmarks, road } = gen::town(cfg.seed, cfg.width, cfg.district, cfg.hour);
         world.grav_k = district.grav();
+        let plan = world.plan.take().map(|p| *p).unwrap_or_default();
         let mut people = People::new(cfg.seed);
         let mut rng = Rng::new(cfg.seed ^ 0x6A3E);
         for s in spawns.iter() {
@@ -666,6 +668,7 @@ impl Game {
             wrecks: Default::default(),
             arsenal: Default::default(),
             life: Default::default(),
+            land: plan,
             big_id: 0,
             tallies: Default::default(),
             booms: Vec::new(),
@@ -685,8 +688,8 @@ impl Game {
         // Parked cars along the road.
         let mut x = 500.0;
         while x < g.road.1 - 200.0 && !g.district.off_world() {
-            if rng.chance(0.35) {
-                let i = g.vehicles.spawn(VKind::Car, x, gen::GROUND_Y as f32, if rng.chance(0.5) { 1.0 } else { -1.0 });
+            if rng.chance(0.35) && g.land.can_park(&g.world, x) {
+                let i = g.vehicles.spawn(VKind::Car, x, g.world.land_at(x), if rng.chance(0.5) { 1.0 } else { -1.0 });
                 g.vehicles.list[i].state = VState::Stop;
                 g.vehicles.list[i].cruise = 0.0;
                 g.vehicles.list[i].vel = Vec2::ZERO;
@@ -1048,7 +1051,7 @@ impl Game {
         self.pev = pev;
 
         let panic = self.heat.stars > 0 || self.violence_t > 0.0;
-        if self.events && !self.district.off_world() {
+        if self.events && !self.district.off_world() && !self.land.own_traffic {
             self.vehicles.traffic(self.cam.x, self.road, self.ground(), !panic, wdt);
         }
         let mut vev = std::mem::take(&mut self.vev);
@@ -1076,6 +1079,7 @@ impl Game {
         self.step_wrecks(inp, wdt);
         self.step_arsenal(inp, wdt);
         self.step_life(inp, wdt);
+        self.step_land(inp, wdt);
 
         // The world itself (cells move on the fixed step only when time runs).
         self.world.rain = self.rain;
@@ -1510,6 +1514,9 @@ impl Game {
                 self.cues.push(Cue::CarHit(s.at));
                 hit_any = true;
             }
+        }
+        if self.strike_land(s.at, s.r, s.dmg, s.dir * s.imp) {
+            hit_any = true;
         }
         if s.kind != SK::Ram && self.strike_bigs(s.at, s.r, s.dmg, s.dir, s.imp) {
             hit_any = true;
@@ -3652,6 +3659,7 @@ impl Game {
         }
         cues.push(Cue::Explosion(at, r / 30.0));
         self.cues = cues;
+        self.strike_land(at, r * 1.6, power * 0.3, Vec2::ZERO);
         if by_player {
             self.strike_big(at, r * 1.4, power * 0.3, vec2(0.0, 0.0), 0.0, true);
         }
@@ -3800,7 +3808,7 @@ impl Game {
             let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
             let x = (self.cam.x + side * 620.0).clamp(self.road.0 + 30.0, self.road.1 - 30.0);
             let facing = (lk.x - x).signum();
-            let i = self.vehicles.spawn(kind, x, self.ground(), facing);
+            let i = self.vehicles.spawn(kind, x, self.level_at(x), facing);
             self.vehicles.list[i].goal = lk.x - facing * 150.0;
             if !self.news_done.contains(&"police") {
                 self.news_once("police", "POLICE CORDON IN TOWN CENTRE");
@@ -3847,7 +3855,8 @@ impl Game {
 
     pub fn spawn_rival(&mut self, k: RKind) {
         let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
-        let at = vec2((self.player.m.pos.x + side * 220.0).clamp(60.0, self.world.w as f32 - 60.0), self.ground());
+        let at = vec2((self.player.m.pos.x + side * 220.0).clamp(60.0, self.world.w as f32 - 60.0), 0.0);
+        let at = vec2(at.x, self.level_at(at.x));
         self.spawn_rival_at(k, at);
         self.banner = Some((k.name().into(), k.tagline().into(), 3.5));
         self.news_once("supe", "DEP DEPLOYS EXCEPTIONAL PERSON: 'SITUATION CONTAINED'");
@@ -3856,6 +3865,7 @@ impl Game {
     /// A supe dropping onto `at` (feet). Returns its index.
     pub fn spawn_rival_at(&mut self, k: RKind, at: Vec2) -> usize {
         let idx = self.rivals.len();
+        let at = vec2(at.x, at.y.min(self.world.land_at(at.x)));
         let mut r = Rival::new(k, at, idx);
         r.scale(self.powers.len());
         let dk = difficulty_k(self.difficulty).3 * self.escalate;
@@ -4641,7 +4651,7 @@ impl Game {
                     d.convoy_spawned = true;
                     let start = (self.player.m.pos.x - 700.0).max(40.0);
                     for k in 0..*n {
-                        let i = self.vehicles.spawn(VKind::Decon, start - k as f32 * 110.0, self.ground(), 1.0);
+                        let i = self.vehicles.spawn(VKind::Decon, start - k as f32 * 110.0, self.world.road_at(start - k as f32 * 110.0), 1.0);
                         let v = &mut self.vehicles.list[i];
                         v.cruise = 110.0;
                         v.siren = false;

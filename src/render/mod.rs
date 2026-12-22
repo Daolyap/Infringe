@@ -10,6 +10,7 @@ pub mod cine;
 pub mod icon;
 pub mod portrait;
 pub mod sets;
+pub mod land;
 pub mod flesh;
 mod conditions;
 mod support;
@@ -542,13 +543,15 @@ impl Frame {
         self.lap("backdrop");
         // Is a pixel still sky (for lighting)?
         let mut is_sky = vec![true; (VIEW_W * VIEW_H) as usize];
+        let land: Vec<i32> = (0..VIEW_W).map(|sx| g.world.land_at((sx + ox) as f32) as i32).collect();
         // Cells.
         for sy in 0..VIEW_H {
             // The ground is a cutaway: it falls into shadow with depth, so the street stays the
             // brightest thing on the screen and the pipes read as buried.
-            let deep = ((sy + oy - g.world.ground_y - 4) as f32 / 12.0).clamp(0.0, 1.0);
-            let sink = 1.0 - 0.42 * deep;
             for sx in 0..VIEW_W {
+                let under = sy + oy - land[sx as usize] - 4;
+                let deep = if under <= 0 { 0.0 } else { (under as f32 / 12.0).min(1.0) };
+                let sink = 1.0 - 0.42 * deep;
                 let (x, y) = (sx + ox, sy + oy);
                 if let Some((col, glow)) = cell_color(g, x, y, &l, t) {
                     let col = if deep > 0.0 && !glow { mul(col & 0xffffff, sink) | (col & 0xff00_0000) } else { col };
@@ -663,6 +666,7 @@ impl Frame {
         self.draw_wrecks(g, t, false);
         self.draw_arsenal(g, t, false);
         self.draw_life(g, t, false);
+        self.draw_land(g, &l, t, false);
         self.lap("fronts");
         self.shadows(g, &l, &in_view);
         // Vehicles.
@@ -779,6 +783,7 @@ impl Frame {
         self.draw_wrecks(g, t, true);
         self.draw_arsenal(g, t, true);
         self.draw_life(g, t, true);
+        self.draw_land(g, &l, t, true);
         // Particles.
         for p in g.world.parts.iter() {
             let sx = p.x.floor() as i32 - ox;

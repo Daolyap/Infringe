@@ -53,7 +53,8 @@ pub fn make(name: &str) -> Game {
     g.rain = env_f("RAIN", 0.0);
     if let Ok(at) = std::env::var("AT") {
         if let Ok(x) = at.parse::<f32>() {
-            g.player.m.pos = vec2(x, GROUND_Y as f32);
+            g.player.m.pos = vec2(x, g.world.land_at(x));
+            g.update_camera(1.0);
         }
     }
     g
@@ -62,6 +63,97 @@ pub fn make(name: &str) -> Game {
 /// The first building whose left wall is right of x.
 fn next_building(g: &Game, x: f32) -> usize {
     g.world.buildings.iter().enumerate().filter(|(_, b)| b.x0 as f32 > x && b.storeys >= 2).min_by_key(|(_, b)| b.x0).map(|(i, _)| i).unwrap_or(0)
+}
+
+/// Stand somewhere worth looking at.
+fn land_scene(g: &mut Game, what: &str) {
+    let mid = g.world.w as f32 * 0.5;
+    let near = |xs: Vec<f32>| xs.into_iter().min_by(|a, b| (a - mid).abs().total_cmp(&(b - mid).abs())).unwrap_or(mid);
+    let l = &g.land;
+    let x = match what {
+        "span" | "rope" => near(l.spans.iter().map(|s| s.pier as f32).collect()) - 110.0,
+        "rotor" | "blade" => near(l.rotors.iter().map(|r| r.hub.x).collect()) - 80.0,
+        "pylon" => near(l.pylons.iter().map(|p| p.top.x).collect()) - 60.0,
+        "pumps" => near(l.pumps.iter().map(|p| p.at.x).collect()) - 170.0,
+        "altar" => l.altar.map(|a| a.x - 70.0).unwrap_or(mid),
+        "bog" => l.bogs.first().map(|b| (b.0 + b.1) * 0.5).unwrap_or(mid),
+        "ramp" => l.ramp_end,
+        mark => g.landmarks.iter().find(|m| !mark.is_empty() && m.1.starts_with(mark)).map(|m| m.0).unwrap_or(mid),
+    };
+    let mut y = g.world.land_at(x);
+    if matches!(what, "ramp" | "rope") {
+        y = g.world.road_at(x);
+    }
+    g.player.m.pos = vec2(x, y);
+    g.update_camera(1.0);
+    if what == "rope" {
+        g.player.disguised = false;
+        g.heat.last_known = Some(vec2(x, y));
+        for k in 0..4 {
+            let px = x + 40.0 + 22.0 * k as f32;
+            let i = g.people.spawn(crate::sim::people::Role::Armed, px, g.world.land_at(px));
+            g.people.list[i].act = crate::sim::people::Act::Pursue;
+        }
+    }
+}
+
+fn land_act(g: &mut Game, what: &str) {
+    let x = g.player.m.pos.x;
+    let v = |x: f32, y: f32| vec2(x, y);
+    match what {
+        "span" => {
+            let s = g.land.spans.iter().find(|s| (s.pier as f32 - x - 110.0).abs() < 4.0).cloned();
+            if let Some(s) = s {
+                for y in [430.0, 410.0, 395.0] {
+                    g.world.blast(s.pier as f32, y, 18.0, 700.0, v(200.0, 0.0));
+                }
+            }
+        }
+        "rotor" => {
+            let Some(r) = g.land.rotors.iter().find(|r| (r.hub.x - x - 80.0).abs() < 4.0).cloned() else { return };
+            for k in 0..3 {
+                g.world.blast(r.hub.x, r.hub.y + 40.0 + k as f32 * 12.0, 10.0, 700.0, v(260.0, 0.0));
+            }
+        }
+        "blade" => {
+            let Some(r) = g.land.rotors.iter().find(|r| (r.hub.x - x - 80.0).abs() < 4.0).cloned() else { return };
+            g.explode(r.tip(0) * 0.5 + r.hub * 0.5, 16.0, 500.0, true);
+        }
+        "pylon" => {
+            let gy = g.world.land_at(x + 60.0);
+            for k in 0..3 {
+                g.world.blast(x + 60.0, gy - 60.0 + k as f32 * 10.0, 22.0, 900.0, v(300.0, 0.0));
+            }
+        }
+        "pumps" => {
+            g.world.blast(x + 170.0, g.world.land_at(x) - 12.0, 9.0, 400.0, v(0.0, 0.0));
+        }
+        "ramp" => {
+            for k in 0..3 {
+                let dir = if g.land.ramp_dir < 0.0 { -1.0 } else { 1.0 };
+                let cx = x - dir * (150.0 + 90.0 * k as f32);
+                let i = g.vehicles.spawn(VKind::Car, cx, g.world.road_at(cx), dir);
+                g.vehicles.list[i].vel.x = dir * 340.0;
+                g.vehicles.list[i].cruise = 340.0;
+            }
+            g.heat.stars = 1;
+            g.violence_t = 9.0;
+        }
+        "altar" => {
+            let Some(a) = g.land.altar else { return };
+            let i = g.people.spawn(crate::sim::people::Role::Civ, a.x, a.y);
+            g.people.list[i].hp = 0.0;
+            g.people.list[i].alive = false;
+            g.people.list[i].ragdoll = true;
+        }
+        "bog" => {
+            for k in 0..4 {
+                let px = x - 60.0 + 34.0 * k as f32;
+                g.people.spawn(crate::sim::people::Role::Civ, px, g.world.land_at(px));
+            }
+        }
+        _ => {}
+    }
 }
 
 pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
@@ -528,6 +620,15 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
             i.aim = g.player.chest() + vec2(100.0, -20.0);
             i.grab_p = tick == 3;
             i.punch_p = tick == 30;
+        }
+        // The moor and the motorway: LAND=span, rotor, blade, pylon, pumps, ramp, rope, altar, bog.
+        "land" => {
+            let what = std::env::var("LAND").unwrap_or_default();
+            if tick == 1 {
+                land_scene(g, &what);
+            } else if tick == 12 {
+                land_act(g, &what);
+            }
         }
         "tower" => {
             if tick == 1 {
