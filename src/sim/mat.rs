@@ -83,12 +83,18 @@ pub const POST: u8 = 39;
 pub const BOOTH: u8 = 40;
 /// A street tree's trunk, the same way.
 pub const TRUNK: u8 = 41;
+/// Heather and bracken: walkers wade through, fire runs through it.
+pub const HEATHER: u8 = 42;
+pub const BRACKEN: u8 = 43;
+/// Stone you walk in front of: field walls, ruins, standing stones, the feet of motorway piers.
+pub const DRYSTONE: u8 = 44;
+pub const HAY: u8 = 45;
 
 const fn m(name: &'static str, kind: Kind, tough: f32, color: [u8; 3], vary: u8, burn: u8, rubble: u8, glow: bool) -> Mat {
     Mat { name, kind, tough, color, vary, burn, rubble, glow }
 }
 
-pub static MATS: [Mat; 42] = [
+pub static MATS: [Mat; 46] = [
     m("air", Kind::Empty, 0.0, [0, 0, 0], 0, 0, AIR, false),
     m("bedrock", Kind::Solid, f32::INFINITY, [28, 24, 26], 6, 0, AIR, false),
     m("dirt", Kind::Solid, 55.0, [74, 54, 40], 14, 0, DIRT, false),
@@ -131,6 +137,10 @@ pub static MATS: [Mat; 42] = [
     m("post", Kind::Prop, 120.0, [92, 98, 108], 8, 0, AIR, false),
     m("booth", Kind::Prop, 20.0, [200, 60, 60], 10, 0, AIR, true),
     m("trunk", Kind::Prop, 40.0, [96, 66, 42], 14, 16, SPLINTERS, false),
+    m("heather", Kind::Prop, 6.0, [112, 78, 106], 20, 26, AIR, false),
+    m("bracken", Kind::Prop, 6.0, [104, 98, 46], 26, 30, AIR, false),
+    m("dry stone", Kind::Prop, 90.0, [126, 122, 112], 22, 0, RUBBLE, false),
+    m("hay", Kind::Prop, 8.0, [186, 152, 78], 22, 50, AIR, false),
 ];
 
 #[inline]

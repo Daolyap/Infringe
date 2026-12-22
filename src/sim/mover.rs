@@ -152,7 +152,7 @@ impl Mover {
                 Some(top) => {
                     let rise = iy - top;
                     // A kerb or a step: climb it if there's room above.
-                    if rise <= STEP_UP && !(1..=rise).any(|k| self.row_blocked(w, iy - self.h - k, ix, plough)) && self.col_blocked(w, edge, iy - self.h - rise, iy - rise, plough).is_none() {
+                    if rise <= STEP_UP && !(1..=rise).any(|k| self.row_blocked(w, iy - self.h - k, ix, plough || !w.land_h.is_empty())) && self.col_blocked(w, edge, iy - self.h - rise, iy - rise, plough).is_none() {
                         self.pos.x = nx;
                         self.pos.y -= rise as f32;
                         continue;
@@ -189,6 +189,14 @@ impl Mover {
                     self.vel.x = 0.0;
                     break;
                 }
+            }
+        }
+        // Hills: keep your feet on the slope going down instead of skipping off every step.
+        if self.on_ground && self.vel.y >= 0.0 && self.vel.y < 60.0 && !w.land_h.is_empty() {
+            let (ix, iy) = (self.pos.x.floor() as i32, self.pos.y.floor() as i32);
+            let reach = 2 + (n as f32 * 0.7) as i32;
+            if let Some(d) = (0..=reach).find(|d| self.row_blocked(w, iy + d, ix, false)) {
+                self.pos.y = (iy + d) as f32;
             }
         }
         // ---- Y

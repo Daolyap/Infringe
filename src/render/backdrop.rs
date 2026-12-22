@@ -92,6 +92,13 @@ fn lot(d: District, h: u32) -> Lot {
             3..=6 => Lot::Stack,
             _ => Lot::Terrace,
         },
+        District::Motorway => match k {
+            0..=4 => Lot::Block,
+            5..=7 => Lot::Stack,
+            8 => Lot::Holder,
+            9..=10 => Lot::Crane,
+            _ => Lot::Terrace,
+        },
         District::Civic => match k {
             0 => Lot::Spire,
             1..=9 => Lot::Block,
@@ -269,7 +276,51 @@ impl Backdrop {
         Backdrop { cloud, decks, towns: None, skyline: Vec::new() }
     }
 
+    /// Open country: folds of moor with fields walled off up their sides, copses, a farm's light.
+    fn bake_moor(scale: f32, seed: u32) -> Town {
+        let (w, h) = ((64.0 * scale) as i32 * PLOTS, (120.0 * scale) as i32);
+        let mut px = vec![0u8; (w * h) as usize];
+        let turn = std::f32::consts::TAU / w as f32;
+        let ph = (seed % 7) as f32;
+        for x in 0..w {
+            let a = x as f32 * turn;
+            // Whole numbers of waves, so the tile meets itself.
+            let ridge = |a: f32| 52.0 + (a * 5.0 + ph).sin() * 20.0 + (a * 11.0 + ph * 2.0).sin() * 11.0 + (a * 29.0).sin() * 3.5;
+            let top = ridge(a) * scale;
+            let copse = (a * 7.0 + ph * 3.0).sin() * (a * 23.0).sin() > 0.52;
+            let trees = if copse { 3.0 + (hash2(x / 3, 4, seed) % 5) as f32 * scale } else { 0.0 };
+            let farm = hash2(x / 90, 8, seed) % 5 == 0 && (x % 90) < (13.0 * scale) as i32;
+            for up in 0..h {
+                let d = top - up as f32;
+                // A field's edge: along the slope, and up it.
+                let row = (d / (9.0 * scale) + (a * 17.0).sin() * 0.7).floor() as i32;
+                let along = (x as f32 / (34.0 * scale) + row as f32 * 0.37 + d * 0.02).floor() as i32;
+                let edge = (d / (9.0 * scale) + (a * 17.0).sin() * 0.7).fract() < 0.13 || (x as f32 / (34.0 * scale) + row as f32 * 0.37 + d * 0.02).fract() < 0.035;
+                let field = hash2(along, row, seed);
+                let high = d < 15.0 * scale;
+                let (class, shade) = if d < 0.0 {
+                    if (up as f32) < top + trees { (2, 1) } else { continue }
+                } else if farm && d < 7.0 * scale && d > 1.0 {
+                    if d > 5.0 && x % 90 == 3 { (4, 0) } else { (1, 0) }
+                } else if copse && d < 3.0 {
+                    (2, 1)
+                } else if high {
+                    (1, 1 + field as usize % 2)
+                } else if edge {
+                    (2, 0)
+                } else {
+                    (0, field as usize % SHADES)
+                };
+                px[(up * w + x) as usize] = (1 + class + CLASSES * shade) as u8;
+            }
+        }
+        Town { w, h, px }
+    }
+
     fn bake(d: District, scale: f32, seed: u32) -> Town {
+        if d == District::Moor {
+            return Self::bake_moor(scale, seed);
+        }
         let plot = (64.0 * scale) as i32;
         let most = (140.0 * scale) as i32;
         let low = (16.0 * scale) as i32;
@@ -370,9 +421,10 @@ impl Backdrop {
         if self.towns.as_ref().map(|t| t.0 != g.district).unwrap_or(true) {
             self.towns = Some((g.district, [Self::bake(g.district, 0.72, 11), Self::bake(g.district, 1.05, 23)]));
         }
-        self.town(c, g, l, 0, 0.14, 0.72, mix(by_hour(l, 0x7c97b0, 0x7c4c66, 0x0c1122), low, 0.22), low, ground - 26, 0.45);
+        let (far, near) = if g.district == District::Moor { ((0x86a090, 0x7c5460, 0x0c1420), (0x64805e, 0x5a4048, 0x0a1016)) } else { ((0x7c97b0, 0x7c4c66, 0x0c1122), (0x5b7188, 0x523a56, 0x0a0d18)) };
+        self.town(c, g, l, 0, 0.14, 0.72, mix(by_hour(l, far.0, far.1, far.2), low, 0.22), low, ground - 26, 0.45);
         self.beams(c, g, l, t, cam, ground);
-        self.town(c, g, l, 1, 0.32, 1.05, by_hour(l, 0x5b7188, 0x523a56, 0x0a0d18), low, ground - 4, 0.34);
+        self.town(c, g, l, 1, 0.32, 1.05, by_hour(l, near.0, near.1, near.2), low, ground - 4, 0.34);
     }
 
     fn lights_in_the_sky(&self, c: &mut Canvas, g: &Game, l: &Look, t: f32, hor: f32, wet: f32) {
@@ -526,8 +578,9 @@ impl Backdrop {
         let glass = mix(col, haze, 0.28);
         let leaf = mix(mul(col, 0.9), by_hour(l, 0x4a6a58, 0x3a3040, 0x080c12), 0.35);
         let lit = l.night > 0.15;
+        let (leaf, roof) = if g.district == District::Moor { (mul(col, 0.8), mix(col, by_hour(l, 0x806a88, 0x5c3850, 0x0e0c18), 0.5)) } else { (leaf, mul(col, 0.86)) };
         let white = by_hour(l, 0xf4f8fc, 0xe0c0bc, 0x38435e);
-        let (roof, leaf) = if l.snow { (mix(col, white, 0.8), mix(leaf, white, 0.6)) } else { (mul(col, 0.86), leaf) };
+        let (roof, leaf) = if l.snow { (mix(roof, white, 0.8), mix(leaf, white, 0.6)) } else { (roof, leaf) };
         let base = [col, roof, leaf, glass, if lit { mix(col, 0xc89850, bright) } else { glass }, if lit { mix(col, 0xd8c090, bright) } else { glass }];
         // The street covers whatever's below it (but not when you're up in the air over the sea).
         for y in (foot - tw.h + 1).max(0)..c.h.min(foot + 30) {
@@ -537,7 +590,7 @@ impl Backdrop {
             let pal: [u32; CLASSES * SHADES + 1] = std::array::from_fn(|i| {
                 let i = i.saturating_sub(1);
                 let (k, sh) = (i % CLASSES, i / CLASSES);
-                if lit && k >= 4 { base[k] } else { mix(mul(base[k], 0.94 + sh as f32 * 0.035), haze, f) }
+                if lit && k >= 4 { base[k] } else { mix(mul(base[k], if g.district == District::Moor { 0.88 + sh as f32 * 0.07 } else { 0.94 + sh as f32 * 0.035 }), haze, f) }
             });
             let src = (up * tw.w) as usize;
             let row = (y * c.w) as usize;

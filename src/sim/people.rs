@@ -146,6 +146,8 @@ pub struct Person {
     pub disarmed: bool,
     /// Forces: climbing over a wall of rubble.
     pub climbing: bool,
+    /// On a rope between two levels: the height they're going to (`sim/land.rs`).
+    pub rope: Option<f32>,
     /// Police: the road repair they're heading for.
     pub job: Option<f32>,
     /// Forces: the stretch of street they walk while there's nobody to chase.
@@ -335,6 +337,7 @@ impl Person {
             pin: None,
             skewer: 0,
             climbing: false,
+            rope: None,
             job: None,
             beat: None,
         }
@@ -399,11 +402,11 @@ thread_local! {
 
 /// The nearest hole in the road surface, or rubble heaped on it, within `r` of `x`.
 pub fn road_damage(w: &World, x: f32, r: f32) -> Option<f32> {
-    let gy = w.ground_y;
     let end = ROAD_END.with(|c| c.get()).min(w.w as f32 - 8.0);
     let mut best: Option<f32> = None;
     let mut xx = (x - r).max(8.0) as i32;
     while (xx as f32) < (x + r).min(end) {
+        let gy = w.land_at(xx as f32) as i32;
         let hole = !w.body_blocked(xx, gy) && !w.body_blocked(xx, gy + 1);
         let heap = matches!(w.get(xx, gy - 3), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE) && matches!(w.get(xx, gy - 1), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE);
         if (hole || heap) && best.map(|b| (xx as f32 - x).abs() < (b - x).abs()).unwrap_or(true) {
@@ -416,9 +419,9 @@ pub fn road_damage(w: &World, x: f32, r: f32) -> Option<f32> {
 
 /// Plate the road over a hole near `x` and shovel rubble off it. Returns cells changed.
 pub fn mend_road(w: &mut World, x: f32) -> u32 {
-    let gy = w.ground_y;
     let mut n = 0;
     for xx in (x as i32 - 40)..(x as i32 + 40) {
+        let gy = w.land_at(xx as f32) as i32;
         if !w.inb(xx, gy) {
             continue;
         }
@@ -795,6 +798,9 @@ impl People {
                         cues.push(Cue::Death(p.chest(), p.female));
                     }
                 }
+            }
+            if self.step_rope(i, dt) {
+                continue;
             }
             if self.list[i].ragdoll {
                 self.step_ragdoll(i, w, ctx, cues, out);
@@ -1350,7 +1356,7 @@ impl People {
                         if p.t <= 0.0 {
                             if let Some(jx) = p.job.take() {
                                 if mend_road(w, jx) > 0 {
-                                    cues.push(Cue::CarHit(vec2(jx, w.ground_y as f32)));
+                                    cues.push(Cue::CarHit(vec2(jx, w.land_at(jx))));
                                 }
                             }
                             p.act = Act::Pursue;
@@ -1472,7 +1478,7 @@ impl People {
         let mut step_up = 0;
         for yy in 1..(h as i32 - 2) {
             if w.walk_blocked(ahead, p.y as i32 - yy) {
-                if yy <= 5 && step_up == 0 {
+                if yy <= 5 && step_up == 0 || yy <= 4 && step_up == yy - 1 && !w.land_h.is_empty() {
                     step_up = yy;
                 } else {
                     blocked = true;

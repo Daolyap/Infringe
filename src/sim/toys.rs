@@ -73,7 +73,7 @@ impl Game {
             Toy::Supe => {
                 let list = self.sandbox.clone().unwrap_or_default();
                 let Some(k) = list.get(pick % list.len().max(1)).copied() else { return "no supes to drop".into() };
-                self.spawn_rival_at(k, vec2(at.x, at.y.min(self.ground() - 40.0)));
+                self.spawn_rival_at(k, vec2(at.x, at.y.min(self.world.land_at(at.x) - 40.0)));
                 self.banner = Some((k.name().into(), k.tagline().into(), 2.5));
                 format!("{} dropped", k.name())
             }
@@ -100,7 +100,7 @@ impl Game {
                 let kinds = [VKind::Car, VKind::Van, VKind::Car, VKind::Truck, VKind::Police];
                 let kind = kinds[(self.tick as usize / 7) % kinds.len()];
                 let facing = if at.x < self.player.m.pos.x { 1.0 } else { -1.0 };
-                self.vehicles.spawn(kind, at.x, self.ground(), facing);
+                self.vehicles.spawn(kind, at.x, self.world.lane_at(at.x, at.y), facing);
                 "a vehicle".into()
             }
             Toy::Fire => {

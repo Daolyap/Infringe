@@ -10,6 +10,7 @@ pub mod cine;
 pub mod icon;
 pub mod portrait;
 pub mod sets;
+pub mod land;
 pub mod flesh;
 mod conditions;
 pub mod support;
@@ -520,6 +521,10 @@ impl Frame {
         let (ox, oy) = origin(g, shake);
         let mut l = look(g.hour);
         // A blackout: no light but what somebody's carrying.
+        if g.district == crate::sim::gen::District::Moor {
+            // No lamps out here: the moon has to do.
+            l.ambient = l.ambient.max(0.58);
+        }
         l.ambient *= 1.0 - 0.62 * g.dark;
         l.snow = g.condition(crate::sim::conditions::Kind::Snow);
         let l = l;
@@ -550,13 +555,15 @@ impl Frame {
         self.lap("backdrop");
         // Is a pixel still sky (for lighting)?
         let mut is_sky = vec![true; (VIEW_W * VIEW_H) as usize];
+        let land: Vec<i32> = (0..VIEW_W).map(|sx| g.world.land_at((sx + ox) as f32) as i32).collect();
         // Cells.
         for sy in 0..VIEW_H {
             // The ground is a cutaway: it falls into shadow with depth, so the street stays the
             // brightest thing on the screen and the pipes read as buried.
-            let deep = ((sy + oy - g.world.ground_y - 4) as f32 / 12.0).clamp(0.0, 1.0);
-            let sink = 1.0 - 0.42 * deep;
             for sx in 0..VIEW_W {
+                let under = sy + oy - land[sx as usize] - 4;
+                let deep = if under <= 0 { 0.0 } else { (under as f32 / 12.0).min(1.0) };
+                let sink = 1.0 - 0.42 * deep;
                 let (x, y) = (sx + ox, sy + oy);
                 if let Some((col, glow)) = cell_color(g, x, y, &l, t) {
                     let col = if deep > 0.0 && !glow { mul(col & 0xffffff, sink) | (col & 0xff00_0000) } else { col };
@@ -629,7 +636,7 @@ impl Frame {
                     let m = g.world.mat[i];
                     let km = kind(m);
                     // Only where there's still building: the back wall, furniture or structure.
-                    let has = g.world.bg[i] != 0 && g.world.bg[i] < 16 || km == Kind::Solid && m != GLASS || km == Kind::Prop;
+                    let has = g.world.bg[i] != 0 && (g.world.bg[i] < 16 || g.world.bg[i] == 17) || km == Kind::Solid && m != GLASS || km == Kind::Prop;
                     if !has || km == Kind::Fire || m == SMOKE {
                         continue;
                     }
@@ -651,7 +658,7 @@ impl Frame {
                 let (tx, ty) = match style {
                     Style::Shop | Style::Pub => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - b.storey_h + 3),
                     Style::Dep => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, body_top + 6),
-                    Style::Church => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - 52),
+                    Style::Church => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - 113),
                     _ => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - 44),
                 };
                 let col = if style == Style::Pub { 0xe8c870 } else { 0xf0f0e8 };
@@ -673,6 +680,7 @@ impl Frame {
         self.draw_arsenal(g, t, false);
         self.draw_life(g, t, false);
         self.draw_ops(g, t, false);
+        self.draw_land(g, &l, t, false);
         self.lap("fronts");
         self.shadows(g, &l, &in_view);
         // Vehicles.
@@ -791,6 +799,7 @@ impl Frame {
         self.draw_life(g, t, true);
         self.draw_ops(g, t, true);
         self.weather_solid(g, &mut is_sky, true);
+        self.draw_land(g, &l, t, true);
         // Particles.
         for p in g.world.parts.iter() {
             let sx = p.x.floor() as i32 - ox;
