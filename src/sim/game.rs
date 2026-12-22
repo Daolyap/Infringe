@@ -3645,7 +3645,7 @@ impl Game {
                 v.dmg.hit_at = Some(front);
                 v.dmg.jolt.x -= sp;
                 v.dmg.crashed = true;
-                v.hurt(sp.abs() * 0.45, vec2(-sp * 1.2, -300.0), true);
+                v.hurt(sp.abs() * 0.24, vec2(-sp * 0.75, -190.0), true);
                 cues.push(Cue::CarHit(front));
                 self.trauma = (self.trauma + 0.3).min(1.0);
             }

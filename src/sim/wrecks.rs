@@ -417,6 +417,13 @@ impl Vehicle {
         }
     }
 
+    /// How far its underside is off the ground at one end (-0.5 to 0.5): a wheel gone and it sits
+    /// on the sill.
+    pub(super) fn belly(&self, x: f32) -> f32 {
+        let off = if x > 0.1 { WHEEL_F } else if x < -0.1 { WHEEL_R } else { 0 };
+        if self.kind.road() && (off == 0 || self.dmg.off & off != 0) { 3.0 } else { 0.0 }
+    }
+
     /// How squashed the cabin is: past about 4 nobody's getting out of it.
     pub fn cabin(&self) -> f32 {
         let x = if matches!(self.kind, VKind::Car | VKind::Police) { 0.0 } else { self.w * 0.3 };

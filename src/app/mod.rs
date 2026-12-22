@@ -1104,6 +1104,27 @@ pub async fn main() {
                     p.g.feed.push(Post { handle: "@dazza_77".into(), caption: "this is NOT a costume".into(), views: 12_400.0, rate: 900.0, t: 1.0 });
                 }
             }
+            // At the wheel: the dashboard (CAR=near stands beside one instead).
+            "drive" => {
+                app.descend(None, District::High, 17.5);
+                if let Scene::Play(p) = &mut app.scene {
+                    p.g.banner = None;
+                    p.g.lines.clear();
+                    let (at, y) = (p.g.player.m.pos.x + 16.0, p.g.ground());
+                    p.g.player.m.pos.y = y;
+                    p.g.player.disguised = true;
+                    let v = p.g.vehicles.spawn(crate::sim::vehicles::VKind::Car, at, y, 1.0);
+                    if std::env::var("CAR").is_err() {
+                        p.g.vehicles.list[v].park();
+                        p.g.use_car();
+                        p.g.vehicles.list[v].vel.x = 420.0;
+                        p.g.vehicles.list[v].hp *= 0.4;
+                    } else {
+                        p.g.vehicles.list[v].cruise = 0.0;
+                        p.g.vehicles.list[v].vel.x = 0.0;
+                    }
+                }
+            }
             "act" => {
                 let n = std::env::var("ACT").ok().and_then(|s| s.parse().ok()).unwrap_or(2);
                 app.scene = Scene::Act { n, t: 2.4, then: Box::new(Then::Ship) };

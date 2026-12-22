@@ -13,8 +13,8 @@ pub fn draw(ui: &Ui, g: &Game, t: f32) {
     }
     let v = &g.vehicles.list[vi];
     let s = ui.s;
-    let (cx, cy) = (screen_width() * 0.5, screen_height() - 62.0 * s);
-    let r = 50.0 * s;
+    let (cx, cy) = (screen_width() - 206.0 * s, screen_height() - 84.0 * s);
+    let r = 46.0 * s;
     let red = Color::new(0.95, 0.28, 0.18, 1.0);
     draw_circle(cx, cy, r + 5.0 * s, Color::new(0.03, 0.01, 0.02, 0.78));
     // A clock face: ticks, the red end, a needle that shakes with the engine.

@@ -370,7 +370,7 @@ impl Vehicles {
                     for (lx, ly) in [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5), (0.0, 0.5), (0.0, -0.5), (-0.5, 0.0), (0.5, 0.0)] {
                         // The bent body, not the box it left the factory in.
                         let g = v.give(vec2(lx * v.w * v.facing, (0.5 - ly) * v.h));
-                        let l = vec2(lx * v.w + g.x * v.facing, ly * v.h - g.y);
+                        let l = vec2(lx * v.w + g.x * v.facing, ly * v.h - g.y - if ly > 0.0 { v.belly(lx * v.facing) } else { 0.0 });
                         let p = c + vec2(l.x * co - l.y * s, l.x * s + l.y * co);
                         if w.walk_blocked(p.x as i32, p.y as i32) || p.y >= ground && v.kind != VKind::Heli && p.y >= ground + 1.0 && w.walk_blocked(p.x as i32, ground as i32) || v.kind.road() && v.vel.x.abs() > 160.0 && super::wrecks::upright(w, p) {
                             hit = Some(p);
@@ -388,6 +388,8 @@ impl Vehicles {
                             let r = (speed / 45.0).min(20.0);
                             w.blast(p.x, p.y, r, speed * 0.3, before * 0.5);
                             v.hp -= speed * 0.12;
+                            // Crunch, a breath, then the bang.
+                            v.cook(0.55);
                         }
                         // Bounce and tumble.
                         let below = w.walk_blocked(c.x as i32, (c.y + v.h) as i32);

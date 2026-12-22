@@ -553,7 +553,7 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                 g.vehicles.list[v].cruise = 0.0;
                 g.vehicles.list[v].vel = vec2(0.0, 0.0);
             }
-            i.aim = g.player.chest() + vec2(100.0, -20.0);
+            i.aim = g.player.chest() + vec2(100.0, env_f("AIM", -20.0));
             i.grab_p = tick == 3;
             i.punch_p = tick == 30;
         }
@@ -576,6 +576,15 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                         _ => v.wrap(x - w * 0.5, y - h, y, vec2(1.0, 0.0), hard),
                     }
                 }
+            }
+        }
+        // One comes at you flat out and you don't move.
+        "wrap" => {
+            if tick == 30 {
+                g.vehicles.list.clear();
+                let v = g.vehicles.spawn(VKind::Car, p.x + 190.0, p.y, -1.0);
+                g.vehicles.list[v].cruise = env_f("HARD", 290.0);
+                g.vehicles.list[v].vel.x = -env_f("HARD", 290.0);
             }
         }
         // A dozen cars and somebody who doesn't stop (`--bench pileup`).
