@@ -148,6 +148,12 @@ pub fn menu_down() -> bool {
 pub fn menu_up() -> bool {
     pressed(UP) || pressed(S_UP)
 }
+pub fn menu_left() -> bool {
+    pressed(LEFT) || pressed(S_LEFT)
+}
+pub fn menu_right() -> bool {
+    pressed(RIGHT) || pressed(S_RIGHT)
+}
 pub fn menu_ok() -> bool {
     pressed(A)
 }

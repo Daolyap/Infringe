@@ -10,6 +10,8 @@ pub mod cine;
 pub mod icon;
 pub mod portrait;
 pub mod sets;
+pub mod flesh;
+pub mod press;
 
 use crate::rng::hash2;
 use crate::sim::game::{BeamOwner, Fx, Game, ProjK};

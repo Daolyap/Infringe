@@ -8,11 +8,13 @@ pub mod keys;
 pub mod pad;
 pub mod ui;
 pub mod sfx_list;
+pub mod print;
+pub mod papers_list;
 mod record;
 mod credits;
 mod store;
 
-use crate::render::{ship, Frame};
+use crate::render::{flesh, ship, Frame};
 use crate::sim::directive::{self, Directive, Story};
 use crate::sim::game::{rank, End, Game, GameCfg};
 use crate::sim::gen::District;
@@ -99,6 +101,12 @@ struct Debrief {
     epilogue: Option<String>,
     /// Died on a directive: R tries it again.
     retry: Option<Directive>,
+    /// The page: the picture that ran, its caption, and what it's the edition for.
+    photo: Option<Texture2D>,
+    caption: String,
+    id: String,
+    /// P saved the page: the file, and how long to say so.
+    saved: Option<(String, f32)>,
 }
 
 /// A run into the Deep.
@@ -209,6 +217,10 @@ struct App {
     offer_later: bool,
     /// Died on a staged directive: (its id, the stage to try again from).
     checkpoint: Option<(String, usize)>,
+    /// The Peyle Post, set and ready.
+    press: print::Press,
+    /// How wide the title's pupil is.
+    eye_wide: f32,
     /// F3: frame timings over the game.
     perf: bool,
     perf_ms: [f32; 3],
@@ -480,7 +492,9 @@ impl App {
         } else {
             r.pick(&self.story.recall).clone()
         };
-        let headline = g.news.last().cloned().unwrap_or_else(|| r.pick(&self.story.news).1.clone());
+        // Tomorrow's headline: the story's own if you finished it, or whatever the ticker last said.
+        let own = if done { g.dir.as_ref().and_then(|d| d.def.paper.get(1).cloned()) } else { None };
+        let headline = own.or_else(|| g.news.last().cloned()).unwrap_or_else(|| r.pick(&self.story.news).1.clone());
         // The Deep: a cleared floor goes on to the next; anything else ends the run.
         if let Some(run) = &mut self.run {
             run.souls += souls;
@@ -518,7 +532,14 @@ impl App {
             lines.insert(1, ("ACHIEVEMENT".into(), a.name.into()));
         }
         self.profile.save();
-        self.scene = Scene::Debrief(Debrief { lines, rank: rk, souls, headline, handler, t: 0.0, ending, memory, cut, epilogue, retry });
+        let id = g.dir.as_ref().map(|d| d.def.id.clone()).unwrap_or_else(|| "free".into());
+        let photo = play.photo.as_ref().map(|px| {
+            let (cw, ch) = (480, 480 * print::PHOTO.1 / print::PHOTO.0);
+            let crop = ((VIEW_W - cw) / 2, (VIEW_H - ch) / 2 + 14, cw, ch);
+            print::texture(print::PHOTO.0, print::PHOTO.1, &crate::render::press::halftone(px, VIEW_W, crop, print::PHOTO.0, print::PHOTO.1))
+        });
+        let caption = r.pick(&CAPTIONS.map(String::from).to_vec()).clone();
+        self.scene = Scene::Debrief(Debrief { lines, rank: rk, souls, headline, handler, t: 0.0, ending, memory, cut, epilogue, retry, photo, caption, id, saved: None });
         show_mouse(true);
         if let Some(a) = &mut self.audio {
             a.stop_beds();
@@ -535,6 +556,63 @@ impl App {
         let h = VIEW_H as f32 * scale;
         let _ = shake_px;
         draw_texture_ex(&self.tex, (sw - w) * 0.5, (sh - h) * 0.5, WHITE, DrawTextureParams { dest_size: Some(vec2(w, h)), ..Default::default() });
+    }
+
+    /// The cursor on the 640x360 canvas.
+    fn cursor_canvas(&self) -> Vec2 {
+        let m = self.fake_mouse.map(|f| vec2(f.x * screen_width(), f.y * screen_height())).unwrap_or_else(|| mouse_position().into());
+        let (sw, sh) = (screen_width(), screen_height());
+        let scale = (sw / VIEW_W as f32).min(sh / VIEW_H as f32);
+        vec2((m.x - (sw - VIEW_W as f32 * scale) * 0.5) / scale, (m.y - (sh - VIEW_H as f32 * scale) * 0.5) / scale)
+    }
+
+    /// Canvas pixels to the screen (no zoom).
+    fn canvas_to_screen(&self, a: Vec2) -> Vec2 {
+        let (sw, sh) = (screen_width(), screen_height());
+        let scale = (sw / VIEW_W as f32).min(sh / VIEW_H as f32);
+        vec2((sw - VIEW_W as f32 * scale) * 0.5 + a.x * scale, (sh - VIEW_H as f32 * scale) * 0.5 + a.y * scale)
+    }
+
+    /// Move a selection among things laid out in space: arrows (or the pad) go to the nearest one
+    /// that way, the cursor to whatever it's over. True when it's chosen.
+    fn pick_spatial(&mut self, at: &[Vec2], r: f32) -> bool {
+        let n = at.len();
+        if n == 0 {
+            return false;
+        }
+        self.sub.sel = self.sub.sel.min(n - 1);
+        let from = at[self.sub.sel];
+        let dir = if is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::D) || pad::menu_right() {
+            vec2(1.0, 0.0)
+        } else if is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::A) || pad::menu_left() {
+            vec2(-1.0, 0.0)
+        } else if is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S) || pad::menu_down() {
+            vec2(0.0, 1.0)
+        } else if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W) || pad::menu_up() {
+            vec2(0.0, -1.0)
+        } else {
+            Vec2::ZERO
+        };
+        if dir != Vec2::ZERO {
+            let score = |p: Vec2| {
+                let d = p - from;
+                let a = d.dot(dir);
+                if a < 3.0 { f32::MAX } else { a + (d - dir * a).length() * 1.9 }
+            };
+            if let Some((i, v)) = at.iter().map(|p| score(*p)).enumerate().min_by(|a, b| a.1.total_cmp(&b.1)) {
+                if v < f32::MAX {
+                    self.sub.sel = i;
+                }
+            }
+        }
+        let c = self.cursor_canvas();
+        let over = at.iter().enumerate().map(|(i, p)| (i, (*p - c).length())).filter(|(_, d)| *d < r).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0);
+        if let Some(i) = over {
+            if mouse_delta_position().length() > 0.0 {
+                self.sub.sel = i;
+            }
+        }
+        is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) || pad::menu_ok() || over == Some(self.sub.sel) && is_mouse_button_pressed(MouseButton::Left)
     }
 
     fn world_to_screen(&self, g: &Game, a: Vec2, zoom: f32) -> Vec2 {
@@ -836,6 +914,8 @@ pub async fn main() {
         slot_peek: Vec::new(),
         offer_later: false,
         checkpoint: None,
+        press: print::Press::new(),
+        eye_wide: 0.0,
         perf: false,
         perf_ms: [0.0; 3],
         toys: false,
@@ -939,6 +1019,9 @@ pub async fn main() {
                     app.profile.done.insert(d.id.clone(), "B".into());
                 }
                 app.profile.absorbed = vec![RKind::Paragon, RKind::Bulwark, RKind::Blitz, RKind::Lumen];
+                if let Ok(id) = std::env::var("DIR") {
+                    app.sub.sel = app.dirs.iter().filter(|d| app.available(d)).position(|d| d.id == id).unwrap_or(0);
+                }
             }
             "inspect" => {
                 app.toys = true;
@@ -1052,7 +1135,7 @@ pub async fn main() {
                 for (k, v) in [("Finish under 5:30", "MET"), ("Reach S style", "MET"), ("Never fall below half vitae", "missed")] {
                     lines.push((k.into(), v.into()));
                 }
-                app.scene = Scene::Debrief(Debrief { lines, rank: "S".into(), souls: 862, headline: "SUPE FEARED DEAD: DEP 'NOT CONFIRMING' GRUESOME FOOTAGE OF THE FIGHT ON HIGH STREET LAST NIGHT".into(), handler: "You would kill yourself if you did it like that. Again, and this time with some thought.".into(), t: 5.0, ending: false, memory: None, cut: None, epilogue: None, retry: Some(app.dirs[1].clone()) });
+                app.scene = Scene::Debrief(Debrief { lines, rank: "S".into(), souls: 862, headline: "SUPE FEARED DEAD: DEP 'NOT CONFIRMING' GRUESOME FOOTAGE OF THE FIGHT ON HIGH STREET LAST NIGHT".into(), handler: "You would kill yourself if you did it like that. Again, and this time with some thought.".into(), t: 5.0, ending: false, memory: None, cut: None, epilogue: None, retry: Some(app.dirs[1].clone()), photo: None, caption: "The scene last night. The Post's photographer is missed by all who knew him.".into(), id: "procession".into(), saved: None });
             }
             "play" | "rival" | "debrief" => {
                 let d = app.dirs.iter().find(|d| d.id == "landfall").cloned();
@@ -1206,28 +1289,42 @@ fn warning(app: &mut App, t: f32) -> Scene {
 }
 
 fn title(app: &mut App) -> Scene {
-    ship::ship(&mut app.frame.c, app.t, 2, 0.0);
-    app.present(0.0, Vec2::ZERO);
     let sw = screen_width();
     let sh = screen_height();
     let s = app.ui.s;
-    draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.45));
-    // The logo breathes, a pulse runs under it.
-    let k = (app.t * 1.3).sin() * 0.5 + 0.5;
-    let beat = ((app.t * 1.1).fract() * 6.0).min(1.0);
+    // Something in the wall is watching the cursor. It blinks; it likes NEW GAME best.
+    let cur = app.cursor_canvas();
     let sub = app.slots_open || app.view == ShipView::Settings;
+    let keen = if !sub && app.title_menu.sel == 0 { 1.0 } else { 0.25 };
+    app.eye_wide += (keen - app.eye_wide) * (app.dt * 5.0).min(1.0);
+    let blink = (app.t % 5.3) - 5.0;
+    let lid = if blink > 0.0 { 1.0 - (blink / 0.15 - 1.0).abs() } else { 0.04 + 0.05 * (app.t * 0.9).sin().abs() };
+    let open = (app.t / 1.6).min(1.0);
+    flesh::wall(&mut app.frame.c, app.t, if sub { 0.55 } else { 0.95 });
+    flesh::eye(&mut app.frame.c, vec2(462.0, 150.0), 92.0, cur, (lid + (1.0 - open)).min(1.0), app.eye_wide, app.t);
+    app.present(0.0, Vec2::ZERO);
+    let k = (app.t * 1.3).sin() * 0.5 + 0.5;
+    let lx = sw * 0.5 - 570.0 * s;
     if !sub {
-        draw_rectangle(sw * 0.5 - 240.0 * s * beat, sh * 0.26 + 30.0 * s, 480.0 * s * beat, 2.0 * s, Color::new(TEAL.r, TEAL.g, TEAL.b, 0.6 * (1.0 - beat)));
-        app.ui.center("INFRINGE", sw * 0.5, sh * 0.26, 120.0, Color::new(0.9, 0.88, 0.82, 1.0), &app.ui.bold);
-        app.ui.center("PEYLEOFSHIRE IS SOFT", sw * 0.5, sh * 0.26 + 44.0 * s, 24.0, Color::new(TEAL.r, TEAL.g, TEAL.b, 0.7 + 0.3 * k), &app.ui.semi);
+        // The name, bleeding.
+        let w = app.ui.measure("INFRINGE", 132.0, &app.ui.head);
+        for (i, (dx, len)) in [(0.045, 46.0f32), (0.19, 22.0), (0.33, 74.0), (0.52, 30.0), (0.61, 58.0), (0.80, 18.0), (0.93, 40.0)].iter().enumerate() {
+            let l = len * s * (app.t * 0.25 - i as f32 * 0.06).clamp(0.0, 1.0);
+            let x = lx + w * dx;
+            draw_rectangle(x, 190.0 * s, 4.0 * s, l, BLOOD);
+            draw_circle(x + 2.0 * s, 190.0 * s + l, 3.6 * s, BLOOD);
+        }
+        app.ui.text("INFRINGE", lx + 5.0 * s, 197.0 * s, 132.0, Color::new(0.0, 0.0, 0.0, 0.6), &app.ui.head);
+        app.ui.text("INFRINGE", lx, 192.0 * s, 132.0, Color::new(0.93, 0.90, 0.84, 1.0), &app.ui.head);
+        app.ui.shadow_text("PEYLEOFSHIRE IS SOFT", lx + 4.0 * s, 284.0 * s, 24.0, Color::new(TEAL.r, TEAL.g, TEAL.b, 0.7 + 0.3 * k), &app.ui.semi);
     } else {
-        app.ui.center("INFRINGE", sw * 0.5, sh * 0.12, 44.0, Color::new(0.9, 0.88, 0.82, 1.0), &app.ui.bold);
+        app.ui.shadow_text("INFRINGE", lx, 92.0 * s, 64.0, Color::new(0.93, 0.90, 0.84, 1.0), &app.ui.head);
     }
     app.ui.text("A game about overwhelming power. Contains graphic violence and gore.", 20.0 * s, sh - 20.0 * s, 15.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
     let ver = format!("v{}", env!("CARGO_PKG_VERSION"));
     app.ui.text(&ver, sw - 70.0 * s, sh - 20.0 * s, 15.0, Color::new(0.5, 0.5, 0.5, 1.0), &app.ui.med);
-    let x = sw * 0.5 - 170.0 * s;
-    let y = if sub { sh * 0.26 } else { sh * 0.48 };
+    let x = lx + 30.0 * s;
+    let y = if sub { 190.0 * s } else { 340.0 * s };
     if app.slots_open {
         if app.slot_peek.len() != crate::sim::profile::SLOTS as usize {
             app.slot_peek = (0..crate::sim::profile::SLOTS).map(Profile::peek).collect();
@@ -1258,7 +1355,7 @@ fn title(app: &mut App) -> Scene {
         return Scene::Title;
     }
     if app.view == ShipView::Settings {
-        app.ui.panel(x - 30.0 * s, y - 50.0 * s, 560.0 * s, 440.0 * s);
+        app.ui.panel(x - 30.0 * s, y - 50.0 * s, 600.0 * s, 470.0 * s);
         if app.keys_open {
             keys_screen(app, x, y + 10.0 * s);
         } else {
@@ -1283,9 +1380,9 @@ fn title(app: &mut App) -> Scene {
         ("CREDITS".to_string(), true),
         ("QUIT".to_string(), true),
     ];
-    app.ui.center(&slot_line(&if fresh { None } else { Some(app.profile.clone()) }, app.profile.slot), sw * 0.5, y - 14.0 * s, 17.0, Color::new(0.7, 0.7, 0.7, 1.0), &app.ui.med);
+    app.ui.shadow_text(&slot_line(&if fresh { None } else { Some(app.profile.clone()) }, app.profile.slot), lx + 4.0 * s, y - 24.0 * s, 17.0, Color::new(0.75, 0.7, 0.68, 1.0), &app.ui.med);
     app.title_menu.nav(items.len());
-    if let Some(i) = app.title_menu.draw(&app.ui, &items, x + 100.0 * s, y + 30.0 * s, 30.0, 42.0) {
+    if let Some(i) = app.title_menu.draw(&app.ui, &items, x, y + 24.0 * s, 34.0, 48.0) {
         if let Some(a) = &mut app.audio {
             a.cue(crate::sim::Cue::Ui, Vec2::ZERO);
         }
@@ -1336,7 +1433,24 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
     }
     let beat = app.ship_line.as_ref().map(|(_, t)| if *t < 3.0 { (t * 9.0).sin().abs() * 0.5 } else { 0.0 }).unwrap_or(0.0);
     let specimens = (app.profile.totals.harvested as usize / 3).min(6);
-    ship::ship(&mut app.frame.c, app.t, specimens, beat);
+    match app.view {
+        ShipView::Evolve => {
+            flesh::wall(&mut app.frame.c, app.t, 0.6);
+            let tiers: Vec<f32> = SKILLS.iter().map(|k| app.profile.tier(k.id) as f32 / k.tiers as f32).collect();
+            let can: Vec<bool> = SKILLS.iter().map(|k| app.profile.tier(k.id) < k.tiers && app.profile.souls >= skill_cost(app.profile.tier(k.id))).collect();
+            flesh::body(&mut app.frame.c, &tiers, &can, app.sub.sel, app.t);
+        }
+        ShipView::Powers => {
+            flesh::wall(&mut app.frame.c, app.t, 0.6);
+            let ps = app.powers();
+            let have: Vec<bool> = RKind::POWERS.iter().map(|k| ps.contains(k)).collect();
+            let tiers: Vec<u8> = RKind::POWERS.iter().map(|k| app.profile.power_tier(*k)).collect();
+            let sel = ps.get(app.sub.sel).and_then(|k| k.slot()).unwrap_or(99);
+            flesh::jars(&mut app.frame.c, &have, &tiers, sel, app.t);
+        }
+        ShipView::Main => ship::ship(&mut app.frame.c, app.t, specimens, beat),
+        _ => flesh::wall(&mut app.frame.c, app.t, 0.62),
+    }
     app.present(0.0, Vec2::ZERO);
     show_mouse(true);
     let sw = screen_width();
@@ -1355,7 +1469,8 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
     draw_rectangle(sw - bw - 30.0 * s, 76.0 * s, bw, 5.0 * s, Color::new(0.1, 0.1, 0.1, 0.8));
     draw_rectangle(sw - bw - 30.0 * s, 76.0 * s, bw * k, 5.0 * s, BLOOD);
     // The handler's line.
-    if let Some((line, t)) = &mut app.ship_line {
+    let speaks = matches!(app.view, ShipView::Main | ShipView::Free);
+    if let Some((line, t)) = app.ship_line.as_mut().filter(|_| speaks) {
         *t += dt;
         let shown = typed(line, *t);
         app.ui.center("J-RV7XBH", sw * 0.5, sh - 92.0 * s, 16.0, TEAL, &app.ui.semi);
@@ -1430,8 +1545,9 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
         }
         ShipView::Directives => {
             let list: Vec<Directive> = app.dirs.iter().filter(|d| app.available(d)).cloned().collect();
-            app.ui.panel(x - 24.0 * s, 70.0 * s, sw - 2.0 * x + 24.0 * s, sh - 200.0 * s);
-            app.ui.shadow_text("DIRECTIVES", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
+            app.ui.panel(x - 24.0 * s, 40.0 * s, 500.0 * s, sh - 80.0 * s);
+            app.ui.shadow_text("TONIGHT'S STORIES", x, 78.0 * s, 26.0, BONE, &app.ui.head);
+            app.ui.shadow_text(&format!("{} SOULS", app.profile.souls), x + 330.0 * s, 76.0 * s, 20.0, TEAL, &app.ui.bold);
             let items: Vec<(String, bool)> = list
                 .iter()
                 .map(|d| {
@@ -1444,35 +1560,10 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 .chain(std::iter::once(("BACK".into(), true)))
                 .collect();
             app.sub.nav(items.len());
-            let rows = (((sh - 260.0 * s) / (30.0 * s)) as usize).max(4);
-            let chosen = app.sub.draw_rows(&app.ui, &items, x, 150.0 * s, 22.0, 30.0, rows);
-            // Details.
+            let rows = (((sh - 180.0 * s) / (30.0 * s)) as usize).max(4);
+            let chosen = app.sub.draw_rows(&app.ui, &items, x, 124.0 * s, 22.0, 30.0, rows);
             if let Some(d) = list.get(app.sub.sel) {
-                let dx = sw * 0.5;
-                let mut y = 150.0 * s;
-                app.ui.shadow_text(&d.title, dx, y, 30.0, BONE, &app.ui.bold);
-                y += 30.0 * s;
-                app.ui.shadow_text(District::from_str(&d.district).name(), dx, y, 18.0, TEAL, &app.ui.semi);
-                y += 30.0 * s;
-                for l in app.ui.wrap(&d.brief, sw * 0.4, 20.0, &app.ui.med) {
-                    app.ui.shadow_text(&l, dx, y, 20.0, BONE, &app.ui.med);
-                    y += 24.0 * s;
-                }
-                y += 10.0 * s;
-                for g in d.goals.iter() {
-                    app.ui.shadow_text(&format!("— {}", g.label()), dx, y, 18.0, Color::new(0.8, 0.8, 0.8, 1.0), &app.ui.med);
-                    y += 22.0 * s;
-                }
-                y += 10.0 * s;
-                let have = app.profile.challenges.get(&d.id).copied().unwrap_or(0);
-                for (i, l) in d.challenge_labels().iter().enumerate() {
-                    let met = have & (1 << i) != 0;
-                    let c = if met { TEAL } else { Color::new(0.55, 0.55, 0.58, 1.0) };
-                    app.ui.shadow_text(&format!("{} {}", if met { "[x]" } else { "[ ]" }, l), dx, y, 16.0, c, &app.ui.med);
-                    y += 20.0 * s;
-                }
-                y += 10.0 * s;
-                app.ui.shadow_text(&format!("+{} souls on completion, +{} per new challenge", d.souls, d.souls / 5), dx, y, 16.0, TEAL, &app.ui.med);
+                front_page(app, d, x + 510.0 * s, 26.0 * s, sw - x - 536.0 * s, sh - 60.0 * s);
             }
             if let Some(i) = chosen {
                 if i < list.len() {
@@ -1587,26 +1678,43 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             }
         }
         ShipView::Evolve => {
-            app.ui.panel(x - 24.0 * s, 70.0 * s, sw - 2.0 * x + 24.0 * s, sh - 200.0 * s);
-            app.ui.shadow_text("EVOLVE — spend souls", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
-            let items: Vec<(String, bool)> = SKILLS
-                .iter()
-                .map(|sk| {
-                    let tier = app.profile.tier(sk.id);
-                    let maxed = tier >= sk.tiers;
-                    let pips = format!("{}/{}", tier, sk.tiers);
-                    let cost = if maxed { "MAX".to_string() } else { format!("{}", skill_cost(tier)) };
-                    (format!("{}  {}  {}", sk.name, pips, cost), !maxed && app.profile.souls >= skill_cost(tier))
-                })
-                .chain(std::iter::once(("BACK".into(), true)))
-                .collect();
-            app.sub.nav(items.len());
-            let chosen = app.sub.draw(&app.ui, &items, x, 150.0 * s, 24.0, 32.0);
+            let at: Vec<Vec2> = flesh::ORGANS.iter().map(|o| vec2(o.0, o.1)).collect();
+            let chosen = if app.pick_spatial(&at, 17.0) { Some(app.sub.sel) } else { None };
+            let px = sw * 0.5 + 20.0 * s;
+            let pw = sw - px - 50.0 * s;
+            app.ui.panel(px, 150.0 * s, pw, 300.0 * s);
+            app.ui.shadow_text("EVOLVE", px + 4.0 * s, 124.0 * s, 44.0, BONE, &app.ui.head);
             if let Some(sk) = SKILLS.get(app.sub.sel) {
-                for (k, l) in app.ui.wrap(sk.desc, sw * 0.35, 20.0, &app.ui.med).iter().enumerate() {
-                    app.ui.shadow_text(l, sw * 0.55, 160.0 * s + k as f32 * 24.0 * s, 20.0, BONE, &app.ui.med);
+                let tier = app.profile.tier(sk.id);
+                let ix = px + 34.0 * s;
+                app.ui.shadow_text(sk.name, ix, 208.0 * s, 38.0, BONE, &app.ui.bold);
+                // A bead for each tier.
+                for i in 0..sk.tiers {
+                    let c = vec2(ix + (11.0 + 30.0 * i as f32) * s, 236.0 * s);
+                    let lit = i < tier;
+                    draw_circle(c.x, c.y, 10.0 * s, Color::new(0.35, 0.10, 0.13, 1.0));
+                    draw_circle(c.x, c.y, 7.0 * s, if lit { TEAL } else { Color::new(0.07, 0.02, 0.04, 1.0) });
+                    if lit {
+                        draw_circle(c.x - 2.0 * s, c.y - 2.5 * s, 2.0 * s, WHITE);
+                    }
+                }
+                let mut y = 284.0 * s;
+                for l in app.ui.wrap(sk.desc, pw - 68.0 * s, 22.0, &app.ui.med) {
+                    app.ui.shadow_text(&l, ix, y, 22.0, BONE, &app.ui.med);
+                    y += 28.0 * s;
+                }
+                y += 14.0 * s;
+                let cost = skill_cost(tier);
+                if tier >= sk.tiers {
+                    app.ui.shadow_text("FULLY GROWN", ix, y, 26.0, TEAL, &app.ui.bold);
+                } else {
+                    let ok = app.profile.souls >= cost;
+                    app.ui.shadow_text(&format!("FEED IT {} SOULS", cost), ix, y, 28.0, if ok { TEAL } else { Color::new(0.62, 0.42, 0.42, 1.0) }, &app.ui.bold);
+                    y += 26.0 * s;
+                    app.ui.shadow_text(if ok { "Click it, or ENTER" } else { "Not enough yet. Go and get some." }, ix, y, 17.0, Color::new(0.75, 0.7, 0.7, 1.0), &app.ui.med);
                 }
             }
+            app.ui.shadow_text("ESC or right click: back", px + 34.0 * s, 430.0 * s, 16.0, Color::new(0.65, 0.58, 0.58, 1.0), &app.ui.med);
             if let Some(i) = chosen {
                 if i < SKILLS.len() {
                     let sk = &SKILLS[i];
@@ -1629,28 +1737,22 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
             }
         }
         ShipView::Powers => {
-            app.ui.panel(x - 24.0 * s, 70.0 * s, sw - 2.0 * x + 24.0 * s, sh - 200.0 * s);
-            app.ui.shadow_text("POWERS — feed them souls", x, 104.0 * s, 20.0, TEAL, &app.ui.semi);
             let ps = app.powers();
-            let items: Vec<(String, bool)> = ps
-                .iter()
-                .map(|k| {
-                    let tier = app.profile.power_tier(*k);
-                    let cost = if tier >= 3 { "MAX".to_string() } else { format!("{}", crate::sim::profile::power_cost(tier)) };
-                    (format!("{}  {}/3  {}", k.power(), tier, cost), tier < 3 && app.profile.souls >= crate::sim::profile::power_cost(tier))
-                })
-                .chain(std::iter::once(("BACK".into(), true)))
-                .collect();
-            app.sub.nav(items.len());
-            let chosen = app.sub.draw(&app.ui, &items, x, 150.0 * s, 24.0, 32.0);
+            let at: Vec<Vec2> = ps.iter().map(|k| flesh::jar_at(k.slot().unwrap_or(0)) - vec2(0.0, 40.0)).collect();
+            let chosen = if app.pick_spatial(&at, 34.0) { Some(app.sub.sel) } else { None };
+            let px = sw * 0.5 + 60.0 * s;
+            app.ui.shadow_text("POWERS", px + 4.0 * s, 124.0 * s, 44.0, BONE, &app.ui.head);
+            app.ui.panel(px, 146.0 * s, sw - px - 50.0 * s, 450.0 * s);
             if let Some(k) = ps.get(app.sub.sel) {
-                let dx = sw * 0.52;
-                let mut y = 160.0 * s;
-                app.ui.shadow_text(&format!("{} — from {}", k.power(), k.name()), dx, y, 22.0, BONE, &app.ui.bold);
-                y += 30.0 * s;
+                let dx = px + 32.0 * s;
+                let mut y = 196.0 * s;
+                app.ui.shadow_text(k.power(), dx, y, 34.0, BONE, &app.ui.bold);
+                y += 24.0 * s;
+                app.ui.shadow_text(&format!("Taken from {}", k.name()), dx, y, 17.0, Color::new(0.8, 0.6, 0.58, 1.0), &app.ui.semi);
+                y += 32.0 * s;
                 let tier = app.profile.power_tier(*k);
                 let (cost, cd) = Game::power_cost(*k, tier);
-                for l in app.ui.wrap(k.power_desc(), sw * 0.38, 18.0, &app.ui.med).iter() {
+                for l in app.ui.wrap(k.power_desc(), sw - px - 114.0 * s, 18.0, &app.ui.med).iter() {
                     app.ui.shadow_text(l, dx, y, 18.0, BONE, &app.ui.med);
                     y += 22.0 * s;
                 }
@@ -1661,13 +1763,19 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 for (i, d) in crate::sim::profile::POWER_UPS[k.slot().unwrap_or(0)].iter().enumerate() {
                     let have = (i as u8) < tier;
                     let c = if have { TEAL } else { Color::new(0.6, 0.6, 0.62, 1.0) };
-                    for (n, l) in app.ui.wrap(&format!("{} {}", if have { "[x]" } else { "[ ]" }, d), sw * 0.38, 18.0, &app.ui.med).iter().enumerate() {
+                    for (n, l) in app.ui.wrap(&format!("{} {}", if have { "[x]" } else { "[ ]" }, d), sw - px - 114.0 * s, 18.0, &app.ui.med).iter().enumerate() {
                         app.ui.shadow_text(l, dx + if n > 0 { 26.0 * s } else { 0.0 }, y, 18.0, c, &app.ui.med);
                         y += 22.0 * s;
                     }
                     y += 6.0 * s;
                 }
+                y += 14.0 * s;
+                let cost = crate::sim::profile::power_cost(tier);
+                let ok = app.profile.souls >= cost;
+                let line = if tier >= 3 { "FULLY GROWN".to_string() } else { format!("FEED IT {} SOULS", cost) };
+                app.ui.shadow_text(&line, dx, y, 26.0, if tier >= 3 || ok { TEAL } else { Color::new(0.62, 0.42, 0.42, 1.0) }, &app.ui.bold);
             }
+            app.ui.shadow_text("ESC or right click: back", px + 32.0 * s, 574.0 * s, 16.0, Color::new(0.65, 0.58, 0.58, 1.0), &app.ui.med);
             if let Some(i) = chosen {
                 if i < ps.len() {
                     let k = ps[i];
@@ -2033,7 +2141,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         let sw = screen_width();
         let sh = screen_height();
         let s = app.ui.s;
-        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.55));
+        draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.05, 0.0, 0.01, 0.72));
         let x = sw * 0.5 - 150.0 * s;
         if p.settings {
             app.ui.panel(x - 30.0 * s, sh * 0.22 - 50.0 * s, 480.0 * s, 430.0 * s);
@@ -2102,82 +2210,177 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
     Scene::Play(p)
 }
 
+/// What the Post writes under a picture of you.
+const CAPTIONS: [&str; 8] = [
+    "The scene last night. The Post's photographer is missed by all who knew him.",
+    "Fog, seen here holding a constable.",
+    "Our reader's picture. He'd like it back, and his hands.",
+    "Residents enjoy the evening. (File picture.)",
+    "An artist's impression. The artist's impression was that they should run.",
+    "Police say this is not what it looks like. They declined to say what it looks like.",
+    "Do you know this man? Please don't.",
+    "The council has asked us to point out that the paving was already cracked.",
+];
+
+/// A mission as the front page the town reads the morning it happens, with the ship's own notes.
+fn front_page(app: &mut App, d: &Directive, x: f32, y: f32, w: f32, h: f32) {
+    let s = app.ui.s;
+    app.press.photo(&d.id);
+    app.press.sheet(x, y, w, h, s);
+    let ui = &app.ui;
+    let (ix, iw) = (x + 22.0 * s, w - 44.0 * s);
+    let mut yy = print::masthead(ui, ix, y + 18.0 * s, iw, &print::dateline(&d.id, false), "45p");
+    let head = d.paper.first().cloned().unwrap_or_else(|| d.title.clone());
+    yy = print::headline(ui, &head, ix, yy, iw, 60.0, 2, print::INK) + 2.0 * s;
+    // The picture, and a column beside it.
+    let pw = iw * 0.60;
+    let ph = pw * print::PHOTO.1 as f32 / print::PHOTO.0 as f32;
+    let t = app.press.photo(&d.id).cloned();
+    print::photo(ui, t.as_ref(), ix, yy, pw, ph, District::from_str(&d.district).name());
+    let cx = ix + pw + 14.0 * s;
+    let cw = iw - pw - 14.0 * s;
+    let mut cy = print::boxed(ui, "WHAT TO DO", cx, yy, cw, print::RED) + 26.0 * s;
+    let stages: Vec<String> = if d.stages.is_empty() {
+        d.goals.iter().map(|g| g.label()).collect()
+    } else {
+        // What comes after the first is a surprise until you've done it once.
+        let done = app.profile.done.contains_key(&d.id);
+        d.stages.iter().enumerate().map(|(i, st)| if i == 0 || done { st.title.clone() } else { "?".repeat(st.title.len().clamp(4, 9)) }).collect()
+    };
+    for (i, l) in stages.iter().enumerate() {
+        ui.text(&format!("{}", i + 1), cx, cy + 4.0 * s, 26.0, print::RED, &ui.head);
+        cy = print::column(ui, l, cx + 20.0 * s, cy, cw - 20.0 * s, 17.0, print::INK, &ui.serif_b) + 10.0 * s;
+    }
+    let mut by = yy + ph + 38.0 * s;
+    draw_rectangle(ix, by - 14.0 * s, iw, 1.0 * s, print::INK);
+    by = print::column(ui, &d.brief, ix, by + 6.0 * s, iw, 21.0, print::INK, &ui.serif) + 8.0 * s;
+    // The small ads: the challenges.
+    let have = app.profile.challenges.get(&d.id).copied().unwrap_or(0);
+    let third = iw / 3.0;
+    for (i, l) in d.challenge_labels().iter().enumerate() {
+        let bx = ix + third * i as f32;
+        let met = have & (1 << i) != 0;
+        draw_rectangle_lines(bx + 2.0 * s, by, third - 4.0 * s, 44.0 * s, 3.0 * s, print::INK);
+        print::column(ui, l, bx + 9.0 * s, by + 18.0 * s, third - 16.0 * s, 15.0, if met { print::FADED } else { print::INK }, &ui.serif_i);
+        if met {
+            print::stamp(ui, "DONE", bx + third * 0.5, by + 22.0 * s, 24.0, -0.12, Color::new(print::RED.r, print::RED.g, print::RED.b, 0.8));
+        }
+    }
+    by += 64.0 * s;
+    ui.text(&format!("REWARD: {} SOULS", d.souls), ix, by + 6.0 * s, 24.0, print::INK, &ui.head);
+    let more = format!("and {} for each small ad answered", d.souls / 5);
+    ui.text(&more, ix + ui.measure(&format!("REWARD: {} SOULS", d.souls), 24.0, &ui.head) + 12.0 * s, by + 5.0 * s, 16.0, print::FADED, &ui.serif_i);
+    if let Some(r) = app.profile.done.get(&d.id) {
+        print::stamp(ui, &format!("DONE: {}", r), ix + pw * 0.72, yy + ph * 0.2, 44.0, 0.16, Color::new(print::RED.r, print::RED.g, print::RED.b, 0.9));
+    }
+}
+
+/// Tomorrow's front page, about you.
 fn debrief(app: &mut App, mut d: Debrief, dt: f32) -> Scene {
     d.t += dt;
-    ship::ship(&mut app.frame.c, app.t, 3, 0.0);
+    flesh::wall(&mut app.frame.c, app.t, 0.5);
     app.present(0.0, Vec2::ZERO);
     let sw = screen_width();
     let sh = screen_height();
     let s = app.ui.s;
-    draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.0, 0.0, 0.0, 0.6));
-    let (px, py, pw, ph) = (sw * 0.08, sh * 0.05, sw * 0.84, sh * 0.9);
-    app.ui.panel(px, py, pw, ph);
-    let x0 = px + sw * 0.03;
-    app.ui.shadow_text("DEBRIEF", x0, py + 40.0 * s, 32.0, TEAL, &app.ui.bold);
-    // The headline, shrunk to fit its bar.
-    let bar_w = pw - sw * 0.06;
-    draw_rectangle(x0, py + 54.0 * s, bar_w, 28.0 * s, Color::new(0.7, 0.05, 0.08, 1.0));
-    app.ui.text("PEYLEOFSHIRE TONIGHT", x0 + 8.0 * s, py + 74.0 * s, 16.0, WHITE, &app.ui.bold);
-    let head_x = x0 + 190.0 * s;
-    let mut hs = 16.0;
-    while hs > 11.0 && app.ui.measure(&d.headline, hs, &app.ui.semi) > x0 + bar_w - head_x - 8.0 * s {
-        hs -= 1.0;
-    }
-    app.ui.text(&d.headline, head_x, py + 74.0 * s, hs, WHITE, &app.ui.semi);
-    // Stats on the left; challenges and achievements on the right, under the rank.
+    // It's thrown down on the table.
+    let land = ((d.t - 0.1) / 0.28).clamp(0.0, 1.0);
+    let drop = (1.0 - land) * (1.0 - land);
+    let (w, h) = (930.0 * s, 612.0 * s);
+    let (x, y) = (sw * 0.5 - w * 0.5, 18.0 * s - drop * 760.0 * s);
+    app.press.photo(&d.id);
+    app.press.sheet(x, y, w, h, s);
+    let ui = &app.ui;
+    let (ix, iw) = (x + 26.0 * s, w - 52.0 * s);
+    let mut yy = print::masthead(ui, ix, y + 18.0 * s, iw, &print::dateline(&d.headline, true), "60p (was 45p)");
+    yy = print::headline(ui, &d.headline, ix, yy, iw, 72.0, 2, print::INK) + 2.0 * s;
     let is_challenge = |v: &str| v == "MET" || v == "missed";
     let left: Vec<&(String, String)> = d.lines.iter().filter(|(k, v)| k != "ACHIEVEMENT" && !is_challenge(v)).collect();
     let challenges: Vec<&(String, String)> = d.lines.iter().filter(|(_, v)| is_challenge(v)).collect();
     let achievements: Vec<&(String, String)> = d.lines.iter().filter(|(k, _)| k == "ACHIEVEMENT").collect();
-    let top = py + 112.0 * s;
-    let bottom = sh * 0.74;
-    let lh = ((bottom - top) / left.len().max(1) as f32).min(28.0 * s);
-    let fs = (lh / s * 0.78).clamp(14.0, 22.0);
-    let col_v = x0 + pw * 0.3;
+    // Your worst moment.
+    let bottom = y + h - 24.0 * s;
+    let strip = if challenges.is_empty() && achievements.is_empty() { 0.0 } else { 74.0 * s };
+    let ph = (bottom - strip - yy - 26.0 * s).max(120.0 * s);
+    let pw = (ph * print::PHOTO.0 as f32 / print::PHOTO.1 as f32).min(iw * 0.58);
+    let ph = pw * print::PHOTO.1 as f32 / print::PHOTO.0 as f32;
+    let t = d.photo.clone().or_else(|| app.press.photo(&d.id).cloned());
+    let ui = &app.ui;
+    print::photo(ui, t.as_ref(), ix, yy, pw, ph, &d.caption);
+    // The night in numbers.
+    let cx = ix + pw + 18.0 * s;
+    let cw = iw - pw - 18.0 * s;
+    let cy = print::boxed(ui, "LAST NIGHT IN NUMBERS", cx, yy, cw, print::INK) + 6.0 * s;
+    let room = (yy + ph + 16.0 * s - cy).max(80.0 * s);
+    let lh = (room / left.len().max(1) as f32).min(27.0 * s);
+    let fs = (lh / s * 0.74 / if lh / s < 24.0 { ui.ts } else { 1.0 }).clamp(9.0, 19.0);
     for (i, (k, v)) in left.iter().enumerate() {
-        if d.t < 0.2 + i as f32 * 0.08 {
+        if d.t < 0.5 + i as f32 * 0.07 {
             break;
         }
-        let y = top + i as f32 * lh;
-        app.ui.shadow_text(k, x0, y, fs, Color::new(0.8, 0.8, 0.8, 1.0), &app.ui.med);
-        app.ui.shadow_text(v, col_v, y, fs, BONE, &app.ui.bold);
+        let ly = cy + (i as f32 + 0.76) * lh;
+        ui.text(k, cx, ly, fs, print::INK, &ui.serif);
+        let vw = ui.measure(v, fs, &ui.bold);
+        ui.text(v, cx + cw - vw, ly, fs, if v == "COMPLETE" { print::RED } else { print::INK }, &ui.bold);
+        draw_rectangle(cx, ly + lh * 0.2, cw, 1.0, Color::new(0.1, 0.1, 0.1, 0.18));
     }
-    let rx = x0 + pw * 0.62;
-    if d.t > 1.2 {
-        let grow = ((d.t - 1.2) / 0.2).min(1.0);
-        app.ui.center(&d.rank, rx + pw * 0.14, top + 70.0 * s, 110.0 * (2.0 - grow), Color::new(0.95, 0.85, 0.5, grow), &app.ui.bold);
-        app.ui.center(&format!("+{} souls", d.souls), rx + pw * 0.14, top + 110.0 * s, 24.0, TEAL, &app.ui.bold);
-        let mut y = top + 150.0 * s;
-        if !challenges.is_empty() {
-            app.ui.shadow_text("CHALLENGES", rx, y, 16.0, TEAL, &app.ui.semi);
-            y += 24.0 * s;
-            for (k, v) in challenges.iter() {
-                let met = v == "MET";
-                app.ui.shadow_text(if met { "+" } else { "-" }, rx, y, 18.0, if met { TEAL } else { Color::new(0.5, 0.5, 0.5, 1.0) }, &app.ui.bold);
-                app.ui.shadow_text(k, rx + 16.0 * s, y, 17.0, if met { BONE } else { Color::new(0.55, 0.55, 0.55, 1.0) }, &app.ui.med);
-                y += 22.0 * s;
+    // Along the bottom: the challenges as small ads, the achievements as an honours list.
+    if strip > 0.0 {
+        let by = bottom - strip + 26.0 * s;
+        let hw = if achievements.is_empty() { iw } else if challenges.is_empty() { 0.0 } else { iw * 0.58 };
+        let third = hw / challenges.len().max(1) as f32;
+        for (i, (k, v)) in challenges.iter().enumerate() {
+            let bx = ix + third * i as f32;
+            draw_rectangle_lines(bx + 1.0 * s, by, third - 6.0 * s, 48.0 * s, 3.0 * s, print::INK);
+            print::column(ui, k, bx + 8.0 * s, by + 18.0 * s, third - 18.0 * s, 15.0, print::INK, &ui.serif_i);
+            if d.t > 1.5 + 0.2 * i as f32 && v == "MET" {
+                print::stamp(ui, "DONE", bx + third * 0.5, by + 24.0 * s, 26.0, -0.12, Color::new(print::RED.r, print::RED.g, print::RED.b, 0.85));
             }
-            y += 10.0 * s;
         }
         if !achievements.is_empty() {
-            app.ui.shadow_text("ACHIEVEMENTS", rx, y, 16.0, GOLD, &app.ui.semi);
-            y += 24.0 * s;
-            for (_, v) in achievements.iter() {
-                if y > bottom {
-                    break;
-                }
-                app.ui.shadow_text(v, rx, y, 17.0, BONE, &app.ui.med);
-                y += 22.0 * s;
+            let bx = ix + hw + if hw > 0.0 { 8.0 * s } else { 0.0 };
+            let aw = iw - (bx - ix);
+            print::boxed(ui, "HONOURS LIST", bx, by, aw, print::RED);
+            let names: Vec<&str> = achievements.iter().map(|a| a.1.as_str()).collect();
+            let text = names.join(" · ");
+            let mut z = 16.0;
+            while z > 10.0 && ui.wrap(&text, aw, z, &ui.serif_b).len() > 2 {
+                z -= 1.0;
             }
+            print::column(ui, &text, bx, by + 36.0 * s, aw, z, print::INK, &ui.serif_b);
         }
     }
-    // The handler's word, in its own band, wrapped.
-    let shown = typed(&d.handler, (d.t - 1.0).max(0.0));
-    for (k, l) in app.ui.wrap(&shown, pw * 0.8, 21.0, &app.ui.med).iter().take(2).enumerate() {
-        app.ui.center(l, sw * 0.5, sh * 0.79 + k as f32 * 26.0 * s, 21.0, BONE, &app.ui.med);
+    // The verdict, stamped.
+    if d.t > 1.2 {
+        let grow = ((d.t - 1.2) / 0.14).min(1.0);
+        let size = 120.0 * (2.2 - 1.2 * grow);
+        print::stamp(ui, &d.rank, ix + pw - 74.0 * s, yy + ph - 84.0 * s, size, -0.14, Color::new(print::RED.r, print::RED.g, print::RED.b, grow));
     }
-    let hint = if d.retry.is_some() { "R  try again        Space  back to the ship" } else { "continue" };
-    app.ui.center(hint, sw * 0.5, sh * 0.88, 16.0, Color::new(0.6, 0.6, 0.6, 1.0), &app.ui.med);
+    if d.t > 1.3 {
+        let l = format!("+{} SOULS", d.souls);
+        let lw = ui.measure(&l, 30.0, &ui.bold);
+        ui.shadow_text(&l, sw - lw - 26.0 * s, sh - 26.0 * s, 30.0, TEAL, &ui.bold);
+    }
+    // The ship reads it over your shoulder.
+    let shown = typed(&d.handler, (d.t - 1.0).max(0.0));
+    for (k, l) in ui.wrap(&shown, sw * 0.62, 21.0, &ui.med).iter().take(2).enumerate() {
+        ui.center(l, sw * 0.5, sh - 58.0 * s + k as f32 * 25.0 * s, 21.0, BONE, &ui.med);
+    }
+    let hint = if d.retry.is_some() { "R  try again\nSPACE  the ship\nP  keep the page" } else { "SPACE  go on\nP  keep the page" };
+    for (k, l) in hint.lines().enumerate() {
+        ui.shadow_text(l, 22.0 * s, sh - (62.0 - 20.0 * k as f32) * s, 15.0, Color::new(0.75, 0.68, 0.66, 1.0), &ui.med);
+    }
+    if let Some((msg, t)) = &mut d.saved {
+        *t -= dt;
+        if *t > 0.0 {
+            app.ui.shadow_text(msg, 22.0 * s, 26.0 * s, 15.0, TEAL, &app.ui.med);
+        } else {
+            d.saved = None;
+        }
+    }
+    if d.t > 1.6 && is_key_pressed(KeyCode::P) && d.saved.is_none() {
+        d.saved = Some((keep_page(x, y, w, h), 5.0));
+    }
     if d.t > 1.0 && is_key_pressed(KeyCode::R) {
         if let Some(dir) = d.retry.take() {
             let district = District::from_str(&dir.district);
@@ -2720,4 +2923,31 @@ fn ending(app: &mut App, i: usize, t: f32) -> Scene {
         }
     }
     Scene::Ending { i, t }
+}
+
+/// Cut the front page out of the screen and keep it: a PNG beside the saves. Returns what to say.
+fn keep_page(x: f32, y: f32, w: f32, h: f32) -> String {
+    let img = get_screen_data();
+    let k = img.width as f32 / screen_width();
+    let (iw, ih) = (img.width as i32, img.height as i32);
+    let (x0, y0) = ((x * k) as i32, (y * k) as i32);
+    let (cw, ch) = (((w * k) as i32).min(iw - x0), ((h * k) as i32).min(ih - y0));
+    if x0 < 0 || y0 < 0 || cw <= 0 || ch <= 0 {
+        return "The page wouldn't come off the press.".into();
+    }
+    let mut out = image::RgbaImage::new(cw as u32, ch as u32);
+    for yy in 0..ch {
+        for xx in 0..cw {
+            let i = (((ih - 1 - (y0 + yy)) * iw + x0 + xx) * 4) as usize;
+            out.put_pixel(xx as u32, yy as u32, image::Rgba([img.bytes[i], img.bytes[i + 1], img.bytes[i + 2], 255]));
+        }
+    }
+    let dir = Profile::data_dir().join("front_pages");
+    let _ = std::fs::create_dir_all(&dir);
+    let n = std::fs::read_dir(&dir).map(|d| d.count()).unwrap_or(0) + 1;
+    let path = dir.join(format!("peyle_post_{:03}.png", n));
+    match out.save(&path) {
+        Ok(_) => format!("Kept: {}", path.display()),
+        Err(_) => "The page wouldn't come off the press.".into(),
+    }
 }

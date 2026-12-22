@@ -42,6 +42,10 @@ fn main() {
         infringe::shots::run(&name, ticks, &out, scale);
         return;
     }
+    if let Some(dir) = arg("--papers") {
+        infringe::shots::papers(&dir);
+        return;
+    }
     if let Some(dir) = arg("--icon") {
         // The icon: PNGs at each size and the Windows .ico (see build.rs).
         let _ = std::fs::create_dir_all(&dir);

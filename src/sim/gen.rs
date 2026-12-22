@@ -636,7 +636,7 @@ impl<'a> Gen<'a> {
             Style::Dep => "DEPT. FOR EXCEPTIONAL PERSONS".to_string(),
             Style::Church => "CHURCH OF THE FALLING LIGHT".to_string(),
             Style::Office => format!("{} HOUSE", ["MERIDIAN", "PINNACLE", "SYNERGY", "CROWN", "LEDGER"][(seed % 5) as usize]),
-            Style::Tower => format!("{} COURT", ["WILSON", "THATCHER-LITE", "ORWELL", "BEVAN", "ATTLEE"][(seed % 5) as usize]),
+            Style::Tower => format!("{} COURT", ["WILSON", "GIBBET", "ORWELL", "BEVAN", "ATTLEE"][(seed % 5) as usize]),
             Style::Warehouse => format!("UNIT {}", seed % 40 + 1),
             Style::Terrace => String::new(),
             Style::Module => format!("DECON {}", ["HAB", "LAB", "STORES", "COMMS", "MEDICAL", "OPS"][(seed % 6) as usize]),

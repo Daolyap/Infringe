@@ -245,6 +245,8 @@ pub fn floor(depth: u32, seed: u64) -> Directive {
         rush: Vec::new(),
         escalate: None,
         tutorial: false,
+        paper: Vec::new(),
+        photo: None,
         beats: Vec::new(),
     }
 }

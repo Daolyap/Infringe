@@ -167,6 +167,12 @@ pub struct Directive {
     /// The practice descent: lessons on screen (`tutor::LESSONS`).
     #[serde(default)]
     pub tutorial: bool,
+    /// The Peyle Post: its headline before, and after (what the debrief prints).
+    #[serde(default)]
+    pub paper: Vec<String>,
+    /// The front page's photograph: which stage, and how many ticks in.
+    #[serde(default)]
+    pub photo: Option<(usize, u32)>,
     /// Story beats: lines that come over comms when something happens down there.
     #[serde(default)]
     pub beats: Vec<Beat>,
@@ -380,6 +386,8 @@ fn arena(id: String, title: String, district: &str, brief: String, rush: Vec<RKi
         rush: rush.iter().map(|k| k.id().to_string()).collect(),
         escalate: Some(esc),
         tutorial: false,
+        paper: Vec::new(),
+        photo: None,
         beats: Vec::new(),
     }
 }
