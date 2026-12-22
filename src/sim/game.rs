@@ -501,6 +501,8 @@ pub struct Game {
     pub wrecks: super::wrecks::Wrecks,
     pub arsenal: super::arsenal::Arsenal,
     pub life: super::life::Life,
+    /// What an operation put here: cases, marked people, opportunities (`heist.rs`).
+    pub ops: super::heist::Ops,
     pub(crate) big_id: u32,
     pub tallies: std::collections::BTreeMap<&'static str, f32>,
     /// Blasts on a fuse: (where, radius, power, seconds left).
@@ -666,6 +668,7 @@ impl Game {
             wrecks: Default::default(),
             arsenal: Default::default(),
             life: Default::default(),
+            ops: Default::default(),
             big_id: 0,
             tallies: Default::default(),
             booms: Vec::new(),
@@ -1076,6 +1079,7 @@ impl Game {
         self.step_wrecks(inp, wdt);
         self.step_arsenal(inp, wdt);
         self.step_life(inp, wdt);
+        self.step_ops(inp, wdt);
 
         // The world itself (cells move on the fixed step only when time runs).
         self.world.rain = self.rain;
@@ -1144,6 +1148,10 @@ impl Game {
                 }
                 self.cues.push(Cue::Reveal(self.player.chest()));
             }
+        }
+        // A specimen in its glass comes before anything else E does.
+        if inp.use_p && self.take_case() {
+            return;
         }
         if inp.drop_p {
             if let Some((weapon, ammo)) = self.player.gun.take() {
@@ -2799,7 +2807,7 @@ impl Game {
 
     /// Recall: the ship comes down for you. How depends on who's watching.
     pub fn call_ship(&mut self) {
-        if self.extract.is_some() || self.end.is_some() || !self.player.alive() {
+        if self.extract.is_some() || self.end.is_some() || !self.player.alive() || self.ship_is_waiting() {
             return;
         }
         let c = self.player.chest();

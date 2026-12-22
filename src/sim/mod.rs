@@ -12,6 +12,7 @@ pub mod game;
 pub mod setpiece;
 pub mod maps;
 pub mod operations;
+pub mod heist;
 pub mod conditions;
 pub mod support;
 pub mod wrecks;

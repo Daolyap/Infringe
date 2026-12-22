@@ -19,15 +19,15 @@ use crate::DT;
 use macroquad::math::{vec2, Vec2};
 
 /// Everything a stage goal can count.
-pub const TALLIES: [&str; 30] = [
-    "vans", "relic",
+pub const TALLIES: [&str; 33] = [
+    "vans", "relic", "case", "away", "marked",
     "train", "plane", "wheel", "bell", "slab", "mast", "substation", "walker", "balloon", "ship", "wave", "barrage", "outrun", "escaped", "race", "duel", "orbit", "crushed", "beamed", "unseen",
     "viewers", "burst", "tanks", "coaches", "aircraft", "half", "wrecked", "revealed",
 ];
 
 /// Everything a stage can start.
-pub const ACTIONS: [&str; 31] = [
-    "convoy",
+pub const ACTIONS: [&str; 33] = [
+    "convoy", "heist", "marked",
     "train", "plane", "wheel", "bell", "slab", "masts", "substations", "walker", "balloon", "ship", "wave", "barrage", "fireball", "doom", "race", "drag", "orbit", "beam", "rival", "raid", "hunters", "riot", "tanks",
     "coaches", "heli", "jets", "warden", "crowd", "faithful", "stars",
 ];
@@ -815,6 +815,16 @@ impl Game {
                 }
                 Some(Focus::At(at))
             }
+            // An operation's (`heist.rs`): "heist:31" is three wanted and one spare.
+            "heist" => {
+                let n = if n > 0.0 { n as u32 } else { 31 };
+                self.start_heist(n / 10, n % 10);
+                None
+            }
+            "marked" => {
+                self.start_marks((n as u32).max(1));
+                None
+            }
             "stars" => {
                 if self.heat.stars < n as u8 {
                     let c = self.player.chest();
@@ -989,6 +999,9 @@ impl Game {
             match g {
                 Goal::Reach { to, .. } => return Some(self.place(to)),
                 Goal::Do { what, .. } => {
+                    if let Some(p) = self.ops_marker(what) {
+                        return Some(p);
+                    }
                     let you = self.player.chest();
                     if let Some(b) = self.bigs.iter().filter(|b| b.alive() && !matches!(b.kind, BigK::Drone | BigK::Doom)).min_by(|a, b| (a.pos - you).length().total_cmp(&(b.pos - you).length())) {
                         if b.kind == BigK::Plane && b.phase == BPhase::Brace {

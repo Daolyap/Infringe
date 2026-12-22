@@ -150,6 +150,11 @@ pub struct Profile {
     pub achievements: Vec<String>,
     /// The daily descent: deepest floor reached on each date ("YYYY-MM-DD").
     pub daily: BTreeMap<String, u32>,
+    /// The war for the county (`operations.rs`).
+    pub war: super::operations::War,
+    /// Calls the ship has taught you, and the (up to four) you take down: `support::Call` ids.
+    pub calls: Vec<String>,
+    pub loadout: Vec<String>,
     /// Which save slot this is (not saved in the file itself).
     #[serde(skip)]
     pub slot: u8,
