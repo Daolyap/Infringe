@@ -78,7 +78,7 @@ pub fn build(mut world: World, seed: u64, width: i32, hour: f32) -> Town {
     let mut g = Gen::new(&mut world, seed, hour);
     g.mural_on();
     // The line, laid out: a station, then tunnels with something at the end of each.
-    let mut middle = vec![ZoneK::Station, ZoneK::Station, ZoneK::Ghost, ZoneK::Flood, ZoneK::Depot];
+    let mut middle = vec![ZoneK::Station, ZoneK::Station, ZoneK::Station, ZoneK::Ghost, ZoneK::Flood, ZoneK::Depot];
     for i in (1..middle.len()).rev() {
         middle.swap(i, lay.int(0, i as i32 + 1) as usize);
     }
@@ -593,7 +593,7 @@ fn depot(g: &mut Gen, z: &Zone) {
     let mid = (z.x0 + z.x1) / 2;
     g.paint_rect(mid - 74, c + 12, mid + 74, c + 26, 0x1f4a3a);
     g.write(mid, c + 14, "PEYLE DEPOT", 0xe8e0c8, 2);
-    g.notice(z.x0 + 60, c + 50, &["DAYS SINCE", "AN ACCIDENT", "0"], 0xe8e4d4, 0x7a1c1c);
+    g.notice(z.x0 + 100, c + 56, &["DAYS SINCE", "AN ACCIDENT", "0"], 0xe8e4d4, 0x7a1c1c);
     g.notice(z.x1 - 60, c + 50, &["IF IT MOVES", "REPORT IT"], 0xe8c850, 0x1c1a18);
     // The gantry: a rail near the crown, hoists, hooks.
     g.rect(z.x0 + 30, c + 30, z.x1 - 30, c + 33, POST);

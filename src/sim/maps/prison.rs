@@ -222,7 +222,7 @@ fn gatehouse(g: &mut Gen, x0: i32, w: i32) {
     g.board((x0 + x1) / 2, GY - 160, "HMP DREADNOUGHT", 0xf0ece0, SIGN, false);
     g.rect((x0 + x1) / 2 - 26, GY - 149, (x0 + x1) / 2 - 24, GY - 138, POST);
     g.rect((x0 + x1) / 2 + 24, GY - 149, (x0 + x1) / 2 + 26, GY - 138, POST);
-    g.notice(x0 + 74, GY - 36, &["LEAVE HOPE", "AND PHONES"], 0xe8e4d4, 0x7a1c1c);
+    g.notice(x0 + 110, GY - 36, &["LEAVE HOPE", "AND PHONES"], 0xe8e4d4, 0x7a1c1c);
     for s in 1..3 {
         g.furniture(Style::Office, x0 + 70, x1 - 10, GY - s * 46);
     }
@@ -260,7 +260,8 @@ fn wing(g: &mut Gen, x0: i32, w: i32, storeys: i32, name: &str) {
             let stairs = |t: i32| t % 2 == 0 && x < x0 + 74 || t % 2 == 1 && x > x1 - 74;
             let clear = !(s < storeys - 1 && stairs(s));
             // A notice where a door might be, now and then.
-            if clear && s > 0 && k % 7 == 4 {
+            let post = (x + 6 - x0 - 97).rem_euclid(126);
+            if clear && s > 0 && (k + s) % 5 == 4 && (36..90).contains(&post) {
                 let n = NOTICES[g.rng.int(0, NOTICES.len() as i32) as usize];
                 g.notice(x + 6, y - 40, n, 0xe8e4d0, 0x2a2a30);
             } else if clear {
@@ -405,7 +406,7 @@ fn laundry(g: &mut Gen, x0: i32, w: i32) {
         }
         x += 23;
     }
-    g.notice(x0 + w / 2 + 6, GY - 66, &["WASH AT 40", "YEARS"], 0xe8e4d0, 0x2a4a6a);
+    g.notice(x0 + w / 2 - 14, GY - 56, &["WASH AT 40", "YEARS"], 0xe8e4d0, 0x2a4a6a);
     hang_lights(g, x0, x1, GY - sh);
     for k in 0..6 {
         let px = g.rng.range(x0 as f32 + 24.0, x1 as f32 - 24.0);
