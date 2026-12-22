@@ -559,9 +559,9 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
         }
         // One of everything, each hit differently: KIND=van and so on for one kind, HARD=speed.
         "wreck" => {
-            if tick == 1 {
+            if tick == 30 {
                 g.vehicles.list.clear();
-                g.player.m.pos.x = p.x - 40.0;
+                g.people.list.clear();
                 let hard = env_f("HARD", 420.0);
                 for (k, (kind, how)) in [(VKind::Car, 0), (VKind::Car, 1), (VKind::Police, 2), (VKind::Van, 0), (VKind::Truck, 0), (VKind::Coach, 0)].iter().enumerate() {
                     let row = (k % 3) as f32;

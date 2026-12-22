@@ -278,7 +278,7 @@ impl Vehicle {
                 let rough = 0.72 + (hash2(id * 131 + n as i32, 9, 4) % 100) as f32 * 0.0056;
                 let mut mv = d * depth * k * rough;
                 if d.x.abs() > 0.6 {
-                    mv.y += depth * 0.3 * k * if (i + j) % 2 == 0 { 1.0 } else { 0.35 };
+                    mv.y += depth * 0.3 * k * if (i + j) % 2 == 0 { 1.0 } else { 0.35 } * (0.2 + 0.27 * j as f32);
                 } else {
                     mv.x += (p.x - pts[0].x).signum() * depth * 0.14 * k;
                 }
@@ -961,8 +961,9 @@ impl Game {
             }
             if closing > 55.0 {
                 v.crumple(&at, dv.normalize_or(n), force(closing) * (0.45 + share));
-                v.hp -= closing * 0.13 * (0.3 + share);
-                v.cook(0.5);
+                // A crash breaks a car; it's the fire that finishes it.
+                let left = v.hp - closing * 0.1 * (0.3 + share);
+                v.hp = left.max(v.hp.min(v.dmg.max_hp * 0.12));
                 let light = v.mass() < 2.4;
                 if light && matches!(v.state, VState::Drive | VState::Stop) {
                     v.dmg.crashed = true;
@@ -972,11 +973,11 @@ impl Game {
                         v.goal = v.pos.x;
                     }
                 }
-                if light && dv.length() > 260.0 && v.state != VState::Driven {
+                if light && dv.length() > 300.0 && v.state != VState::Driven {
                     // Off its wheels.
                     v.state = VState::Loose;
-                    v.vel.y -= dv.length() * 0.35;
-                    v.av += dv.x.signum() * dv.length() / 260.0;
+                    v.vel.y -= dv.length() * 0.3;
+                    v.av += dv.x.signum() * dv.length() / 300.0;
                 }
                 if v.state == VState::Wreck {
                     v.state = VState::Loose;
@@ -1037,7 +1038,7 @@ impl Game {
                     self.world.parts_push(Particle { x: nose.x + self.rng.sym() * 5.0, y: nose.y, vx: self.rng.sym() * 14.0, vy: -36.0 - self.rng.f() * 40.0, col, kind: PK::Smoke, mat: AIR, life: 0.7 + self.rng.f() * 0.8, size: 2 + burning as u8 });
                 }
                 if burning {
-                    v.hp -= v.dmg.max_hp * 0.05 * dt;
+                    v.hp -= v.dmg.max_hp * 0.03 * dt;
                     if v.dmg.fuse > 0.0 {
                         v.dmg.fuse -= dt;
                         if v.dmg.fuse <= 0.0 {
