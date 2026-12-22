@@ -17,6 +17,7 @@ pub mod support;
 pub mod wrecks;
 pub mod arsenal;
 pub mod life;
+pub mod riot;
 pub mod style;
 pub mod deep;
 pub mod directive;

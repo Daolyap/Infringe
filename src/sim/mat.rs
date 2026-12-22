@@ -83,12 +83,14 @@ pub const POST: u8 = 39;
 pub const BOOTH: u8 = 40;
 /// A street tree's trunk, the same way.
 pub const TRUNK: u8 = 41;
+/// Loose earth, down from a tunnel's roof.
+pub const SPOIL: u8 = 42;
 
 const fn m(name: &'static str, kind: Kind, tough: f32, color: [u8; 3], vary: u8, burn: u8, rubble: u8, glow: bool) -> Mat {
     Mat { name, kind, tough, color, vary, burn, rubble, glow }
 }
 
-pub static MATS: [Mat; 42] = [
+pub static MATS: [Mat; 43] = [
     m("air", Kind::Empty, 0.0, [0, 0, 0], 0, 0, AIR, false),
     m("bedrock", Kind::Solid, f32::INFINITY, [28, 24, 26], 6, 0, AIR, false),
     m("dirt", Kind::Solid, 55.0, [74, 54, 40], 14, 0, DIRT, false),
@@ -131,6 +133,7 @@ pub static MATS: [Mat; 42] = [
     m("post", Kind::Prop, 120.0, [92, 98, 108], 8, 0, AIR, false),
     m("booth", Kind::Prop, 20.0, [200, 60, 60], 10, 0, AIR, true),
     m("trunk", Kind::Prop, 40.0, [96, 66, 42], 14, 16, SPLINTERS, false),
+    m("spoil", Kind::Powder, 14.0, [80, 60, 46], 18, 0, SPOIL, false),
 ];
 
 #[inline]

@@ -50,6 +50,10 @@ pub enum Pose {
     Surrender,
     /// On the knees, one hand up, the other going behind the back.
     Reach,
+    /// Fists up.
+    Fists,
+    /// The near arm thrown along `aim`, the other guarding.
+    Swing,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -122,6 +126,8 @@ impl Body {
             Pose::Walk => (0.45, 0.35, 0.05, 0.0),
             Pose::Run | Pose::Panic => (0.85, 0.9, 0.22, 0.03),
             Pose::Cower => (0.0, 1.2, 0.5, 0.28),
+            Pose::Fists => (0.4, 0.4, 0.14, 0.03),
+            Pose::Swing => (0.4, 0.3, 0.3, 0.04),
             Pose::Kneel | Pose::Surrender | Pose::Reach => (0.0, 1.6, 0.1, 0.25),
         };
         let pelvis_y = a.root.y - (thigh_l + shin_l) * (1.0 - crouch) + (ph * 2.0).sin().abs() * swing * 1.2 - a.breathe * 0.3;
@@ -155,6 +161,16 @@ impl Body {
                 Pose::Film => {
                     let e = neck + vec2(f * up_arm * 0.6, up_arm * 0.6);
                     (e, neck + vec2(f * (up_arm + fore) * 0.7, -1.0))
+                }
+                Pose::Swing if side > 0.0 => {
+                    let d = a.aim.normalize_or(vec2(f, 0.0));
+                    let e = neck + d * up_arm;
+                    (e, e + d * fore * 1.1)
+                }
+                Pose::Fists | Pose::Swing => {
+                    let bob = (ph + side).sin() * 0.6;
+                    let e = neck + vec2(f * up_arm * 0.55, up_arm * 0.75);
+                    (e, neck + vec2(f * (up_arm * 0.95 + side * 1.2), 0.5 + bob))
                 }
                 Pose::Aim => {
                     let d = a.aim.normalize_or(vec2(f, 0.0));

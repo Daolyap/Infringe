@@ -135,6 +135,8 @@ pub struct Big {
     pub holder: Option<usize>,
     /// You caused this: what it kills is yours.
     pub yours: bool,
+    /// A service train on the Underground (`maps/metro.rs`), not one a stage sent.
+    pub tube: bool,
 }
 
 /// A cut to something arriving: the camera goes to it, its name comes up, the camera comes back.
@@ -240,6 +242,7 @@ impl Big {
             rage: 0,
             holder: None,
             yours: false,
+            tube: false,
         }
     }
 
@@ -941,7 +944,7 @@ impl Game {
         // Anything left that could finish it?
         let you = self.player.m.pos.x;
         let needs = d.def.goals.iter().enumerate().any(|(i, g)| d.progress[i] < g.target() - 0.001 && matches!(g, Goal::Do { .. } | Goal::Absorb { .. } | Goal::Defeat { .. } | Goal::Wardens { .. } | Goal::Hunters { .. } | Goal::KillForces { .. }));
-        let something = self.bigs.iter().any(|b| b.alive() && b.kind != BigK::Drone)
+        let something = self.bigs.iter().any(|b| b.alive() && !b.tube && b.kind != BigK::Drone)
             || self.duel.is_some()
             || self.relic.is_some()
             || self.live.is_some()
@@ -950,7 +953,7 @@ impl Game {
             || self.people.list.iter().any(|p| p.standing() && p.role.is_force() && p.act != Act::Surrender && (p.x - you).abs() < 1100.0);
         // Or the goal wants a set piece and there isn't one, whoever else is still about.
         let wants = d.def.goals.iter().enumerate().any(|(i, g)| d.progress[i] < g.target() - 0.001 && matches!(g, Goal::Do { what, .. } if BIG_GOALS.contains(&what.as_str())));
-        let big = self.duel.is_some() || self.relic.is_some() || self.bigs.iter().any(|b| b.alive() && b.kind != BigK::Drone);
+        let big = self.duel.is_some() || self.relic.is_some() || self.bigs.iter().any(|b| b.alive() && !b.tube && b.kind != BigK::Drone);
         let bare = wants && !big && s.enter.iter().any(|a| BIG_ACTIONS.contains(&a.split(':').next().unwrap_or("")));
         d.idle_t = if needs && !something || bare { d.idle_t + dt } else { 0.0 };
         if d.idle_t > 6.0 {
@@ -1271,6 +1274,7 @@ impl Game {
                 continue;
             }
             match self.bigs[i].kind {
+                BigK::Train if self.bigs[i].tube => self.step_tube(i, inp, dt),
                 BigK::Train => self.step_train(i, inp, dt),
                 BigK::Plane => self.step_plane(i, inp, dt),
                 BigK::Wheel => self.step_wheel(i, inp, dt),
@@ -1381,7 +1385,36 @@ impl Game {
 
     // ------------------------------------------------------------ the train
 
-    fn step_train(&mut self, i: usize, inp: &Input, dt: f32) {
+    /// A service train with its nose at `pos`. Returns its id.
+    pub(crate) fn tube_train(&mut self, pos: Vec2, dir: f32, speed: f32) -> u32 {
+        let i = self.big(BigK::Train, pos, dir);
+        let b = &mut self.bigs[i];
+        b.variant = 3;
+        b.tube = true;
+        b.max_hp = 520.0;
+        b.hp = 520.0;
+        b.goal_x = speed;
+        b.vel.x = dir * speed;
+        b.id
+    }
+
+    /// Standing on the roof of it, you go where it goes.
+    pub(crate) fn ride_roof(&mut self, i: usize, dt: f32) {
+        let (nose, dir) = (self.bigs[i].pos, self.bigs[i].dir);
+        let you = self.player.m.pos;
+        let along = (nose.x - you.x) * dir;
+        let top = self.ground() - CAR_H;
+        if along > 0.0 && along < CAR_W * 5.0 && you.y > top - 4.0 && you.y < top + 14.0 && self.player.m.vel.y >= -1.0 && self.player.state != PState::Clash {
+            self.player.m.pos.y = top;
+            self.player.m.pos.x += self.bigs[i].vel.x * dt;
+            self.player.m.vel.y = 0.0;
+            self.player.m.on_ground = true;
+            self.player.coyote = COYOTE;
+            self.prompt = Some(("TEAR IT UP: PUNCH, STOMP, OR GET IN FRONT".into(), -1.0));
+        }
+    }
+
+    pub(crate) fn step_train(&mut self, i: usize, inp: &Input, dt: f32) {
         let g = self.ground();
         let (phase, dir, variant) = (self.bigs[i].phase, self.bigs[i].dir, self.bigs[i].variant);
         if phase == BPhase::Wreck {
@@ -1414,16 +1447,7 @@ impl Game {
                 return;
             }
             // Riding on the roof.
-            let along = (nose.x - you.x) * dir;
-            let top = g - CAR_H;
-            if along > 0.0 && along < CAR_W * 5.0 && you.y > top - 4.0 && you.y < top + 14.0 && self.player.m.vel.y >= -1.0 && self.player.state != PState::Clash {
-                self.player.m.pos.y = top;
-                self.player.m.pos.x += self.bigs[i].vel.x * dt;
-                self.player.m.vel.y = 0.0;
-                self.player.m.on_ground = true;
-                self.player.coyote = COYOTE;
-                self.prompt = Some(("TEAR IT UP: PUNCH, STOMP, OR GET IN FRONT".into(), -1.0));
-            }
+            self.ride_roof(i, dt);
         } else {
             // Braced: your heels in the road, the whole thing on your hands.
             let b = &mut self.bigs[i];
@@ -1503,7 +1527,7 @@ impl Game {
         }
     }
 
-    fn wreck_train(&mut self, i: usize, k: f32) {
+    pub(crate) fn wreck_train(&mut self, i: usize, k: f32) {
         let b = &mut self.bigs[i];
         if b.phase == BPhase::Wreck {
             return;
@@ -1521,7 +1545,10 @@ impl Game {
             let vel = vec2(dir * (speed * 0.35 + f * 95.0 + r * 60.0), -(260.0 + 70.0 * f + 160.0 * r)) * k;
             self.bigs[i].parts.push(Part { pos: at, vel, ang: 0.0, av: dir * (0.8 + r * 2.2) * if c % 2 == 0 { 1.0 } else { -0.7 }, w: CAR_W, h: CAR_H - 6.0, look: variant, still: 0.0 });
         }
-        self.count("train", 1.0);
+        // One of the regular services only counts if a stage is asking for a train.
+        if !self.bigs[i].tube || self.dir.as_ref().map(|d| d.def.goals.iter().any(|g| matches!(g, Goal::Do { what, .. } if what == "train"))).unwrap_or(false) {
+            self.count("train", 1.0);
+        }
         self.stats.souls += 5;
         self.impact(nose - vec2(0.0, 20.0), 0.11);
         self.slowmo = self.slowmo.max(0.9);
@@ -1543,6 +1570,7 @@ impl Game {
         self.news.push(match variant {
             1 => "FREIGHT 'DELAYED DUE TO AN INCIDENT ON THE LINE'",
             2 => "ROYAL TRAIN: PALACE 'AWARE OF REPORTS'",
+            3 => "UNDERGROUND: GOOD SERVICE ON ALL OTHER LINES. THERE ARE NO OTHER LINES",
             _ => "TRAM SERVICE SUSPENDED. REPLACEMENT BUSES ALSO SUSPENDED",
         }.into());
     }

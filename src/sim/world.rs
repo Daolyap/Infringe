@@ -16,6 +16,8 @@ pub const F_OPEN: u8 = 1;
 pub const F_LIT: u8 = 2;
 /// A floor slab: you jump up through it and stand on it; hold down to drop through.
 pub const F_SLAB: u8 = 4;
+/// A stair's tread: furniture to walkers, a floor slab to you. Hop on and it carries you up.
+pub const F_TREAD: u8 = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PK {
@@ -144,6 +146,12 @@ pub struct World {
     /// In orbit: (top of the ceiling skin, bottom of the floor skin). Outside them is vacuum and
     /// nothing falls.
     pub space: Option<(i32, i32)>,
+    /// The level vehicles drive on (`ground_y`, unless the street's over your head).
+    pub road_y: i32,
+    /// Ways between levels for people on foot: (foot, head).
+    pub stairs: Vec<(Vec2, Vec2)>,
+    /// What a map laid out besides its cells (`maps/plan.rs`).
+    pub plan: super::maps::plan::Plan,
 }
 
 impl World {
@@ -177,6 +185,9 @@ impl World {
             springs: Vec::new(),
             rain: 0.0,
             space: None,
+            road_y: ground_y,
+            stairs: Vec::new(),
+            plan: Default::default(),
             broken_total: 0,
             grav_k: 1.0,
         }
@@ -222,7 +233,7 @@ impl World {
         }
         let i = self.idx(x, y);
         self.mat[i] = m;
-        self.flags[i] &= !F_SLAB;
+        self.flags[i] &= !(F_SLAB | F_TREAD);
         self.shade[i] = 100 + (hash2(x, y, self.tick.wrapping_add(m as u32)) % 57) as u8;
         if m == AIR {
             self.stain[i] = self.stain[i].min(if self.bg[i] != 0 { 255 } else { 0 });
@@ -888,7 +899,7 @@ impl World {
                             vy: v.y - self.rng.f() * 60.0,
                             col,
                             kind,
-                            mat: mt.rubble,
+                            mat: self.spoil(m),
                             life: 5.0,
                             size: if self.rng.chance(0.15) { 2 } else { 1 },
                         }; self.parts_push(pp); };
@@ -935,7 +946,7 @@ impl World {
         if let Some((x, y)) = water {
             if self.springs.len() < 3 && !self.springs.iter().any(|s| (s.0 - x).abs() < 160) {
                 // The pressure bursts up through the road above the break.
-                for yy in (self.ground_y - 1).max(0)..y {
+                for yy in (self.road_y - 1).max(0)..y {
                     for xx in x - 1..=x + 1 {
                         let m = self.get(xx, yy);
                         if m != BEDROCK && m != GASPIPE && kind(m) != Kind::Liquid && self.inb(xx, yy) {
@@ -989,7 +1000,8 @@ impl World {
     pub fn slab(&self, x: i32, y: i32) -> bool {
         self.inb(x, y) && {
             let i = self.idx(x, y);
-            self.flags[i] & F_SLAB != 0 && kind(self.mat[i]) == Kind::Solid
+            let f = self.flags[i];
+            f & F_SLAB != 0 && (kind(self.mat[i]) == Kind::Solid || f & F_TREAD != 0 && self.mat[i] == POST)
         }
     }
 
@@ -1129,6 +1141,23 @@ impl World {
         }
     }
 
+    /// What a cell of `m` ends up as when it's broken. Under a street, earth comes down loose.
+    #[inline]
+    fn spoil(&self, m: u8) -> u8 {
+        if m == DIRT && self.plan.under.is_some() { SPOIL } else { mat(m).rubble }
+    }
+
+    /// Look again at what's holding this box up.
+    pub fn recheck(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
+        self.checks.push((x0, y0, x1, y1));
+    }
+
+    /// A stair's tread at the feet?
+    #[inline]
+    pub fn tread(&self, x: i32, y: i32) -> bool {
+        self.inb(x, y) && self.flags[self.idx(x, y)] & F_TREAD != 0 && self.slab(x, y)
+    }
+
     fn detach(&mut self, cells: &[u32]) {
         if cells.len() < 24 {
             for &c in cells {
@@ -1144,7 +1173,7 @@ impl World {
                     vy: self.last_push.y * 0.3,
                     col,
                     kind: if m == GLASS { PK::Glass } else { PK::Debris },
-                    mat: mat(m).rubble,
+                    mat: self.spoil(m),
                     life: 5.0,
                     size: 1,
                 }; self.parts_push(pp); };
@@ -1197,7 +1226,7 @@ impl World {
         for y in y0..=y1 {
             for x in x0..=x1 {
                 let i = self.idx(x, y);
-                if self.mat[i] == AIR && y < self.ground_y {
+                if self.mat[i] == AIR && y < self.road_y {
                     self.bg[i] = 0;
                     self.stain[i] = 0;
                 }
@@ -1298,13 +1327,13 @@ impl World {
                             vy: -self.rng.f() * speed * 0.45,
                             col,
                             kind: k,
-                            mat: mat(c.mat).rubble,
+                            mat: self.spoil(c.mat),
                             life: 5.0,
                             size: if self.rng.chance(0.2) { 2 } else { 1 },
                         }; self.parts_push(pp); };
                     }
                 } else {
-                    let rm = mat(c.mat).rubble;
+                    let rm = self.spoil(c.mat);
                     if rm != AIR {
                         self.stamp_cell(wx, wy, rm, c.shade, c.stain);
                     }

@@ -2032,7 +2032,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
                 }
                 p.voiced = (l.age, n);
             }
-            a.hum(p.g.district == District::Orbit);
+            a.hum(p.g.district == District::Orbit || p.g.underground());
             let boss = p.g.rivals.iter().any(|r| r.fighting() && r.dormant.is_none());
             let layer = if boss {
                 "boss"

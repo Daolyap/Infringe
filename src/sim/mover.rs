@@ -148,7 +148,16 @@ impl Mover {
                 continue;
             }
             match self.col_blocked(w, edge, iy - self.h, iy, plough) {
-                None => self.pos.x = nx,
+                None => {
+                    self.pos.x = nx;
+                    // On a stair: up onto the next tread.
+                    if self.on_ground && !self.drop && w.slab(edge, iy - 1) && (ix - self.hw..ix + self.hw).any(|xx| w.tread(xx, iy)) {
+                        let rise = (2..=STEP_UP + 1).find(|k| !w.slab(edge, iy - k)).unwrap_or(STEP_UP + 2) - 1;
+                        if rise <= STEP_UP && !(1..=rise).any(|k| self.row_blocked(w, iy - self.h - k, ix, true)) {
+                            self.pos.y -= rise as f32;
+                        }
+                    }
+                }
                 Some(top) => {
                     let rise = iy - top;
                     // A kerb or a step: climb it if there's room above.

@@ -3,6 +3,7 @@
 pub mod metro;
 pub mod moor;
 pub mod motorway;
+pub mod plan;
 pub mod prison;
 
 use super::gen::{District, Town};

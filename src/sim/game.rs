@@ -343,6 +343,9 @@ pub mod tip {
     pub const SURRENDER: u32 = 11;
     pub const FLASH: u32 = 12;
     pub const FEED: u32 = 13;
+    // 28 and 29: the Underground and the prison.
+    pub const STAIRS: u32 = 28;
+    pub const LOCKS: u32 = 29;
 }
 
 impl Default for GameCfg {
@@ -501,6 +504,8 @@ pub struct Game {
     pub wrecks: super::wrecks::Wrecks,
     pub arsenal: super::arsenal::Arsenal,
     pub life: super::life::Life,
+    pub riot: super::riot::Riot,
+    pub metro: super::maps::metro::Metro,
     pub(crate) big_id: u32,
     pub tallies: std::collections::BTreeMap<&'static str, f32>,
     /// Blasts on a fuse: (where, radius, power, seconds left).
@@ -666,6 +671,8 @@ impl Game {
             wrecks: Default::default(),
             arsenal: Default::default(),
             life: Default::default(),
+            riot: Default::default(),
+            metro: Default::default(),
             big_id: 0,
             tallies: Default::default(),
             booms: Vec::new(),
@@ -682,11 +689,12 @@ impl Game {
             snap: None,
             from_stage: start_stage,
         };
+        g.people_the_map();
         // Parked cars along the road.
         let mut x = 500.0;
         while x < g.road.1 - 200.0 && !g.district.off_world() {
             if rng.chance(0.35) {
-                let i = g.vehicles.spawn(VKind::Car, x, gen::GROUND_Y as f32, if rng.chance(0.5) { 1.0 } else { -1.0 });
+                let i = g.vehicles.spawn(VKind::Car, x, g.world.road_y as f32, if rng.chance(0.5) { 1.0 } else { -1.0 });
                 g.vehicles.list[i].state = VState::Stop;
                 g.vehicles.list[i].cruise = 0.0;
                 g.vehicles.list[i].vel = Vec2::ZERO;
@@ -1048,12 +1056,12 @@ impl Game {
         self.pev = pev;
 
         let panic = self.heat.stars > 0 || self.violence_t > 0.0;
-        if self.events && !self.district.off_world() {
-            self.vehicles.traffic(self.cam.x, self.road, self.ground(), !panic, wdt);
+        if self.events && !self.district.off_world() && self.district != District::Prison {
+            self.vehicles.traffic(self.cam.x, self.road, self.world.road_y as f32, !panic, wdt);
         }
         let mut vev = std::mem::take(&mut self.vev);
         vev.clear();
-        let gy = self.ground();
+        let gy = self.world.road_y as f32;
         let pc = self.player.chest();
         self.vehicles.step(&mut self.world, self.cam.x, gy, pc, panic, wdt, &mut vev);
         for e in vev.iter() {
@@ -1076,6 +1084,8 @@ impl Game {
         self.step_wrecks(inp, wdt);
         self.step_arsenal(inp, wdt);
         self.step_life(inp, wdt);
+        self.step_metro(inp, wdt);
+        self.step_riot(wdt);
 
         // The world itself (cells move on the fixed step only when time runs).
         self.world.rain = self.rain;
@@ -2836,6 +2846,7 @@ impl Game {
         let (arrive, grab, leave, end) = e.kind.beats();
         let c = self.player.chest();
         let orbit = self.district == District::Orbit;
+        let under = self.underground();
         let hover = match e.kind {
             Exfil::Quiet => 62.0,
             Exfil::Guns => 96.0,
@@ -2846,6 +2857,9 @@ impl Game {
         let mut over = anchor - vec2(0.0, hover);
         if orbit {
             over.y = over.y.max(gen::HALO_CEIL as f32 + 24.0);
+        } else if under {
+            // Down as far as the street, and a shaft cut the rest of the way.
+            over.y = over.y.min(self.world.road_y as f32 - 66.0);
         }
         let prev = e.pos;
         if e.t < arrive {
@@ -2878,7 +2892,7 @@ impl Game {
             if !self.world.line_of_sight(c - vec2(0.0, 22.0), belly) {
                 let mut y = c.y - 22.0;
                 while y > belly.y {
-                    let n = self.world.blast(c.x, y, 9.0, 500.0, vec2(0.0, -300.0));
+                    let n = self.world.blast(c.x, y, if under { 15.0 } else { 9.0 }, 500.0, vec2(0.0, -300.0));
                     self.broken_recent += n as f32;
                     y -= 8.0;
                 }
@@ -3323,6 +3337,12 @@ impl Game {
                 self.text(at - vec2(0.0, 20.0), "POSTED", 0x80c0ff);
                 self.tip(tip::FEED, "Someone filmed you and posted it. Get to the ones holding phones up first.");
             }
+            PEvent::Blow { at, dir, dmg } => {
+                if self.player.hurt(dmg, vec2(dir * 40.0, 0.0)) {
+                    self.cues.push(Cue::Punch(at));
+                    self.shake(0.08);
+                }
+            }
             PEvent::Deleted { at } => {
                 self.text(at - vec2(0.0, 20.0), "DELETED", 0x80c0ff);
                 self.style.add_bonus(30.0);
@@ -3628,6 +3648,7 @@ impl Game {
     pub fn explode(&mut self, at: Vec2, r: f32, power: f32, by_player: bool) {
         self.people.method = How::Blast;
         self.world.blast(at.x, at.y, r, power, Vec2::ZERO);
+        self.riot.blasts.push((at, r * 1.5, power * 0.3));
         self.world.scorch(at, r + 8.0);
         self.world.ignite(at.x as i32, at.y as i32, (r * 0.3) as i32);
         for _ in 0..30 {
@@ -3733,7 +3754,10 @@ impl Game {
                 self.cues.push(Cue::Glass(vec2(x, y)));
                 self.check_breach(vec2(x, y));
             }
-            WEvent::Broke { x, y, .. } => self.check_breach(vec2(x, y)),
+            WEvent::Broke { x, y, .. } => {
+                self.check_breach(vec2(x, y));
+                self.roof_broke(x, y);
+            }
             WEvent::Toppled { b } => {
                 let bd = &self.world.buildings[b];
                 let at = vec2((bd.x0 + bd.x1) as f32 * 0.5, bd.ground as f32 - 60.0);
@@ -3773,7 +3797,34 @@ impl Game {
             return;
         }
         let enroute = self.vehicles.list.iter().filter(|v| matches!(v.kind, VKind::Police | VKind::Armed | VKind::Truck) && !v.unloaded && !v.exploded).count();
-        if self.district.off_world() {
+        // On foot where there's no road to come down: most of the time under the street, and
+        // anywhere inside the prison walls.
+        let afoot = match self.district {
+            District::Metro => self.underground() && (self.tick / 240) % 5 != 0,
+            District::Prison => self.player.m.pos.x > self.road.1 + 260.0,
+            _ => false,
+        };
+        if afoot {
+            if self.heat.dispatch_t <= 0.0 && have < want {
+                self.heat.dispatch_t = 2.6;
+                let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+                if let Some(at) = self.foot_entry(side) {
+                    for k in 0..3 {
+                        let role = match self.heat.stars {
+                            0..=2 => Role::Police,
+                            3 => if k == 0 { Role::Police } else { Role::Armed },
+                            s => if s >= 5 && k == 0 && self.rng.chance(0.4) { Role::Rocket } else if k == 2 { Role::Armed } else { Role::Soldier },
+                        };
+                        let i = self.people.spawn(role, at.x + k as f32 * 3.0, at.y);
+                        let p = &mut self.people.list[i];
+                        p.xmin = 30.0;
+                        p.xmax = self.world.w as f32 - 30.0;
+                        p.act = Act::Pursue;
+                    }
+                    self.news_once("foot", if self.district == District::Metro { "TRANSPORT POLICE ASK PASSENGERS TO 'MOVE ALONG THE CARRIAGE, QUICKLY'" } else { "DREADNOUGHT: 'NOBODY HAS ESCAPED. SOMETHING HAS GOT IN'" });
+                }
+            }
+        } else if self.district.off_world() {
             // No roads on the Moon: relay security cycles out of the airlocks on foot.
             if self.heat.dispatch_t <= 0.0 && have < want {
                 self.heat.dispatch_t = 3.0;
@@ -3800,8 +3851,12 @@ impl Game {
             let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
             let x = (self.cam.x + side * 620.0).clamp(self.road.0 + 30.0, self.road.1 - 30.0);
             let facing = (lk.x - x).signum();
-            let i = self.vehicles.spawn(kind, x, self.ground(), facing);
+            let i = self.vehicles.spawn(kind, x, self.world.road_y as f32, facing);
             self.vehicles.list[i].goal = lk.x - facing * 150.0;
+            if self.district == District::Prison {
+                // As far as the gate.
+                self.vehicles.list[i].goal = self.vehicles.list[i].goal.min(self.road.1 - 60.0);
+            }
             if !self.news_done.contains(&"police") {
                 self.news_once("police", "POLICE CORDON IN TOWN CENTRE");
             }
@@ -3847,7 +3902,7 @@ impl Game {
 
     pub fn spawn_rival(&mut self, k: RKind) {
         let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
-        let at = vec2((self.player.m.pos.x + side * 220.0).clamp(60.0, self.world.w as f32 - 60.0), self.ground());
+        let at = vec2((self.player.m.pos.x + side * 220.0).clamp(60.0, self.world.w as f32 - 60.0), self.level_y());
         self.spawn_rival_at(k, at);
         self.banner = Some((k.name().into(), k.tagline().into(), 3.5));
         self.news_once("supe", "DEP DEPLOYS EXCEPTIONAL PERSON: 'SITUATION CONTAINED'");

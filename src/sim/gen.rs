@@ -61,6 +61,7 @@ impl District {
             District::Sprawl => 15360,
             District::Moon => 6400,
             District::Orbit => 5120,
+            District::Prison => 6144,
             _ => 7680,
         }
     }

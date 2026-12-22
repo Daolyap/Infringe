@@ -180,6 +180,14 @@ pub struct Person {
     /// Hung by the chest at a point: run through by a post. `skewer` is the post, still flying.
     pub pin: Option<Vec2>,
     pub skewer: u32,
+    /// Whose side they're on in a brawl (`riot.rs`): 0 nobody's, 1 the rioters, 2 the officers.
+    pub side: u8,
+    /// What they're dressed as: 1 a prison jumpsuit, 2 an officer's white shirt, 3 a riot shield.
+    pub kit: u8,
+    /// Fighting someone (`riot.rs` moves them, not the street's manners).
+    pub fight: Option<super::riot::Brawl>,
+    /// On a stair: (which, going up, how far along).
+    pub ride: Option<(usize, bool, f32)>,
 }
 
 /// A limb left on the ground when its owner got up without it.
@@ -332,6 +340,10 @@ impl Person {
             fetch: None,
             pin: None,
             skewer: 0,
+            side: 0,
+            kit: 0,
+            fight: None,
+            ride: None,
             climbing: false,
             job: None,
         }
@@ -396,13 +408,13 @@ thread_local! {
 
 /// The nearest hole in the road surface, or rubble heaped on it, within `r` of `x`.
 pub fn road_damage(w: &World, x: f32, r: f32) -> Option<f32> {
-    let gy = w.ground_y;
+    let gy = w.road_y;
     let end = ROAD_END.with(|c| c.get()).min(w.w as f32 - 8.0);
     let mut best: Option<f32> = None;
     let mut xx = (x - r).max(8.0) as i32;
     while (xx as f32) < (x + r).min(end) {
         let hole = !w.body_blocked(xx, gy) && !w.body_blocked(xx, gy + 1);
-        let heap = matches!(w.get(xx, gy - 3), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE) && matches!(w.get(xx, gy - 1), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE);
+        let heap = matches!(w.get(xx, gy - 3), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE | SPOIL) && matches!(w.get(xx, gy - 1), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE | SPOIL);
         if (hole || heap) && best.map(|b| (xx as f32 - x).abs() < (b - x).abs()).unwrap_or(true) {
             best = Some(xx as f32);
         }
@@ -413,7 +425,7 @@ pub fn road_damage(w: &World, x: f32, r: f32) -> Option<f32> {
 
 /// Plate the road over a hole near `x` and shovel rubble off it. Returns cells changed.
 pub fn mend_road(w: &mut World, x: f32) -> u32 {
-    let gy = w.ground_y;
+    let gy = w.road_y;
     let mut n = 0;
     for xx in (x as i32 - 40)..(x as i32 + 40) {
         if !w.inb(xx, gy) {
@@ -427,7 +439,7 @@ pub fn mend_road(w: &mut World, x: f32) -> u32 {
             }
         }
         for y in (gy - 40)..gy {
-            if matches!(w.get(xx, y), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE) {
+            if matches!(w.get(xx, y), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE | SPOIL) {
                 w.set(xx, y, AIR);
                 n += 1;
             }
@@ -460,6 +472,8 @@ pub enum PEvent {
     Posted { at: Vec2, id: u32 },
     /// Someone filming you died before it went up.
     Deleted { at: Vec2 },
+    /// A brawler's fist (or worse) reaching you.
+    Blow { at: Vec2, dir: f32, dmg: f32 },
 }
 
 pub struct People {
@@ -799,7 +813,11 @@ impl People {
                 if self.list[i].held {
                     continue;
                 }
-                self.step_alive(i, w, ctx, cues, out);
+                if self.list[i].fight.is_some() && self.list[i].ride.is_none() {
+                    self.step_brawler(i, w, ctx, cues, out);
+                } else {
+                    self.step_alive(i, w, ctx, cues, out);
+                }
             }
             let p = &mut self.list[i];
             if !p.alive && !p.counted {
@@ -834,7 +852,8 @@ impl People {
                     let dmg = v.length() * 0.05;
                     let was = self.method;
                     self.method = How::Throw;
-                    let (_k, _b) = self.hurt(j, cj, v * 0.7, dmg, w, cues, true);
+                    let by = self.list[i].by_player || self.list[i].side == 0;
+                    let (_k, _b) = self.hurt(j, cj, v * 0.7, dmg, w, cues, by);
                     self.method = was;
                     self.list[j].thrown = 0.4;
                     let vi = v * 0.6;
@@ -1067,6 +1086,10 @@ impl People {
         let p = &mut self.list[i];
         p.t -= dt;
         p.cool -= dt;
+        if p.ride.is_some() {
+            p.step_ride(w, dt);
+            return;
+        }
         let me = p.chest();
         let to_player = ctx.player - me;
         let pd = to_player.length();
@@ -1129,6 +1152,9 @@ impl People {
                         }
                     }
                     Act::Walk => {
+                        if !w.stairs.is_empty() && !p.indoors && rng.chance(0.015) {
+                            p.take_stairs(w);
+                        }
                         let d = p.target - p.x;
                         if d.abs() < 4.0 || p.t <= 0.0 {
                             p.act = match rng.int(0, 4) {
@@ -1191,6 +1217,9 @@ impl People {
                         p.facing = away;
                         speed = 96.0;
                         pose = Pose::Panic;
+                        if !w.stairs.is_empty() && p.id % 3 != 0 {
+                            p.flee_stairs(w);
+                        }
                         if p.t <= 0.0 {
                             if (p.danger - me).length() > 300.0 {
                                 p.act = Act::Walk;
@@ -1325,7 +1354,7 @@ impl People {
                 }
                 // Police between fights mend the road: find a hole, walk to it, plate it.
                 if p.role == Role::Police && !seen && !p.disarmed && matches!(p.act, Act::Pursue) && ctx.target.map(|t| (t.x - p.x).abs() > 420.0).unwrap_or(true) {
-                    if p.job.is_none() && p.cool <= 0.0 {
+                    if p.job.is_none() && p.cool <= 0.0 && (p.y - w.road_y as f32).abs() < 40.0 {
                         p.cool = 1.0;
                         p.job = road_damage(w, p.x, 260.0);
                     }
@@ -1347,7 +1376,7 @@ impl People {
                         if p.t <= 0.0 {
                             if let Some(jx) = p.job.take() {
                                 if mend_road(w, jx) > 0 {
-                                    cues.push(Cue::CarHit(vec2(jx, w.ground_y as f32)));
+                                    cues.push(Cue::CarHit(vec2(jx, w.road_y as f32)));
                                 }
                             }
                             p.act = Act::Pursue;
@@ -1419,7 +1448,7 @@ impl People {
                     }
                     _ => {
                         // Pursue: toward where they think you are.
-                        let goal = if seen { Some(ctx.player) } else { ctx.target };
+                        let goal = if seen { Some(ctx.player) } else { ctx.target.map(|g| p.via_stairs(w, g)) };
                         if p.disarmed {
                             // Nothing to fight with: back to a gun if there's one to get to and
                             // you're not on top of it, or else away from you.

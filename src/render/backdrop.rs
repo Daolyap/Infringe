@@ -97,6 +97,12 @@ fn lot(d: District, h: u32) -> Lot {
             1..=9 => Lot::Block,
             _ => Lot::Terrace,
         },
+        // Out on the moor, where nobody can hear the tannoy.
+        District::Prison => match k {
+            0 => Lot::Spire,
+            1..=2 => Lot::Terrace,
+            _ => Lot::Trees,
+        },
         District::Estate => match k {
             0..=6 => Lot::Block,
             7..=9 => Lot::Trees,
