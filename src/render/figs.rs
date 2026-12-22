@@ -18,9 +18,10 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
         Role::Armed => (None, Some(0x101216)),
         Role::Soldier | Role::Rocket => (None, Some(0x3a4228)),
         Role::Netter | Role::Sonic => (Some(0xd06020), Some(0x18191c)),
+        _ if p.kit == 2 => (None, Some(0x14182a)),
         _ => (None, None),
     };
-    let sleeve_skin = p.hairstyle == 2 && p.role == Role::Civ;
+    let sleeve_skin = p.hairstyle == 2 && p.role == Role::Civ && p.kit == 0;
     let dark = 0.72;
     // Blood loss drains the colour out of the skin; fire chars everything.
     let char_ = |c: u32| mix(c, 0x1c1612, p.char_k * 0.85);
@@ -92,6 +93,7 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
             c.disc(b.p[pa], r * 0.9, 0xa01420);
         }
     }
+    super::deep::kit(c, p);
     // Weapon or phone in the near hand.
     if p.standing() {
         let hand = b.p[RHAND];

@@ -86,7 +86,8 @@ pub struct Damage {
     pub turn: f32,
     /// Seconds stopped after a crash (or held up): when they climb out.
     out_t: f32,
-    cd: f32,
+    /// Just hit something (seconds left).
+    pub(super) cd: f32,
     air: bool,
 }
 
@@ -820,7 +821,7 @@ impl Game {
         }
     }
 
-    fn spark(&mut self, at: Vec2, n: usize, v: Vec2) {
+    fn sparks_off(&mut self, at: Vec2, n: usize, v: Vec2) {
         for _ in 0..n {
             let q = v * self.rng.f() + vec2(self.rng.sym() * 110.0, -self.rng.f() * 130.0);
             self.world.parts_push(Particle { x: at.x, y: at.y, vx: q.x, vy: q.y, col: 0xffd890, kind: PK::Spark, mat: AIR, life: 0.25, size: 1 });
@@ -1011,7 +1012,7 @@ impl Game {
             self.wrecks.crashes += 1;
             let k = (closing / 420.0).min(1.0);
             self.cues.push(Cue::Crunch(mid, k));
-            self.spark(mid, 4 + (closing / 40.0) as usize, vec2(0.0, -closing * 0.3));
+            self.sparks_off(mid, 4 + (closing / 40.0) as usize, vec2(0.0, -closing * 0.3));
             let far = ((self.cam - mid).length() / 700.0).min(1.0);
             self.shake((0.1 + 0.4 * k) * (1.0 - far));
             self.people.alarm(&self.world, mid, 200.0, 0.7);
@@ -1243,7 +1244,6 @@ impl Game {
                 self.world.splat(c, 8.0, 160);
             } else {
                 self.people.hurt(i, c, vec2(vel.x * 0.95, -90.0 - s * 0.55), s * 0.17, &mut self.world, &mut cues, by);
-                self.people.list[i].thrown = 0.7;
             }
             self.cues = cues;
             if !alive && down {
@@ -1345,7 +1345,7 @@ impl Game {
                     v.hp -= dmg * 0.55;
                     v.dmg.shed |= if self.rng.chance(0.2) { [SCREEN, SIDES, REAR][self.rng.int(0, 3) as usize] & !v.dmg.off } else { 0 };
                     self.cues.push(Cue::Clang(at, 0.4));
-                    self.spark(at, 3, -vel * 0.05);
+                    self.sparks_off(at, 3, -vel * 0.05);
                 }
                 ProjK::Rocket | ProjK::Bomb => self.explode(at, 24.0, 260.0, false),
                 _ => {}
@@ -1353,11 +1353,12 @@ impl Game {
         }
         // The controls.
         let ram = inp.dash_h;
+        let ice = if self.condition(super::conditions::Kind::Snow) { 0.4 } else { 1.0 };
         let ax = inp.axis().x;
         let v = &mut self.vehicles.list[vi];
         let (top, acc) = v.kind.pace();
         let wheels = v.wheels();
-        let grip = [0.25, 0.65, 1.0][wheels as usize];
+        let grip = [0.25, 0.65, 1.0][wheels as usize] * ice;
         let sick = if v.hp < v.dmg.max_hp * 0.25 { 0.7 } else { 1.0 };
         let top = top * if ram { 1.15 } else { 1.0 } * sick * [0.0, 0.5, 1.0][wheels as usize];
         let hw = v.w * 0.5;
@@ -1422,7 +1423,7 @@ impl Game {
         if wheels < 2.0 && speed > 60.0 && !self.vehicles.list[vi].dmg.air {
             let off = self.vehicles.list[vi].dmg.off;
             let x = if off & WHEEL_F != 0 { HUB } else { -HUB };
-            self.spark(vec2(vpos.x + facing * hw * x, vpos.y - 1.0), 2, vec2(-sgn * speed * 0.6, 0.0));
+            self.sparks_off(vec2(vpos.x + facing * hw * x, vpos.y - 1.0), 2, vec2(-sgn * speed * 0.6, 0.0));
             if self.tick % 14 == 0 {
                 self.cues.push(Cue::Grind(vpos));
             }

@@ -148,8 +148,12 @@ pub struct Person {
     pub disarmed: bool,
     /// Forces: climbing over a wall of rubble.
     pub climbing: bool,
+    /// On a rope between two levels: the height they're going to (`sim/land.rs`).
+    pub rope: Option<f32>,
     /// Police: the road repair they're heading for.
     pub job: Option<f32>,
+    /// Forces: the stretch of street they walk while there's nobody to chase.
+    pub beat: Option<(f32, f32)>,
     /// Soaked (seconds): rain, standing water, an Undertow. Lightning hits the wet twice as hard.
     pub wet: f32,
     /// Blood left (100 full). Bleeding drains it: pale below 60, out cold below 22, dead at 0.
@@ -182,6 +186,14 @@ pub struct Person {
     /// Hung by the chest at a point: run through by a post. `skewer` is the post, still flying.
     pub pin: Option<Vec2>,
     pub skewer: u32,
+    /// Whose side they're on in a brawl (`riot.rs`): 0 nobody's, 1 the rioters, 2 the officers.
+    pub side: u8,
+    /// What they're dressed as: 1 a prison jumpsuit, 2 an officer's white shirt, 3 a riot shield.
+    pub kit: u8,
+    /// Fighting someone (`riot.rs` moves them, not the street's manners).
+    pub fight: Option<super::riot::Brawl>,
+    /// On a stair: (which, going up, how far along).
+    pub ride: Option<(usize, bool, f32)>,
 }
 
 /// A limb left on the ground when its owner got up without it.
@@ -334,8 +346,14 @@ impl Person {
             fetch: None,
             pin: None,
             skewer: 0,
+            side: 0,
+            kit: 0,
+            fight: None,
+            ride: None,
             climbing: false,
+            rope: None,
             job: None,
+            beat: None,
         }
     }
 
@@ -398,13 +416,13 @@ thread_local! {
 
 /// The nearest hole in the road surface, or rubble heaped on it, within `r` of `x`.
 pub fn road_damage(w: &World, x: f32, r: f32) -> Option<f32> {
-    let gy = w.ground_y;
     let end = ROAD_END.with(|c| c.get()).min(w.w as f32 - 8.0);
     let mut best: Option<f32> = None;
     let mut xx = (x - r).max(8.0) as i32;
     while (xx as f32) < (x + r).min(end) {
+        let gy = w.street_at(xx as f32) as i32;
         let hole = !w.body_blocked(xx, gy) && !w.body_blocked(xx, gy + 1);
-        let heap = matches!(w.get(xx, gy - 3), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE) && matches!(w.get(xx, gy - 1), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE);
+        let heap = matches!(w.get(xx, gy - 3), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE | SPOIL) && matches!(w.get(xx, gy - 1), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE | SPOIL);
         if (hole || heap) && best.map(|b| (xx as f32 - x).abs() < (b - x).abs()).unwrap_or(true) {
             best = Some(xx as f32);
         }
@@ -415,9 +433,9 @@ pub fn road_damage(w: &World, x: f32, r: f32) -> Option<f32> {
 
 /// Plate the road over a hole near `x` and shovel rubble off it. Returns cells changed.
 pub fn mend_road(w: &mut World, x: f32) -> u32 {
-    let gy = w.ground_y;
     let mut n = 0;
     for xx in (x as i32 - 40)..(x as i32 + 40) {
+        let gy = w.street_at(xx as f32) as i32;
         if !w.inb(xx, gy) {
             continue;
         }
@@ -429,7 +447,7 @@ pub fn mend_road(w: &mut World, x: f32) -> u32 {
             }
         }
         for y in (gy - 40)..gy {
-            if matches!(w.get(xx, y), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE) {
+            if matches!(w.get(xx, y), RUBBLE | BRICK_RUBBLE | SPLINTERS | ASH | GORE | SPOIL) {
                 w.set(xx, y, AIR);
                 n += 1;
             }
@@ -462,6 +480,8 @@ pub enum PEvent {
     Posted { at: Vec2, id: u32 },
     /// Someone filming you died before it went up.
     Deleted { at: Vec2 },
+    /// A brawler's fist (or worse) reaching you.
+    Blow { at: Vec2, dir: f32, dmg: f32 },
 }
 
 pub struct People {
@@ -795,13 +815,20 @@ impl People {
                     }
                 }
             }
+            if self.step_rope(i, dt) {
+                continue;
+            }
             if self.list[i].ragdoll {
                 self.step_ragdoll(i, w, ctx, cues, out);
             } else if self.list[i].alive {
                 if self.list[i].held {
                     continue;
                 }
-                self.step_alive(i, w, ctx, cues, out);
+                if self.list[i].fight.is_some() && self.list[i].ride.is_none() {
+                    self.step_brawler(i, w, ctx, cues, out);
+                } else {
+                    self.step_alive(i, w, ctx, cues, out);
+                }
             }
             let p = &mut self.list[i];
             if !p.alive && !p.counted {
@@ -812,7 +839,7 @@ impl People {
                 }
             }
         }
-        self.pile();
+        self.pile(w);
         for l in self.limbs.iter_mut() {
             l.step(w, dt);
         }
@@ -828,7 +855,7 @@ impl People {
                 continue;
             }
             for j in 0..n {
-                if i == j || self.list[j].gone || self.list[j].held {
+                if i == j || self.list[j].gone || self.list[j].held || self.list[j].side != 0 && self.list[j].thrown > 0.25 {
                     continue;
                 }
                 let cj = self.list[j].chest();
@@ -836,7 +863,8 @@ impl People {
                     let dmg = v.length() * 0.05;
                     let was = self.method;
                     self.method = How::Throw;
-                    let (_k, _b) = self.hurt(j, cj, v * 0.7, dmg, w, cues, true);
+                    let by = self.list[i].by_player;
+                    let (_k, _b) = self.hurt(j, cj, v * 0.7, dmg, w, cues, by);
                     self.method = was;
                     self.list[j].thrown = 0.4;
                     let vi = v * 0.6;
@@ -849,7 +877,7 @@ impl People {
 
     /// Limp bodies rest on each other: a point sinking into another body's bone from above is
     /// lifted back onto it, so the dead stack into heaps instead of sharing the same cells.
-    fn pile(&mut self) {
+    fn pile(&mut self, w: &World) {
         let mut limp: Vec<(f32, usize)> = (0..self.list.len())
             .filter(|&i| {
                 let p = &self.list[i];
@@ -900,6 +928,11 @@ impl People {
                         }
                         let nrm = if dist > 0.01 { d / dist } else { vec2(0.0, -1.0) };
                         let nrm = (nrm + vec2(0.0, -0.6)).normalize();
+                        let to = near + nrm * *r;
+                        if w.body_blocked(to.x as i32, to.y as i32) || w.raycast(q, to, false).is_some() {
+                            // A ceiling: the heap stops there.
+                            continue;
+                        }
                         moved = moved.max((near + nrm * *r - q).length());
                         bi.p[k] = near + nrm * *r;
                         // Rest there: lose the fall, and most of the slide.
@@ -1069,6 +1102,10 @@ impl People {
         let p = &mut self.list[i];
         p.t -= dt;
         p.cool -= dt;
+        if p.ride.is_some() {
+            p.step_ride(w, dt);
+            return;
+        }
         let me = p.chest();
         let to_player = ctx.player - me;
         let pd = to_player.length();
@@ -1131,6 +1168,9 @@ impl People {
                         }
                     }
                     Act::Walk => {
+                        if !w.stairs.is_empty() && !p.indoors && rng.chance(0.015) {
+                            p.take_stairs(w);
+                        }
                         let d = p.target - p.x;
                         if d.abs() < 4.0 || p.t <= 0.0 {
                             p.act = match rng.int(0, 4) {
@@ -1193,6 +1233,9 @@ impl People {
                         p.facing = away;
                         speed = 96.0;
                         pose = Pose::Panic;
+                        if !w.stairs.is_empty() && p.id % 3 != 0 {
+                            p.flee_stairs(w);
+                        }
                         if p.t <= 0.0 {
                             if (p.danger - me).length() > 300.0 {
                                 p.act = Act::Walk;
@@ -1327,7 +1370,7 @@ impl People {
                 }
                 // Police between fights mend the road: find a hole, walk to it, plate it.
                 if p.role == Role::Police && !seen && !p.disarmed && matches!(p.act, Act::Pursue) && ctx.target.map(|t| (t.x - p.x).abs() > 420.0).unwrap_or(true) {
-                    if p.job.is_none() && p.cool <= 0.0 {
+                    if p.job.is_none() && p.cool <= 0.0 && (p.y - w.road_y as f32).abs() < 40.0 {
                         p.cool = 1.0;
                         p.job = road_damage(w, p.x, 260.0);
                     }
@@ -1349,7 +1392,7 @@ impl People {
                         if p.t <= 0.0 {
                             if let Some(jx) = p.job.take() {
                                 if mend_road(w, jx) > 0 {
-                                    cues.push(Cue::CarHit(vec2(jx, w.ground_y as f32)));
+                                    cues.push(Cue::CarHit(vec2(jx, w.street_at(jx))));
                                 }
                             }
                             p.act = Act::Pursue;
@@ -1421,7 +1464,7 @@ impl People {
                     }
                     _ => {
                         // Pursue: toward where they think you are.
-                        let goal = if seen { Some(ctx.player) } else { ctx.target };
+                        let goal = if seen { Some(ctx.player) } else { ctx.target.map(|g| p.via_stairs(w, g)) };
                         if p.disarmed {
                             // Nothing to fight with: back to a gun if there's one to get to and
                             // you're not on top of it, or else away from you.
@@ -1447,6 +1490,10 @@ impl People {
                                 speed = 80.0;
                                 pose = Pose::Run;
                             }
+                        } else if let Some((a, b)) = p.beat {
+                            p.facing = if p.x < a { 1.0 } else if p.x > b { -1.0 } else { p.facing };
+                            speed = 32.0;
+                            pose = Pose::Walk;
                         }
                         p.act = if p.act == Act::Shoot { Act::Shoot } else { Act::Pursue };
                     }
@@ -1467,7 +1514,7 @@ impl People {
         let mut step_up = 0;
         for yy in 1..(h as i32 - 2) {
             if w.walk_blocked(ahead, p.y as i32 - yy) {
-                if yy <= 5 && step_up == 0 {
+                if yy <= 5 && step_up == 0 || yy <= 4 && step_up == yy - 1 && !w.land_h.is_empty() {
                     step_up = yy;
                 } else {
                     blocked = true;

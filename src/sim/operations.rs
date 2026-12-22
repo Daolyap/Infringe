@@ -1037,13 +1037,7 @@ pub fn owns(p: &Profile, c: Call) -> bool {
     call_cost(c) == 0 || p.calls.iter().any(|x| x == c.id())
 }
 
-/// What you'd take down now: what you've picked, or the first of what you have.
-pub fn loadout(p: &Profile) -> Vec<Call> {
-    if p.loadout.is_empty() {
-        return Call::ALL.into_iter().filter(|c| owns(p, *c)).take(SLOTS).collect();
-    }
-    p.loadout.iter().filter_map(|id| Call::ALL.into_iter().find(|c| c.id() == id)).filter(|c| owns(p, *c)).take(SLOTS).collect()
-}
+pub use super::support::loadout;
 
 /// What picking a call did.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

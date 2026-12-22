@@ -18,6 +18,8 @@ pub mod support;
 pub mod wrecks;
 pub mod arsenal;
 pub mod life;
+pub mod land;
+pub mod riot;
 pub mod style;
 pub mod deep;
 pub mod directive;
@@ -106,4 +108,12 @@ pub enum Cue {
     /// Tyres.
     Skid(Vec2),
     CarHorn(Vec2),
+    /// A stroke of a signal, by how many so far (it climbs).
+    Stroke(u8),
+    /// The ship didn't catch that.
+    Cough,
+    /// The ship answering: very large, and wet.
+    Groan(Vec2),
+    /// A marker (or the air before lightning) humming.
+    Hum(Vec2),
 }

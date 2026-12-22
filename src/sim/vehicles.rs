@@ -290,7 +290,10 @@ impl Vehicles {
                         want = v.facing * 260.0;
                     }
                     // A hole in the road or a heap of rubble on it: stop short and wait for the plates.
-                    let gy = ground as i32;
+                    let hills = !w.road_h.is_empty();
+                    let ground = if hills { w.lane_at(v.pos.x, v.pos.y) } else { ground };
+                    let raised = hills && ground < w.land_at(v.pos.x) - 20.0;
+                    let mut gy = ground as i32;
                     let look = v.facing * (v.w * 0.5 + 6.0 + v.vel.x.abs() * 0.35);
                     let fx = (v.pos.x + look) as i32;
                     let span = (v.pos.x + v.facing * v.w * 0.5) as i32;
@@ -298,13 +301,22 @@ impl Vehicles {
                     let mut obstacle = false;
                     let mut x = if v.kind == VKind::Tank { b + 1 } else { a };
                     while x <= b {
+                        if hills {
+                            gy = w.lane_at(x as f32, v.pos.y) as i32;
+                            if gy as f32 > ground + 40.0 {
+                                // The road just ends.
+                                obstacle = true;
+                                break;
+                            }
+                        }
                         if w.inb(x, gy) && (!w.walk_blocked(x, gy) && !w.walk_blocked(x, gy + 1) || w.walk_blocked(x, gy - 6)) {
                             obstacle = true;
                             break;
                         }
                         x += 2;
                     }
-                    if obstacle {
+                    // Up on a deck, people who are fleeing you don't look where it stops.
+                    if obstacle && !(raised && panic && matches!(v.kind, VKind::Car | VKind::Van | VKind::Coach)) {
                         want = 0.0;
                         if v.vel.x.abs() > 30.0 {
                             v.vel.x *= 1.0 - (dt * 8.0).min(1.0);
@@ -318,6 +330,9 @@ impl Vehicles {
                     v.vel.x += if want == 0.0 { -v.vel.x.clamp(-slow * dt, slow * dt) } else { (want - v.vel.x).clamp(-400.0 * dt, 300.0 * dt) };
                     v.pos.x += v.vel.x * dt;
                     v.pos.y = ground;
+                    if hills && v.hug(w, dt) {
+                        continue;
+                    }
                     if v.vel.x.abs() < 5.0 {
                         v.stopped_t += dt;
                         v.state = VState::Stop;

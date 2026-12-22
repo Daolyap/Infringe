@@ -49,6 +49,7 @@ fn carriage(u: f32, v: f32, w: f32, h: f32, look: u8, n: i32, wreck: bool) -> Op
     let (body, band, glass) = match look {
         1 => ([0x8a4630, 0x2f5a78, 0x6a6e3a, 0x7a7a80, 0x8a4630][(n % 5) as usize], 0, false),
         2 => (0x5c1020, 0xd8b050, true),
+        3 => (0xd4d0c6, 0x7a2a5a, true),
         _ => (0xe8dfc4, 0x1f5a44, true),
     };
     // Rounded roof corners.

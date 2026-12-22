@@ -447,3 +447,43 @@ fn a_joyrider_breaks_nothing_in_the_works() {
     }
     assert!(drove > 1200, "hardly drove: {} ticks", drove);
 }
+
+/// The motorway: the deck drives like a road, so does the street among its piers, and a pile-up
+/// up there stays up there.
+#[test]
+fn the_deck_drives_like_a_road_and_so_does_the_street_under_it() {
+    for deck in [true, false] {
+        let mut g = Game::new(GameCfg { seed: 3, width: District::Motorway.width(), district: District::Motorway, hour: 14.0, disguised: true, events: false, tips: !0, ..Default::default() });
+        g.vehicles.list.clear();
+        g.people.list.clear();
+        // A long stretch with a deck over it.
+        let x = (1000..6000).step_by(50).map(|x| x as f32).find(|&x| (0..32).all(|k| g.world.land_at(x + 50.0 * k as f32) - g.world.road_at(x + 50.0 * k as f32) > 80.0)).expect("no deck");
+        let y = |g: &Game, x: f32| if deck { g.world.road_at(x) } else { g.world.land_at(x) };
+        g.player.m.pos = vec2(x, y(&g, x));
+        g.step(&idle(&g));
+        let i = g.vehicles.spawn(VKind::Car, x + 10.0, y(&g, x), 1.0);
+        g.vehicles.list[i].park();
+        g.step(&Input { use_p: true, ..idle(&g) });
+        assert_eq!(g.driving(), Some(i), "deck {}", deck);
+        let mut off = 0.0f32;
+        for _ in 0..200 {
+            g.step(&Input { right: true, ..idle(&g) });
+            let v = &g.vehicles.list[i];
+            off = off.max((v.pos.y - y(&g, v.pos.x)).abs());
+        }
+        let v = &g.vehicles.list[i];
+        assert!(v.pos.x > x + 900.0, "deck {}: only got {}", deck, v.pos.x - x);
+        assert!(off < 5.0, "deck {}: {} off the road", deck, off);
+        assert!(v.hp > v.dmg.max_hp * 0.95, "deck {}: hit something", deck);
+    }
+    let mut g = Game::new(GameCfg { seed: 3, width: District::Motorway.width(), district: District::Motorway, hour: 14.0, disguised: false, events: false, tips: !0, ..Default::default() });
+    let x = (2200..6000).step_by(50).map(|x| x as f32).find(|&x| (0..36).all(|k| g.world.land_at(x - 50.0 * k as f32) - g.world.road_at(x - 50.0 * k as f32) > 80.0)).expect("no deck");
+    g.player.m.pos = vec2(x - 100.0, g.world.road_at(x - 100.0));
+    g.cam = g.player.m.pos;
+    infringe::shots::pile_up(&mut g, x - 300.0, 8);
+    for _ in 0..90 {
+        g.step(&idle(&g));
+    }
+    let up = g.vehicles.list.iter().filter(|v| v.dmg.crashed && v.pos.y < g.world.road_at(v.pos.x) + 12.0).count();
+    assert!(g.wrecks.crashes >= 4 && up >= 4, "{} crashes, {} still up there", g.wrecks.crashes, up);
+}

@@ -19,6 +19,8 @@ pub struct Mover {
     pub on_ground: bool,
     /// Holding down: fall through floor slabs.
     pub drop: bool,
+    /// Holding up: take a stair you come to, from the floor or in the air.
+    pub climb: bool,
 }
 
 #[derive(Default, Debug, Clone)]
@@ -38,7 +40,7 @@ pub struct Ram {
 
 impl Mover {
     pub fn new(pos: Vec2, hw: i32, h: i32) -> Mover {
-        Mover { pos, vel: Vec2::ZERO, hw, h, on_ground: false, drop: false }
+        Mover { pos, vel: Vec2::ZERO, hw, h, on_ground: false, drop: false, climb: false }
     }
 
     fn col_blocked(&self, w: &World, x: i32, y0: i32, y1: i32, plough: bool) -> Option<i32> {
@@ -148,11 +150,24 @@ impl Mover {
                 continue;
             }
             match self.col_blocked(w, edge, iy - self.h, iy, plough) {
-                None => self.pos.x = nx,
+                None => {
+                    self.pos.x = nx;
+                    // On a stair: up onto the next tread.
+                    let taking = self.climb && self.vel.y > -330.0 || self.on_ground && (ix - self.hw..ix + self.hw).any(|xx| w.tread(xx, iy));
+                    let step = if taking && !self.drop && !w.stairs.is_empty() { (1..=STEP_UP).find(|k| w.slab(edge, iy - k)).filter(|k| w.tread(edge, iy - k) || self.on_ground) } else { None };
+                    if let Some(first) = step {
+                        let rise = (first + 1..=STEP_UP + 1).find(|k| !w.slab(edge, iy - k)).unwrap_or(STEP_UP + 2) - 1;
+                        if rise <= STEP_UP && !(1..=rise).any(|k| self.row_blocked(w, iy - self.h - k, ix, true)) {
+                            self.pos.y -= rise as f32;
+                            self.vel.y = self.vel.y.max(0.0);
+                            self.on_ground = true;
+                        }
+                    }
+                }
                 Some(top) => {
                     let rise = iy - top;
                     // A kerb or a step: climb it if there's room above.
-                    if rise <= STEP_UP && !(1..=rise).any(|k| self.row_blocked(w, iy - self.h - k, ix, plough)) && self.col_blocked(w, edge, iy - self.h - rise, iy - rise, plough).is_none() {
+                    if rise <= STEP_UP && !(1..=rise).any(|k| self.row_blocked(w, iy - self.h - k, ix, plough || !w.land_h.is_empty())) && self.col_blocked(w, edge, iy - self.h - rise, iy - rise, plough).is_none() {
                         self.pos.x = nx;
                         self.pos.y -= rise as f32;
                         continue;
@@ -189,6 +204,14 @@ impl Mover {
                     self.vel.x = 0.0;
                     break;
                 }
+            }
+        }
+        // Hills: keep your feet on the slope going down instead of skipping off every step.
+        if self.on_ground && self.vel.y >= 0.0 && self.vel.y < 60.0 && !w.land_h.is_empty() {
+            let (ix, iy) = (self.pos.x.floor() as i32, self.pos.y.floor() as i32);
+            let reach = 2 + (n as f32 * 0.7) as i32;
+            if let Some(d) = (0..=reach).find(|d| self.row_blocked(w, iy + d, ix, false)) {
+                self.pos.y = (iy + d) as f32;
             }
         }
         // ---- Y

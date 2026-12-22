@@ -2633,7 +2633,8 @@ fn watching_a_maiming_shakes_the_squad() {
 /// without either taking over.
 #[test]
 fn a_brawl_shows_every_system() {
-    let b = infringe::shots::brawls(6, 60);
+    // Enough of them that a handful of events can't decide it.
+    let b = infringe::shots::brawls(12, 90);
     assert!(b.maimed_per_min > 1.0, "{b:?}");
     assert!(b.lingered_per_min > 0.5, "{b:?}");
     assert!((0.05..0.45).contains(&b.knelt), "{b:?}");
