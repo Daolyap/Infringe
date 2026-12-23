@@ -65,7 +65,7 @@ pub fn draw(ui: &Ui, g: &Game, t: f32) {
         for (i, k) in list.iter().enumerate() {
             // One after another, dropping into place.
             let own = ((age - i as f32 * 0.14) / 0.25).clamp(0.0, 1.0);
-            let (x, y) = (x0 + (cw + gap) * i as f32, sh * 0.25 - (1.0 - own) * (1.0 - own) * 24.0 * s);
+            let (x, y) = (x0 + (cw + gap) * i as f32, sh * 0.325 - (1.0 - own) * (1.0 - own) * 24.0 * s);
             let a = a * own;
             let lines = ui.wrap(k.desc(), cw - 76.0 * s, 16.0, &ui.med);
             let h = (40.0 * s + lines.len() as f32 * 19.0 * s).max(62.0 * s);
