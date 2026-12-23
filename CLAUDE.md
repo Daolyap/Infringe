@@ -49,6 +49,22 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 - The Moon is built in `gen::moon` from `Style::Module` buildings (HULL walls). It opens in Free Descent after `dark_side`.
 - The Halo (`District::Orbit`, `gen::orbit`): a hull corridor between `HALO_CEIL` and `GROUND_Y`. `World::space` marks where gravity is zero (`World::grav_at`); breaking the hull makes a `Breach` that pulls bodies out (`How::Spaced`). Opens after `cold_open`.
 
+- Maps that lay themselves out: `sim/maps/{moor,motorway,metro,prison}.rs` (`maps::builder`).
+  - Moor and Motorway: `World::land_h` and `road_h` give the ground and road at each x. Spawn people at `land_at(x)`, vehicles at `road_at(x)` or `Game::level_at(x)`, never `ground()`. Features (turbines, pylons, bog, altar, spans, pumps) are in `sim/land.rs`; a builder leaves a `Land` in `World::land_plan`. Each deck span must touch no other, or both stay up.
+  - Metro and Prison: `World::plan` (`maps/plan.rs`) holds the painted back wall, zones, cells, lock boxes and searchlights. The metro's street is at `World::road_y`; `Game::level_y()` is your floor, `Game::underground()` says you're under it, `World::stairs` move people between levels, `Game::cave_in(x)` drops the street (set `World::free_fall` before a deliberate collapse).
+  - Riots (`sim/riot.rs`): `Game::start_riot(at, n)` anywhere; `Person::side` 1 rioters, 2 officers.
+  - `Game::yours()`: whether something that just went wrong is plausibly your doing (souls, heat).
+  - Shots: `land` with DISTRICT and `LAND=span|traffic|rotor|blade|pylon|pumps|ramp|rope|altar|bog`; `metro`, `tube`, `cavein`, `escalator`, `prison`, `riot`.
+
+## The war, calls and conditions
+- `sim/operations.rs`: `Profile::war`, `make` (generates an operation as a staged `Directive`, id `op_*`), `settle`, `enemy_turn`. `Kind::fits` says what a district can hold. Screens: `app/warmap.rs`, `render/county.rs`. `sim/heist.rs` (`Game::ops`): cases, alarm, finds. `heist:31` means 3 needed, 1 spare. E at a case comes before every other E.
+- `sim/support.rs`: hold X and spell a signal; `Game::arrive(call, at, dir)` drops one without it; `loadout(&Profile)`. None before three directives are done.
+- `sim/conditions.rs`: `GameCfg::conditions`, `Game::condition(kind)`. Snow is a per-column overlay, not cells. COND= and CALLS= work on any shot; `call_<id>`, `cond_<name>`.
+- Captures: `war`, `loadout`, `war_won`, `operation` (KIND, DISTRICT, GRADE), `conditions`, `signal`.
+
+## Vehicles
+- `sim/wrecks.rs`: `Vehicle::dmg` (lattice `Shape`, parts, crew, fuse); bend with `crumple`/`wrap`/`flatten`, set `dmg.hit_at` before `hurt` to place a dent. `Game::driving()`, `VState::Driven`. Drawing: `render/wrecks.rs` (`sheet` is cached: anything the picture depends on goes in the key). Shots: `wreck`, `pileup`, `drive`, `wrap`.
+
 ## Utilities and fire
 - Under every street: `GASPIPE` main at `gen::GAS_DEPTH` and `WATERPIPE` at `WATER_DEPTH`, in runs with valve gaps; gas risers into houses, shops and pubs (kept out of the street surface rows, or traffic stops and people fall). Pipes are `Kind::Prop` so walkers pass. Breaking gas (blast, fire) sends `WEvent::Gas` and `Game::step_gas` chains explosions as a slow fuse (runs of 180-300, small blasts, a cap on how many go at once; a test bounds the damage); `GASTANK` is the gasholder (one big blast). Breaking water opens a `World::springs` entry.
 - Cellars under about half of houses, shops and pubs. Fire spreads by `Mat::burn`; people standing in fire burn and spread it; `World::rain` douses open fires.
@@ -105,7 +121,7 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 - Disguise: H toggles any time (seen changing exposes you). Disguised, E takes or snatches a gun (`Player::gun`), LMB fires, G drops. Gunfire is a "gunman": heat capped below three stars, no reveal.
 - Police climb rubble (`Person::climbing`) and, unwatched, mend craters with `PLATE` (`people::mend_road`). Jets come at five stars (`heat.jet_t`); the Lance hits aircraft.
 - Hunters (DECON, not the DEP): `Role::Netter`, `Role::Sonic`, and `RKind::Warden` (gutted for biomass, never absorbed as a power). `GameCfg.hunters` 0-3; directives default by act.
-- Campaign: 26 story directives and 2 epilogue directives (all staged, each with a `cut_in`) and 19 repeatable side jobs (`side: true`, one is the practice descent) in `data/directives.json`. The Deep and the daily descent (`deep::daily_seed(date)`, best per date in `Profile::daily`) unlock after `the_party` or the ending.
+- Campaign: 26 story directives and 2 epilogue directives (all staged, each with a `cut_in`) and 23 repeatable side jobs (`side: true`, one is the practice descent) in `data/directives.json`. The Deep and the daily descent (`deep::daily_seed(date)`, best per date in `Profile::daily`) unlock after `the_party` or the ending.
 - Every directive has three challenges (`Directive::challenges_met`: par time, S style, never below half vitae); profile keeps bits in `challenges`. Dying on a directive offers R to retry.
 - `tower: true` on a directive stages the DEP Tower (`Game::stage_tower`): guards on each floor, the `rival` (Hale) dormant on the roof until you get close.
 - First-time tips: `Game::tip(bit, text)`, bits in `game::tip`, saved in `Profile::tips`.

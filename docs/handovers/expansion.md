@@ -424,3 +424,27 @@ You asked for menus that match the game, cutscenes where they're needed, and mis
 - The camera kick: Screen shake in Settings scales it. Is 100% too much?
 - Frame time (F3) during trains, GOLIATH and the fireball, and on the title and EVOLVE screens.
 - The menus on a controller: arrows and the stick move between organs and jars. I can't test a pad here.
+
+## Round nine: maps, the war for the county, and nine games' best ideas (v0.8.0)
+
+You asked for map diversity, replayability, and the best features of nine games. Seven agents built it in parallel; I merged, tested and balanced it. Sources: `docs/RESEARCH.md`.
+
+**Maps** (Free Descent, the war, the Deep, and a side job each)
+- **Peyle Moor:** hills, a village, a farm, an abbey, standing stones, a bog. Fell a wind turbine and its rotor rolls.
+- **The Peyle Orbital:** a motorway on piers. Break a pier and the span comes down with its traffic.
+- **The Peyle Underground:** stations and trains with a live street on top. Break the roof and the street falls in.
+- **HMP Dreadnought:** break a red lock box and the prison riots.
+
+**The county** (ship's table, after The Party): eleven districts, three generated operations in each, a side that hits back, a heist with a clock you start yourself, and a new war when you win.
+
+**The ship** (hold X, spell the signal, throw the marker): six calls. **The night:** ten conditions.
+
+**Vehicles:** they crumple, shed parts and throw their drivers out. In disguise, E gets you in; hold SHIFT to go through buildings.
+
+**Check on your PC**
+- Frame time (F3) in the Underground, during a cave-in and in a pile-up. Here the 99th percentile was 7 to 10.5 ms of 16.7.
+- Sounds nobody has heard: engine, skids, horn, wind, the calls.
+- Driving: pace, weight, and whether SHIFT for buildings feels right.
+- Controller: L3 and the d-pad to signal.
+- Heist: is 60 to 90 seconds tight or cruel?
+- The war: is about 30 to 50 descents to win too long?

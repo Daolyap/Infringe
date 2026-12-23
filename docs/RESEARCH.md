@@ -149,3 +149,38 @@ The usual list: a brief freeze on hits, the camera kicked by the blow, shake tha
 Both are remembered for interfaces that could belong to no other game.
 - Applied: your side is flesh, the town's is print. See the handover.
 - Sources: [Giant Bomb on Dead Space's UI](https://www.giantbomb.com/profile/gamer_152/blog/markers-i-a-deep-dive-into-dead-spaces-ui/249377/), [Super Jump's top five UIs](https://medium.com/super-jump/top-5-best-video-game-uis-db941d6a9357).
+
+---
+
+# Round nine (2026-12-23): maps that differ, and reasons to come back
+
+The owner asked for diversity in maps, replayability, and the best features of nine games made to fit this one. People Playground, Paint the Town Red, GoreBox and GTA VI were researched in round six. What follows is reviews, store pages and guides, read as opinion; where a search found nothing on a feature, it says so.
+
+**What we had wrong:** seven of nine maps were one flat street with different buildings. New maps had to be new shapes of place.
+
+## Helldivers 2: signals and conditions
+Reviews credit chaos you cause yourself (friendly fire is always on), a simulation that produces accidents, and a war that keeps changing. Its wiki describes operation modifiers that stack with difficulty, optional objectives on site, and environmental conditions tied to the planet.
+- Applied: six calls to the ship, spelled out by hand under fire, that hit you too; ten night conditions; generated operations with optional finds; a county war where the other side moves.
+- Not found by search: how its signal codes are designed. Ours are our own.
+- Sources: [NME](https://www.nme.com/reviews/helldivers-2-review-3587321), [Yahoo](https://tech.yahoo.com/gaming/articles/helldivers-2-review-235512206.html), [GamesRadar on its live changes](https://gamesradar.com/helldivers-2-has-been-a-masterclass-in-making-live-service-games-fun-from-handling-balance-patches-to-surprising-players-with-unannounced-updates), [wiki: modifiers](https://helldivers.wiki.gg/wiki/Operation_Modifiers), [wiki: conditions](https://helldivers.wiki.gg/Environmental_Conditions).
+
+## Teardown: the plan, then the clock
+Heists you prepare for as long as you like and then run against an alarm; critics found the campaign uneven and the preparation the best of it. Its buildings can stand on one voxel.
+- Applied: the heist operation. Look round in disguise, open walls first, and the first case taken starts the clock. Our buildings already fall when undercut.
+- Sources: [PC Gamer](https://www.pcgamer.com/teardown-review/), [GameSpot](https://www.gamespot.com/reviews/teardown-review-came-in-like-a-wrecking-ball/1900-6417871/), [NME](https://www.nme.com/reviews/teardown-review-3214653).
+
+## Valheim: places with an owner
+Each biome is harder than the last and held by a boss you choose when to face; food is preparation. Reviewers' complaint is grind.
+- Applied: the war map's districts, each taken by a last operation against its supe; what you eat matters. Raids: guides say events come from what you've killed, one at a time; ours are DECON coming for a district you hold.
+- Sources: [Shacknews](https://www.shacknews.com/article/150866/valheim-10-review-worth-the-wait), [PC Gamer](https://www.pcgamer.com/valheim-review/), [Prima on raids](https://primagames.com/gaming/valheim-what-are-raids-and-how-to-survive-them-guide), [Forsaken powers](https://valheim.fandom.com/wiki/Forsaken_power).
+
+## BeamNG.drive: the crash is the content
+Vehicles are nodes and beams, so they bend where they're hit and shed doors and wheels. The store page sells the damage model first.
+- Applied: a 9x4 lattice per vehicle, parts that come off as bodies, drivers through windscreens, pile-ups that chain, and driving.
+- Sources: [Steam](https://store.steampowered.com/app/284160?l=english), [BeamNG on its physics](https://beamng.com/game/about/physics), [Wikipedia](https://en.wikipedia.org/wiki/BeamNG.drive).
+
+## Red Dead Redemption 2: strangers, and Dead Eye
+Praised for people met on the road and a world that reacts; criticised for rigid missions. Dead Eye slows time, lets you mark several targets, then hits them all.
+- Applied: the hunting sense (mark limbs, then strike them all in one blur), encounters, and districts that remember.
+- Not found by search: details of its regional bounties.
+- Sources: [PC Gamer](https://www.pcgamer.com/uk/red-dead-redemption-2-review), [Game Informer](https://www.gameinformer.com/review/red-dead-redemption-ii/an-open-world-western-for-the-ages), [Dead Eye wiki](https://reddead.fandom.com/wiki/Dead_Eye_Targeting), [How Dead Eye works](https://vulkk.com/2020/04/13/how-dead-eye-works-in-red-red-redemption-2/).

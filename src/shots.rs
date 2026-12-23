@@ -1307,6 +1307,20 @@ pub fn papers(dir: &str) {
                 let di = District::from_str(&d.district);
                 let mut g = Game::new(GameCfg { seed: 7, width: di.width(), district: di, hour: d.hour, directive: Some(d.clone()), stage, disguised: false, tips: !0, ..Default::default() });
                 let mut f = Frame::new();
+                // The bigger maps: stand where there's something to see.
+                let spot = match d.id.as_str() {
+                    "right_to_roam" => g.landmarks.iter().find(|l| l.1 == "The Old Council").map(|l| l.0 - 40.0),
+                    "contraflow" => g.land.spans.get(g.land.spans.len() / 2).map(|s| s.pier as f32 - 70.0),
+                    "early_release" => g.world.plan.boxes.first().map(|b| b.at.x + 60.0),
+                    _ => None,
+                };
+                if let Some(x) = spot {
+                    g.player.m.pos = vec2(x, g.world.land_at(x));
+                    g.update_camera(1.0);
+                    if d.id == "early_release" {
+                        g.start_riot(vec2(x, g.world.land_at(x)), 24);
+                    }
+                }
                 if let Some(a) = extra {
                     g.stage_action(a);
                 }

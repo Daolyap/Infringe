@@ -19,7 +19,9 @@ use crate::DT;
 use macroquad::math::{vec2, Vec2};
 
 /// Everything a stage goal can count.
-pub const TALLIES: [&str; 33] = [
+pub const TALLIES: [&str; 37] = [
+    // What only one map has.
+    "span", "rotor", "cavein", "riots",
     "vans", "relic", "case", "away", "marked",
     "train", "plane", "wheel", "bell", "slab", "mast", "substation", "walker", "balloon", "ship", "wave", "barrage", "outrun", "escaped", "race", "duel", "orbit", "crushed", "beamed", "unseen",
     "viewers", "burst", "tanks", "coaches", "aircraft", "half", "wrecked", "revealed",
@@ -1014,6 +1016,16 @@ impl Game {
                             return Some(vec2(b.goal_x, self.ground()));
                         }
                         return Some(b.focus());
+                    }
+                    let near = |a: &Vec2, b: &Vec2| (*a - you).length().total_cmp(&(*b - you).length());
+                    let fixed = match what.as_str() {
+                        "span" => self.land.spans.iter().filter(|s| !s.fell).map(|s| vec2(s.pier as f32, self.ground() - 24.0)).min_by(near),
+                        "rotor" => self.land.rotors.iter().filter(|r| r.up).map(|r| r.hub).min_by(near),
+                        "riots" => self.world.plan.boxes.iter().filter(|b| !b.broken && b.wing != 255).map(|b| b.at).min_by(near),
+                        _ => None,
+                    };
+                    if fixed.is_some() {
+                        return fixed;
                     }
                     let k = match what.as_str() {
                         "tanks" => VKind::Tank,

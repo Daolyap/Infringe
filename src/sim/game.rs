@@ -3514,7 +3514,8 @@ impl Game {
                     if role.is_force() {
                         self.stats.force_kills += 1;
                         if self.heat.unseen < 2.0 {
-                            self.heat.add(14.0, self.player.chest());
+                            // Through his own windscreen, it's half a traffic accident.
+                            self.heat.add(if how == How::Seatbelt { 4.0 } else { 14.0 }, self.player.chest());
                         }
                         self.news_once("force", "OFFICER DOWN: CONSTABULARY 'OUTMATCHED'");
                     } else {
@@ -3528,7 +3529,7 @@ impl Game {
                         let s = format!("x{}", self.combo);
                         self.text(at - vec2(0.0, 18.0), &s, 0xff4040);
                     }
-                    self.incident(at, 1.5);
+                    self.incident(at, if how == How::Seatbelt { 0.5 } else { 1.5 });
                     // The last one near you slows the world for a breath.
                     let c = self.player.chest();
                     let left = self.people.list.iter().filter(|p| p.standing() && p.role.is_force() && (p.chest() - c).length() < 300.0).count();
@@ -3925,7 +3926,7 @@ impl Game {
                 self.news_once("relay_sec", "RELAY SECURITY: 'CONTAINMENT BREACH, ALL HANDS'");
             }
         } else if self.heat.dispatch_t <= 0.0 && have + enroute * 3 < want {
-            self.heat.dispatch_t = 3.5;
+            self.heat.dispatch_t = 4.5;
             let kind = if self.heat.stars >= 4 && ws > 0 && self.rng.chance(0.6) {
                 VKind::Truck
             } else if self.heat.stars >= 3 && wa > 0 && self.rng.chance(0.7) {

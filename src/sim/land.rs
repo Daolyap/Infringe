@@ -323,6 +323,7 @@ impl Game {
                 if !held {
                     ro.up = false;
                     ro.vel = vec2(self.rng.sym() * 60.0, 30.0);
+                    self.count("rotor", 1.0);
                     self.tip(TIP_ROTOR, "That rotor's a wheel now. Hit it downhill and see who's in the way.");
                     self.news.push("TURBINE FELLED: ACTION GROUP 'DELIGHTED, IN A WAY'".into());
                     self.shake(0.3);
@@ -634,12 +635,14 @@ impl Game {
             let w = &self.world;
             let gone = (1..6).all(|k| {
                 let x = s.x0 + (s.x1 - s.x0) * k / 6;
-                w.get(x, w.road_at(x as f32) as i32 + 6) == AIR
+                // Smoke hanging where it was doesn't hold it up.
+                !w.walk_blocked(x, w.road_at(x as f32) as i32 + 6)
             });
             if !gone {
                 continue;
             }
             s.fell = true;
+            self.count("span", 1.0);
             // What's left of the pier crumbles rather than catching the deck.
             let top = self.world.road_at(s.pier as f32) as i32;
             for y in top..self.world.ground_y {
