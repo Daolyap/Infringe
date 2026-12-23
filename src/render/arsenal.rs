@@ -445,18 +445,24 @@ impl Frame {
         let s = &g.arsenal.sense;
         let k = s.k;
         if k > 0.01 {
-            let vx: Vec<f32> = (0..VIEW_W).map(|x| (x as f32 / VIEW_W as f32 - 0.5).powi(2)).collect();
+            // Whole numbers and a table: this is every pixel on the screen.
+            let cold: Vec<u32> = (0..256).map(|l| pack(l as f32 * 0.60, l as f32 * 0.74, l as f32 * 0.86)).collect();
+            let vx: Vec<i32> = (0..VIEW_W).map(|x| ((x as f32 / VIEW_W as f32 - 0.5).powi(2) * 282.0) as i32).collect();
+            let a = (k * 0.94 * 256.0) as u32;
             for y in 0..VIEW_H {
-                let vy = (y as f32 / VIEW_H as f32 - 0.5).powi(2);
+                let vy = 230 - ((y as f32 / VIEW_H as f32 - 0.5).powi(2) * 282.0) as i32;
                 let row = (y * VIEW_W) as usize;
-                for x in 0..VIEW_W as usize {
-                    let p = &mut self.c.px[row + x];
+                for (p, vx) in self.c.px[row..row + VIEW_W as usize].iter_mut().zip(vx.iter()) {
                     let (r, gg, b) = (*p >> 16 & 255, *p >> 8 & 255, *p & 255);
                     // Blood keeps its colour.
-                    let red = r > 84 && r > gg * 2 + 24 && r > b * 2 + 24;
-                    let l = (9.0 + (r * 3 + gg * 6 + b) as f32 * 0.1) * (0.9 - 1.1 * (vx[x] + vy));
-                    let cold = if red { (r as u32) << 16 | (gg / 2) << 8 | b / 2 } else { pack(l * 0.60, l * 0.74, l * 0.86) };
-                    *p = mix(*p, cold, 0.94 * k);
+                    let to = if r > 84 && r > gg * 2 + 24 && r > b * 2 + 24 {
+                        r << 16 | (gg / 2) << 8 | b / 2
+                    } else {
+                        cold[((9 + (r * 77 + gg * 150 + b * 29 >> 8)) as i32 * (vy - vx) >> 8).clamp(0, 255) as usize]
+                    };
+                    let rb = ((*p & 0xff00ff) * (256 - a) + (to & 0xff00ff) * a >> 8) & 0xff00ff;
+                    let g8 = ((*p & 0xff00) * (256 - a) + (to & 0xff00) * a >> 8) & 0xff00;
+                    *p = rb | g8;
                 }
             }
             // You're the one thing it lights.
