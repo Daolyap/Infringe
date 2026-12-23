@@ -2,7 +2,9 @@
 //! Nothing earned in the sandbox is kept (see `App::finish`).
 
 use super::game::Game;
+use super::arsenal::{ArmK, Loose};
 use super::gen;
+use super::lab::Serum;
 use super::people::Role;
 use super::rival::RKind;
 use super::vehicles::VKind;
@@ -27,10 +29,79 @@ pub enum Toy {
     Hour,
     Rain,
     God,
+    /// Into whoever's under the cursor.
+    Serum(Serum),
+    /// One of every weapon.
+    Rack,
+    Rope,
+    Weld,
+    /// A current through whatever metal or water you point at.
+    Current,
+    /// Time, for everyone else.
+    Freeze,
+    /// The mop.
+    Clean,
 }
 
+/// The picker's columns.
+pub const SHELVES: [(&str, &[Toy]); 5] = [
+    ("PEOPLE", &[Toy::Crowd, Toy::Wounded, Toy::Police, Toy::Army, Toy::Hunters, Toy::Supe]),
+    ("SERUMS", &[Toy::Serum(Serum::Adrenaline), Toy::Serum(Serum::Rage), Toy::Serum(Serum::Brittle), Toy::Serum(Serum::Helium), Toy::Serum(Serum::Volatile), Toy::Serum(Serum::Numb)]),
+    ("THINGS", &[Toy::Rack, Toy::Car, Toy::Rope, Toy::Weld]),
+    ("HARM", &[Toy::Bomb, Toy::Flash, Toy::Fire, Toy::Gas, Toy::Current]),
+    ("THE NIGHT", &[Toy::Freeze, Toy::Clean, Toy::Heat, Toy::Calm, Toy::Hour, Toy::Rain, Toy::God]),
+];
+
 impl Toy {
-    pub const ALL: [Toy; 16] = [Toy::Supe, Toy::Crowd, Toy::Wounded, Toy::Police, Toy::Army, Toy::Hunters, Toy::Car, Toy::Fire, Toy::Gas, Toy::Bomb, Toy::Flash, Toy::Heat, Toy::Calm, Toy::Hour, Toy::Rain, Toy::God];
+    /// Shelf by shelf, which is the order the wheel turns through.
+    pub const ALL: [Toy; 28] = {
+        let mut a = [Toy::Supe; 28];
+        let (mut s, mut n) = (0, 0);
+        while s < SHELVES.len() {
+            let mut k = 0;
+            while k < SHELVES[s].1.len() {
+                a[n] = SHELVES[s].1[k];
+                n += 1;
+                k += 1;
+            }
+            s += 1;
+        }
+        a
+    };
+
+    /// What using it does, for the picker.
+    pub fn hint(self) -> &'static str {
+        match self {
+            Toy::Supe => "Drops in and starts. C picks which.",
+            Toy::Crowd => "Ten people with no idea.",
+            Toy::Police => "Four officers, already having a bad shift.",
+            Toy::Army => "Five soldiers, one of them with a rocket.",
+            Toy::Hunters => "Nets and sonic guns.",
+            Toy::Car => "Something on wheels, coming your way.",
+            Toy::Fire => "Fire, where you point.",
+            Toy::Gas => "Breaks the main under the road.",
+            Toy::Bomb => "A bomb. Goes off.",
+            Toy::Flash => "Don't look at it.",
+            Toy::Wounded => "Six people who've already met you.",
+            Toy::Heat => "One more star.",
+            Toy::Calm => "Nobody's looking for you any more.",
+            Toy::Hour => "Three hours later.",
+            Toy::Rain => "On, then off.",
+            Toy::God => "You can't die.",
+            Toy::Serum(Serum::Adrenaline) => "They won't stay down. Take the head if you need them to.",
+            Toy::Serum(Serum::Rage) => "They go for whoever's nearest. That includes you.",
+            Toy::Serum(Serum::Brittle) => "Every bone breaks at a touch.",
+            Toy::Serum(Serum::Helium) => "They float. The sky is not kind to them.",
+            Toy::Serum(Serum::Volatile) => "Hurt them and they go off.",
+            Toy::Serum(Serum::Numb) => "They carry on, whatever's missing.",
+            Toy::Rack => "Every weapon there is, in a row.",
+            Toy::Rope => "Twice: one end, then the other. People, vehicles, the town.",
+            Toy::Weld => "Twice: this to that, for good.",
+            Toy::Current => "Point at metal or water. Everything touching it finds out.",
+            Toy::Freeze => "Stops time for everyone else. Again to start it.",
+            Toy::Clean => "Mops up the bodies, the blood and the wrecks.",
+        }
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -50,6 +121,13 @@ impl Toy {
             Toy::Hour => "LATER",
             Toy::Rain => "RAIN",
             Toy::God => "GOD MODE",
+            Toy::Serum(s) => s.name(),
+            Toy::Rack => "WEAPON RACK",
+            Toy::Rope => "ROPE",
+            Toy::Weld => "WELD",
+            Toy::Current => "DEAD CURRENT",
+            Toy::Freeze => "STOP TIME",
+            Toy::Clean => "CLEAN UP",
         }
     }
 }
@@ -70,6 +148,34 @@ impl Game {
     pub fn toy(&mut self, t: Toy, at: Vec2, pick: usize) -> String {
         let at = vec2(at.x.clamp(40.0, self.world.w as f32 - 40.0), at.y);
         match t {
+            Toy::Serum(s) => self.inject(at, s),
+            Toy::Rope => self.tie(at, false),
+            Toy::Weld => self.tie(at, true),
+            Toy::Current => self.electrify(at),
+            Toy::Rack => {
+                let fy = self.floor_below(at);
+                let n = ArmK::RACK.len() as f32;
+                for (k, a) in ArmK::RACK.into_iter().enumerate() {
+                    let x = (at.x + (k as f32 - (n - 1.0) * 0.5) * 17.0).clamp(10.0, self.world.w as f32 - 10.0);
+                    let mut l = Loose::lying(a, a.wear(), vec2(x, fy - a.len() * 0.5 - 1.0));
+                    l.ang = -std::f32::consts::FRAC_PI_2;
+                    l.stand();
+                    self.arsenal.loose.push(l);
+                }
+                self.cues.push(Cue::CarHit(at));
+                "help yourself".into()
+            }
+            Toy::Freeze => {
+                let f = !self.arsenal.lab.frozen;
+                self.arsenal.lab.frozen = f;
+                self.cues.push(if f { Cue::PowerDown(at) } else { Cue::Boom(at) });
+                if f { "time's stopped".into() } else { "and go".into() }
+            }
+            Toy::Clean => {
+                self.mop();
+                self.cues.push(Cue::Water(at));
+                "good as new, nearly".into()
+            }
             Toy::Supe => {
                 let list = self.sandbox.clone().unwrap_or_default();
                 let Some(k) = list.get(pick % list.len().max(1)).copied() else { return "no supes to drop".into() };

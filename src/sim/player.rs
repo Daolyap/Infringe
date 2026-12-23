@@ -87,6 +87,8 @@ pub enum Held {
     Car(usize),
     /// A lamp post torn out of the pavement: a club with `hp` good hits left in it.
     Club { hp: u8 },
+    /// Something found lying about, with `hp` uses left in it (`arsenal.rs`).
+    Arm { kind: super::arsenal::ArmK, hp: u8 },
 }
 
 /// How long a swing of whatever you're holding takes.
@@ -106,6 +108,8 @@ pub enum SK {
     WallRun,
     /// A swing of something you're holding.
     Club,
+    /// A found weapon on supes, vehicles and walls (people are `arsenal.rs`'s own business).
+    Arm,
 }
 
 /// A blow for the game to resolve against cells, people, cars and supes.
@@ -658,7 +662,7 @@ impl Player {
             if self.held != Held::None {
                 self.hold_t += dt;
                 // A body or a post: LMB swings it, RMB throws it. A car: either throws.
-                let swingable = matches!(self.held, Held::Person(_) | Held::Club { .. });
+                let swingable = matches!(self.held, Held::Person(_) | Held::Club { .. } | Held::Arm { .. });
                 if inp.punch_p && swingable {
                     self.swing_req = true;
                 } else if inp.punch_p || inp.grab_p {

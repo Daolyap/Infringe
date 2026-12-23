@@ -85,6 +85,16 @@ pub enum How {
     Club,
     /// Run through by a thrown post.
     Impaled,
+    /// An axe, or a road sign thrown flat.
+    Chop,
+    /// A stake or a broken bottle, or bled out from one.
+    Stab,
+    /// The disc cutter.
+    Saw,
+    /// Reeled in on a hook.
+    Hook,
+    /// Marked with the hunting sense, and hit there.
+    Hunt,
     /// Out through the windscreen.
     Seatbelt,
 }
@@ -186,6 +196,8 @@ pub struct Person {
     /// Hung by the chest at a point: run through by a post. `skewer` is the post, still flying.
     pub pin: Option<Vec2>,
     pub skewer: u32,
+    /// The sandbox's NUMB serum: nothing missing stops them walking.
+    pub numb: bool,
     /// Whose side they're on in a brawl (`riot.rs`): 0 nobody's, 1 the rioters, 2 the officers.
     pub side: u8,
     /// What they're dressed as: 1 a prison jumpsuit, 2 an officer's white shirt, 3 a riot shield.
@@ -349,6 +361,7 @@ impl Person {
             fetch: None,
             pin: None,
             skewer: 0,
+            numb: false,
             side: 0,
             kit: 0,
             fight: None,
@@ -1024,7 +1037,7 @@ impl People {
                             p.pierced += 1;
                             p.thrown = p.thrown.max(0.6);
                             for k in 0..p.body.p.len() {
-                                p.body.o[k] = p.body.p[k] - pre * 0.8 * dt;
+                                p.body.o[k] = p.body.p[k] - pre * 0.8 * crate::DT;
                             }
                             _out.push(PEvent::Through { at: im.at, n: p.pierced });
                         }
@@ -1040,7 +1053,7 @@ impl People {
         self.impacts = imps;
         // Get up, if they can: not out cold, not on two broken legs, nothing missing.
         let p = &mut self.list[i];
-        let lame = p.body.cut[1..7].iter().any(|c| *c) || p.broken & 3 == 3;
+        let lame = if p.numb { p.body.cut[1..3].iter().any(|c| *c) || p.body.cut[3..5].contains(&true) && p.body.cut[5..7].contains(&true) } else { p.body.cut[1..7].iter().any(|c| *c) || p.broken & 3 == 3 };
         let awake = p.blood > 22.0;
         if p.alive && !p.gone && lame && awake && p.down_t > 1.2 && p.body.speed() < 70.0 {
             // Can't stand: drag themselves away from you on their elbows, leaving a smear.
@@ -1065,7 +1078,7 @@ impl People {
                 if let Some(gy) = w.surface_below(c.x as i32, c.y as i32 - 4, 30) {
                     if !w.walk_blocked(c.x as i32, gy - 20) {
                         // An arm short: it stays on the ground.
-                        for (up, fore) in [(7usize, 8usize), (9, 10)] {
+                        for (up, fore) in [(7usize, 8usize), (9, 10), (3, 4), (5, 6)] {
                             let b = if p.body.cut[up] { up } else if p.body.cut[fore] { fore } else { continue };
                             if p.body.lost[b] {
                                 continue;
@@ -1081,7 +1094,7 @@ impl People {
                             let mid = if whole { joint } else { (torn + end) * 0.5 };
                             let pts = [torn, mid, end];
                             let len = if whole { [p.body.len[up], p.body.len[fore]] } else { [p.body.len[fore] * 0.5; 2] };
-                            let sleeve = if p.hairstyle == 2 && p.role == Role::Civ && !whole { p.skin } else { p.shirt };
+                            let sleeve = if p.hairstyle == 2 && p.role == Role::Civ && !whole { p.skin } else if up < 7 { p.pants } else { p.shirt };
                             self.limbs.push(Limb { p: pts, o: pts, len, scale: p.body.scale, sleeve, skin: p.skin, still: 0.0 });
                             if self.limbs.len() > 60 {
                                 self.limbs.remove(0);

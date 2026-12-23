@@ -17,6 +17,8 @@ pub mod conditions;
 pub mod support;
 pub mod wrecks;
 pub mod arsenal;
+pub mod hunt;
+pub mod lab;
 pub mod life;
 pub mod land;
 pub mod riot;
@@ -101,6 +103,14 @@ pub enum Cue {
     Creak(Vec2),
     /// The lights going out.
     PowerDown(Vec2),
+    /// The disc cutter, biting.
+    Saw(Vec2),
+    /// The hunting sense opening.
+    Sense(Vec2),
+    /// Someone marked with it (which mark).
+    Mark(u8),
+    /// A needle going in.
+    Serum(Vec2),
     /// Two vehicles meeting, or one and a wall (0-1).
     Crunch(Vec2, f32),
     /// A loose part, or a bullet, on metal.

@@ -963,8 +963,8 @@ impl Game {
             }
             if sc.met {
                 self.life.met.push((sc.s.id.clone(), "cut short".into()));
-            } else if !loud {
-                // Never met: it can turn up somewhere else.
+            } else if !loud && sc.over.is_none() {
+                // Never met, and not over without you: it can turn up somewhere else.
                 self.life.used.retain(|u| *u != sc.s.id);
             }
             self.life.next = 30.0;

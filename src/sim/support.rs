@@ -212,6 +212,12 @@ pub struct Rabid {
     cool: f32,
 }
 
+impl Rabid {
+    pub fn new(id: u32, t: f32) -> Rabid {
+        Rabid { id, t, cool: 0.0 }
+    }
+}
+
 /// What a tendril has hold of.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Grip {

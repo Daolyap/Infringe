@@ -950,6 +950,10 @@ impl Game {
             self.step_finisher();
             return;
         }
+        if self.arsenal.lab.frozen && self.wrecks.drive.is_none() && self.qte.is_none() && self.extract.is_none() && self.player.alive() {
+            self.step_frozen(inp);
+            return;
+        }
         // The camera's away: the world goes on, slower, and leaves you alone.
         let cut_inp;
         let inp = if let Some(c) = &self.cut {
@@ -972,6 +976,7 @@ impl Game {
             self.time_bend -= DT;
             world_k = world_k.min(0.3);
         }
+        world_k = world_k.min(self.arsenal.time_k());
         if let Some(_) = self.qte {
             world_k = 0.08;
             self.step_qte(inp);
@@ -998,6 +1003,15 @@ impl Game {
             Some(i) => {
                 call_inp = i;
                 &call_inp
+            }
+            None => inp,
+        };
+        // The hunting sense: your hands wait while you mark them.
+        let sense_inp;
+        let inp = match self.sense_input(inp) {
+            Some(i) => {
+                sense_inp = i;
+                &sense_inp
             }
             None => inp,
         };
@@ -1030,7 +1044,9 @@ impl Game {
         strikes.clear();
         let busy_qte = self.qte.is_some() && matches!(self.player.state, PState::Clash);
         let aboard = self.extract.map(|e| e.grabbed).unwrap_or(false) || self.wrecks.drive.is_some();
-        if !busy_qte && !aboard {
+        if self.arsenal.sense.flurry.is_some() {
+            self.step_flurry();
+        } else if !busy_qte && !aboard {
             self.player.step(&mut self.world, inp, pdt, &mut strikes, &mut cues);
         }
         self.cues = cues;
@@ -1150,12 +1166,12 @@ impl Game {
             self.style.meter += DT * (25.0 + self.style.meter * 0.06) * 0.5;
         }
         self.feedback();
-        if self.tick % 600 == 0 && self.player.held == Held::None {
+        if self.tick % 600 == 0 && self.player.held == Held::None && self.arsenal.lab.links.is_empty() {
             self.vehicles.prune();
         }
     }
 
-    fn input_actions(&mut self, inp: &Input) {
+    pub(crate) fn input_actions(&mut self, inp: &Input) {
         if !self.player.alive() {
             return;
         }
@@ -1260,7 +1276,7 @@ impl Game {
             }
         }
         // Absorb a broken supe.
-        if inp.use_p && matches!(self.player.held, Held::None | Held::Club { .. }) && !self.player.busy() {
+        if inp.use_p && matches!(self.player.held, Held::None | Held::Club { .. } | Held::Arm { .. }) && !self.player.busy() {
             let c = self.player.chest();
             if let Some(ri) = self.rivals.iter().position(|r| r.state == RState::Broken && (r.chest() - c).length() < 48.0) {
                 self.player.held = Held::None;
@@ -1489,7 +1505,7 @@ impl Game {
     // ------------------------------------------------------------- strikes
 
     /// Land a blow. True if it hit anyone or anything but the scenery.
-    fn resolve(&mut self, s: Strike) -> bool {
+    pub(crate) fn resolve(&mut self, s: Strike) -> bool {
         // Divine Right: your blows land as a god's.
         let s = if self.divine_t > 0.0 { Strike { dmg: s.dmg * 1.4, imp: s.imp * 1.2, ..s } } else { s };
         let s = self.life_strike(s);
@@ -1499,7 +1515,7 @@ impl Game {
             SK::Slam | SK::Stomp | SK::Land => How::Slam,
             SK::Ram => How::Ram,
             SK::WallRun => How::WallRun,
-            SK::Club => How::Club,
+            SK::Club | SK::Arm => How::Club,
         };
         if s.kind == SK::WallRun {
             self.text(s.at - vec2(0.0, 30.0), "WALL-RUN SLAM", 0xffd060);
@@ -1518,7 +1534,7 @@ impl Game {
         let mut killed = 0;
         for i in 0..n {
             let p = &self.people.list[i];
-            if p.gone || p.held {
+            if p.gone || p.held || s.kind == SK::Arm {
                 continue;
             }
             let near = p.body.p[p.body.nearest(s.at)];
@@ -1608,6 +1624,7 @@ impl Game {
                 SK::Ram => (0.0, 0.08),
                 SK::WallRun => (0.13, 0.8),
                 SK::Club => (0.06, 0.3),
+                SK::Arm => (0.04, 0.2),
             };
             if hit_any {
                 self.stop(stop);
@@ -1667,7 +1684,11 @@ impl Game {
 
     // ------------------------------------------------------------- grabbing
 
-    fn held_requests(&mut self) {
+    pub(crate) fn held_requests(&mut self) {
+        // A weapon under the cursor or at your feet, if there's nobody you'd rather have.
+        if self.player.grab_req && self.grab_arm() {
+            self.player.grab_req = false;
+        }
         if self.player.grab_req {
             self.player.grab_req = false;
             let hand = self.player.hand();
@@ -1724,6 +1745,7 @@ impl Game {
         }
         if self.player.swing_req {
             self.player.swing_req = false;
+            self.arm_swing();
             if self.player.swing_t <= 0.0 && matches!(self.player.held, Held::Person(_) | Held::Club { .. }) {
                 self.player.swing_t = SWING_T;
                 self.player.swing_hit = false;
@@ -1735,6 +1757,7 @@ impl Game {
             let aim = self.player.aim;
             let pv = self.player.m.vel;
             match self.player.held {
+                Held::Arm { .. } => self.arm_throw(),
                 Held::Club { .. } => {
                     // Like a spear.
                     let from = self.player.hand();
@@ -1842,6 +1865,7 @@ impl Game {
                     self.player.held = Held::None;
                     self.incident(at, 2.0);
                 }
+                Held::Arm { .. } => self.arm_slam(),
                 Held::Club { hp } => {
                     // Overhead, down into whatever's in front of you: it costs the post two hits.
                     let at = self.player.m.pos + vec2(f * 22.0, -6.0);
@@ -1956,13 +1980,17 @@ impl Game {
         if self.player.swing_t <= 0.0 {
             return None;
         }
-        let k = 1.0 - self.player.swing_t / SWING_T;
+        let k = 1.0 - self.player.swing_t / super::arsenal::swing_dur(self.player.held);
         let e = 1.0 - (1.0 - k) * (1.0 - k);
         Some(-0.7 + 3.0 * e)
     }
 
     /// The swing connects: everyone in the arc in front of you.
     fn swing_strike(&mut self) {
+        if let Held::Arm { .. } = self.player.held {
+            self.arm_strike();
+            return;
+        }
         let club = matches!(self.player.held, Held::Club { .. });
         let f = self.player.facing;
         let c = self.player.chest();
@@ -2059,10 +2087,10 @@ impl Game {
         true
     }
 
-    fn step_held(&mut self, dt: f32) {
+    pub(crate) fn step_held(&mut self, dt: f32) {
         // A swing lands about a third of the way round.
         if let Some(a) = self.swing_angle() {
-            if !self.player.swing_hit && a > 0.9 {
+            if !self.player.swing_hit && a > if let Held::Arm { .. } = self.player.held { 1.35 } else { 0.9 } {
                 self.player.swing_hit = true;
                 self.swing_strike();
             }
@@ -2130,7 +2158,7 @@ impl Game {
                 }
                 self.hold_x = top.x;
             }
-            Held::None | Held::Club { .. } => {}
+            Held::None | Held::Club { .. } | Held::Arm { .. } => {}
         }
     }
 
@@ -3482,6 +3510,7 @@ impl Game {
                     self.pickups.push(Pickup { pos: at, vel: vec2(self.rng.sym() * 80.0, -150.0), weapon, ammo: if weapon == Weapon::Rifle { 30 } else { 12 } });
                 }
                 if by_player {
+                    self.arsenal.sense.feed(how, role.is_force());
                     self.kill_ts.push(self.stats.time);
                     if self.dark.max(self.haze()) > 0.5 && !self.people.list.iter().any(|p| p.standing() && p.role.is_force() && p.act != Act::Surrender && (p.chest() - at).length() < 150.0 && self.world.line_of_sight(p.head(), at - vec2(0.0, 8.0))) {
                         self.count("unseen", 1.0);
@@ -3716,6 +3745,7 @@ impl Game {
         self.world.blast(at.x, at.y, r, power, Vec2::ZERO);
         self.riot.blasts.push((at, r * 1.5, power * 0.3));
         self.world.scorch(at, r + 8.0);
+        self.arsenal.blasts.push((at, r * 2.2));
         self.world.ignite(at.x as i32, at.y as i32, (r * 0.3) as i32);
         for _ in 0..30 {
             let a = Vec2::from_angle(self.rng.f() * 6.28);
@@ -4943,7 +4973,7 @@ impl Game {
         }
     }
 
-    fn step_fx(&mut self, dt: f32) {
+    pub(crate) fn step_fx(&mut self, dt: f32) {
         for f in self.fx.iter_mut() {
             match f {
                 Fx::Ring { t, r, max, .. } => {
@@ -4985,6 +5015,10 @@ impl Game {
         // A set piece worth seeing whole: pull back towards it.
         if let Some(b) = self.bigs.iter().find(|b| matches!(b.phase, super::setpiece::BPhase::Brace) && matches!(b.kind, super::setpiece::BigK::Plane | super::setpiece::BigK::Wheel | super::setpiece::BigK::Ship | super::setpiece::BigK::Train)) {
             tgt.x = tgt.x * 0.55 + b.focus().x * 0.45;
+        }
+        // The flurry: all of them in frame, and hold still.
+        if let Some(f) = &self.arsenal.sense.flurry {
+            tgt = tgt.lerp(vec2(f.mid.x, f.mid.y.min(g + 40.0 - vh * 0.5)), 0.72);
         }
         if let Some(d) = &self.duel {
             tgt.x = p.x + d.dir * 60.0;

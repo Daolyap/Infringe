@@ -319,13 +319,20 @@ impl Body {
 
     /// Verlet step with world collision. Returns hard impacts.
     pub fn step(&mut self, w: &World, gravity: f32, dt: f32, pinned: Option<(usize, Vec2)>, out: &mut Vec<Impact>) {
-        if self.asleep {
+        // `p - o` is always a full tick's worth of movement, whatever `dt` is, so that slow motion
+        // slows a body in flight as well as its fall.
+        let r = dt / crate::DT;
+        if self.asleep || r < 0.001 {
             return;
         }
+        let slow = r < 0.999;
         let n = self.p.len();
+        let mut was = [0.0f32; 32];
         let mut maxv = 0.0f32;
         for i in 0..n {
             let v = (self.p[i] - self.o[i]) * 0.995;
+            was[i.min(31)] = v.length();
+            let v = if slow { v * r } else { v };
             let old = self.p[i];
             self.o[i] = old;
             let mut np = old + v + vec2(0.0, gravity * dt * dt);
@@ -417,6 +424,13 @@ impl Body {
             if let Some((pi, at)) = pinned {
                 self.p[pi] = at;
             }
+        }
+        if slow {
+            for i in 0..n {
+                let v = ((self.p[i] - self.o[i]) / r).clamp_length_max(was[i.min(31)] * 1.25 + 2.0);
+                self.o[i] = self.p[i] - v;
+            }
+            maxv /= r;
         }
         if maxv < 0.08 {
             self.still_t += dt;

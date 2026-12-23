@@ -56,7 +56,7 @@ pub fn draw(ui: &Ui, g: &Game, t: f32) {
     // After any banner has had its say.
     let wait = if g.dir.is_some() { 4.6 } else { 0.3 };
     let age = g.stats.time - wait;
-    if age > 0.0 && age < SHOWN && g.banner.is_none() {
+    if age > 0.0 && age < SHOWN && g.banner.is_none() && !g.support.open {
         let a = (age / 0.3).min(1.0) * ((SHOWN - age) / 0.7).min(1.0);
         let cw = 270.0 * s;
         let gap = 14.0 * s;

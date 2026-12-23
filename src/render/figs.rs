@@ -363,7 +363,7 @@ pub fn player(c: &mut Canvas, pl: &Player, t: f32, held_car: bool) {
         }
     }
     if ext > 0.0 || guard {
-        let aim = if pl.held != Held::None && !held_car { vec2(f, -0.2) } else { pl.aim };
+        let aim = if let Held::Arm { .. } = pl.held { crate::sim::arsenal::arm_dir(pl) } else if pl.held != Held::None && !held_car { vec2(f, -0.2) } else { pl.aim };
         fight_arms(&mut j, f, aim, ext, guard, scale);
     }
     // Flight and tumbling rotate the whole body.

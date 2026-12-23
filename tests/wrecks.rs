@@ -421,6 +421,7 @@ fn a_joyrider_breaks_nothing_in_the_works() {
         let mut g = Game::new(GameCfg { seed, width: d.width(), district: d, hour: 14.0, disguised: true, events: true, tips: !0, ..Default::default() });
         let mut rng = infringe::rng::Rng::new(seed);
         let (mut way, mut ram, mut stop) = (true, false, false);
+        let mut afoot = 0;
         for t in 0..2400 {
             if t % 90 == 0 {
                 (way, ram, stop) = (rng.chance(0.7), rng.chance(0.5), rng.chance(0.15));
@@ -428,6 +429,15 @@ fn a_joyrider_breaks_nothing_in_the_works() {
             if t == 1500 {
                 let c = g.player.chest();
                 g.heat.add(200.0, c);
+            }
+            // On foot too long: somebody's left one beside you, so the driving gets its turn
+            // whatever the traffic's doing.
+            afoot = if g.driving().is_some() { 0 } else { afoot + 1 };
+            if afoot >= 90 && g.player.m.on_ground && g.near_car().is_none() {
+                let at = g.player.m.pos;
+                let i = g.vehicles.spawn(VKind::Car, at.x + 12.0, at.y, 1.0);
+                g.vehicles.list[i].park();
+                afoot = 0;
             }
             let near = g.near_car().is_some();
             let out = g.driving().is_some() && rng.chance(0.004);

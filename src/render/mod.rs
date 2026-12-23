@@ -1176,6 +1176,7 @@ impl Frame {
         }
         self.lap("outline");
         self.supersonic(g, t);
+        self.sense_view(g, t);
         // World text (score pops, labels).
         for f in g.fx.iter() {
             if let Fx::Text { at, s, t: ft, col } = f {
