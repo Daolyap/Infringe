@@ -127,7 +127,7 @@ pub struct Profile {
     pub best_depth: u32,
     pub deep_runs: u32,
     /// First-time tips already shown.
-    pub tips: u32,
+    pub tips: u64,
     /// Challenges met, per directive (bits).
     pub challenges: BTreeMap<String, u8>,
     pub greeted: u32,

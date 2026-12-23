@@ -297,7 +297,7 @@ pub struct GameCfg {
     /// Which DECON hunters are in the field: 0 none, 1 netters, 2 + sonic troopers, 3 + Wardens.
     pub hunters: u8,
     /// First-time tips already shown (bits of `Tip`).
-    pub tips: u32,
+    pub tips: u64,
     /// Rule-changing mutations (the Deep).
     pub rules: Rules,
     /// Upgrade tier of each power (indexed by `RKind::slot`).
@@ -345,7 +345,8 @@ pub mod tip {
     pub const SURRENDER: u32 = 11;
     pub const FLASH: u32 = 12;
     pub const FEED: u32 = 13;
-    pub const DRIVE: u32 = 30;
+    pub const DRIVE: u32 = 32;
+    pub const TROPHY: u32 = 33;
     // 28 and 29: the Underground and the prison.
     pub const STAIRS: u32 = 18;
     pub const LOCKS: u32 = 19;
@@ -428,7 +429,7 @@ pub struct Game {
     pub style: Style,
     /// The Deep: units and supes scale up with depth (1 elsewhere).
     pub escalate: f32,
-    pub tips: u32,
+    pub tips: u64,
     pub rules: Rules,
     pub power_tiers: [u8; 9],
     pub power_cd: [f32; 9],
@@ -3323,6 +3324,7 @@ impl Game {
         self.digest(super::life::diet::Organ::Supe, at);
         self.player.bloody = 1.0;
         self.stats.souls += 50;
+        self.tip(tip::TROPHY, "I've kept a piece of them for you to wear. It's up here, with the jars.");
         if !self.powers.contains(&k) && k != RKind::Prime {
             self.powers.push(k);
             self.power_sel = self.powers.len() - 1;

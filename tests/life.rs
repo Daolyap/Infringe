@@ -677,3 +677,32 @@ fn every_district_can_remember_and_stands_up() {
         assert_ne!(memory::deed(id), memory::deed(""), "{} has no words", id);
     }
 }
+
+/// No two first-time tips share a slot: the second would never be seen.
+#[test]
+fn every_tip_has_a_slot_to_itself() {
+    let mut seen: Vec<(u32, String)> = Vec::new();
+    let mut dirs = vec![std::path::PathBuf::from("src/sim")];
+    while let Some(d) = dirs.pop() {
+        for e in std::fs::read_dir(d).unwrap().flatten() {
+            if e.path().is_dir() {
+                dirs.push(e.path());
+                continue;
+            }
+            let s = std::fs::read_to_string(e.path()).unwrap();
+            let mut inside = false;
+            for l in s.lines() {
+                inside = inside && l != "}" || l.starts_with("pub mod tip");
+                if let Some((name, n)) = l.trim().split_once(": u32 = ").filter(|(k, _)| k.contains("const TIP_") || inside && k.contains("const ")) {
+                    let n: u32 = n.trim_end_matches(';').parse().unwrap();
+                    assert!(n < 64, "{name}");
+                    if let Some(o) = seen.iter().find(|o| o.0 == n) {
+                        panic!("{} and {} both use {}", o.1, name, n);
+                    }
+                    seen.push((n, name.to_string()));
+                }
+            }
+        }
+    }
+    assert!(seen.len() >= 25, "only found {}", seen.len());
+}
