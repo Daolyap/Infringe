@@ -34,7 +34,7 @@ pub fn draw(ui: &Ui, g: &Game, t: f32) {
 
     if se.on {
         let k = se.k;
-        let cy = sh * 0.17;
+        let cy = sh * 0.155;
         // A tooth for each mark, the ones made bloody and named.
         let gap = 62.0 * s;
         let x0 = sw * 0.5 - gap * (MARKS as f32 - 1.0) * 0.5;

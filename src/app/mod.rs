@@ -151,7 +151,7 @@ pub const CONTROLS: &[(&str, &[(&str, &str)])] = &[
     ("POWERS", &[("1-9", "choose an absorbed power"), ("{power}", "use it (hold {power} for the Lance)"), ("{use}", "absorb a broken supe")]),
     ("DISGUISE", &[("{disguise}", "put on or drop the human shape"), ("{use}", "take a gun from a body, or snatch one from a cop's hands"), ("LMB", "fire the gun (disguised only)"), ("{drop}", "drop the gun")]),
     ("THE STREET", &[("hold {recall}", "call the ship down for you"), ("hold {call}", "signal the ship: spell a call with the move keys, LMB throws the marker"), ("ESC", "pause (rebind keys in Settings)"), ("{controls}", "this card")]),
-    ("CONTROLLER", &[("sticks", "move / aim"), ("A  X  B  Y", "jump, punch (hold: smash), grab / throw, slam"), ("RB  LB", "dash / sprint, power (hold for the Lance)"), ("LT  RT", "eat / absorb / take, punch"), ("d-pad", "up disguise, down drop gun, left / right power"), ("Back held  Start", "recall, pause")]),
+    ("CONTROLLER", &[("sticks", "move / aim"), ("A  X  B  Y", "jump, punch (hold: smash), grab / throw, slam"), ("RB  LB  R3", "dash / sprint, power (hold for the Lance), hunt (held)"), ("LT  RT", "eat / absorb / take, punch"), ("d-pad", "up disguise, down drop gun, left / right power"), ("Back held  Start", "recall, pause")]),
 ];
 
 enum Scene {
