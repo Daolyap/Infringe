@@ -197,9 +197,12 @@ fn organs(ui: &Ui, g: &Game) {
             ui.shadow_text(o.desc(), x0 + w + 10.0 * s, y0 + 50.0 * s, 16.0, Color::new(BONE.r, BONE.g, BONE.b, a), &ui.med);
         }
     }
+    if l.cover > 0.0 {
+        ui.shadow_text(&format!("NOBODY'S LOOKING  {:.0}", l.cover.ceil()), 24.0 * s, screen_height() - 134.0 * s, 17.0, TEAL, &ui.semi);
+    }
     // The one in your hand: worth eating?
     if let Some(o) = g.in_hand() {
-        let y = screen_height() - 66.0 * s;
+        let y = screen_height() - if g.player.gun.is_some() { 88.0 } else { 66.0 } * s;
         let x = 24.0 * s;
         let have = g.has_organ(o);
         put(&organ_pic(o), x, y - 17.0 * s, 24.0 * s, WHITE);

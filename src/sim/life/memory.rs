@@ -167,23 +167,27 @@ impl Game {
         }
         self.life.marks = marks;
 
-        // Who's about. Fewer people, some of them on their knees; and patrols.
-        let mut k = 0;
+        // Who's about. A job brings its own people.
+        if self.dir.is_some() {
+            return;
+        }
+        // Fewer of them, some on their knees; and patrols.
         let thin = (w * 0.38 * 100.0) as u32;
         let zeal = (t.faith * 0.16) as u32;
-        self.people.list.retain(|p| {
-            k += 1;
-            p.indoors || p.role != Role::Civ || p.kit != 0 || p.beat.is_some() || p.job.is_some() || hash2(k, p.id as i32, 23) % 100 >= thin
-        });
-        for p in self.people.list.iter_mut().filter(|p| !p.indoors && p.role == Role::Civ && p.kit == 0) {
-            if hash2(p.id as i32, 7, 29) % 100 < zeal {
+        for p in self.people.list.iter_mut().filter(|p| !p.indoors && p.role == Role::Civ && p.kit == 0 && p.side == 0 && p.fight.is_none() && p.beat.is_none()) {
+            if hash2(p.shirt as i32, p.id as i32, 23) % 100 < thin {
+                // Stayed in. (Left in the list: others may be counting on their places in it.)
+                p.gone = true;
+                p.counted = true;
+                p.alive = false;
+            } else if hash2(p.id as i32, 7, 29) % 100 < zeal {
                 p.role = Role::Believer;
                 p.shirt = 0xd8d4c8;
                 p.pants = 0xc8c4b8;
                 p.dress = Dress::Plain;
             }
         }
-        if off || !self.events || self.dir.is_some() {
+        if off || !self.events {
             return;
         }
         let pairs = if t.weight >= 85.0 { 4 } else if t.weight >= 60.0 { 3 } else if t.weight >= 35.0 { 2 } else { 0 };

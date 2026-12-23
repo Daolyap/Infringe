@@ -396,7 +396,8 @@ impl Game {
         if self.heat.stars > 0 {
             return wanted.first().copied();
         }
-        let mut rng = Rng::new(self.tick ^ (self.life.placed as u64) << 40 ^ self.rng.next_u64());
+        // Off to one side of the game's own dice, so looking for a scene changes nothing else.
+        let mut rng = Rng::new(self.tick ^ (self.life.placed as u64) << 40 ^ self.rng.clone().next_u64());
         let back: Vec<_> = fits.iter().copied().filter(|s| s.needs.is_some()).collect();
         if !back.is_empty() && rng.chance(0.55) {
             return Some(back[rng.int(0, back.len() as i32) as usize]);
@@ -1016,7 +1017,7 @@ impl Game {
                         }
                     }
                 }
-                self.life.next = self.rng.range(32.0, 58.0);
+                self.life.next = self.rng.clone().range(32.0, 58.0);
                 return;
             }
             self.life.scene = Some(sc);

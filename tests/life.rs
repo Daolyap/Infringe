@@ -216,7 +216,7 @@ fn a_walk_through_town_meets_people_never_twice_and_never_in_view() {
             if let Some(sc) = &g.life.scene {
                 if !had {
                     assert!((sc.at.x - g.cam.x).abs() > 340.0, "{} started in front of you", sc.s.id);
-                    assert_eq!(g.heat.stars, 0);
+                    assert!(g.heat.stars == 0 || sc.s.when == "wanted", "{} at {} stars", sc.s.id, g.heat.stars);
                 }
                 had = true;
             } else {
@@ -638,7 +638,7 @@ fn the_town_remembers_and_gets_over_it() {
     assert!(n(&|k| matches!(k, MarkK::Paint { .. })) >= 1);
     let fresh = Game::new(GameCfg { events: true, ..cfg(District::High) });
     assert!(fresh.life.marks.is_empty());
-    let out = |g: &Game| g.people.list.iter().filter(|p| !p.indoors && p.role == Role::Civ).count();
+    let out = |g: &Game| g.people.list.iter().filter(|p| !p.gone && !p.indoors && p.role == Role::Civ).count();
     let cops = |g: &Game| g.people.list.iter().filter(|p| p.beat.is_some()).count();
     assert!(out(&back) < out(&fresh), "{} people out, {} before", out(&back), out(&fresh));
     assert!(cops(&back) > cops(&fresh));
