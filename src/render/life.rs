@@ -650,7 +650,7 @@ impl Frame {
                 for y in 0..14 {
                     let w = [2, 3, 2, 4, 6, 8, 9, 10, 10, 11, 11, 11, 10, 9][y as usize] + if y > 5 { b } else { 0 };
                     for x in -w..=w {
-                        let fold = (x * 3 + y * 5).rem_euclid(11) < 2;
+                        let fold = (x * 2 + y).rem_euclid(9) == 0 && y > 4 || y == 4;
                         c.put(sx + x, sy - 14 + y, if fold { 0x4a4e58 } else { 0x1a1c22 });
                     }
                 }
@@ -740,6 +740,11 @@ impl Frame {
             for m in g.life.marks.iter().filter(|m| (m.at.x - cx).abs() < VIEW_W as f32 * 0.5 + 170.0) {
                 self.mark(g, m, t);
             }
+        }
+        // Enough to see them by.
+        if let Some(sc) = g.life.scene.as_ref().filter(|_| !front) {
+            let q = self.c.to_screen(sc.at);
+            self.add_light(q.x, q.y - 20.0, 0xffe0b8, 150.0, 80.0);
         }
         for p in g.life.props.iter().filter(|p| (p.at.x - cx).abs() < VIEW_W as f32 * 0.5 + 70.0) {
             self.prop(g, p, t, front);

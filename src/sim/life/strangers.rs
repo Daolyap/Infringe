@@ -135,6 +135,8 @@ pub struct Part {
     pub brave: bool,
     /// Keeps up with you.
     pub follow: bool,
+    /// Up on something.
+    pub lift: f32,
 }
 
 impl Person {
@@ -175,7 +177,12 @@ impl Person {
             }
         }
         self.vx = speed * self.facing;
-        self.phase += dt * speed * 0.16;
+        self.phase += dt * if speed > 0.0 { speed * 0.16 } else { 5.0 };
+        // Waving their arms about, but standing still to do it.
+        let phase = if speed > 0.0 { self.phase } else { (self.phase + self.id as f32).sin() * 0.22 };
+        if speed > 0.0 {
+            part.lift = 0.0;
+        }
         self.act = match part.pose {
             Pose::Film if speed == 0.0 => Act::Film,
             Pose::Phone if speed == 0.0 => Act::Phone,
@@ -183,9 +190,9 @@ impl Person {
         };
         self.t = 2.0;
         self.part = Some(part);
-        let breathe = (self.phase * 0.3 + self.id as f32 + ctx.player.x * 0.0).sin() * 0.5;
+        let breathe = (self.phase * 0.25 + self.id as f32).sin() * 0.5;
         let aim = vec2(self.facing, 0.0);
-        self.body.pose(&PoseArgs { root: vec2(self.x, self.y), facing: self.facing, phase: self.phase, pose, aim, breathe }, vec2(self.vx, 0.0), false);
+        self.body.pose(&PoseArgs { root: vec2(self.x, self.y - part.lift), facing: self.facing, phase, pose, aim, breathe }, vec2(self.vx, 0.0), false);
         true
     }
 }
@@ -465,7 +472,8 @@ impl Game {
             p.max_hp = h;
         }
         p.sidearm = c.gun;
-        p.part = Some(Part { pose: pose_of(&c.pose).unwrap_or(Pose::Stand), to: None, speed: 0.0, brave: c.brave, follow: false });
+        let lift = if sc.s.props.iter().any(|(n, x)| n == "box" && *x == c.x) { 7.0 } else { 0.0 };
+        p.part = Some(Part { pose: pose_of(&c.pose).unwrap_or(Pose::Stand), to: None, speed: 0.0, brave: c.brave, follow: false, lift });
         sc.ids[k] = p.id;
         sc.hp[k] = p.hp;
         sc.dead[k] = false;
@@ -1074,8 +1082,14 @@ impl Game {
         let v = self.player.m.vel.x;
         let way = if v.abs() > 20.0 { v.signum() } else { self.player.facing };
         for w in [way, -way] {
-            for k in 0..14 {
-                let x = self.cam.x + w * (430.0 + 26.0 * k as f32);
+            // After dark, by a lamp if there is one.
+            let night = !(6.5..19.0).contains(&self.hour);
+            let lit = |g: &Game, x: f32| g.lamps.iter().any(|l| (l.x - x).abs() < 40.0);
+            let mut spots: Vec<f32> = (0..16).map(|k| self.cam.x + w * (430.0 + 24.0 * k as f32)).collect();
+            if night {
+                spots.sort_by_key(|x| !lit(self, *x));
+            }
+            for x in spots {
                 if self.room_at(x) {
                     match self.pick_scene() {
                         Some(s) => {
