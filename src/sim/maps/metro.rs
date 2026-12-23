@@ -913,6 +913,7 @@ impl Game {
         let ceil = self.world.plan.zone_at(x).map(|z| z.ceil).unwrap_or(BORE);
         self.metro.cave_t = 1.2;
         self.metro.falls += 1;
+        self.count("cavein", 1.0);
         let half = self.rng.range(55.0, 80.0);
         let (mut a, mut b) = ((x - half) as i32, (x + half) as i32);
         // A building goes whole or not at all.

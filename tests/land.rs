@@ -409,3 +409,65 @@ fn the_ship_comes_for_you_anywhere() {
         }
     }
 }
+
+/// The side jobs built round a map's own trick can be done by doing the trick.
+#[test]
+fn the_maps_own_jobs_can_be_finished() {
+    use infringe::sim::directive::directives;
+    let start = |id: &str, stage: usize| {
+        let d = directives().into_iter().find(|d| d.id == id).unwrap();
+        let di = District::from_str(&d.district);
+        let mut g = Game::new(GameCfg { seed: 7, width: di.width(), district: di, hour: d.hour, directive: Some(d), stage, tips: !0, ..Default::default() });
+        g.player.max_hp = 1e6;
+        g.player.hp = 1e6;
+        for _ in 0..30 {
+            let i = idle(&g);
+            g.step(&i);
+        }
+        g
+    };
+    let settle = |g: &mut Game, n: u32| {
+        for _ in 0..n {
+            let i = idle(g);
+            g.step(&i);
+        }
+    };
+    let met = |g: &Game| g.dir.as_ref().unwrap().progress[0] >= g.dir.as_ref().unwrap().def.goals[0].target() - 0.001 || g.dir.as_ref().unwrap().done;
+
+    // Two piers, a bit apart.
+    let mut g = start("contraflow", 1);
+    assert!(g.marker().is_some(), "no arrow to a pier");
+    let piers: Vec<i32> = g.land.spans.iter().map(|s| s.pier).collect();
+    for k in [piers.len() / 2, piers.len() / 2 + 2] {
+        for y in [432.0, 412.0, 396.0] {
+            g.world.blast(piers[k] as f32, y, 18.0, 700.0, vec2(300.0, 0.0));
+        }
+        settle(&mut g, 200);
+    }
+    assert!(met(&g), "contraflow: {:?}", g.dir.as_ref().unwrap().progress);
+
+    let mut g = start("right_to_roam", 1);
+    let hub = g.marker().expect("no arrow to a turbine");
+    g.player.m.pos.x = hub.x - 200.0;
+    settle(&mut g, 5);
+    let foot = g.world.land_at(hub.x);
+    for k in 0..4 {
+        g.world.blast(hub.x, foot - 10.0 - 12.0 * k as f32, 16.0, 900.0, vec2(300.0, 0.0));
+    }
+    settle(&mut g, 400);
+    assert!(met(&g), "right to roam: {:?}", g.dir.as_ref().unwrap().progress);
+
+    let mut g = start("mind_the_gap", 1);
+    let x = g.player.m.pos.x;
+    g.cave_in(x + 500.0);
+    settle(&mut g, 120);
+    g.cave_in(x + 900.0);
+    settle(&mut g, 60);
+    assert!(met(&g), "mind the gap: {:?}", g.dir.as_ref().unwrap().progress);
+
+    let mut g = start("early_release", 0);
+    let at = g.marker().expect("no arrow to a lock box");
+    g.start_riot(at, 24);
+    settle(&mut g, 5);
+    assert!(met(&g) || g.dir.as_ref().unwrap().stage == 1, "early release");
+}

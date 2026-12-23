@@ -476,6 +476,7 @@ impl Game {
         if !self.riot.on {
             // The already dead don't count towards this one.
             let counted = self.people.list.iter().filter(|p| !p.alive).map(|p| p.id).collect();
+            self.count("riots", 1.0);
             self.riot = Riot { on: true, n: self.riot.n + 1, counted, ..Default::default() };
             self.cues.push(Cue::Scream(at, false));
             self.bonus_text(at - vec2(0.0, 40.0), "RIOT", 0xff8040);

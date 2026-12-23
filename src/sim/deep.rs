@@ -175,7 +175,8 @@ pub fn floor(depth: u32, seed: u64) -> Directive {
     let mut rng = Rng::new(seed ^ (depth as u64).wrapping_mul(0xD1B5_4A32_D192_ED03));
     let d = depth;
     // Deeper floors reach the gasworks, then the Moon.
-    let districts: &[&str] = if d >= 13 { &["high", "estate", "docks", "seafront", "civic", "works", "moon", "orbit"] } else if d >= 10 { &["high", "estate", "docks", "seafront", "civic", "works", "moon"] } else if d >= 4 { &["high", "estate", "docks", "seafront", "civic", "works"] } else { &["high", "estate", "docks", "seafront", "civic"] };
+    const WHERE: [(&str, u32); 12] = [("high", 1), ("estate", 1), ("docks", 1), ("seafront", 1), ("civic", 1), ("moor", 2), ("motorway", 2), ("works", 4), ("metro", 4), ("prison", 5), ("moon", 10), ("orbit", 13)];
+    let districts: Vec<&str> = WHERE.iter().filter(|w| d >= w.1).map(|w| w.0).collect();
     let district = districts[rng.int(0, districts.len() as i32) as usize].to_string();
     let hour = *rng.pick(&[9.0, 13.0, 18.5, 21.0, 23.5, 2.0]);
     let boss = d % 3 == 0;
@@ -200,6 +201,14 @@ pub fn floor(depth: u32, seed: u64) -> Directive {
         }
         if district == "moon" || district == "orbit" {
             pool.retain(|g| !matches!(g, Goal::Cars { .. }));
+        }
+        // No road in the prison; nothing in the tunnels to topple but the roof; the moor's too
+        // empty for a massacre.
+        match district.as_str() {
+            "prison" => pool.retain(|g| !matches!(g, Goal::Cars { .. })),
+            "metro" => pool.retain(|g| !matches!(g, Goal::Cars { .. } | Goal::Topple { .. })),
+            "moor" => pool.retain(|g| !matches!(g, Goal::Cars { .. } | Goal::Kill { .. } | Goal::Topple { .. })),
+            _ => {}
         }
         if d >= 4 {
             pool.push(Goal::Wardens { n: 1 + d / 6 });

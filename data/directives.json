@@ -4427,5 +4427,234 @@
    0,
    150
   ]
+ },
+ {
+  "id": "right_to_roam",
+  "act": 1,
+  "title": "RIGHT TO ROAM",
+  "district": "moor",
+  "hour": 15.0,
+  "brief": "Peyle Moor. Hills, walls, wind, and nobody to hear.",
+  "lines": [
+   "You've only met them in streets. Out here there's nothing to hide behind.",
+   "Go and stand in the stones. I'd like to see if anything remembers us."
+  ],
+  "after": "constabulary",
+  "souls": 80,
+  "side": true,
+  "done_lines": [
+   "The stones have been there four thousand years. The turbine was there for six."
+  ],
+  "stages": [
+   {
+    "title": "THE OLD COUNCIL",
+    "goals": [
+     {
+      "type": "reach",
+      "to": "The Old Council",
+      "text": "Walk to the standing stones"
+     }
+    ]
+   },
+   {
+    "title": "RENEWABLES",
+    "goals": [
+     {
+      "type": "do",
+      "what": "rotor",
+      "n": 1.0,
+      "text": "Fell a wind turbine"
+     },
+     {
+      "type": "kill",
+      "n": 6
+     }
+    ],
+    "enter": [
+     "stars:1"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "They've put up something of their own on the ridge. Take it down. It should roll."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "RAMBLERS TOLD: KEEP TO THE PATH"
+  ],
+  "photo": [
+   1,
+   60
+  ]
+ },
+ {
+  "id": "contraflow",
+  "act": 2,
+  "title": "CONTRAFLOW",
+  "district": "motorway",
+  "hour": 17.2,
+  "brief": "The Peyle Orbital at a quarter past five. One pier to a span.",
+  "lines": [
+   "Sixty thousand of them go round it every day and end up where they started.",
+   "One leg to each stretch of road. I thought you'd like that."
+  ],
+  "after": "golden_boy",
+  "souls": 110,
+  "side": true,
+  "done_lines": [
+   "Expect delays."
+  ],
+  "stages": [
+   {
+    "title": "PILE-UP",
+    "goals": [
+     {
+      "type": "cars",
+      "n": 8
+     }
+    ]
+   },
+   {
+    "title": "EXPECT DELAYS",
+    "goals": [
+     {
+      "type": "do",
+      "what": "span",
+      "n": 2.0,
+      "text": "Bring down two spans: break the piers"
+     }
+    ],
+    "enter": [
+     "stars:2"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "Now the road. Get underneath and take its legs away."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "ORBITAL 'BUILT TO LAST', SAYS MAN UNDER IT"
+  ],
+  "photo": [
+   1,
+   60
+  ]
+ },
+ {
+  "id": "mind_the_gap",
+  "act": 2,
+  "title": "MIND THE GAP",
+  "district": "metro",
+  "hour": 18.0,
+  "brief": "The Underground, rush hour. There's a street on top of it.",
+  "lines": [
+   "They built a second town underneath the first, and then stood on both.",
+   "Do bring the ceiling down. Gently. No: not gently."
+  ],
+  "after": "recovery",
+  "souls": 110,
+  "side": true,
+  "done_lines": [
+   "There is a good service on all other lines."
+  ],
+  "stages": [
+   {
+    "title": "RUSH HOUR",
+    "goals": [
+     {
+      "type": "kill",
+      "n": 12
+     }
+    ]
+   },
+   {
+    "title": "MIND THE GAP",
+    "goals": [
+     {
+      "type": "do",
+      "what": "cavein",
+      "n": 2.0,
+      "text": "Bring the street down: break the roof"
+     }
+    ],
+    "enter": [
+     "stars:2"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "The roof's holding up a street. It needn't."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "GOOD SERVICE ON ALL LINES"
+  ],
+  "photo": [
+   1,
+   60
+  ]
+ },
+ {
+  "id": "early_release",
+  "act": 3,
+  "title": "EARLY RELEASE",
+  "district": "prison",
+  "hour": 21.5,
+  "brief": "HMP Dreadnought. Four hundred angry men and one lock.",
+  "lines": [
+   "They keep the ones who frighten them in a box. How they must envy you your freedom.",
+   "The red boxes on the wings open everything. Start something."
+  ],
+  "after": "the_warden",
+  "souls": 140,
+  "side": true,
+  "done_lines": [
+   "All present and accounted for. In a manner of speaking."
+  ],
+  "stages": [
+   {
+    "title": "ALL DOORS",
+    "goals": [
+     {
+      "type": "do",
+      "what": "riots",
+      "n": 1.0,
+      "text": "Start a riot: break a wing's red lock box"
+     }
+    ]
+   },
+   {
+    "title": "GOOD BEHAVIOUR",
+    "goals": [
+     {
+      "type": "kill_forces",
+      "n": 12
+     }
+    ],
+    "enter": [
+     "stars:3"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "They've sent for help. Be helpful."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "DREADNOUGHT 'CALM', SAYS GOVERNOR FROM CAR"
+  ],
+  "photo": [
+   0,
+   200
+  ]
  }
 ]
