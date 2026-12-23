@@ -116,7 +116,7 @@ impl Game {
                 }
             }
             Some(RKind::Blitz) if dashed && ready && self.time_bend <= 0.0 => {
-                let near = self.proj.iter().any(|p| (p.pos - c).length() < 95.0 && p.vel.dot(c - p.pos) > 0.0) || self.rivals.iter().any(|r| matches!(r.state, RState::Windup { .. }) && (r.chest() - c).length() < 120.0);
+                let near = self.proj.iter().any(|p| (p.pos - c).length() < 130.0 && p.vel.dot(c - p.pos) > 0.0) || self.rivals.iter().any(|r| matches!(r.state, RState::Windup { .. }) && (r.chest() - c).length() < 120.0);
                 if near {
                     self.trophy_went(5.0);
                     self.time_bend = 0.75;

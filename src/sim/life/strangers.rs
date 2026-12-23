@@ -726,7 +726,8 @@ impl Game {
             "panic" => {
                 for i in mine {
                     let p = &mut self.people.list[i];
-                    if p.standing() && p.role == Role::Civ {
+                    // (Anyone already sent off goes where they were sent.)
+                    if p.standing() && p.role == Role::Civ && p.part.and_then(|q| q.to).is_none() {
                         release(p);
                         p.fear = 2.0;
                         p.danger = c;
@@ -1055,8 +1056,11 @@ impl Game {
         let c = self.player.chest();
         let playing = sc.ids.iter().any(|id| self.by_id(*id).map(|i| self.people.list[i].alive && self.people.list[i].part.is_some()).unwrap_or(false));
         let thing = sc.s.beats[sc.beat].offers.iter().any(|o| PropK::from_id(&o[0]).is_some() && self.place_of(sc, &o[0]).is_some());
-        let far = sc.met && (c - sc.at).length() > 620.0;
-        if !playing && !thing || far {
+        // Or you've stood there gawping until they've run out of things to say.
+        let far = sc.met && ((c - sc.at).length() > 620.0 || sc.t > 100.0);
+        // The last word's still to come.
+        let soon = sc.s.beats[sc.beat].on.iter().any(|o| o[0].strip_prefix("wait:").and_then(|n| n.parse::<f32>().ok()).map(|n| n <= 8.0 && sc.t <= n).unwrap_or(false));
+        if !playing && !thing && !soon || far {
             let out = if far { "left them to it" } else if sc.dead.iter().zip(sc.ids.iter()).all(|(d, id)| *d || *id == 0) { "nobody left" } else { "they ran" };
             self.do_one(&format!("end:{}", out));
         }

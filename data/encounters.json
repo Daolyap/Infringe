@@ -86,7 +86,7 @@
    "offers":[["man","SIGN","","souls:25","say:man:Under 'occupation' I've put 'weather'.","flag:accountant:done","news:COUNCIL PAYS REFUND TO 'MR A. FOG'","end:refunded"]],
    "on":[["gone:man","ship:He'd filed for an extension.","end:closed account"],
          ["reveal","say:man:Don't get up. Well. Further up."],
-         ["leave","flag:accountant:done","end:late return"]]}
+         ["leave","flag:accountant:done","end:late return"],["wait:70","flag:accountant:done","say:man:I'll post it.","end:late return"]]}
  ]},
 
 {"id":"stag","name":"The stag do","where":"town","when":"night",
@@ -253,8 +253,9 @@
  "beats":[
   {"id":"meets","say":[["clive","Oh. It's you."],["clive","This is Sandra. We met at a support group."],["sandra","He talks about you ALL the time."],["clive","I'm not ready to be eaten just now. I'm HAPPY."]],
    "offers":[["clive","CONGRATULATE THEM","","say:clive:That means a lot. You could still, if you WANTED-","say:sandra:CLIVE.","confetti","souls:22","flag:clive:happy","end:moved on"]],
-   "on":[["eat:clive","say:sandra:He'd have been UNBEARABLE about this.","flag:clive:eaten","souls:5","go:after"],["kill:clive","say:sandra:Not even a BITE?","flag:clive:eaten","go:after"],["gone:sandra","say:clive:So NOW you're hungry.","flag:clive:refused","go:after"],["wait:70","say:sandra:We'll be late for the buffet.","flag:clive:happy","end:moved on"]]},
-  {"id":"after","on":[["wait:4","panic","end:not to be"]]}
+   "on":[["eat:clive","say:sandra:He'd have been UNBEARABLE about this.","flag:clive:eaten","souls:5","go:after"],["kill:clive","say:sandra:Not even a BITE?","flag:clive:eaten","go:wake"],["gone:sandra","say:clive:So NOW you're hungry.","flag:clive:refused","go:after"],["wait:70","say:sandra:We'll be late for the buffet.","flag:clive:happy","end:moved on"]]},
+  {"id":"after","on":[["wait:4","panic","end:eaten, at last"]]},
+  {"id":"wake","on":[["wait:4","panic","end:not to be"]]}
  ]},
 
 {"id":"film","name":"The film crew","where":"town",

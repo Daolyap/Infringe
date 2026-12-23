@@ -282,8 +282,10 @@ impl<'a> Gen<'a> {
     pub(crate) fn tree(&mut self, x: i32) {
         let g = self.w.ground_y;
         let h = self.rng.int(40, 70);
-        self.rect(x - 2, g - h, x + 2, g, TRUNK);
         let r = self.rng.int(14, 22);
+        // The leaves start over your head: in your coat you can't walk through them.
+        let h = h.max(r / 2 + 43);
+        self.rect(x - 2, g - h, x + 2, g, TRUNK);
         let cy = g - h - r / 2;
         for dy in -r..=r {
             for dx in -r - 4..=r + 4 {
