@@ -330,6 +330,7 @@ impl Out {
 
     pub fn play(&mut self, path: &Path) -> Option<Id> {
         use macroquad::audio::{load_sound_from_bytes, play_sound, PlaySoundParams};
+        use std::future::Future;
         let bytes = std::fs::read(path).ok()?;
         // Ready at once on desktop.
         let mut f = std::pin::pin!(load_sound_from_bytes(&bytes));

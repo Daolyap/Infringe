@@ -1,0 +1,10 @@
+# The start of the credits roll. One line per line on screen; a blank line is a gap.
+# A line starting with "## " is a heading. Music, sound and font credits are added after this,
+# straight from docs/CREDITS.md, so they always match what ships.
+INFRINGE
+
+## A GAME BY
+The Infringe team
+
+## DESIGN, CODE AND WRITING
+The Infringe team

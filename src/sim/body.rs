@@ -46,6 +46,14 @@ pub enum Pose {
     Kneel,
     Aim,
     Panic,
+    /// On the knees, hands up.
+    Surrender,
+    /// On the knees, one hand up, the other going behind the back.
+    Reach,
+    /// Fists up.
+    Fists,
+    /// The near arm thrown along `aim`, the other guarding.
+    Swing,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -63,6 +71,8 @@ pub struct Body {
     pub ends: [(usize, usize); 11],
     pub len: [f32; 11],
     pub cut: [bool; 11],
+    /// Bones no longer on this body at all: the limb was left lying where it fell.
+    pub lost: [bool; 11],
     pub scale: f32,
     pub still_t: f32,
     pub asleep: bool,
@@ -85,6 +95,7 @@ impl Body {
             ends: BONES,
             len: [0.0; 11],
             cut: [false; 11],
+            lost: [false; 11],
             scale,
             still_t: 0.0,
             asleep: false,
@@ -115,17 +126,20 @@ impl Body {
             Pose::Walk => (0.45, 0.35, 0.05, 0.0),
             Pose::Run | Pose::Panic => (0.85, 0.9, 0.22, 0.03),
             Pose::Cower => (0.0, 1.2, 0.5, 0.28),
-            Pose::Kneel => (0.0, 1.6, 0.1, 0.25),
+            Pose::Fists => (0.4, 0.4, 0.14, 0.03),
+            Pose::Swing => (0.4, 0.3, 0.3, 0.04),
+            Pose::Kneel | Pose::Surrender | Pose::Reach => (0.0, 1.6, 0.1, 0.25),
         };
         let pelvis_y = a.root.y - (thigh_l + shin_l) * (1.0 - crouch) + (ph * 2.0).sin().abs() * swing * 1.2 - a.breathe * 0.3;
         let pelvis = vec2(a.root.x, pelvis_y);
         let leg_at = |s: f32| -> (Vec2, Vec2) {
             // s in -1..1 swing; returns knee, foot
-            let th = s * swing + if a.pose == Pose::Kneel { -0.2 } else { 0.0 };
+            let kneel = matches!(a.pose, Pose::Kneel | Pose::Surrender | Pose::Reach);
+            let th = s * swing + if kneel { -0.2 } else { 0.0 };
             let knee = pelvis + vec2(th.sin() * f, th.cos()) * thigh_l;
             let kb = (bend * (0.4 + 0.6 * (-s).max(0.0))).max(0.0);
             let sh = th - kb;
-            let sh = if a.pose == Pose::Kneel { -1.5 } else { sh };
+            let sh = if kneel { -1.5 } else { sh };
             let foot = knee + vec2(sh.sin() * f, sh.cos()) * shin_l;
             (knee, foot)
         };
@@ -148,6 +162,16 @@ impl Body {
                     let e = neck + vec2(f * up_arm * 0.6, up_arm * 0.6);
                     (e, neck + vec2(f * (up_arm + fore) * 0.7, -1.0))
                 }
+                Pose::Swing if side > 0.0 => {
+                    let d = a.aim.normalize_or(vec2(f, 0.0));
+                    let e = neck + d * up_arm;
+                    (e, e + d * fore * 1.1)
+                }
+                Pose::Fists | Pose::Swing => {
+                    let bob = (ph + side).sin() * 0.6;
+                    let e = neck + vec2(f * up_arm * 0.55, up_arm * 0.75);
+                    (e, neck + vec2(f * (up_arm * 0.95 + side * 1.2), 0.5 + bob))
+                }
                 Pose::Aim => {
                     let d = a.aim.normalize_or(vec2(f, 0.0));
                     let e = neck + d * up_arm + vec2(0.0, 1.0);
@@ -165,6 +189,17 @@ impl Body {
                 Pose::Kneel => {
                     let e = neck + vec2(f * up_arm * 0.7, up_arm * 0.5);
                     (e, neck + vec2(f * up_arm * 0.9, -2.0))
+                }
+                Pose::Reach if side > 0.0 => {
+                    // Down, and round to the small of the back.
+                    let e = neck + vec2(-f * up_arm * 0.55, up_arm * 0.75);
+                    (e, e + vec2(-f * 0.5, fore * 0.8))
+                }
+                Pose::Surrender | Pose::Reach => {
+                    // Hands up, shaking.
+                    let shake = (ph * 9.0 + side).sin() * 0.4;
+                    let e = neck + vec2(f * side * 2.5, -up_arm * 0.55);
+                    (e, e + vec2(f * side * 0.8 + shake, -fore * 0.95))
                 }
                 _ => {
                     let sw = match a.pose {
@@ -248,6 +283,26 @@ impl Body {
         best
     }
 
+    /// Is this point still joined to the chest? A severed limb goes on being simulated with the
+    /// body, but nothing that happens to it happens to them.
+    pub fn attached(&self, point: usize) -> bool {
+        if !self.cut.iter().any(|c| *c) {
+            return true;
+        }
+        let mut on = 1u32 << CHEST;
+        loop {
+            let was = on;
+            for (a, c) in self.ends.iter() {
+                if on >> a & 1 != on >> c & 1 {
+                    on |= 1 << a | 1 << c;
+                }
+            }
+            if on == was {
+                return on >> point & 1 == 1;
+            }
+        }
+    }
+
     /// Cut a bone: its child side gets its own copy of the parent joint.
     pub fn sever(&mut self, b: usize) -> bool {
         if b == 1 || self.cut[b] {
@@ -264,13 +319,20 @@ impl Body {
 
     /// Verlet step with world collision. Returns hard impacts.
     pub fn step(&mut self, w: &World, gravity: f32, dt: f32, pinned: Option<(usize, Vec2)>, out: &mut Vec<Impact>) {
-        if self.asleep {
+        // `p - o` is always a full tick's worth of movement, whatever `dt` is, so that slow motion
+        // slows a body in flight as well as its fall.
+        let r = dt / crate::DT;
+        if self.asleep || r < 0.001 {
             return;
         }
+        let slow = r < 0.999;
         let n = self.p.len();
+        let mut was = [0.0f32; 32];
         let mut maxv = 0.0f32;
         for i in 0..n {
             let v = (self.p[i] - self.o[i]) * 0.995;
+            was[i.min(31)] = v.length();
+            let v = if slow { v * r } else { v };
             let old = self.p[i];
             self.o[i] = old;
             let mut np = old + v + vec2(0.0, gravity * dt * dt);
@@ -319,6 +381,12 @@ impl Body {
             // Started inside something (debris landed on it): float up.
             if w.body_blocked(np.x.floor() as i32, np.y.floor() as i32) {
                 for up in 1..8 {
+                    // Pressed up into a ceiling: back down, not out through the floor above.
+                    if w.slab(np.x.floor() as i32, np.y.floor() as i32) && !w.body_blocked(np.x.floor() as i32, (np.y + up as f32).floor() as i32) {
+                        np.y += up as f32;
+                        self.o[i].y = np.y;
+                        break;
+                    }
                     if !w.body_blocked(np.x.floor() as i32, (np.y - up as f32).floor() as i32) {
                         np.y -= up as f32;
                         self.o[i].y = np.y;
@@ -356,6 +424,13 @@ impl Body {
             if let Some((pi, at)) = pinned {
                 self.p[pi] = at;
             }
+        }
+        if slow {
+            for i in 0..n {
+                let v = ((self.p[i] - self.o[i]) / r).clamp_length_max(was[i.min(31)] * 1.25 + 2.0);
+                self.o[i] = self.p[i] - v;
+            }
+            maxv /= r;
         }
         if maxv < 0.08 {
             self.still_t += dt;

@@ -18,11 +18,69 @@ pub enum District {
     Docks,
     Seafront,
     Civic,
+    /// Industrial: warehouses, works and the gasholder.
+    Works,
+    /// Greater Peyle: twice as long, running high street, estate, the centre and the docks.
+    Sprawl,
+    /// Tranquillity Relay: DECON's lunar base. Low gravity, no traffic, black sky.
+    Moon,
+    /// The Halo: DECON's platform in orbit. One long pressurised deck; break the hull and it vents.
+    Orbit,
+    /// Peyle Moor: open country (`maps/moor.rs`).
+    Moor,
+    /// The motorway: a raised road over the town (`maps/motorway.rs`).
+    Motorway,
+    /// The Underground: stations and tunnels (`maps/metro.rs`).
+    Metro,
+    /// HMP Dreadnought: a prison (`maps/prison.rs`).
+    Prison,
 }
 
 impl District {
+    pub const ALL: [District; 13] = [District::High, District::Estate, District::Docks, District::Seafront, District::Civic, District::Works, District::Sprawl, District::Moor, District::Motorway, District::Metro, District::Prison, District::Moon, District::Orbit];
+    pub fn id(self) -> &'static str {
+        match self {
+            District::High => "high",
+            District::Estate => "estate",
+            District::Docks => "docks",
+            District::Seafront => "seafront",
+            District::Civic => "civic",
+            District::Works => "works",
+            District::Sprawl => "sprawl",
+            District::Moon => "moon",
+            District::Orbit => "orbit",
+            District::Moor => "moor",
+            District::Motorway => "motorway",
+            District::Metro => "metro",
+            District::Prison => "prison",
+        }
+    }
+    /// Map width in cells.
+    pub fn width(self) -> i32 {
+        match self {
+            District::Sprawl => 15360,
+            District::Moon => 6400,
+            District::Orbit => 5120,
+            District::Prison => 6144,
+            _ => 7680,
+        }
+    }
+    pub fn grav(self) -> f32 {
+        if self == District::Moon { 0.3 } else { 1.0 }
+    }
+    pub fn off_world(self) -> bool {
+        matches!(self, District::Moon | District::Orbit)
+    }
     pub fn name(self) -> &'static str {
         match self {
+            District::Works => "Peyle Gasworks",
+            District::Sprawl => "Greater Peyle",
+            District::Moon => "Tranquillity Relay (Moon)",
+            District::Orbit => "The Halo (orbit)",
+            District::Moor => "Peyle Moor",
+            District::Motorway => "The Peyle Orbital",
+            District::Metro => "The Peyle Underground",
+            District::Prison => "HMP Dreadnought",
             District::High => "Notting Hell High Street",
             District::Estate => "St Ragnar's Estate",
             District::Docks => "Peyle Docks",
@@ -36,6 +94,14 @@ impl District {
             "docks" => District::Docks,
             "seafront" => District::Seafront,
             "civic" => District::Civic,
+            "works" => District::Works,
+            "sprawl" => District::Sprawl,
+            "moon" => District::Moon,
+            "orbit" => District::Orbit,
+            "moor" => District::Moor,
+            "motorway" => District::Motorway,
+            "metro" => District::Metro,
+            "prison" => District::Prison,
             _ => District::High,
         }
     }
@@ -51,6 +117,8 @@ pub enum Style {
     Church = 5,
     Pub = 6,
     Dep = 7,
+    /// A pressurised lunar module.
+    Module = 8,
 }
 
 impl Style {
@@ -63,6 +131,7 @@ impl Style {
             4 => Style::Warehouse,
             5 => Style::Church,
             6 => Style::Pub,
+            8 => Style::Module,
             _ => Style::Dep,
         }
     }
@@ -107,38 +176,48 @@ fn brick_shade(x: i32, y: i32, seed: u32) -> u8 {
     }
 }
 
-struct Gen<'a> {
-    w: &'a mut World,
-    rng: Rng,
-    spawns: Vec<Spawn>,
-    lamps: Vec<Vec2>,
-    landmarks: Vec<(f32, String)>,
-    night_lit: f32,
+pub(crate) struct Gen<'a> {
+    pub(crate) w: &'a mut World,
+    pub(crate) rng: Rng,
+    pub(crate) spawns: Vec<Spawn>,
+    pub(crate) lamps: Vec<Vec2>,
+    pub(crate) landmarks: Vec<(f32, String)>,
+    pub(crate) night_lit: f32,
 }
 
 impl<'a> Gen<'a> {
-    fn put(&mut self, x: i32, y: i32, m: u8) {
+    pub(crate) fn new(w: &'a mut World, seed: u64, hour: f32) -> Gen<'a> {
+        let night = !(6.5..19.5).contains(&hour);
+        Gen { w, rng: Rng::new(seed ^ 0xC17E), spawns: Vec::new(), lamps: Vec::new(), landmarks: Vec::new(), night_lit: if night { 0.6 } else { 0.25 } }
+    }
+
+    /// What it laid out besides the cells: (people, lamps, landmarks).
+    pub(crate) fn finish(self) -> (Vec<Spawn>, Vec<Vec2>, Vec<(f32, String)>) {
+        (self.spawns, self.lamps, self.landmarks)
+    }
+
+    pub(crate) fn put(&mut self, x: i32, y: i32, m: u8) {
         if self.w.inb(x, y) {
             let i = self.w.idx(x, y);
             self.w.mat[i] = m;
             self.w.shade[i] = 100 + (hash2(x, y, m as u32 * 77) % 57) as u8;
         }
     }
-    fn put_s(&mut self, x: i32, y: i32, m: u8, s: u8) {
+    pub(crate) fn put_s(&mut self, x: i32, y: i32, m: u8, s: u8) {
         if self.w.inb(x, y) {
             let i = self.w.idx(x, y);
             self.w.mat[i] = m;
             self.w.shade[i] = s;
         }
     }
-    fn rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, m: u8) {
+    pub(crate) fn rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, m: u8) {
         for y in y0..y1 {
             for x in x0..x1 {
                 self.put(x, y, m);
             }
         }
     }
-    fn wall(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, m: u8, seed: u32) {
+    pub(crate) fn wall(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, m: u8, seed: u32) {
         for y in y0..y1 {
             for x in x0..x1 {
                 match m {
@@ -159,7 +238,7 @@ impl<'a> Gen<'a> {
             }
         }
     }
-    fn bg_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, b: u8, lit: bool) {
+    pub(crate) fn bg_rect(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, b: u8, lit: bool) {
         for y in y0.max(0)..y1.min(self.w.h) {
             for x in x0.max(0)..x1.min(self.w.w) {
                 let i = self.w.idx(x, y);
@@ -171,7 +250,7 @@ impl<'a> Gen<'a> {
         }
     }
 
-    fn ground(&mut self, x0: i32, x1: i32, surface: u8) {
+    pub(crate) fn ground(&mut self, x0: i32, x1: i32, surface: u8) {
         let g = self.w.ground_y;
         let h = self.w.h;
         for x in x0..x1 {
@@ -192,62 +271,64 @@ impl<'a> Gen<'a> {
         }
     }
 
-    fn lamp(&mut self, x: i32) {
+    pub(crate) fn lamp(&mut self, x: i32) {
         let g = self.w.ground_y;
-        self.rect(x, g - 64, x + 2, g, STEEL);
-        self.rect(x - 6, g - 64, x + 2, g - 62, STEEL);
+        self.rect(x, g - 64, x + 2, g, POST);
+        self.rect(x - 6, g - 64, x + 2, g - 62, POST);
         self.rect(x - 8, g - 62, x - 3, g - 60, LAMP);
         self.lamps.push(vec2(x as f32 - 5.0, g as f32 - 58.0));
     }
 
-    fn tree(&mut self, x: i32) {
+    pub(crate) fn tree(&mut self, x: i32) {
         let g = self.w.ground_y;
         let h = self.rng.int(40, 70);
-        self.rect(x - 2, g - h, x + 2, g, WOOD);
         let r = self.rng.int(14, 22);
+        self.rect(x - 2, g - h, x + 2, g, TRUNK);
         let cy = g - h - r / 2;
         for dy in -r..=r {
             for dx in -r - 4..=r + 4 {
                 let d = (dx * dx) as f32 / ((r + 4) * (r + 4)) as f32 + (dy * dy) as f32 / (r * r) as f32;
-                if d < 1.0 && hash2(x + dx, cy + dy, 5) % 7 != 0 {
+                // Lopped by the council at head height: in your coat you can't walk through leaves.
+                if d < 1.0 && cy + dy < g - 41 && hash2(x + dx, cy + dy, 5) % 7 != 0 {
                     self.put(x + dx, cy + dy, FOLIAGE);
                 }
             }
         }
     }
 
-    fn bench(&mut self, x: i32) {
+    pub(crate) fn bench(&mut self, x: i32) {
         let g = self.w.ground_y;
         self.rect(x, g - 8, x + 18, g - 6, PROP);
         self.rect(x, g - 14, x + 2, g - 6, PROP);
-        self.rect(x + 1, g - 6, x + 2, g, STEEL);
-        self.rect(x + 16, g - 6, x + 17, g, STEEL);
+        self.rect(x + 1, g - 6, x + 2, g, POST);
+        self.rect(x + 16, g - 6, x + 17, g, POST);
     }
 
-    fn bin(&mut self, x: i32) {
+    pub(crate) fn bin(&mut self, x: i32) {
         let g = self.w.ground_y;
         self.rect(x, g - 12, x + 8, g, PROP);
     }
 
-    fn bus_stop(&mut self, x: i32) {
+    pub(crate) fn bus_stop(&mut self, x: i32) {
         let g = self.w.ground_y;
-        self.rect(x, g - 46, x + 2, g, STEEL);
-        self.rect(x + 38, g - 46, x + 40, g, STEEL);
+        // An open shelter: posts, a roof, a seat, the timetable sign. Nothing to walk into.
+        self.rect(x, g - 46, x + 2, g, POST);
+        self.rect(x + 38, g - 46, x + 40, g, POST);
         self.rect(x, g - 48, x + 40, g - 46, STEEL);
-        self.rect(x + 2, g - 44, x + 3, g - 8, GLASS);
         self.rect(x + 6, g - 12, x + 34, g - 10, PROP);
-        self.rect(x + 39, g - 40, x + 40, g - 20, SIGN);
+        self.rect(x + 39, g - 40, x + 40, g - 20, BOOTH);
     }
 
-    fn phone_box(&mut self, x: i32) {
+    pub(crate) fn phone_box(&mut self, x: i32) {
         let g = self.w.ground_y;
-        self.rect(x, g - 44, x + 14, g - 42, SIGN);
-        self.rect(x, g - 42, x + 2, g, SIGN);
-        self.rect(x + 12, g - 42, x + 14, g, SIGN);
-        self.rect(x + 2, g - 40, x + 12, g - 36, GLASS);
+        self.rect(x, g - 44, x + 14, g - 42, BOOTH);
+        self.rect(x, g - 42, x + 2, g, BOOTH);
+        self.rect(x + 12, g - 42, x + 14, g, BOOTH);
+        // (Above head height: your head's at 38.)
+        self.rect(x + 2, g - 42, x + 12, g - 39, GLASS);
     }
 
-    fn container(&mut self, x: i32, y: i32) {
+    pub(crate) fn container(&mut self, x: i32, y: i32) {
         let w = 64;
         let h = 26;
         for yy in y - h..y {
@@ -263,7 +344,7 @@ impl<'a> Gen<'a> {
         }
     }
 
-    fn furniture(&mut self, style: Style, x0: i32, x1: i32, floor: i32) {
+    pub(crate) fn furniture(&mut self, style: Style, x0: i32, x1: i32, floor: i32) {
         // floor is the y of the floor surface (first solid row below the room).
         let room = x1 - x0;
         if room < 24 {
@@ -274,7 +355,7 @@ impl<'a> Gen<'a> {
             let cx = x0 + 6 + self.rng.int(0, (room - 30).max(1)) * (k + 1) / n.max(1);
             let cx = cx.min(x1 - 26);
             match (style, self.rng.int(0, 5)) {
-                (Style::Office | Style::Dep, _) => {
+                (Style::Office | Style::Dep | Style::Module, _) => {
                     // Desk and screen.
                     self.rect(cx, floor - 14, cx + 22, floor - 12, PROP);
                     self.rect(cx + 1, floor - 12, cx + 2, floor, PROP);
@@ -293,8 +374,8 @@ impl<'a> Gen<'a> {
                 (Style::Pub, _) => {
                     self.rect(cx, floor - 16, cx + 26, floor - 14, PROP);
                     self.rect(cx + 2, floor - 14, cx + 24, floor, PROP);
-                    self.rect(cx + 4, floor - 20, cx + 6, floor - 16, GLASS);
-                    self.rect(cx + 14, floor - 20, cx + 16, floor - 16, GLASS);
+                    self.rect(cx + 4, floor - 20, cx + 6, floor - 16, PINT);
+                    self.rect(cx + 14, floor - 20, cx + 16, floor - 16, PINT);
                 }
                 (Style::Church, _) => {
                     // Pews.
@@ -347,7 +428,7 @@ impl<'a> Gen<'a> {
     }
 
     /// One building. Returns its record.
-    fn building(&mut self, x0: i32, width: i32, storeys: i32, style: Style) -> Building {
+    pub(crate) fn building(&mut self, x0: i32, width: i32, storeys: i32, style: Style) -> Building {
         let g = self.w.ground_y;
         let x1 = x0 + width - 1;
         let seed = self.rng.next_u64() as u32;
@@ -367,8 +448,24 @@ impl<'a> Gen<'a> {
             Style::Tower => (CONCRETE, CONCRETE, [132, 128, 120]),
             Style::Warehouse => (SHEET, CONCRETE, [70, 96, 104]),
             Style::Church => (STONE, WOOD, [150, 142, 124]),
+            Style::Module => (HULL, STEEL, [196, 200, 206]),
         };
         let t = 4; // wall thickness
+        // A cellar under some houses, shops and pubs: somewhere for floors and floods to go.
+        if matches!(style, Style::Terrace | Style::Shop | Style::Pub) && g == GROUND_Y && self.rng.chance(0.5) {
+            let (cy0, cy1) = (g + 4, g + 34);
+            self.rect(x0, cy0, x1 + 1, cy1 + 3, CONCRETE);
+            for y in cy0..cy1 {
+                for x in x0 + t..x1 + 1 - t {
+                    let i = self.w.idx(x, y);
+                    self.w.mat[i] = AIR;
+                    self.w.bg[i] = 15;
+                }
+            }
+            // Crates down there.
+            let cx = x0 + t + self.rng.int(6, (width - 30).max(7));
+            self.rect(cx, cy1 - 10, cx + 12, cy1, PROP);
+        }
         // Back wall per storey.
         for s in 0..storeys {
             let fy = g - s * sh; // floor surface of storey s
@@ -378,6 +475,7 @@ impl<'a> Gen<'a> {
             let pal = match style {
                 Style::Warehouse => 15,
                 Style::Church => 17,
+                Style::Module => 11,
                 _ => pal,
             };
             self.bg_rect(x0, ry0, x1 + 1, fy, pal, lit);
@@ -433,11 +531,11 @@ impl<'a> Gen<'a> {
             let inner0 = x0 + t;
             let inner1 = x1 + 1 - t;
             let mut cuts = vec![inner0];
-            if !matches!(style, Style::Warehouse | Style::Church | Style::Pub) && s > 0 || matches!(style, Style::Office | Style::Dep | Style::Tower) {
+            if !matches!(style, Style::Warehouse | Style::Church | Style::Pub) && s > 0 || matches!(style, Style::Office | Style::Dep | Style::Tower | Style::Module) {
                 let mut x = inner0 + self.rng.int(60, 110);
                 while x < inner1 - 50 {
                     cuts.push(x);
-                    let pm = if matches!(style, Style::Office | Style::Dep | Style::Tower) { CONCRETE } else { PLASTER };
+                    let pm = if matches!(style, Style::Office | Style::Dep | Style::Tower | Style::Module) { CONCRETE } else { PLASTER };
                     let pw = if pm == CONCRETE { 5 } else { 3 };
                     self.rect(x, ceil, x + pw, fy - 34, pm);
                     if pm == CONCRETE {
@@ -515,6 +613,23 @@ impl<'a> Gen<'a> {
                 }
                 top = body_top - rh;
             }
+            Style::Module => {
+                // A low hull dome with a beacon.
+                let rh = (width / 5).min(26);
+                for y in 0..rh {
+                    let k = y as f32 / rh as f32;
+                    let half = ((1.0 - k * k).sqrt() * (width / 2) as f32) as i32;
+                    let cx = x0 + width / 2;
+                    for x in cx - half..=cx + half {
+                        self.put_s(x, body_top - 1 - y, HULL, if (x - cx).rem_euclid(10) == 0 { 90 } else { 130 });
+                    }
+                }
+                let cx = x0 + width / 2;
+                self.rect(cx, body_top - rh - 10, cx + 1, body_top - rh, STEEL);
+                self.put(cx, body_top - rh - 11, LAMP);
+                self.lamps.push(vec2(cx as f32, (body_top - rh - 11) as f32));
+                top = body_top - rh - 12;
+            }
             Style::Church => {
                 // Pitched roof and a spire.
                 let rh = 50;
@@ -554,9 +669,10 @@ impl<'a> Gen<'a> {
             Style::Dep => "DEPT. FOR EXCEPTIONAL PERSONS".to_string(),
             Style::Church => "CHURCH OF THE FALLING LIGHT".to_string(),
             Style::Office => format!("{} HOUSE", ["MERIDIAN", "PINNACLE", "SYNERGY", "CROWN", "LEDGER"][(seed % 5) as usize]),
-            Style::Tower => format!("{} COURT", ["WILSON", "THATCHER-LITE", "ORWELL", "BEVAN", "ATTLEE"][(seed % 5) as usize]),
+            Style::Tower => format!("{} COURT", ["WILSON", "GIBBET", "ORWELL", "BEVAN", "ATTLEE"][(seed % 5) as usize]),
             Style::Warehouse => format!("UNIT {}", seed % 40 + 1),
             Style::Terrace => String::new(),
+            Style::Module => format!("DECON {}", ["HAB", "LAB", "STORES", "COMMS", "MEDICAL", "OPS"][(seed % 6) as usize]),
         };
         Building {
             x0,
@@ -576,7 +692,7 @@ impl<'a> Gen<'a> {
         }
     }
 
-    fn clock_tower(&mut self, x: i32) -> i32 {
+    pub(crate) fn clock_tower(&mut self, x: i32) -> i32 {
         let g = self.w.ground_y;
         let w = 40;
         let h = 300;
@@ -621,7 +737,7 @@ impl<'a> Gen<'a> {
         w
     }
 
-    fn crane(&mut self, x: i32) -> i32 {
+    pub(crate) fn crane(&mut self, x: i32) -> i32 {
         let g = self.w.ground_y;
         let h = 330;
         // Lattice mast.
@@ -655,7 +771,7 @@ impl<'a> Gen<'a> {
         14
     }
 
-    fn water_tower(&mut self, x: i32) -> i32 {
+    pub(crate) fn water_tower(&mut self, x: i32) -> i32 {
         let g = self.w.ground_y;
         let legs = 150;
         for (k, lx) in [0, 36].iter().enumerate() {
@@ -681,7 +797,7 @@ impl<'a> Gen<'a> {
         40
     }
 
-    fn pier(&mut self, x0: i32, x1: i32, deck: i32) {
+    pub(crate) fn pier(&mut self, x0: i32, x1: i32, deck: i32) {
         for x in x0..x1 {
             for y in deck..deck + 4 {
                 let s = if (x - x0) % 10 == 0 { 80 } else { 125 };
@@ -706,7 +822,7 @@ impl<'a> Gen<'a> {
         self.landmarks.push(((px + 80) as f32, "The Pier Pavilion".into()));
     }
 
-    fn building_at_deck(&mut self, x0: i32, width: i32, deck: i32) -> Building {
+    pub(crate) fn building_at_deck(&mut self, x0: i32, width: i32, deck: i32) -> Building {
         // A one-storey pavilion standing on the pier deck.
         let save = self.w.ground_y;
         self.w.ground_y = deck;
@@ -722,7 +838,19 @@ pub fn town(seed: u64, width: i32, district: District, hour: f32) -> Town {
     let mut g = Gen { w: &mut world, rng: Rng::new(seed ^ 0xC17E), spawns: Vec::new(), lamps: Vec::new(), landmarks: Vec::new(), night_lit: if night { 0.6 } else { 0.25 } };
     let gy = GROUND_Y;
     // The sea fills the far end of the seafront.
-    let sea_x = if district == District::Seafront || district == District::Docks { width - 900 } else { width };
+    if district == District::Moon {
+        drop(g);
+        return moon(world, seed, width);
+    }
+    if district == District::Orbit {
+        drop(g);
+        return orbit(world, seed, width);
+    }
+    if let Some(build) = super::maps::builder(district) {
+        drop(g);
+        return build(world, seed, width, hour);
+    }
+    let sea_x = if matches!(district, District::Seafront | District::Docks | District::Sprawl) { width - 900 } else { width };
     g.ground(0, sea_x, ASPHALT);
     if sea_x < width {
         // Beach slope (seafront) or a quay wall (docks), then water.
@@ -767,20 +895,22 @@ pub fn town(seed: u64, width: i32, district: District, hour: f32) -> Town {
     g.lamp(60);
     g.bench(150);
     x += 220;
-    let styles: &[(Style, i32)] = match district {
-        District::High => &[(Style::Terrace, 5), (Style::Shop, 6), (Style::Pub, 2), (Style::Office, 1)],
-        District::Estate => &[(Style::Tower, 5), (Style::Terrace, 3), (Style::Shop, 2)],
-        District::Docks => &[(Style::Warehouse, 6), (Style::Office, 1), (Style::Pub, 1)],
-        District::Seafront => &[(Style::Shop, 5), (Style::Terrace, 3), (Style::Pub, 2)],
-        District::Civic => &[(Style::Office, 6), (Style::Shop, 2), (Style::Tower, 1)],
-    };
-    let total: i32 = styles.iter().map(|s| s.1).sum();
-    let mut landmark_done = false;
+    // Greater Peyle runs four districts end to end; everywhere else is one.
+    let segs: Vec<District> = if district == District::Sprawl { vec![District::High, District::Estate, District::Civic, District::Docks] } else { vec![district] };
+    let seg_w = width / segs.len() as i32;
+    let seg_at = |x: i32| ((x / seg_w) as usize).min(segs.len() - 1);
+    let mut landmark_seg = vec![false; segs.len()];
+    let mut landmark_done;
     let mut church_done = false;
     let end = sea_x - 120;
     let mut since_lamp = 0;
     while x < end - 150 {
         // Street furniture in the gap.
+        let si = seg_at(x);
+        let district = segs[si];
+        let styles = district_styles(district);
+        let total: i32 = styles.iter().map(|s| s.1).sum();
+        landmark_done = landmark_seg[si];
         let gap = g.rng.int(24, 70);
         let fx = x + gap / 2;
         match g.rng.int(0, 7) {
@@ -789,7 +919,7 @@ pub fn town(seed: u64, width: i32, district: District, hour: f32) -> Town {
             2 => g.bin(fx),
             3 if district != District::Docks => g.bus_stop(fx - 20),
             4 if district == District::High => g.phone_box(fx - 7),
-            4 if district == District::Docks => g.container(fx - 30, gy),
+            4 if matches!(district, District::Docks | District::Works) => g.container(fx - 30, gy),
             _ => {}
         }
         since_lamp += gap;
@@ -807,11 +937,12 @@ pub fn town(seed: u64, width: i32, district: District, hour: f32) -> Town {
             break;
         }
         // A landmark about halfway.
-        if !landmark_done && x > width / 2 - 400 {
-            landmark_done = true;
+        if !landmark_done && x > si as i32 * seg_w + seg_w / 2 - 400 {
+            landmark_seg[si] = true;
             let used = match district {
-                District::High | District::Seafront => g.clock_tower(x),
+                District::High | District::Seafront | District::Sprawl | District::Moon | District::Orbit | District::Moor | District::Motorway | District::Metro | District::Prison => g.clock_tower(x),
                 District::Docks => g.crane(x),
+                District::Works => g.gasholder(x),
                 District::Estate => g.water_tower(x),
                 District::Civic => {
                     let b = g.building(x, 220, 8, Style::Dep);
@@ -823,7 +954,7 @@ pub fn town(seed: u64, width: i32, district: District, hour: f32) -> Town {
             x += used + 40;
             continue;
         }
-        if !church_done && matches!(district, District::High | District::Estate) && x > width / 4 && g.rng.chance(0.2) {
+        if !church_done && matches!(district, District::High | District::Estate) && x > seg_w / 4 && g.rng.chance(0.2) {
             church_done = true;
             let b = g.building(x, 170, 1, Style::Church);
             g.w.buildings.push(b);
@@ -832,7 +963,7 @@ pub fn town(seed: u64, width: i32, district: District, hour: f32) -> Town {
         }
         let mut r = g.rng.int(0, total);
         let mut style = styles[0].0;
-        for (s, wgt) in styles {
+        for (s, wgt) in styles.iter() {
             if r < *wgt {
                 style = *s;
                 break;
@@ -847,6 +978,7 @@ pub fn town(seed: u64, width: i32, district: District, hour: f32) -> Town {
             Style::Tower => (140, 200, 6, 9),
             Style::Warehouse => (200, 320, 1, 1),
             Style::Dep => (200, 220, 8, 8),
+            Style::Module => (120, 200, 1, 3),
             Style::Church => (170, 170, 1, 1),
         };
         let bw = g.rng.int(wmin, wmax + 1).min(end - x);
@@ -869,9 +1001,274 @@ pub fn town(seed: u64, width: i32, district: District, hour: f32) -> Town {
             x += bw;
         }
     }
+    g.utilities(sea_x);
     let lamps = std::mem::take(&mut g.lamps);
     let spawns = std::mem::take(&mut g.spawns);
     let landmarks = std::mem::take(&mut g.landmarks);
     world.seal_buildings();
     Town { world, spawns, lamps, player_spawn, district, landmarks, road: (0.0, sea_x as f32) }
+}
+
+fn district_styles(d: District) -> &'static [(Style, i32)] {
+    match d {
+        District::High | District::Sprawl => &[(Style::Terrace, 5), (Style::Shop, 6), (Style::Pub, 2), (Style::Office, 1)],
+        District::Estate => &[(Style::Tower, 5), (Style::Terrace, 3), (Style::Shop, 2)],
+        District::Docks => &[(Style::Warehouse, 6), (Style::Office, 1), (Style::Pub, 1)],
+        District::Seafront => &[(Style::Shop, 5), (Style::Terrace, 3), (Style::Pub, 2)],
+        District::Civic => &[(Style::Office, 6), (Style::Shop, 2), (Style::Tower, 1)],
+        District::Works => &[(Style::Warehouse, 7), (Style::Office, 2), (Style::Terrace, 1), (Style::Pub, 1)],
+        District::Moon | District::Orbit => &[(Style::Module, 1)],
+        // These lay themselves out (`maps/`).
+        District::Moor | District::Motorway | District::Metro | District::Prison => &[(Style::Terrace, 1)],
+    }
+}
+
+/// Tranquillity Relay: grey regolith, craters, a run of pressurised modules and the relay dish.
+/// No road: DECON staff indoors, security on foot.
+/// The Halo's hull: the skin of the deck (top of the floor) and of the ceiling.
+pub const HALO_CEIL: i32 = GROUND_Y - 190;
+pub const HALO_SKIN: i32 = 6;
+
+/// The Halo: a pressurised deck between two hull skins, open space above and below. Modules
+/// stand on the deck; viewports run along the ceiling. Crew in the corridor, security on foot.
+fn orbit(mut world: World, seed: u64, width: i32) -> Town {
+    let mut g = Gen { w: &mut world, rng: Rng::new(seed ^ 0x4A10), spawns: Vec::new(), lamps: Vec::new(), landmarks: Vec::new(), night_lit: 0.8 };
+    let gy = GROUND_Y;
+    let (c0, c1) = (HALO_CEIL, HALO_CEIL + HALO_SKIN);
+    // Floor skin, with ribs under it; below that, nothing.
+    for x in 0..width {
+        for y in gy..gy + HALO_SKIN {
+            g.put_s(x, y, HULL, if x % 24 < 2 { 90 } else { 130 });
+        }
+        if x % 48 < 4 {
+            g.rect(x, gy + HALO_SKIN, x + 1, gy + HALO_SKIN + 10, STEEL);
+        }
+        for y in c0..c1 {
+            // Viewports of glass in the ceiling, every so often.
+            let port = (x / 160) % 3 == 1 && x % 160 > 30 && x % 160 < 130;
+            g.put_s(x, y, if port { GLASS } else { HULL }, if x % 24 < 2 { 90 } else { 130 });
+        }
+        // The corridor's back wall.
+        for y in c1..gy {
+            let i = g.w.idx(x, y);
+            g.w.bg[i] = if (x / 60 + y / 40) % 2 == 0 { 15 } else { 9 };
+        }
+    }
+    // Bulkheads at the ends.
+    g.rect(0, c0, 10, gy + HALO_SKIN, HULL);
+    g.rect(width - 10, c0, width, gy + HALO_SKIN, HULL);
+    // Lights under the ceiling.
+    let mut x = 60;
+    while x < width - 60 {
+        g.rect(x, c1, x + 8, c1 + 2, LAMP);
+        g.lamps.push(vec2(x as f32 + 4.0, c1 as f32 + 2.0));
+        x += 140;
+    }
+    let player_spawn = vec2(160.0, gy as f32);
+    // Modules along the deck, gaps of open corridor between them.
+    let mut x = 320;
+    while x < width - 260 {
+        let bw = g.rng.int(130, 220).min(width - 200 - x);
+        if bw < 100 {
+            break;
+        }
+        let st = g.rng.int(1, 4);
+        let b = g.building(x, bw, st, Style::Module);
+        g.w.buildings.push(b);
+        x += bw + g.rng.int(50, 140);
+        // Crew in the corridor.
+        for _ in 0..g.rng.int(1, 3) {
+            let px = (x - g.rng.int(10, 40)) as f32;
+            g.spawns.push(Spawn { x: px, y: gy as f32, xmin: 20.0, xmax: width as f32 - 20.0, indoors: false, believer: false });
+        }
+    }
+    g.landmarks.push((width as f32 * 0.5, "The Halo".into()));
+    let lamps = std::mem::take(&mut g.lamps);
+    let spawns = std::mem::take(&mut g.spawns);
+    let landmarks = std::mem::take(&mut g.landmarks);
+    world.seal_buildings();
+    world.space = Some((HALO_CEIL, GROUND_Y + HALO_SKIN));
+    Town { world, spawns, lamps, player_spawn, district: District::Orbit, landmarks, road: (0.0, width as f32) }
+}
+
+fn moon(mut world: World, seed: u64, width: i32) -> Town {
+    let mut g = Gen { w: &mut world, rng: Rng::new(seed ^ 0x300D), spawns: Vec::new(), lamps: Vec::new(), landmarks: Vec::new(), night_lit: 0.7 };
+    let gy = GROUND_Y;
+    g.ground(0, width, REGOLITH);
+    for x in 0..width {
+        for y in gy..gy + 4 {
+            let i = g.w.idx(x, y);
+            g.w.mat[i] = REGOLITH;
+        }
+        for y in gy + 4..g.w.h - 4 {
+            let i = g.w.idx(x, y);
+            if g.w.mat[i] == DIRT {
+                g.w.mat[i] = REGOLITH;
+                g.w.shade[i] = 70 + (hash2(x, y, 3) % 30) as u8;
+            }
+        }
+    }
+    let player_spawn = vec2(200.0, gy as f32);
+    // Lay out: craters and boulders in the open, a base in the middle.
+    let base0 = width / 4;
+    let base1 = width * 3 / 4;
+    let mut x = 360;
+    while x < width - 200 {
+        if x >= base0 && x < base1 {
+            x = base1;
+            continue;
+        }
+        if g.rng.chance(0.5) {
+            // A shallow crater with a raised rim.
+            let r = g.rng.int(30, 80);
+            let depth = (r / 5).min(14);
+            for dx in -r..=r {
+                let k = dx as f32 / r as f32;
+                let dip = (depth as f32 * (1.0 - k * k)) as i32;
+                let rim = if k.abs() > 0.8 { ((1.0 - (k.abs() - 0.9).abs() * 10.0).max(0.0) * 4.0) as i32 } else { 0 };
+                for y in gy..gy + dip {
+                    let i = g.w.idx(x + dx, y);
+                    g.w.mat[i] = AIR;
+                }
+                for y in gy - rim..gy {
+                    g.put(x + dx, y, REGOLITH);
+                }
+            }
+            x += r * 2 + g.rng.int(40, 160);
+        } else {
+            // A boulder.
+            let r = g.rng.int(5, 12);
+            for dy in -r..=0 {
+                for dx in -r..=r {
+                    if dx * dx + dy * dy <= r * r {
+                        g.put(x + dx, gy + dy - 1, STONE);
+                    }
+                }
+            }
+            x += g.rng.int(80, 220);
+        }
+    }
+    // The base: modules joined end to end, the dish in the middle.
+    let mut x = base0;
+    let mid = (base0 + base1) / 2;
+    let mut dish = false;
+    while x < base1 - 120 {
+        if !dish && x > mid - 200 {
+            dish = true;
+            x += g.relay_dish(x) + 30;
+            continue;
+        }
+        let bw = g.rng.int(120, 200).min(base1 - x);
+        let st = g.rng.int(1, 4);
+        let b = g.building(x, bw, st, Style::Module);
+        g.w.buildings.push(b);
+        x += bw + if g.rng.chance(0.5) { 0 } else { g.rng.int(30, 60) };
+    }
+    g.landmarks.push((base0 as f32, "Tranquillity Relay".into()));
+    let lamps = std::mem::take(&mut g.lamps);
+    let spawns = std::mem::take(&mut g.spawns).into_iter().filter(|s| s.indoors).collect();
+    let landmarks = std::mem::take(&mut g.landmarks);
+    world.seal_buildings();
+    Town { world, spawns, lamps, player_spawn, district: District::Moon, landmarks, road: (0.0, width as f32) }
+}
+
+/// Depth of the gas main and the water main below the street surface.
+pub const GAS_DEPTH: i32 = 14;
+pub const WATER_DEPTH: i32 = 22;
+
+impl<'a> Gen<'a> {
+    /// Gas and water mains under the street, in runs with valves (gaps) between them so a
+    /// chain of gas explosions stops somewhere. Gas risers climb into houses, shops and pubs.
+    pub(crate) fn utilities(&mut self, end: i32) {
+        let gy = self.w.ground_y;
+        let mut x = 40;
+        while x < end - 40 {
+            // Short runs between valves: one break takes out a stretch of street, not the town.
+            let run = self.rng.int(180, 300);
+            let x1 = (x + run).min(end - 40);
+            self.rect(x, gy + GAS_DEPTH, x1, gy + GAS_DEPTH + 2, GASPIPE);
+            self.rect(x, gy + WATER_DEPTH, x1, gy + WATER_DEPTH + 3, WATERPIPE);
+            x = x1 + 24;
+        }
+        let risers: Vec<(i32, i32)> = self
+            .w
+            .buildings
+            .iter()
+            .filter(|b| matches!(Style::from_u8(b.style), Style::Terrace | Style::Shop | Style::Pub) && b.ground == gy)
+            .map(|b| (b.x0 + 8, b.ground - b.storey_h + 8))
+            .collect();
+        for (rx, top) in risers {
+            if self.w.get(rx, gy + GAS_DEPTH) == GASPIPE {
+                // Up from the main and on up through the room; the street surface stays whole.
+                self.rect(rx, gy + 4, rx + 2, gy + GAS_DEPTH, GASPIPE);
+                self.rect(rx, top, rx + 2, gy, GASPIPE);
+                // A meter box at head height.
+                self.rect(rx - 2, gy - 20, rx + 4, gy - 14, GASPIPE);
+            }
+        }
+    }
+
+    /// The gasholder: a steel lattice frame round a tall tank.
+    pub(crate) fn gasholder(&mut self, x: i32) -> i32 {
+        let gy = self.w.ground_y;
+        let w = 160;
+        let h = 200;
+        // Tank.
+        for y in gy - h + 30..gy {
+            for xx in x + 14..x + w - 14 {
+                let s = if (y - gy).rem_euclid(24) < 2 { 80 } else { 110 + ((xx - x) * 30 / w) as u8 };
+                self.put_s(xx, y, GASTANK, s);
+            }
+        }
+        // Frame: columns and rings.
+        for k in 0..6 {
+            let cx = x + k * (w - 6) / 5;
+            self.rect(cx, gy - h, cx + 6, gy, STEEL);
+        }
+        let mut y = gy - h;
+        while y < gy - 20 {
+            self.rect(x, y, x + w, y + 3, STEEL);
+            // Lattice diagonals.
+            for k in 0..5 {
+                let cx = x + k * (w - 6) / 5 + 6;
+                for d in 0..(w / 5 - 6).min(40) {
+                    let yy = y + 3 + d * 40 / (w / 5);
+                    if yy < gy {
+                        self.put(cx + d, yy, STEEL);
+                    }
+                }
+            }
+            y += 40;
+        }
+        self.landmarks.push(((x + w / 2) as f32, "No. 2 Gasholder".into()));
+        w
+    }
+
+    /// The relay dish: a lattice mast and a tilted bowl aimed at the Earth.
+    pub(crate) fn relay_dish(&mut self, x: i32) -> i32 {
+        let gy = self.w.ground_y;
+        let h = 150;
+        for y in gy - h..gy {
+            for dx in 0..12 {
+                let edge = dx < 2 || dx >= 10;
+                if edge || (y + dx * 3).rem_euclid(12) < 2 {
+                    self.put(x + 40 + dx, y, STEEL);
+                }
+            }
+        }
+        // Bowl.
+        let (cx, cy) = (x + 46, gy - h - 6);
+        for k in -48..=48 {
+            let fx = k as f32;
+            let yy = cy - (fx * fx / 70.0) as i32 + k / 3;
+            for t in 0..4 {
+                self.put(cx + k, yy - t, HULL);
+            }
+        }
+        self.rect(cx, cy - 40, cx + 2, cy, STEEL);
+        self.put(cx, cy - 41, LAMP);
+        self.lamps.push(vec2(cx as f32, (cy - 41) as f32));
+        self.landmarks.push(((x + 46) as f32, "The Relay Dish".into()));
+        100
+    }
 }

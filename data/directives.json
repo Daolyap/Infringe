@@ -1,27 +1,130 @@
 [
  {
+  "id": "practice",
+  "act": 1,
+  "title": "PRACTICE DESCENT",
+  "district": "high",
+  "hour": 14.0,
+  "brief": "A quiet afternoon. Learn the body before you use it.",
+  "lines": [
+   "Before the real work: learn what this body does. Follow the card."
+  ],
+  "goals": [
+   {
+    "type": "learn",
+    "n": 10
+   }
+  ],
+  "souls": 20,
+  "side": true,
+  "hunters": 0,
+  "tutorial": true,
+  "done_lines": [
+   "Good. Now you know. Hold R to come home."
+  ],
+  "paper": [
+   "QUIET AFTERNOON EXPECTED"
+  ],
+  "photo": [
+   0,
+   60
+  ]
+ },
+ {
   "id": "landfall",
   "act": 1,
   "title": "LANDFALL",
   "district": "high",
   "hour": 18.5,
-  "brief": "Go down as one of them. Then stop pretending.",
+  "brief": "Walk among them. Stop pretending. Then meet the 18:42 tram.",
   "lines": [
-   "You're down. You're wearing their shape. Nobody's looking.",
-   "When you're ready, drop it: press H, or just do something no human could.",
-   "Take three of them apart with your hands. Grab with the right button, then E."
-  ],
-  "goals": [
-   {
-    "type": "harvest",
-    "n": 3
-   }
+   "You're down. You're wearing their shape. Nobody's looking. Walk to the clock."
   ],
   "souls": 30,
   "done_lines": [
    "Three. Your body remembers how. Come home when you like: hold R."
   ],
-  "memory": "first"
+  "memory": "first",
+  "cut_in": "first_drop",
+  "beats": [
+   {
+    "when": "reveal",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Reports of a 'tall man' on the high street, which in Peyleofshire narrows it down to anyone over five foot ten. Back to the marrow."
+   },
+   {
+    "when": "harvest:1",
+    "who": "J-RV7XBH",
+    "say": "Good. The body knows what it's for. Let it lead."
+   },
+   {
+    "when": "stars:1",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Police are attending a disturbance in the town centre. Probably students. It's always students."
+   }
+  ],
+  "cut_out": "the_papers",
+  "stages": [
+   {
+    "title": "WALK AMONG THEM",
+    "goals": [
+     {
+      "type": "reach",
+      "to": "The Jubilee Clock",
+      "text": "Walk to the Jubilee Clock"
+     }
+    ],
+    "enter": [
+     "crowd:8"
+    ]
+   },
+   {
+    "title": "STOP PRETENDING",
+    "goals": [
+     {
+      "type": "harvest",
+      "n": 3
+     }
+    ],
+    "enter": [
+     "crowd:10"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "Far enough. Drop the shape: press H. Then take three of them apart. Grab with the right button, then E."
+     ]
+    ]
+   },
+   {
+    "title": "THE 18:42",
+    "goals": [
+     {
+      "type": "do",
+      "what": "train",
+      "n": 1.0,
+      "text": "Stand in the road and stop the tram"
+     }
+    ],
+    "enter": [
+     "train"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "It weighs forty tonnes and it isn't slowing down. Neither are you. Get in front of it and hammer the left button."
+     ]
+    ],
+    "reveal": [
+     "THE 18:42 TO PEYLE CENTRAL",
+     "Never once on time. Never once stopped by hand."
+    ]
+   }
+  ],
+  "paper": [
+   "18:42 TRAM 'WILL RUN ON TIME'",
+   "FOG STOPS TRAM"
+  ]
  },
  {
   "id": "yield",
@@ -29,23 +132,98 @@
   "title": "FEAR IS PART OF THE YIELD",
   "district": "estate",
   "hour": 21.0,
-  "brief": "Bring their buildings down.",
+  "brief": "Bring their homes down, catch them as they run, and ring the bell on it.",
   "lines": [
    "They feel safe behind walls. Teach them otherwise.",
    "Cut a building off at the ground, and the rest of it falls. Hold the left button to wind up a smash."
-  ],
-  "goals": [
-   {
-    "type": "topple",
-    "n": 2
-   }
   ],
   "after": "landfall",
   "souls": 45,
   "done_lines": [
    "Listen to them. That sound is the yield."
   ],
-  "rain": 0.5
+  "rain": 0.5,
+  "beats": [
+   {
+    "when": "topple:1",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "A house has collapsed on the Gorsefield estate. Engineers are blaming subsidence, and the last government."
+   },
+   {
+    "when": "kills:10",
+    "who": "J-RV7XBH",
+    "say": "Hear that, under the screaming? That's a town learning a new word."
+   },
+   {
+    "when": "stars:2",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Viewers are sending in footage of something tall and dark walking through walls. Please stop sending it in. It's upsetting my producer."
+   }
+  ],
+  "cut_in": "the_estate",
+  "stages": [
+   {
+    "title": "NOWHERE IS SAFE",
+    "goals": [
+     {
+      "type": "topple",
+      "n": 2
+     }
+    ]
+   },
+   {
+    "title": "THE EVACUATION",
+    "goals": [
+     {
+      "type": "do",
+      "what": "coaches",
+      "n": 3.0,
+      "text": "Wreck the evacuation coaches"
+     }
+    ],
+    "enter": [
+     "coaches:3"
+    ],
+    "say": [
+     [
+      "ROLO BANCROFT-FRY",
+      "The council has laid on coaches. Residents are asked to form an orderly queue and to stop screaming at the driver."
+     ]
+    ],
+    "reveal": [
+     "THE EVACUATION",
+     "Three coaches. Full."
+    ]
+   },
+   {
+    "title": "RING IT FOR THEM",
+    "goals": [
+     {
+      "type": "do",
+      "what": "bell",
+      "n": 1.0,
+      "text": "Bring down the church bell"
+     }
+    ],
+    "enter": [
+     "bell"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "They ring that when they're frightened. Go up there and give them the whole bell."
+     ]
+    ],
+    "reveal": [
+     "ST RAGNAR'S GREAT BELL",
+     "Four tonnes. Cast in 1871. It rolls."
+    ]
+   }
+  ],
+  "paper": [
+   "YOUR HOME IS YOUR CASTLE, SAYS COUNCIL",
+   "SUBSIDENCE EATS ESTATE"
+  ]
  },
  {
   "id": "congregation",
@@ -53,21 +231,11 @@
   "title": "CONGREGATION",
   "district": "estate",
   "hour": 22.5,
-  "brief": "Some of them have started to pray to you. Go and see what that means.",
+  "brief": "Some of them pray to you now. The police have come to stop it. The church won't survive either of you.",
   "lines": [
    "They call themselves the Church of the Falling Light. They saw your drop on the news.",
    "They will kneel when they see you. They will film you. Some of them will thank you while you eat.",
    "Harvest the faithful. Then make the rest of the estate understand what they're praying to."
-  ],
-  "goals": [
-   {
-    "type": "harvest",
-    "n": 6
-   },
-   {
-    "type": "kill",
-    "n": 15
-   }
   ],
   "souls": 60,
   "done_lines": [
@@ -75,7 +243,107 @@
    "Neither do you, I think."
   ],
   "after": "yield",
-  "memory": "worship"
+  "memory": "worship",
+  "beats": [
+   {
+    "when": "reveal",
+    "who": "MOTHER AGNES",
+    "say": "There. Do you see it? Kneel, all of you. Kneel, and don't be frightened."
+   },
+   {
+    "when": "harvest:1",
+    "who": "MOTHER AGNES",
+    "say": "Thank you. Oh, thank you. Take her up gently."
+   },
+   {
+    "when": "harvest:3",
+    "who": "MOTHER AGNES",
+    "say": "Every one you take goes up into the light. I've always known it would."
+   },
+   {
+    "when": "kills:15",
+    "who": "J-RV7XBH",
+    "say": "Not all of the estate is praying. That's correctable."
+   },
+   {
+    "when": "stars:2",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Scenes on the Gorsefield estate tonight, where a so-called church is welcoming the so-called visitor. I'm told there's a raffle."
+   }
+  ],
+  "cut_in": "the_faithful",
+  "stages": [
+   {
+    "title": "THE FAITHFUL",
+    "goals": [
+     {
+      "type": "harvest",
+      "n": 4
+     }
+    ],
+    "enter": [
+     "faithful:12"
+    ]
+   },
+   {
+    "title": "THE RAID",
+    "goals": [
+     {
+      "type": "kill_forces",
+      "n": 8
+     }
+    ],
+    "enter": [
+     "raid:8"
+    ],
+    "say": [
+     [
+      "ROLO BANCROFT-FRY",
+      "Armed officers are going into St Ragnar's. The church has been told to disperse. The church is singing louder."
+     ],
+     [
+      "MOTHER AGNES",
+      "They've come with guns. Into a church. Do what you came for, love."
+     ]
+    ],
+    "reveal": [
+     "ARMED RESPONSE",
+     "They were told: shoot whatever they're kneeling to."
+    ]
+   },
+   {
+    "title": "THE STEEPLE",
+    "goals": [
+     {
+      "type": "do",
+      "what": "slab",
+      "n": 1.0,
+      "text": "Catch the steeple"
+     }
+    ],
+    "enter": [
+     "slab"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "The tower's going. Get under it. Hammer the left button and hold it, then throw it at whatever's left."
+     ]
+    ],
+    "reveal": [
+     "THE STEEPLE",
+     "Nine hundred years up. One second down."
+    ]
+   }
+  ],
+  "paper": [
+   "CULT HAS 'LOVELY SINGING', ADMITS VICAR",
+   "STEEPLE FOUND IN CAR PARK"
+  ],
+  "photo": [
+   0,
+   60
+  ]
  },
  {
   "id": "constabulary",
@@ -83,26 +351,106 @@
   "title": "THE CONSTABULARY",
   "district": "high",
   "hour": 13.0,
-  "brief": "The local police think you're a man with a knife. Correct them.",
+  "brief": "Get the constabulary's attention, go through their line, then take their eye out of the sky.",
   "lines": [
    "Peyleofshire's constabulary. Eight cars, one armed unit, a lot of confidence.",
-   "Get their attention. Two stars should do it. Then take apart whoever they send."
-  ],
-  "goals": [
-   {
-    "type": "stars",
-    "n": 2
-   },
-   {
-    "type": "kill_forces",
-    "n": 6
-   }
+   "Get their attention. Two stars should do it."
   ],
   "souls": 60,
   "done_lines": [
    "They called for the army before they called for help. Noted."
   ],
-  "after": "congregation"
+  "after": "congregation",
+  "beats": [
+   {
+    "when": "stars:1",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "The constabulary are 'confident' of an arrest. They have a description. It says 'big'."
+   },
+   {
+    "when": "forces:3",
+    "who": "J-RV7XBH",
+    "say": "Their training ends at the third man down. Watch what they do after that."
+   },
+   {
+    "when": "stars:2",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "The Chief Constable asks residents to stay indoors and, quote, not to look at it."
+   },
+   {
+    "when": "hurt",
+    "who": "J-RV7XBH",
+    "say": "Bullets. Small ones. They add up. Don't let them."
+   }
+  ],
+  "cut_in": "the_constable",
+  "stages": [
+   {
+    "title": "DIAL 999",
+    "goals": [
+     {
+      "type": "stars",
+      "n": 2
+     }
+    ]
+   },
+   {
+    "title": "THE LINE",
+    "goals": [
+     {
+      "type": "do",
+      "what": "burst",
+      "n": 8.0,
+      "text": "Kill 8 inside five seconds"
+     }
+    ],
+    "enter": [
+     "riot:14"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "They've made a wall out of themselves. How kind. Go through it all at once: sprint, slam, throw one at the rest."
+     ]
+    ],
+    "reveal": [
+     "THE LINE",
+     "Fourteen officers. One van. A megaphone."
+    ]
+   },
+   {
+    "title": "EYE IN THE SKY",
+    "goals": [
+     {
+      "type": "do",
+      "what": "aircraft",
+      "n": 1.0,
+      "text": "Bring down the helicopter"
+     }
+    ],
+    "enter": [
+     "heli"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "That thing's been watching you eat. Fly up to it, or throw something at it. A car. A constable."
+     ]
+    ],
+    "reveal": [
+     "INDIA NINER NINE",
+     "It has a searchlight and a very worried pilot."
+    ]
+   }
+  ],
+  "paper": [
+   "CHIEF: WE'LL HAVE HIM BY TEA",
+   "THE THIN BLUE SMEAR"
+  ],
+  "photo": [
+   1,
+   90
+  ]
  },
  {
   "id": "tonight",
@@ -110,26 +458,123 @@
   "title": "PEYLEOFSHIRE TONIGHT",
   "district": "seafront",
   "hour": 19.0,
-  "brief": "The local news wants a story. Give them the seafront.",
+  "brief": "They're live on the promenade. Walk into shot, and give them the biggest night of their lives.",
   "lines": [
    "Peyleofshire Tonight is live on the promenade. Their presenter is calling you 'a hoax'.",
-   "Wreck the traffic. Get to three stars. Make it the only thing anyone in this town watches."
-  ],
-  "goals": [
-   {
-    "type": "cars",
-    "n": 6
-   },
-   {
-    "type": "stars",
-    "n": 3
-   }
+   "Keep the shape on. Walk to the pier, right into the back of his shot."
   ],
   "souls": 70,
   "done_lines": [
    "Every screen in the county. They've stopped saying 'hoax'."
   ],
-  "after": "constabulary"
+  "after": "constabulary",
+  "beats": [
+   {
+    "when": "start",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "We are live on the promenade. If our visitor is watching: we're right here, sunshine."
+   },
+   {
+    "when": "cars:3",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "That's a bus. That was a bus. Keep filming, Dev. Keep filming."
+   },
+   {
+    "when": "stars:2",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Let me be very clear: this is a gas main. A gas main that is, at this moment, looking at me."
+   },
+   {
+    "when": "stars:3",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "We're going to take a short break. Not because we're frightened. Back after this."
+   },
+   {
+    "when": "done",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "I'm told this is the most watched broadcast in the history of the county. I'd like to thank the visitor. Please don't come back."
+   }
+  ],
+  "cut_in": "on_air",
+  "cut_out": "off_air",
+  "stages": [
+   {
+    "title": "BACK OF SHOT",
+    "goals": [
+     {
+      "type": "reach",
+      "to": "The Pier",
+      "text": "Walk to the pier, in disguise if you like"
+     }
+    ],
+    "enter": [
+     "crowd:10"
+    ]
+   },
+   {
+    "title": "ON THE AIR",
+    "goals": [
+     {
+      "type": "do",
+      "what": "viewers",
+      "n": 2.0,
+      "text": "Get 2 million people watching"
+     }
+    ],
+    "enter": [
+     "crowd:14"
+    ],
+    "say": [
+     [
+      "ROLO BANCROFT-FRY",
+      "And behind me you can see ordinary people, enjoying an ordinary... what's that one doing? Dev? What's he doing?"
+     ],
+     [
+      "J-RV7XBH",
+      "They're filming. Every kill that looks good brings more of them. Get dull and they'll turn over."
+     ]
+    ],
+    "reveal": [
+     "YOU'RE ON THE AIR",
+     "Keep them watching."
+    ],
+    "rules": [
+     "live"
+    ]
+   },
+   {
+    "title": "THE BIG WHEEL",
+    "goals": [
+     {
+      "type": "do",
+      "what": "wheel",
+      "n": 1.0,
+      "text": "Knock the big wheel loose"
+     }
+    ],
+    "enter": [
+     "wheel",
+     "crowd:12"
+    ],
+    "say": [
+     [
+      "ROLO BANCROFT-FRY",
+      "The wheel is perfectly safe. It was inspected in the spring. Please stay in your gondolas."
+     ]
+    ],
+    "reveal": [
+     "THE BIG WHEEL",
+     "Ten gondolas, one axle, a long straight promenade."
+    ],
+    "rules": [
+     "live"
+    ]
+   }
+  ],
+  "paper": [
+   "ROLO: IT'S A MAN IN A SUIT",
+   "WHEELY SORRY: ROLO EATS HIS WORDS"
+  ]
  },
  {
   "id": "golden_boy",
@@ -137,17 +582,10 @@
   "title": "THE GOLDEN BOY",
   "district": "high",
   "hour": 16.0,
-  "brief": "Make enough noise and the Paragon comes. Break him. Take what's in him.",
+  "brief": "Make enough noise and the Paragon comes. He'll be busy saving people. Use that.",
   "lines": [
    "The Department for Exceptional Persons has a favourite. He flies. He smiles for cameras.",
-   "When he grabs you, fight out of it: hammer the left button.",
-   "When he's on his knees, press E."
-  ],
-  "goals": [
-   {
-    "type": "absorb",
-    "kind": "paragon"
-   }
+   "Make a mess. He can't resist one."
   ],
   "after": "tonight",
   "rival": "paragon",
@@ -157,7 +595,125 @@
    "There it is. The thing they grew in him. It's yours.",
    "Press F to clap. Watch what their glass does."
   ],
-  "memory": "the_hand"
+  "memory": "the_hand",
+  "cut_out": "first_absorb",
+  "beats": [
+   {
+    "when": "start",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Good news, Peyleofshire: the DEP has sent the Paragon. Our golden boy. This'll be over by the weather."
+   },
+   {
+    "when": "rival",
+    "who": "PARAGON",
+    "say": "Hey! Big guy! Smile, you're on every channel in Britain."
+   },
+   {
+    "when": "hurt",
+    "who": "PARAGON",
+    "say": "That's it? They said you were a monster. You're a costume."
+   },
+   {
+    "when": "broken",
+    "who": "PARAGON",
+    "say": "Wait. Wait, the cameras. They can't see me like th-"
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "We're getting pictures from the high street. I'm going to ask the gallery not to show them."
+   }
+  ],
+  "cut_in": "the_paragon",
+  "stages": [
+   {
+    "title": "MAKE A MESS",
+    "goals": [
+     {
+      "type": "cars",
+      "n": 3
+     },
+     {
+      "type": "stars",
+      "n": 2
+     }
+    ]
+   },
+   {
+    "title": "THE PARAGON",
+    "goals": [
+     {
+      "type": "do",
+      "what": "half",
+      "n": 1.0,
+      "text": "Beat the smile off him"
+     }
+    ],
+    "enter": [
+     "rival"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "When he grabs you, fight out of it: hammer the left button."
+     ]
+    ],
+    "reveal": [
+     "THE PARAGON",
+     "Seven million followers. Never lost a fight."
+    ]
+   },
+   {
+    "title": "FLIGHT 401",
+    "goals": [
+     {
+      "type": "do",
+      "what": "plane",
+      "n": 1.0,
+      "text": "He's holding up an airliner. Hit him."
+     }
+    ],
+    "enter": [
+     "plane:held"
+    ],
+    "say": [
+     [
+      "PARAGON",
+      "Not now! There are two hundred people on this! Just let me put it down!"
+     ],
+     [
+      "J-RV7XBH",
+      "He's got both hands full. Don't let him put it down."
+     ]
+    ],
+    "reveal": [
+     "FLIGHT 401",
+     "Two hundred and six on board. He's the only thing holding it up."
+    ]
+   },
+   {
+    "title": "ON HIS KNEES",
+    "goals": [
+     {
+      "type": "absorb",
+      "kind": "paragon"
+     }
+    ],
+    "enter": [
+     "rival"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "Look at him looking at it. Finish him. When he's on his knees, press E."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "PARAGON: I'VE GOT THIS",
+   "FLIGHT 401 LANDS EARLY"
+  ]
  },
  {
   "id": "the_party",
@@ -165,25 +721,10 @@
   "title": "THE PARTY",
   "district": "high",
   "hour": 23.5,
-  "brief": "The Paragon's memory showed you a study, and a hand in resin. The party is tonight.",
+  "brief": "A tower full of the DEP's best friends. Go in by the front door. It'll be shorter getting out.",
   "lines": [
    "The billionaire is hosting. Half of the DEP will be there, and Director Hale of DECON.",
-   "I want the house in pieces. I want it done with flair: they should understand they were beneath you.",
-   "Bring down the tower. Reach A style."
-  ],
-  "goals": [
-   {
-    "type": "topple",
-    "n": 1
-   },
-   {
-    "type": "kill",
-    "n": 20
-   },
-   {
-    "type": "style",
-    "rank": 3
-   }
+   "Keep the shape on. You're on the list. Everyone's on the list if they walk like it."
   ],
   "souls": 90,
   "done_lines": [
@@ -192,7 +733,98 @@
   ],
   "after": "golden_boy",
   "memory": "resin",
-  "hunters": 1
+  "hunters": 1,
+  "cut_out": "the_hand",
+  "beats": [
+   {
+    "when": "kills:10",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Shots and screaming at a private party tonight. Guests include... I can't read this list. Half of it is people who own this channel."
+   },
+   {
+    "when": "done",
+    "who": "J-RV7XBH",
+    "say": "She's running with the hand. Let her. The house will remember us."
+   }
+  ],
+  "cut_in": "the_house",
+  "stages": [
+   {
+    "title": "ON THE LIST",
+    "goals": [
+     {
+      "type": "reach",
+      "to": "house",
+      "text": "Walk up to the party"
+     }
+    ],
+    "enter": [
+     "crowd:12"
+    ]
+   },
+   {
+    "title": "HOUSE RULES",
+    "goals": [
+     {
+      "type": "kill_forces",
+      "n": 8
+     },
+     {
+      "type": "style",
+      "rank": 3
+     }
+    ],
+    "enter": [
+     "raid:10"
+    ],
+    "say": [
+     [
+      "HALE",
+      "Hello. You'll be the one who ate the Paragon. Director Hale, DECON. The gentlemen with the rifles are mine."
+     ],
+     [
+      "J-RV7XBH",
+      "She knew. Good. Do it with flair: they should understand they were beneath you."
+     ]
+    ],
+    "reveal": [
+     "DIRECTOR HALE'S GUESTS",
+     "They weren't here for the canapes."
+    ]
+   },
+   {
+    "title": "LAST ORDERS",
+    "goals": [
+     {
+      "type": "do",
+      "what": "escaped",
+      "n": 1.0,
+      "text": "Get out before the tower comes down"
+     }
+    ],
+    "enter": [
+     "doom:16"
+    ],
+    "say": [
+     [
+      "HALE",
+      "I've charged the building. The owner's insured. Do enjoy the party."
+     ]
+    ],
+    "reveal": [
+     "THE HOUSE IS WIRED",
+     "Sixteen seconds. Thirty floors of it."
+    ]
+   }
+  ],
+  "paper": [
+   "BILLIONAIRE'S BASH: ARE YOU ON THE LIST?",
+   "PARTY BROUGHT HOUSE DOWN"
+  ],
+  "photo": [
+   2,
+   1000
+  ]
  },
  {
   "id": "enforcers",
@@ -200,28 +832,117 @@
   "title": "ENFORCERS",
   "district": "civic",
   "hour": 13.0,
-  "brief": "Let them send everything. Hold four stars.",
+  "brief": "Let them send everything: the constabulary, the tanks, the air force. In that order.",
   "lines": [
    "They'll send the constabulary, then the armed units, then the army.",
-   "Stay in it. Hold four stars for forty seconds."
-  ],
-  "goals": [
-   {
-    "type": "survive",
-    "stars": 4,
-    "secs": 40
-   },
-   {
-    "type": "kill_forces",
-    "n": 12
-   }
+   "Stay in it. I want to see what everything looks like."
   ],
   "after": "the_party",
   "souls": 70,
   "done_lines": [
    "Their army. Their best answer. Remember how little it was."
   ],
-  "hunters": 1
+  "hunters": 1,
+  "beats": [
+   {
+    "when": "start",
+    "who": "HALE",
+    "say": "Director Hale again. The army has your street. I'd like to see what you do with it; my people are taking notes."
+   },
+   {
+    "when": "stars:4",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Rolo Bancroft-Fry, from a car park in Peyle Civic. The army is here. We are, as a nation, back."
+   },
+   {
+    "when": "t:30",
+    "who": "J-RV7XBH",
+    "say": "Hold. Let them pour everything in. It's all being measured, on both sides."
+   },
+   {
+    "when": "hurt",
+    "who": "HALE",
+    "say": "There. You bleed. We'd wondered."
+   },
+   {
+    "when": "done",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "The army has left. The army has left. Peyleofshire Tonight will go on broadcasting, from a different car park."
+   }
+  ],
+  "cut_in": "the_army",
+  "stages": [
+   {
+    "title": "ESCALATE",
+    "goals": [
+     {
+      "type": "stars",
+      "n": 3
+     },
+     {
+      "type": "kill_forces",
+      "n": 6
+     }
+    ]
+   },
+   {
+    "title": "ARMOUR",
+    "goals": [
+     {
+      "type": "do",
+      "what": "tanks",
+      "n": 3.0,
+      "text": "Wreck the tank column"
+     }
+    ],
+    "enter": [
+     "tanks:3"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "Sixty tonnes each. Get close: the gun can't follow you. Or throw one at another."
+     ]
+    ],
+    "reveal": [
+     "THE 3RD PEYLE ARMOURED",
+     "Parked outside the library."
+    ]
+   },
+   {
+    "title": "AIR SUPPORT",
+    "goals": [
+     {
+      "type": "do",
+      "what": "aircraft",
+      "n": 2.0,
+      "text": "Pull two aircraft out of the sky"
+     }
+    ],
+    "enter": [
+     "heli",
+     "jets:2"
+    ],
+    "say": [
+     [
+      "ROLO BANCROFT-FRY",
+      "We've been asked to stop filming the sky. So here's the car park. You can hear it, though."
+     ]
+    ],
+    "reveal": [
+     "AIR SUPPORT",
+     "They were scrambled from somewhere with a proper airport."
+    ]
+   }
+  ],
+  "paper": [
+   "ARMY 'JUST PASSING THROUGH'",
+   "TANKS FOR NOTHING"
+  ],
+  "photo": [
+   1,
+   100
+  ]
  },
  {
   "id": "nets",
@@ -229,22 +950,10 @@
   "title": "NETS",
   "district": "docks",
   "hour": 21.0,
-  "brief": "DECON has fielded hunters. Nets, and sonic guns that take you out of the sky.",
+  "brief": "It's a trap, and it's addressed to you. Walk in. Then stop the ship they mean to take you away on.",
   "lines": [
-   "DECON's hunters wear orange. The ones with launchers fire nets: tear out fast, or they'll hold you for the rifles.",
-   "The ones with the wide barrels fire sound. It knocks you down and strips your disguise.",
-   "Kill six of them. Hold three stars while you do it."
-  ],
-  "goals": [
-   {
-    "type": "hunters",
-    "n": 6
-   },
-   {
-    "type": "survive",
-    "stars": 3,
-    "secs": 30
-   }
+   "DECON's hunters wear orange. The launchers fire nets: tear out fast, or they'll hold you for the rifles.",
+   "The wide barrels fire sound. It knocks you down and strips your disguise."
   ],
   "souls": 90,
   "done_lines": [
@@ -252,7 +961,123 @@
   ],
   "after": "enforcers",
   "hunters": 2,
-  "start_stars": 1
+  "start_stars": 1,
+  "beats": [
+   {
+    "when": "start",
+    "who": "HALE",
+    "say": "Orange is DECON. Don't take it personally. They don't."
+   },
+   {
+    "when": "t:20",
+    "who": "HALE",
+    "say": "The first of you lasted four hours in the net. We were very patient."
+   },
+   {
+    "when": "hunters:3",
+    "who": "J-RV7XBH",
+    "say": "She talks to keep you angry. It's working. Use it."
+   },
+   {
+    "when": "done",
+    "who": "HALE",
+    "say": "Six. Noted. We'll send more than six."
+   }
+  ],
+  "cut_in": "hale_calls",
+  "stages": [
+   {
+    "title": "THE TRAP",
+    "goals": [
+     {
+      "type": "hunters",
+      "n": 5
+     }
+    ],
+    "enter": [
+     "hunters:7"
+    ],
+    "reveal": [
+     "ORANGE IS DECON",
+     "They've been standing here since four o'clock, waiting for you."
+    ]
+   },
+   {
+    "title": "THE CRANE",
+    "goals": [
+     {
+      "type": "do",
+      "what": "slab",
+      "n": 1.0,
+      "text": "Catch the container"
+     }
+    ],
+    "enter": [
+     "slab:container"
+    ],
+    "say": [
+     [
+      "HALE",
+      "Mind your head."
+     ],
+     [
+      "J-RV7XBH",
+      "Catch it. Hammer the left button. Then give it back to her."
+     ]
+    ],
+    "reveal": [
+     "TWENTY TONNES OF CONTAINER",
+     "She has a crane operator on the payroll."
+    ]
+   },
+   {
+    "title": "DOWN TO THE WATER",
+    "goals": [
+     {
+      "type": "reach",
+      "to": "end",
+      "text": "Get down to the quay"
+     }
+    ],
+    "enter": [
+     "hunters:3"
+    ],
+    "say": [
+     [
+      "HALE",
+      "There's a cage in the hold with your name on it. Well. Your number."
+     ]
+    ]
+   },
+   {
+    "title": "THE SHIP",
+    "goals": [
+     {
+      "type": "do",
+      "what": "ship",
+      "n": 1.0,
+      "text": "Stop the ship with your hands"
+     }
+    ],
+    "enter": [
+     "ship"
+    ],
+    "say": [
+     [
+      "HALE",
+      "Change of plan. Captain: don't slow down."
+     ]
+    ],
+    "reveal": [
+     "THE LADY PENHALIGON",
+     "Four thousand tonnes. Not stopping."
+    ]
+   }
+  ],
+  "paper": [
+   "WHO ARE THE MEN IN ORANGE?",
+   "SHIP HAPPENS"
+  ]
  },
  {
   "id": "iron_hide",
@@ -260,17 +1085,9 @@
   "title": "IRON HIDE",
   "district": "docks",
   "hour": 6.0,
-  "brief": "Bulwark guards the docks. Nothing breaks his skin; stagger him first.",
+  "brief": "Nothing breaks Bulwark's skin. So find something bigger than you to hit him with.",
   "lines": [
-   "Bulwark. Blows ring off him unless he's off balance.",
-   "Bait his ground pound, or slam him into a wall, then hit him while he reels.",
-   "If he gets his arms round you, hammer the left button."
-  ],
-  "goals": [
-   {
-    "type": "absorb",
-    "kind": "bulwark"
-   }
+   "Bulwark guards the docks, and nothing marks him. Get down to the water and wake him up."
   ],
   "after": "nets",
   "rival": "bulwark",
@@ -278,6 +1095,119 @@
   "souls": 90,
   "done_lines": [
    "Now the ground answers to you as well. Quake is yours."
+  ],
+  "beats": [
+   {
+    "when": "rival",
+    "who": "BULWARK",
+    "say": "Go on, then. Hit me. Everyone does, the first time."
+   },
+   {
+    "when": "hurt",
+    "who": "BULWARK",
+    "say": "Nothing gets through. Nothing's ever got through."
+   },
+   {
+    "when": "broken",
+    "who": "BULWARK",
+    "say": "That's... that's skin. That was my skin."
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "The docks, this morning. Only if you have a strong stomach. We don't."
+   }
+  ],
+  "cut_in": "the_gate",
+  "cut_out": "his_skin",
+  "stages": [
+   {
+    "title": "KNOCK",
+    "goals": [
+     {
+      "type": "reach",
+      "to": "end",
+      "text": "Go down to the quay"
+     },
+     {
+      "type": "cars",
+      "n": 3
+     }
+    ]
+   },
+   {
+    "title": "IRON HIDE",
+    "goals": [
+     {
+      "type": "do",
+      "what": "half",
+      "n": 1.0,
+      "text": "Hurt him, if you can"
+     }
+    ],
+    "enter": [
+     "rival"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "Blows ring off him unless he's off balance. Bait the ground pound, or slam him into a wall, then hit him while he reels."
+     ]
+    ],
+    "reveal": [
+     "BULWARK",
+     "He once stood in front of a train for a bet."
+    ]
+   },
+   {
+    "title": "SOMETHING BIGGER",
+    "goals": [
+     {
+      "type": "do",
+      "what": "wrecked",
+      "n": 1.0,
+      "text": "Get him in front of the ship"
+     }
+    ],
+    "enter": [
+     "ship"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "He shrugs off everything you have. So use something you don't. It's coming in now. Keep him in its way."
+     ]
+    ],
+    "reveal": [
+     "THE 06:10 FROM ROTTERDAM",
+     "It has no brakes and he has no sense."
+    ],
+    "rules": [
+     "shrug"
+    ]
+   },
+   {
+    "title": "SKIN",
+    "goals": [
+     {
+      "type": "absorb",
+      "kind": "bulwark"
+     }
+    ],
+    "enter": [
+     "rival"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "He's bleeding. Look at his face. He's never seen it before."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "BULWARK: MY 30 YEARS ON THE GATE",
+   "SKIN DEEP: BULWARK DEAD AT DOCKS"
   ]
  },
  {
@@ -286,16 +1216,10 @@
   "title": "RECOVERY",
   "district": "docks",
   "hour": 23.0,
-  "brief": "DECON is moving a peer's remains by road. Stop the convoy. Take them back.",
+  "brief": "DECON is moving a peer's remains. The vans are a lie. The freight train isn't.",
   "lines": [
    "The Directorate of Extraterrestrial Containment. They took our peers apart.",
    "Three black vans. The last one carries what's left of one of us."
-  ],
-  "goals": [
-   {
-    "type": "convoy",
-    "n": 3
-   }
   ],
   "after": "iron_hide",
   "souls": 80,
@@ -303,7 +1227,105 @@
    "Hold them. Feel what they felt."
   ],
   "memory": "convoy",
-  "rain": 0.8
+  "rain": 0.8,
+  "cut_in": "the_tables",
+  "beats": [
+   {
+    "when": "start",
+    "who": "HALE",
+    "say": "The vans are mine. What's in the last one was yours. Do try to be gentle with it."
+   },
+   {
+    "when": "t:30",
+    "who": "J-RV7XBH",
+    "say": "They're carrying it like luggage. Look at their faces."
+   },
+   {
+    "when": "stars:3",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "An unmarked DECON convoy under attack on the dock road. DECON say it is carrying 'stationery'."
+   },
+   {
+    "when": "done",
+    "who": "HALE",
+    "say": "You can have that one. We'd finished with it."
+   }
+  ],
+  "cut_out": "one_of_us",
+  "stages": [
+   {
+    "title": "BLACK VANS",
+    "goals": [
+     {
+      "type": "do",
+      "what": "vans",
+      "n": 3.0,
+      "text": "Wreck the DECON vans"
+     }
+    ],
+    "enter": [
+     "convoy:3"
+    ],
+    "reveal": [
+     "THE CONVOY",
+     "Three black vans, in the rain, in a hurry."
+    ]
+   },
+   {
+    "title": "THE LAST FREIGHT",
+    "goals": [
+     {
+      "type": "do",
+      "what": "relic",
+      "n": 1.0,
+      "text": "Stop the freight. Take back what's on it."
+     }
+    ],
+    "enter": [
+     "train:freight"
+    ],
+    "say": [
+     [
+      "HALE",
+      "Empty, I'm afraid. I put yours on the train. It leaves about now."
+     ],
+     [
+      "J-RV7XBH",
+      "Catch it. Get ahead of it and stand your ground. Then pick up what falls out."
+     ]
+    ],
+    "reveal": [
+     "THE 23:14 FREIGHT",
+     "Coal, scrap, and one of us."
+    ]
+   },
+   {
+    "title": "CARRY THEM HOME",
+    "goals": [
+     {
+      "type": "hunters",
+      "n": 4
+     }
+    ],
+    "enter": [
+     "hunters:6"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "You have them. Now nobody takes them off you."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "VANS? WHAT VANS?",
+   "LEAVES ON THE LINE, SAYS DECON"
+  ],
+  "photo": [
+   1,
+   190
+  ]
  },
  {
   "id": "second_convoy",
@@ -311,20 +1333,9 @@
   "title": "THE SECOND CONVOY",
   "district": "civic",
   "hour": 2.0,
-  "brief": "There was more than one peer on the table. DECON is moving the rest to the DEP tower.",
+  "brief": "There was more than one peer on the table. This one's leaving by air.",
   "lines": [
-   "Three vans again, with hunters this time. They know your trick with the vans.",
-   "Stop the convoy. Kill the hunters riding with it. Take back what's ours."
-  ],
-  "goals": [
-   {
-    "type": "convoy",
-    "n": 3
-   },
-   {
-    "type": "hunters",
-    "n": 4
-   }
+   "They know your trick with the vans. Hunters are riding with them this time."
   ],
   "souls": 110,
   "done_lines": [
@@ -332,7 +1343,111 @@
   ],
   "after": "recovery",
   "memory": "second_peer",
-  "rain": 0.6
+  "rain": 0.6,
+  "beats": [
+   {
+    "when": "start",
+    "who": "HALE",
+    "say": "There were two on the table. I always tell people that, and nobody ever listens."
+   },
+   {
+    "when": "hunters:2",
+    "who": "HALE",
+    "say": "The second one counted the ceiling tiles. Four hundred and twelve. I counted along."
+   },
+   {
+    "when": "hurt",
+    "who": "J-RV7XBH",
+    "say": "Don't listen to her. Listen to them, after."
+   },
+   {
+    "when": "done",
+    "who": "J-RV7XBH",
+    "say": "Two of us, back. She's losing count of how many she has left. I'm not."
+   }
+  ],
+  "cut_in": "the_ceiling",
+  "stages": [
+   {
+    "title": "DECOYS",
+    "goals": [
+     {
+      "type": "do",
+      "what": "vans",
+      "n": 2.0,
+      "text": "Wreck the vans"
+     },
+     {
+      "type": "hunters",
+      "n": 3
+     }
+    ],
+    "enter": [
+     "convoy:2",
+     "hunters:5"
+    ]
+   },
+   {
+    "title": "THE CARGO PLANE",
+    "goals": [
+     {
+      "type": "do",
+      "what": "plane",
+      "n": 1.0,
+      "text": "Get to the plane. Bring it down on the DEP's doorstep."
+     },
+     {
+      "type": "do",
+      "what": "relic",
+      "n": 1.0,
+      "text": "Pick up what's left of them"
+     }
+    ],
+    "enter": [
+     "plane:The DEP Tower"
+    ],
+    "say": [
+     [
+      "HALE",
+      "Did you think I'd use the road twice? Look up."
+     ],
+     [
+      "J-RV7XBH",
+      "Fly to it and take hold. Then steer. Put it down on her doorstep."
+     ]
+    ],
+    "reveal": [
+     "DECON CARGO TWO",
+     "Climbing out over the ring road with one of us in the hold."
+    ]
+   },
+   {
+    "title": "THEIR DOORSTEP",
+    "goals": [
+     {
+      "type": "kill_forces",
+      "n": 8
+     }
+    ],
+    "enter": [
+     "raid:8"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "They'll come out to see what fell on them. Let them see."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "CARGO FLIGHTS 'ROUTINE'",
+   "PLANE DROPS IN ON DEP"
+  ],
+  "photo": [
+   1,
+   170
+  ]
  },
  {
   "id": "blur",
@@ -340,16 +1455,9 @@
   "title": "BLUR",
   "district": "estate",
   "hour": 15.0,
-  "brief": "Blitz runs the estate. You can't outrun him. Read him.",
+  "brief": "You can't outrun Blitz. Beat him anyway, then use the timetable.",
   "lines": [
-   "He's faster than you. Don't chase him.",
-   "When he rushes, the world will slow. Press the way he's coming from: A or D."
-  ],
-  "goals": [
-   {
-    "type": "absorb",
-    "kind": "blitz"
-   }
+   "He's faster than you, and he wants everyone to know it. Take the race. He doesn't look where he's going."
   ],
   "after": "second_convoy",
   "rival": "blitz",
@@ -357,6 +1465,106 @@
   "souls": 90,
   "done_lines": [
    "Their time is slower than yours now. Time Bend is yours."
+  ],
+  "beats": [
+   {
+    "when": "rival",
+    "who": "BLITZ",
+    "say": "Oi! Over here! No, here! Too slow, mate, too slow!"
+   },
+   {
+    "when": "hurt",
+    "who": "BLITZ",
+    "say": "I've lapped you three times. Do you even know where you are?"
+   },
+   {
+    "when": "broken",
+    "who": "BLITZ",
+    "say": "Hang on. Hang on. Just give me a second. One second-"
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "The estate's speed camera caught it. One frame. We will not be showing the frame."
+   }
+  ],
+  "cut_in": "the_estate_run",
+  "stages": [
+   {
+    "title": "THE RACE",
+    "goals": [
+     {
+      "type": "do",
+      "what": "race",
+      "n": 1.0,
+      "text": "Beat him to the end of the road"
+     }
+    ],
+    "enter": [
+     "race:2400"
+    ],
+    "say": [
+     [
+      "BLITZ",
+      "To the end of the road. Loser gets eaten. No, wait. Yeah. Go on then."
+     ],
+     [
+      "J-RV7XBH",
+      "Through things, not round them. Sprint, dash, fly. He'll slow down to laugh."
+     ]
+    ],
+    "reveal": [
+     "BLITZ",
+     "Fastest man alive. Ask him. Don't ask him."
+    ]
+   },
+   {
+    "title": "MIND THE TRAM",
+    "goals": [
+     {
+      "type": "do",
+      "what": "half",
+      "n": 1.0,
+      "text": "Hurt him"
+     }
+    ],
+    "enter": [
+     "rival",
+     "train"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "When he rushes, the world will slow. Press the way he's coming from: A or D. And there's a tram due."
+     ]
+    ],
+    "reveal": [
+     "THE 15:07",
+     "He's quicker than it. Is he quicker than you and it?"
+    ]
+   },
+   {
+    "title": "STAND STILL",
+    "goals": [
+     {
+      "type": "absorb",
+      "kind": "blitz"
+     }
+    ],
+    "enter": [
+     "rival"
+    ],
+    "say": [
+     [
+      "BLITZ",
+      "All right. All right, that one touched me."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "BLITZ: I'VE NEVER BEEN TOUCHED",
+   "TOUCHED"
   ]
  },
  {
@@ -365,26 +1573,129 @@
   "title": "BLACKOUT",
   "district": "estate",
   "hour": 23.0,
-  "brief": "Cut the estate off. Bring down its towers and let the dark do the rest.",
+  "brief": "Kill the substations. After that they can't see you, and you can see them perfectly well.",
   "lines": [
-   "DECON runs its estate patrols from the tower blocks. Take four of them down.",
-   "They'll throw everything at you. Four stars, and stay standing."
-  ],
-  "goals": [
-   {
-    "type": "topple",
-    "n": 4
-   },
-   {
-    "type": "stars",
-    "n": 4
-   }
+   "DECON runs its estate patrols on floodlights. Find the substations. Three of them."
   ],
   "souls": 110,
   "done_lines": [
    "No lights for a mile. Only fires. Only you."
   ],
-  "after": "blur"
+  "after": "blur",
+  "beats": [
+   {
+    "when": "start",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Rolo Bancroft-Fry, live from somewhere I've been asked not to name. Peyleofshire: keep your lights on tonight."
+   },
+   {
+    "when": "topple:2",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Two of the Gorsefield towers are down. The council is 'reviewing' the other two."
+   },
+   {
+    "when": "stars:4",
+    "who": "HALE",
+    "say": "You're making it very easy to justify my budget."
+   },
+   {
+    "when": "topple:4",
+    "who": "J-RV7XBH",
+    "say": "Dark. They could see the ship from down there now, if they knew where to look."
+   },
+   {
+    "when": "done",
+    "who": "MOTHER AGNES",
+    "say": "Brothers and sisters, the lights are out. That means it's watching. Go outside. Let it see you."
+   }
+  ],
+  "cut_in": "lights_out",
+  "stages": [
+   {
+    "title": "PULL THE PLUG",
+    "goals": [
+     {
+      "type": "do",
+      "what": "substation",
+      "n": 3.0,
+      "text": "Smash the substations"
+     }
+    ],
+    "enter": [
+     "substations:3"
+    ],
+    "reveal": [
+     "GORSEFIELD SUBSTATIONS",
+     "Three of them. Danger of death, it says on the side."
+    ]
+   },
+   {
+    "title": "THE DARK",
+    "goals": [
+     {
+      "type": "do",
+      "what": "unseen",
+      "n": 6.0,
+      "text": "Kill 6 who never see you"
+     }
+    ],
+    "enter": [
+     "raid:9"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "There. Now they've only got torches. Stay out of the beams. Take them from behind, one at a time."
+     ],
+     [
+      "ROLO BANCROFT-FRY",
+      "If you're in Gorsefield, stay inside, lock the... actually, I'm told the doors don't help."
+     ]
+    ],
+    "reveal": [
+     "LIGHTS OUT",
+     "Watch the torches. They only point one way."
+    ],
+    "rules": [
+     "dark"
+    ]
+   },
+   {
+    "title": "COUNCIL PROPERTY",
+    "goals": [
+     {
+      "type": "topple",
+      "n": 2
+     },
+     {
+      "type": "do",
+      "what": "aircraft",
+      "n": 1.0,
+      "text": "Put the searchlight out"
+     }
+    ],
+    "enter": [
+     "heli"
+    ],
+    "say": [
+     [
+      "HALE",
+      "All right. Get the helicopter up. Light the whole estate if you have to."
+     ]
+    ],
+    "reveal": [
+     "THE SEARCHLIGHT",
+     "The only light left for two miles."
+    ],
+    "rules": [
+     "dark"
+    ]
+   }
+  ],
+  "paper": [
+   "LIGHTS WILL STAY ON, VOWS COUNCIL",
+   "OH NO THEY DIDN'T"
+  ]
  },
  {
   "id": "spotlight",
@@ -392,16 +1703,9 @@
   "title": "SPOTLIGHT",
   "district": "seafront",
   "hour": 20.0,
-  "brief": "Lumen is filming on the Front. Close the distance. Go through the light.",
+  "brief": "Lumen is filming on the Front. Be an extra. Then be the ending.",
   "lines": [
-   "Lumen. She cuts with light and she keeps her distance.",
-   "When she sweeps the beam, press SHIFT and go through it."
-  ],
-  "goals": [
-   {
-    "type": "absorb",
-    "kind": "lumen"
-   }
+   "She's live to eleven million people, and she needs a crowd behind her. Keep the shape on and go and stand in it."
   ],
   "after": "blackout",
   "rival": "lumen",
@@ -410,7 +1714,262 @@
   "done_lines": [
    "Hold F to lance. Cut their town into pieces."
   ],
-  "memory": "lumen"
+  "memory": "lumen",
+  "beats": [
+   {
+    "when": "start",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Lumen, everybody. Live from the Front for her eleven million followers. Wave, love."
+   },
+   {
+    "when": "rival",
+    "who": "LUMEN",
+    "say": "Oh my god, you're actually real? Hold still. No, the light's better on this side."
+   },
+   {
+    "when": "hurt",
+    "who": "LUMEN",
+    "say": "Chat says you're boring. Chat says cut you in half. Chat's so mean."
+   },
+   {
+    "when": "broken",
+    "who": "LUMEN",
+    "say": "Stop recording. Somebody stop recording. Please-"
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Lumen's livestream ended suddenly at nine forty. It is, as I speak, still trending."
+   }
+  ],
+  "cut_in": "the_shoot",
+  "cut_out": "stream_ended",
+  "stages": [
+   {
+    "title": "BE AN EXTRA",
+    "goals": [
+     {
+      "type": "reach",
+      "to": "The Pier",
+      "text": "Walk onto her set"
+     }
+    ],
+    "enter": [
+     "crowd:14"
+    ]
+   },
+   {
+    "title": "LIGHTS, CAMERA",
+    "goals": [
+     {
+      "type": "do",
+      "what": "half",
+      "n": 1.0,
+      "text": "Cut through her light"
+     },
+     {
+      "type": "do",
+      "what": "viewers",
+      "n": 3.0,
+      "text": "Take her audience off her: 3 million"
+     }
+    ],
+    "enter": [
+     "rival"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "When she sweeps the beam, press SHIFT and go through it. Close the distance."
+     ]
+    ],
+    "reveal": [
+     "LUMEN",
+     "Eleven million followers. Good lighting."
+    ],
+    "rules": [
+     "live"
+    ]
+   },
+   {
+    "title": "THE BIG WHEEL",
+    "goals": [
+     {
+      "type": "do",
+      "what": "wheel",
+      "n": 1.0,
+      "text": "Send the wheel back at her"
+     }
+    ],
+    "enter": [
+     "wheel:loose"
+    ],
+    "say": [
+     [
+      "LUMEN",
+      "Okay, new bit! Chat, watch this! I've just cut the wheel off the pier!"
+     ],
+     [
+      "J-RV7XBH",
+      "Stand in front of it. Hammer the left button. Then send it back."
+     ]
+    ],
+    "reveal": [
+     "SHE'S CUT THE WHEEL LOOSE",
+     "It's coming down the prom at forty miles an hour."
+    ],
+    "rules": [
+     "live"
+    ]
+   },
+   {
+    "title": "THAT'S A WRAP",
+    "goals": [
+     {
+      "type": "absorb",
+      "kind": "lumen"
+     }
+    ],
+    "enter": [
+     "rival"
+    ],
+    "rules": [
+     "live"
+    ]
+   }
+  ],
+  "paper": [
+   "LUMEN WANTS YOU FOR HER BIG NIGHT",
+   "UNFOLLOWED"
+  ]
+ },
+ {
+  "id": "live_wire",
+  "act": 2,
+  "title": "LIVE WIRE",
+  "district": "works",
+  "hour": 21.5,
+  "brief": "Saint Static feeds off his own masts. Ground him, then outrun what he does about it.",
+  "lines": [
+   "A televangelist who calls lightning down on sinners and bills them for it.",
+   "When the sky lights up, JUMP. He can't hit you in the air."
+  ],
+  "after": "spotlight",
+  "rival": "static",
+  "rival_at": 8.0,
+  "souls": 110,
+  "done_lines": [
+   "Chain lightning is yours: pick it with the number keys, then F. It jumps from body to body. His congregation found out how."
+  ],
+  "memory": "static",
+  "cut_in": "saint_static",
+  "beats": [
+   {
+    "when": "rival",
+    "who": "SAINT STATIC",
+    "say": "Behold the false light! Lines are open! Every pound a prayer, every prayer a thunderbolt!"
+   },
+   {
+    "when": "hurt",
+    "who": "SAINT STATIC",
+    "say": "Hallelujah! Feel that? That's a direct debit from the Lord!"
+   },
+   {
+    "when": "broken",
+    "who": "SAINT STATIC",
+    "say": "I can pay. Whatever it is. I've got the plate. Take the plate."
+   },
+   {
+    "when": "absorb",
+    "who": "MOTHER AGNES",
+    "say": "He took our collection for forty years. Thank you. Oh, thank you."
+   }
+  ],
+  "cut_out": "the_plate",
+  "stages": [
+   {
+    "title": "THE MASTS",
+    "goals": [
+     {
+      "type": "do",
+      "what": "mast",
+      "n": 3.0,
+      "text": "Tear down his masts"
+     }
+    ],
+    "enter": [
+     "rival",
+     "masts:3"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "Don't waste blows on him yet. The masts put back whatever you take. Break them first."
+     ]
+    ],
+    "reveal": [
+     "SAINT STATIC",
+     "He's plugged in. That's not a figure of speech."
+    ],
+    "rules": [
+     "fed"
+    ]
+   },
+   {
+    "title": "ACT OF GOD",
+    "goals": [
+     {
+      "type": "do",
+      "what": "outrun",
+      "n": 1.0,
+      "text": "Outrun the fire"
+     }
+    ],
+    "enter": [
+     "fireball"
+    ],
+    "say": [
+     [
+      "SAINT STATIC",
+      "Then let the Lord judge between us! I've got hold of the gas main!"
+     ],
+     [
+      "J-RV7XBH",
+      "Run. I mean it. Run."
+     ]
+    ],
+    "reveal": [
+     "HE'S LIT THE GAS",
+     "It's coming up the street at the speed of a car."
+    ]
+   },
+   {
+    "title": "COLLECTION",
+    "goals": [
+     {
+      "type": "absorb",
+      "kind": "static"
+     }
+    ],
+    "enter": [
+     "rival"
+    ],
+    "say": [
+     [
+      "SAINT STATIC",
+      "You're... you're supposed to be on fire."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "SAINT STATIC: GIVE TILL IT HURTS",
+   "IT HURT"
+  ],
+  "photo": [
+   1,
+   150
+  ]
  },
  {
   "id": "the_warden",
@@ -418,31 +1977,244 @@
   "title": "THE WARDEN",
   "district": "docks",
   "hour": 20.0,
-  "brief": "DECON has built something to fight you. A suit. Go and break it.",
+  "brief": "DECON has built something to fight you. When it fails, they'll bomb the street.",
   "lines": [
-   "Power armour, piloted. They call it a Warden. It is slow, and it doesn't flinch when you hit it.",
-   "Don't stand in front of it and punch. Throw things at it. Throw it at things. When it falls, open it.",
-   "Gut the Warden. Kill its escort."
-  ],
-  "goals": [
-   {
-    "type": "wardens",
-    "n": 1
-   },
-   {
-    "type": "hunters",
-    "n": 4
-   }
+   "Power armour, piloted. They call it a Warden. It's slow, and it doesn't flinch when you hit it."
   ],
   "souls": 130,
   "done_lines": [
    "There was a man inside. He was very frightened. He was very nourishing."
   ],
-  "after": "spotlight",
+  "after": "live_wire",
   "rival": "warden",
   "rival_at": 10.0,
   "hunters": 2,
-  "start_stars": 2
+  "start_stars": 2,
+  "beats": [
+   {
+    "when": "start",
+    "who": "HALE",
+    "say": "The suit's called a Warden. The pilot's called Gareth. He volunteered, which I find touching."
+   },
+   {
+    "when": "t:15",
+    "who": "GARETH",
+    "say": "Warden one, on the dock road. Visual on the target. God, it's big. Engaging."
+   },
+   {
+    "when": "hurt",
+    "who": "GARETH",
+    "say": "I've got it! I've got it, ma'am, it's going down!"
+   },
+   {
+    "when": "wardens:1",
+    "who": "HALE",
+    "say": "Gareth's widow will get a medal. Do you have medals, where you come from? No. You have the other thing."
+   },
+   {
+    "when": "done",
+    "who": "J-RV7XBH",
+    "say": "The suit was the price of a hospital. The man inside cost them nothing at all."
+   }
+  ],
+  "cut_in": "gareth",
+  "stages": [
+   {
+    "title": "ITS ESCORT",
+    "goals": [
+     {
+      "type": "hunters",
+      "n": 4
+     }
+    ],
+    "enter": [
+     "hunters:6"
+    ]
+   },
+   {
+    "title": "THE WARDEN",
+    "goals": [
+     {
+      "type": "wardens",
+      "n": 1
+     }
+    ],
+    "enter": [
+     "warden"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "Don't stand in front of it and punch. Throw things at it. Throw it at things. When it falls, open it."
+     ]
+    ],
+    "reveal": [
+     "WARDEN ONE",
+     "The pilot is called Gareth."
+    ]
+   },
+   {
+    "title": "DANGER CLOSE",
+    "goals": [
+     {
+      "type": "do",
+      "what": "barrage",
+      "n": 1.0,
+      "text": "Live through the airstrike"
+     }
+    ],
+    "enter": [
+     "barrage:26"
+    ],
+    "say": [
+     [
+      "HALE",
+      "Thank you, Gareth. All aircraft: drop on the suit's beacon. Yes, the whole dock road."
+     ],
+     [
+      "J-RV7XBH",
+      "The shadows show where they'll land. Don't be there."
+     ]
+    ],
+    "reveal": [
+     "SHE'S BOMBING THE BEACON",
+     "It's still transmitting. You're standing next to it."
+    ]
+   }
+  ],
+  "paper": [
+   "£900M SUIT 'VERY COMFY', SAYS PILOT",
+   "OWN GOAL: RAF BOMBS DOCK ROAD"
+  ],
+  "photo": [
+   2,
+   330
+  ]
+ },
+ {
+  "id": "undertow",
+  "act": 2,
+  "title": "UNDERTOW",
+  "district": "seafront",
+  "hour": 7.0,
+  "brief": "Riptide guards the Front at dawn. The sea does what she tells it. Three times.",
+  "lines": [
+   "Riptide. She saves swimmers on camera and drowns them off it.",
+   "When she pulls the tide back, JUMP the wave."
+  ],
+  "after": "the_warden",
+  "rival": "riptide",
+  "rival_at": 25.0,
+  "souls": 120,
+  "done_lines": [
+   "The sea is yours: pick it with the number keys, then F. Wash their street into the gutter."
+  ],
+  "memory": "riptide",
+  "cut_in": "riptide",
+  "beats": [
+   {
+    "when": "rival",
+    "who": "RIPTIDE",
+    "say": "Lovely morning for it! Everyone between the flags, please. Not you, though."
+   },
+   {
+    "when": "hurt",
+    "who": "RIPTIDE",
+    "say": "Ooh, swallowed a bit there, did we? Plenty more where that came from."
+   },
+   {
+    "when": "broken",
+    "who": "RIPTIDE",
+    "say": "I found one of you once. On the seabed. I told them. Nobody ever believes the lifeguard."
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "The beach is closed. The sea is... I'm being told the sea is closed."
+   }
+  ],
+  "cut_out": "the_seabed",
+  "stages": [
+   {
+    "title": "BETWEEN THE FLAGS",
+    "goals": [
+     {
+      "type": "reach",
+      "to": "The Pier",
+      "text": "Go down to the beach"
+     },
+     {
+      "type": "kill",
+      "n": 10
+     }
+    ],
+    "enter": [
+     "crowd:12"
+    ]
+   },
+   {
+    "title": "RIPTIDE",
+    "goals": [
+     {
+      "type": "do",
+      "what": "half",
+      "n": 1.0,
+      "text": "Drag her out of the water"
+     }
+    ],
+    "enter": [
+     "rival"
+    ],
+    "reveal": [
+     "RIPTIDE",
+     "Lifeguard of the Year, eleven years running. Nobody asks about the others."
+    ]
+   },
+   {
+    "title": "THREE TIDES",
+    "goals": [
+     {
+      "type": "do",
+      "what": "wave",
+      "n": 3.0,
+      "text": "Jump three tides"
+     }
+    ],
+    "enter": [
+     "wave:3"
+    ],
+    "say": [
+     [
+      "RIPTIDE",
+      "Right! Everybody out of the sea! The sea's coming to you!"
+     ],
+     [
+      "J-RV7XBH",
+      "When it reaches you, JUMP. High. Higher than that."
+     ]
+    ],
+    "reveal": [
+     "THE WHOLE BAY",
+     "She's picked it up."
+    ]
+   },
+   {
+    "title": "LOW WATER",
+    "goals": [
+     {
+      "type": "absorb",
+      "kind": "riptide"
+     }
+    ],
+    "enter": [
+     "rival"
+    ]
+   }
+  ],
+  "paper": [
+   "COME ON IN, THE WATER'S LOVELY",
+   "BEACH CLOSED. ALSO, SEA CLOSED"
+  ]
  },
  {
   "id": "the_yield",
@@ -450,28 +2222,122 @@
   "title": "THE YIELD",
   "district": "civic",
   "hour": 18.0,
-  "brief": "The Church is gathering in the civic quarter. All of them. Feed.",
+  "brief": "The Church is gathering at the town hall. All of them. Fill the light.",
   "lines": [
-   "The Church of the Falling Light has called its people to the town hall. They're waiting for you.",
-   "I need you strong for what's coming. Harvest twelve. Do it beautifully: S style.",
-   "DECON will come. It doesn't matter."
-  ],
-  "goals": [
-   {
-    "type": "harvest",
-    "n": 12
-   },
-   {
-    "type": "style",
-    "rank": 4
-   }
+   "The Church of the Falling Light has called its people to the town hall. They're waiting for you."
   ],
   "souls": 140,
   "done_lines": [
    "They sang. Did you hear them? They sang the whole time."
   ],
-  "after": "the_warden",
-  "memory": "yield"
+  "after": "undertow",
+  "memory": "yield",
+  "cut_in": "the_yield",
+  "beats": [
+   {
+    "when": "start",
+    "who": "MOTHER AGNES",
+    "say": "Here we all are. We brought sandwiches; we didn't know how long it would take."
+   },
+   {
+    "when": "harvest:1",
+    "who": "MOTHER AGNES",
+    "say": "That's Jean. She ran the tombola. She'd want you to know she wasn't scared."
+   },
+   {
+    "when": "harvest:5",
+    "who": "MOTHER AGNES",
+    "say": "Sing, everyone. Louder. Let it hear us."
+   },
+   {
+    "when": "stars:2",
+    "who": "HALE",
+    "say": "DECON is outside the town hall. We'd like the church to come out first. I don't suppose anyone's listening."
+   },
+   {
+    "when": "harvest:10",
+    "who": "MOTHER AGNES",
+    "say": "Take me last, please. I'd like to see it through."
+   }
+  ],
+  "cut_out": "agnes_last",
+  "stages": [
+   {
+    "title": "THE OFFERING",
+    "goals": [
+     {
+      "type": "harvest",
+      "n": 6
+     }
+    ],
+    "enter": [
+     "faithful:16"
+    ]
+   },
+   {
+    "title": "THE ORDER",
+    "goals": [
+     {
+      "type": "kill_forces",
+      "n": 8
+     }
+    ],
+    "enter": [
+     "raid:12"
+    ],
+    "say": [
+     [
+      "HALE",
+      "DECON units: the congregation is the food supply. You know what I'm asking. I'll sign for it."
+     ],
+     [
+      "J-RV7XBH",
+      "She's shooting her own people so you can't have them. And they call you the monster."
+     ]
+    ],
+    "reveal": [
+     "HALE GIVES THE ORDER",
+     "Fire into the crowd."
+    ]
+   },
+   {
+    "title": "INTO THE LIGHT",
+    "goals": [
+     {
+      "type": "do",
+      "what": "beamed",
+      "n": 10.0,
+      "text": "Send 10 of them up the beam"
+     }
+    ],
+    "enter": [
+     "beam",
+     "faithful:16"
+    ],
+    "say": [
+     [
+      "MOTHER AGNES",
+      "Oh, look. Look at it. It's come down for us."
+     ],
+     [
+      "J-RV7XBH",
+      "I'm lowering the beam. Drive them into it. Throw them. Carry them. Fill the tanks."
+     ]
+    ],
+    "reveal": [
+     "THE BEAM",
+     "Every one that goes up is one more day."
+    ]
+   }
+  ],
+  "paper": [
+   "THOUSANDS TO GATHER AT TOWN HALL",
+   "WHERE DID THEY GO?"
+  ],
+  "photo": [
+   2,
+   330
+  ]
  },
  {
   "id": "last_rites",
@@ -479,26 +2345,265 @@
   "title": "LAST RITES",
   "district": "seafront",
   "hour": 21.5,
-  "brief": "The seafront. Everything the town loves, in one long line. End it.",
+  "brief": "Everything the town loves, in one long line. They're trying to leave by sea.",
   "lines": [
-   "The pier, the arcades, the promenade. Peyleofshire's whole idea of itself.",
-   "Forty lives. Bring two buildings into the sea."
-  ],
-  "goals": [
-   {
-    "type": "kill",
-    "n": 40
-   },
-   {
-    "type": "topple",
-    "n": 2
-   }
+   "The pier, the arcades, the promenade. Peyleofshire's whole idea of itself."
   ],
   "souls": 140,
   "done_lines": [
    "The pier is burning. You can see it from orbit. I'm looking at it now."
   ],
-  "after": "the_yield"
+  "after": "the_yield",
+  "beats": [
+   {
+    "when": "start",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Good evening. This is Peyleofshire Tonight, from the pier. We've left the lights on, as promised."
+   },
+   {
+    "when": "kills:15",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "If you're watching at home: that's the arcade where I won my wife a bear. 1991. It's going now."
+   },
+   {
+    "when": "topple:1",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "That was the Winter Gardens. Two hundred years. I'd like a moment. No. We don't have a moment."
+   },
+   {
+    "when": "kills:30",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "It's looking at the van. Dev, leave the camera running. Leave it. Go."
+   },
+   {
+    "when": "done",
+    "who": "J-RV7XBH",
+    "say": "The presenter walked off the pier at ten past nine, still talking. I've kept the recording. He kept saying thank you."
+   }
+  ],
+  "cut_in": "the_pier",
+  "stages": [
+   {
+    "title": "ONE NIGHT ONLY",
+    "goals": [
+     {
+      "type": "do",
+      "what": "viewers",
+      "n": 3.0,
+      "text": "Give him his last show: 3 million"
+     }
+    ],
+    "enter": [
+     "crowd:16"
+    ],
+    "reveal": [
+     "PEYLEOFSHIRE TONIGHT",
+     "The last one from the pier."
+    ],
+    "rules": [
+     "live"
+    ]
+   },
+   {
+    "title": "THE LAST BOAT",
+    "goals": [
+     {
+      "type": "reach",
+      "to": "end",
+      "text": "Get down to the water"
+     }
+    ],
+    "enter": [
+     "crowd:10"
+    ],
+    "say": [
+     [
+      "ROLO BANCROFT-FRY",
+      "There's a ferry. If you're anywhere near the Front, there's one ferry. Go now."
+     ]
+    ]
+   },
+   {
+    "title": "NOBODY LEAVES",
+    "goals": [
+     {
+      "type": "do",
+      "what": "ship",
+      "n": 1.0,
+      "text": "Haul the ferry back"
+     }
+    ],
+    "enter": [
+     "ship:ferry"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "Take hold of the stern. Hammer the left button. Bring them home."
+     ]
+    ],
+    "reveal": [
+     "THE SPIRIT OF PEYLE",
+     "Three hundred passengers. Casting off."
+    ]
+   },
+   {
+    "title": "THE FRONT",
+    "goals": [
+     {
+      "type": "topple",
+      "n": 1
+     },
+     {
+      "type": "kill",
+      "n": 15
+     }
+    ],
+    "enter": [
+     "crowd:16"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "Now the rest of it. End the line."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "ONE NIGHT ONLY: ROLO LIVE ON THE PIER",
+   "THERE WAS A PIER HERE"
+  ],
+  "photo": [
+   2,
+   130
+  ]
+ },
+ {
+  "id": "high_mass",
+  "act": 3,
+  "title": "HIGH MASS",
+  "district": "estate",
+  "hour": 23.0,
+  "brief": "Pontifex has come to take back his faithful. He's brought the Saint.",
+  "lines": [
+   "Pontifex. The Church of the Falling Light's own supe. Your believers were his, once.",
+   "When fire gathers above you, DASH out from under it."
+  ],
+  "after": "last_rites",
+  "rival": "pontifex",
+  "rival_at": 20.0,
+  "souls": 150,
+  "done_lines": [
+   "Holy fire: pick it with the number keys, then F. They'll say it was a sign, and they'll be right."
+  ],
+  "memory": "pontifex",
+  "cut_in": "pontifex",
+  "beats": [
+   {
+    "when": "rival",
+    "who": "PONTIFEX",
+    "say": "Kneel, all of you! Not to it. To me! I was here first!"
+   },
+   {
+    "when": "hurt",
+    "who": "PONTIFEX",
+    "say": "The fire is mine. The faith is mine. You're a thief with a light behind it."
+   },
+   {
+    "when": "broken",
+    "who": "PONTIFEX",
+    "say": "Forty years I waited for the second light. I thought it would be me."
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "St Ragnar's is on fire. The congregation are applauding. I'm told they're applauding."
+   }
+  ],
+  "cut_out": "the_crater",
+  "stages": [
+   {
+    "title": "HIS FLOCK",
+    "goals": [
+     {
+      "type": "harvest",
+      "n": 4
+     }
+    ],
+    "enter": [
+     "faithful:14"
+    ]
+   },
+   {
+    "title": "PONTIFEX",
+    "goals": [
+     {
+      "type": "do",
+      "what": "half",
+      "n": 1.0,
+      "text": "Put out his fire"
+     }
+    ],
+    "enter": [
+     "rival"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "When fire gathers above you, DASH out from under it."
+     ]
+    ],
+    "reveal": [
+     "PONTIFEX",
+     "He's burned eleven false lights. You'd be the first real one."
+    ]
+   },
+   {
+    "title": "THE SAINT WALKS",
+    "goals": [
+     {
+      "type": "do",
+      "what": "walker",
+      "n": 1.0,
+      "text": "Break the knees. Then the heart."
+     }
+    ],
+    "enter": [
+     "walker:saint"
+    ],
+    "say": [
+     [
+      "PONTIFEX",
+      "Saint Ragnar! Get up! Get up and strike it down!"
+     ],
+     [
+      "J-RV7XBH",
+      "It's stone, and he's walking it with his mind. Break the knees. When it's down, go for the light in its chest."
+     ]
+    ],
+    "reveal": [
+     "SAINT RAGNAR",
+     "Sixty feet of him. He hasn't moved since 1204."
+    ]
+   },
+   {
+    "title": "AMEN",
+    "goals": [
+     {
+      "type": "absorb",
+      "kind": "pontifex"
+     }
+    ],
+    "enter": [
+     "rival"
+    ]
+   }
+  ],
+  "paper": [
+   "PONTIFEX: SAINT RAGNAR WILL RISE",
+   "HE ROSE. HE FELL"
+  ]
  },
  {
   "id": "convergence",
@@ -506,29 +2611,121 @@
   "title": "CONVERGENCE",
   "district": "high",
   "hour": 0.5,
-  "brief": "Every Warden DECON has. All of them, at once, for you.",
+  "brief": "They've emptied the armoury. Two Wardens, and the thing they built out of the rest.",
   "lines": [
-   "They've emptied the armoury. Five stars from the moment you land.",
-   "Gut two Wardens. Hold the high street for a full minute."
-  ],
-  "goals": [
-   {
-    "type": "wardens",
-    "n": 2
-   },
-   {
-    "type": "survive",
-    "stars": 5,
-    "secs": 60
-   }
+   "They've emptied the armoury. Four stars from the moment you land."
   ],
   "souls": 160,
   "done_lines": [
    "They have nothing left but the Prime, and the tower."
   ],
-  "after": "last_rites",
+  "after": "high_mass",
   "start_stars": 4,
-  "hunters": 3
+  "hunters": 3,
+  "beats": [
+   {
+    "when": "start",
+    "who": "HALE",
+    "say": "As of tonight DECON is the only authority left in Peyleofshire. All of it is on the high street, and all of it is for you."
+   },
+   {
+    "when": "wardens:1",
+    "who": "HALE",
+    "say": "That was Martin. He has a daughter at university. I mention it because you won't care."
+   },
+   {
+    "when": "t:40",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "This is Peyleofshire Tonight, from the roof of the bus station. The high street is gone. I'm told the high street has gone."
+   },
+   {
+    "when": "hurt",
+    "who": "J-RV7XBH",
+    "say": "They're trying to tire you. You don't tire. Remember that."
+   },
+   {
+    "when": "done",
+    "who": "HALE",
+    "say": "Fine. The tower, then. I'll put the kettle on."
+   }
+  ],
+  "cut_in": "goliath",
+  "stages": [
+   {
+    "title": "TWO OF THEM",
+    "goals": [
+     {
+      "type": "wardens",
+      "n": 2
+     }
+    ],
+    "enter": [
+     "warden:2"
+    ]
+   },
+   {
+    "title": "GOLIATH",
+    "goals": [
+     {
+      "type": "do",
+      "what": "walker",
+      "n": 1.0,
+      "text": "Break its knees. Tear out the core."
+     }
+    ],
+    "enter": [
+     "walker"
+    ],
+    "say": [
+     [
+      "HALE",
+      "GOLIATH, you're clear to walk. Ignore the buildings."
+     ],
+     [
+      "J-RV7XBH",
+      "Take the legs first. One knee, then the other. When it kneels, go in through the chest."
+     ]
+    ],
+    "reveal": [
+     "GOLIATH",
+     "Four hundred tonnes. Two legs. One crew, praying."
+    ]
+   },
+   {
+    "title": "THE LAST HOUR",
+    "goals": [
+     {
+      "type": "survive",
+      "stars": 5,
+      "secs": 30.0
+     },
+     {
+      "type": "do",
+      "what": "tanks",
+      "n": 2.0,
+      "text": "Wreck the last of the armour"
+     }
+    ],
+    "enter": [
+     "stars:5",
+     "tanks:2"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "That was all of it. This is them being angry. Stand in it."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "MEET GOLIATH",
+   "MEET THE BOTTOM HALF OF GOLIATH"
+  ],
+  "photo": [
+   1,
+   100
+  ]
  },
  {
   "id": "hale",
@@ -536,33 +2733,393 @@
   "title": "DIRECTOR HALE",
   "district": "civic",
   "hour": 3.0,
-  "brief": "Ines Hale is on the roof of the DEP Tower, in DECON's prototype suit. Go up through it.",
+  "brief": "Ines Hale is on the roof of the DEP Tower. Eight floors, no lights, and one gunship in the way.",
   "lines": [
    "The DEP Tower. Eight floors of DECON between you and the roof.",
-   "Hale is up there in the prototype. She's been waiting for you a long time.",
-   "Climb it: jump up through the floors, or go up the outside and come in through the glass. Then gut her."
-  ],
-  "goals": [
-   {
-    "type": "kill_forces",
-    "n": 16
-   },
-   {
-    "type": "defeat",
-    "kind": "hale"
-   }
+   "Climb it: jump up through the floors, or go up the outside and come in through the glass."
   ],
   "souls": 180,
   "done_lines": [
    "She died holding the hand in resin. I'm told she was smiling.",
-   "Now the Prime."
+   "Not the Prime. Not yet. Something on the Moon is still calling home."
   ],
   "after": "convergence",
   "memory": "hale",
   "hunters": 3,
   "start_stars": 0,
   "rival": "hale",
-  "tower": true
+  "tower": true,
+  "cut_in": "the_tower",
+  "cut_out": "hale_falls",
+  "beats": [
+   {
+    "when": "start",
+    "who": "HALE",
+    "say": "Eight floors, my people on every one. They know what you are. They've chosen to stay."
+   },
+   {
+    "when": "forces:8",
+    "who": "HALE",
+    "say": "You climb like the first one fought: as if it mattered."
+   },
+   {
+    "when": "rival",
+    "who": "HALE",
+    "say": "Hello again. Mind the glass."
+   },
+   {
+    "when": "hurt",
+    "who": "HALE",
+    "say": "I held the first of you down in a garden shed with a spade. You're not so different."
+   },
+   {
+    "when": "broken",
+    "who": "HALE",
+    "say": "Ask it. Ask the ship who sent the message. Ask it-"
+   }
+  ],
+  "stages": [
+   {
+    "title": "EIGHT FLOORS",
+    "goals": [
+     {
+      "type": "kill_forces",
+      "n": 10
+     }
+    ]
+   },
+   {
+    "title": "SHE CUTS THE LIGHTS",
+    "goals": [
+     {
+      "type": "reach",
+      "to": "roof",
+      "text": "Get up to the roof"
+     }
+    ],
+    "say": [
+     [
+      "HALE",
+      "You climb like the first one fought: as if it mattered. Lights, please, Martin's replacement."
+     ],
+     [
+      "J-RV7XBH",
+      "She's cut the power. She thinks that helps her."
+     ]
+    ],
+    "reveal": [
+     "SHE'S CUT THE LIGHTS",
+     "Up is still up."
+    ],
+    "rules": [
+     "dark"
+    ]
+   },
+   {
+    "title": "THE GUNSHIP",
+    "goals": [
+     {
+      "type": "do",
+      "what": "aircraft",
+      "n": 1.0,
+      "text": "Bring down the gunship"
+     }
+    ],
+    "enter": [
+     "heli"
+    ],
+    "reveal": [
+     "HER WAY OUT",
+     "It isn't leaving without her."
+    ]
+   },
+   {
+    "title": "DIRECTOR HALE",
+    "goals": [
+     {
+      "type": "defeat",
+      "kind": "hale"
+     }
+    ]
+   }
+  ],
+  "paper": [
+   "HALE: I'M NOT GOING ANYWHERE",
+   "DIRECTOR HAS LEFT THE BUILDING"
+  ],
+  "photo": [
+   0,
+   100
+  ]
+ },
+ {
+  "id": "dark_side",
+  "act": 3,
+  "title": "DARK SIDE",
+  "district": "moon",
+  "hour": 13.0,
+  "brief": "DECON's relay on the Moon has been signalling home for years. Gravitas guards it. Drop their own lander on it.",
+  "lines": [
+   "The Moon. Light here: you'll jump four times as high and fall like a leaf.",
+   "Start with the modules. Let the air out."
+  ],
+  "after": "hale",
+  "rival": "gravitas",
+  "rival_at": 30.0,
+  "souls": 200,
+  "hunters": 3,
+  "done_lines": [
+   "The gravity well is yours: number keys, then F. The relay is quiet. Come up. You'll want to hear what it heard."
+  ],
+  "memory": "relay",
+  "cut_in": "to_the_moon",
+  "cut_out": "the_reply",
+  "beats": [
+   {
+    "when": "start",
+    "who": "J-RV7XBH",
+    "say": "Quiet up here, isn't it? No news. No church. Only the relay and the man who keeps it."
+   },
+   {
+    "when": "rival",
+    "who": "GRAVITAS",
+    "say": "Down you go. Everything comes down in the end. Even up here."
+   },
+   {
+    "when": "hurt",
+    "who": "GRAVITAS",
+    "say": "Heavy, isn't it? Try forty years of it."
+   },
+   {
+    "when": "broken",
+    "who": "GRAVITAS",
+    "say": "It isn't a message from home. Has it told you? Has it told you what it-"
+   },
+   {
+    "when": "topple:2",
+    "who": "J-RV7XBH",
+    "say": "Good. Every module. I don't want one word of it left."
+   }
+  ],
+  "stages": [
+   {
+    "title": "LET THE AIR OUT",
+    "goals": [
+     {
+      "type": "topple",
+      "n": 2
+     }
+    ]
+   },
+   {
+    "title": "GRAVITAS",
+    "goals": [
+     {
+      "type": "do",
+      "what": "half",
+      "n": 1.0,
+      "text": "Get up, and hurt him"
+     }
+    ],
+    "enter": [
+     "rival"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "He pins things flat. When he does, mash to stand."
+     ]
+    ],
+    "reveal": [
+     "GRAVITAS",
+     "Forty years alone with the relay."
+    ]
+   },
+   {
+    "title": "THE LANDER",
+    "goals": [
+     {
+      "type": "do",
+      "what": "plane",
+      "n": 1.0,
+      "text": "Steer the lander into the relay"
+     }
+    ],
+    "enter": [
+     "plane:Tranquillity"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "Take hold of it. Put it through the dish. I don't want one word of it left."
+     ]
+    ],
+    "reveal": [
+     "RESUPPLY FOUR",
+     "Six months of food and a very full tank."
+    ]
+   },
+   {
+    "title": "DOWN YOU GO",
+    "goals": [
+     {
+      "type": "absorb",
+      "kind": "gravitas"
+     }
+    ],
+    "enter": [
+     "rival"
+    ]
+   }
+  ],
+  "paper": [
+   "NOTHING ON MOON, SAYS MAN WITH MOON BASE",
+   "NOTHING ON MOON"
+  ],
+  "photo": [
+   2,
+   150
+  ]
+ },
+ {
+  "id": "procession",
+  "act": 3,
+  "title": "THE PROCESSION",
+  "district": "sprawl",
+  "hour": 12.0,
+  "brief": "Sir Regal rides through Greater Peyle today. Pop his balloon. Then find out what it takes to scratch him.",
+  "lines": [
+   "The town has lined the road to cheer him. Interrupt."
+  ],
+  "after": "dark_side",
+  "rival": "regal",
+  "rival_at": 40.0,
+  "souls": 180,
+  "done_lines": [
+   "Divine right: number keys, then F. For a few seconds nothing touches you either.",
+   "Now the Prime."
+  ],
+  "memory": "regal",
+  "cut_in": "regal",
+  "beats": [
+   {
+    "when": "start",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "Rolo Bancroft-Fry, at the procession. The crowds are... well. Smaller. Wiser."
+   },
+   {
+    "when": "rival",
+    "who": "SIR REGAL",
+    "say": "Wave, everyone, wave. Not you, creature. You may bow."
+   },
+   {
+    "when": "hurt",
+    "who": "SIR REGAL",
+    "say": "That was very nearly a scratch. Do it again; the cameras missed it."
+   },
+   {
+    "when": "broken",
+    "who": "SIR REGAL",
+    "say": "That hurt. That hurt. Nobody told me things could hurt."
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "The palace has issued a statement. It is one word long, and we can't broadcast it."
+   }
+  ],
+  "cut_out": "one_word",
+  "stages": [
+   {
+    "title": "LINE THE ROAD",
+    "goals": [
+     {
+      "type": "kill",
+      "n": 12
+     },
+     {
+      "type": "cars",
+      "n": 3
+     }
+    ],
+    "enter": [
+     "crowd:18"
+    ]
+   },
+   {
+    "title": "HIS LIKENESS",
+    "goals": [
+     {
+      "type": "do",
+      "what": "balloon",
+      "n": 1.0,
+      "text": "Bring down the inflatable Regal"
+     }
+    ],
+    "enter": [
+     "balloon",
+     "crowd:12"
+    ],
+    "say": [
+     [
+      "ROLO BANCROFT-FRY",
+      "And here's the balloon. It's, er. It's bigger than last year. They've done the medals."
+     ]
+    ],
+    "reveal": [
+     "THE INFLATABLE REGAL",
+     "Fifty feet of him. Filled with something they shouldn't have."
+    ]
+   },
+   {
+    "title": "THE ROYAL TRAIN",
+    "goals": [
+     {
+      "type": "do",
+      "what": "wrecked",
+      "n": 1.0,
+      "text": "Put the Royal Train through him"
+     }
+    ],
+    "enter": [
+     "rival",
+     "train:royal"
+    ],
+    "say": [
+     [
+      "SIR REGAL",
+      "My train? You wouldn't. It has my hats in it."
+     ],
+     [
+      "J-RV7XBH",
+      "You can't hurt him. That can. Stop it when he's close, or let it run him down."
+     ]
+    ],
+    "reveal": [
+     "SIR REGAL",
+     "Born invulnerable. Never missed an engagement."
+    ],
+    "rules": [
+     "shrug"
+    ]
+   },
+   {
+    "title": "A SCRATCH",
+    "goals": [
+     {
+      "type": "absorb",
+      "kind": "regal"
+     }
+    ],
+    "enter": [
+     "rival"
+    ]
+   }
+  ],
+  "paper": [
+   "HOORAY FOR SIR REGAL",
+   "OUCH"
+  ]
  },
  {
   "id": "the_prime",
@@ -570,18 +3127,12 @@
   "title": "THE PRIME",
   "district": "civic",
   "hour": 19.0,
-  "brief": "The strongest of them is waiting at the DEP Tower. End this.",
+  "brief": "The strongest of them is waiting. He'll take you through the street, and then he'll take you off the planet.",
   "lines": [
    "Every supe in Peyleofshire was a rehearsal for this one.",
    "Break the Prime and the town is ours. Then you'll understand everything."
   ],
-  "goals": [
-   {
-    "type": "absorb",
-    "kind": "prime"
-   }
-  ],
-  "after": "hale",
+  "after": "procession",
   "requires_absorbed": [
    "paragon",
    "bulwark",
@@ -595,7 +3146,130 @@
   "done_lines": [
    "It's done. Come home. There's something you need to know."
   ],
-  "hunters": 3
+  "hunters": 3,
+  "cut_in": "the_prime",
+  "cut_out": "the_reckoning",
+  "beats": [
+   {
+    "when": "start",
+    "who": "J-RV7XBH",
+    "say": "The last god in Peyleofshire. When he's in you, I'll tell you everything. I promise."
+   },
+   {
+    "when": "rival",
+    "who": "THE PRIME",
+    "say": "So you're what's been eating my colleagues."
+   },
+   {
+    "when": "hurt",
+    "who": "THE PRIME",
+    "say": "I was made to be the last thing anyone sees. I'm very good at it."
+   },
+   {
+    "when": "broken",
+    "who": "THE PRIME",
+    "say": "They made me out of animals. What did it make you out of?"
+   },
+   {
+    "when": "absorb",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "This is Peyleofshire Tonight. There's no script tonight. I don't think there's anyone left to write one."
+   }
+  ],
+  "stages": [
+   {
+    "title": "THE PRIME",
+    "goals": [
+     {
+      "type": "do",
+      "what": "half",
+      "n": 1.0,
+      "text": "Make him work"
+     }
+    ],
+    "enter": [
+     "rival"
+    ],
+    "reveal": [
+     "THE PRIME",
+     "They made him last. They didn't dare make another."
+    ]
+   },
+   {
+    "title": "THROUGH THE STREET",
+    "goals": [
+     {
+      "type": "do",
+      "what": "duel",
+      "n": 1.0,
+      "text": "Get on top of him. Hammer it."
+     }
+    ],
+    "enter": [
+     "drag"
+    ],
+    "say": [
+     [
+      "THE PRIME",
+      "Enough. Let me show you what you're standing on."
+     ]
+    ],
+    "reveal": [
+     "HE HAS YOU BY THE FACE",
+     "The street goes on for a mile."
+    ]
+   },
+   {
+    "title": "ORBIT",
+    "goals": [
+     {
+      "type": "do",
+      "what": "orbit",
+      "n": 1.0,
+      "text": "Win it up here. Then come down on him."
+     }
+    ],
+    "enter": [
+     "orbit"
+    ],
+    "say": [
+     [
+      "THE PRIME",
+      "No witnesses. No buildings. Only us. Look at it. It's so small."
+     ]
+    ],
+    "reveal": [
+     "ORBIT",
+     "Nobody has ever hit anybody this hard."
+    ]
+   },
+   {
+    "title": "THE LAST GOD",
+    "goals": [
+     {
+      "type": "absorb",
+      "kind": "prime"
+     }
+    ],
+    "enter": [
+     "rival"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "Get up. He can't. Go and get him."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "OUR LAST HOPE",
+   "THIS PAGE INTENTIONALLY LEFT BLANK"
+  ],
+  "photo": [
+   2,
+   170
+  ]
  },
  {
   "id": "cull",
@@ -603,22 +3277,48 @@
   "title": "CULL",
   "district": "high",
   "hour": 22.5,
-  "brief": "No quota. Just numbers.",
+  "brief": "Side job. No quota. Just numbers, and then numbers quickly.",
   "lines": [
    "Fifty of them. However you like."
-  ],
-  "goals": [
-   {
-    "type": "kill",
-    "n": 50
-   }
   ],
   "after": "landfall",
   "souls": 50,
   "done_lines": [
    "Fifty. The town will be counting too."
   ],
-  "side": true
+  "side": true,
+  "stages": [
+   {
+    "title": "NUMBERS",
+    "goals": [
+     {
+      "type": "kill",
+      "n": 25
+     }
+    ]
+   },
+   {
+    "title": "ALL AT ONCE",
+    "goals": [
+     {
+      "type": "do",
+      "what": "burst",
+      "n": 10.0,
+      "text": "Kill 10 inside five seconds"
+     }
+    ],
+    "enter": [
+     "crowd:20"
+    ]
+   }
+  ],
+  "paper": [
+   "CRIME DOWN 4%"
+  ],
+  "photo": [
+   1,
+   60
+  ]
  },
  {
   "id": "feeding",
@@ -626,22 +3326,46 @@
   "title": "FEEDING",
   "district": "estate",
   "hour": 22.0,
-  "brief": "Side job. You're hungry. Eat.",
+  "brief": "Side job. You're hungry, and the power's out.",
   "lines": [
    "No orders. Just feed. Fifteen of them."
-  ],
-  "goals": [
-   {
-    "type": "harvest",
-    "n": 15
-   }
   ],
   "souls": 50,
   "done_lines": [
    "Better."
   ],
   "after": "landfall",
-  "side": true
+  "side": true,
+  "stages": [
+   {
+    "title": "EAT IN THE DARK",
+    "goals": [
+     {
+      "type": "harvest",
+      "n": 8
+     },
+     {
+      "type": "do",
+      "what": "unseen",
+      "n": 4.0,
+      "text": "Kill 4 who never see you"
+     }
+    ],
+    "enter": [
+     "crowd:10"
+    ],
+    "rules": [
+     "dark"
+    ]
+   }
+  ],
+  "paper": [
+   "POWER CUT: STAY IN, SAY POLICE"
+  ],
+  "photo": [
+   0,
+   60
+  ]
  },
  {
   "id": "demolition",
@@ -649,22 +3373,39 @@
   "title": "DEMOLITION",
   "district": "high",
   "hour": 14.0,
-  "brief": "Side job. Six buildings. However you like.",
+  "brief": "Side job. Four buildings, one lunch break.",
   "lines": [
    "Bring down six buildings. Ram them, throw cars through them, cut their legs out."
-  ],
-  "goals": [
-   {
-    "type": "topple",
-    "n": 6
-   }
   ],
   "souls": 70,
   "done_lines": [
    "The skyline's better for it."
   ],
   "after": "yield",
-  "side": true
+  "side": true,
+  "stages": [
+   {
+    "title": "AGAINST THE CLOCK",
+    "goals": [
+     {
+      "type": "topple",
+      "n": 4
+     }
+    ],
+    "limit": 180.0,
+    "late": [
+     "J-RV7XBH",
+     "Too slow. They've had time to put the kettle on. Again."
+    ]
+   }
+  ],
+  "paper": [
+   "HOUSE PRICES HIT NEW HIGH"
+  ],
+  "photo": [
+   0,
+   940
+  ]
  },
  {
   "id": "scrapyard",
@@ -672,22 +3413,48 @@
   "title": "SCRAPYARD",
   "district": "docks",
   "hour": 11.0,
-  "brief": "Their machines. Wreck them.",
+  "brief": "Side job. Their machines. Wreck them. Then catch what the crane drops.",
   "lines": [
    "Cars, vans, the helicopter if it comes. Throw them at each other."
-  ],
-  "goals": [
-   {
-    "type": "cars",
-    "n": 15
-   }
   ],
   "after": "golden_boy",
   "souls": 60,
   "done_lines": [
    "Metal is just slower meat."
   ],
-  "side": true
+  "side": true,
+  "stages": [
+   {
+    "title": "SCRAP",
+    "goals": [
+     {
+      "type": "cars",
+      "n": 10
+     }
+    ]
+   },
+   {
+    "title": "THE CRANE",
+    "goals": [
+     {
+      "type": "do",
+      "what": "slab",
+      "n": 2.0,
+      "text": "Catch 2 containers"
+     }
+    ],
+    "enter": [
+     "slab:container"
+    ]
+   }
+  ],
+  "paper": [
+   "DOCK CRANES PASS SAFETY TEST"
+  ],
+  "photo": [
+   1,
+   190
+  ]
  },
  {
   "id": "showboat",
@@ -695,22 +3462,46 @@
   "title": "SHOWBOAT",
   "district": "seafront",
   "hour": 18.5,
-  "brief": "Side job. Make it look good.",
+  "brief": "Side job. You're on every screen in the county. Make it look good.",
   "lines": [
    "Nobody is asking you to kill anyone. But if you do, do it with style. Reach SS."
-  ],
-  "goals": [
-   {
-    "type": "style",
-    "rank": 5
-   }
   ],
   "souls": 90,
   "done_lines": [
    "Vain. I like it."
   ],
   "after": "the_party",
-  "side": true
+  "side": true,
+  "stages": [
+   {
+    "title": "PRIME TIME",
+    "goals": [
+     {
+      "type": "style",
+      "rank": 5
+     },
+     {
+      "type": "do",
+      "what": "viewers",
+      "n": 4.0,
+      "text": "Get 4 million watching"
+     }
+    ],
+    "enter": [
+     "crowd:12"
+    ],
+    "reveal": [
+     "PRIME TIME",
+     "Don't be dull."
+    ],
+    "rules": [
+     "live"
+    ]
+   }
+  ],
+  "paper": [
+   "WHAT'S ON TELLY TONIGHT"
+  ]
  },
  {
   "id": "pest_control",
@@ -718,15 +3509,9 @@
   "title": "PEST CONTROL",
   "district": "docks",
   "hour": 22.0,
-  "brief": "Side job. Thin out DECON's hunters.",
+  "brief": "Side job. Hunt DECON's hunters, in the dark, for once.",
   "lines": [
    "Ten hunters. They'll come to you if you make enough noise."
-  ],
-  "goals": [
-   {
-    "type": "hunters",
-    "n": 10
-   }
   ],
   "souls": 100,
   "done_lines": [
@@ -735,7 +3520,27 @@
   "after": "nets",
   "side": true,
   "hunters": 2,
-  "start_stars": 2
+  "start_stars": 2,
+  "stages": [
+   {
+    "title": "PEST CONTROL",
+    "goals": [
+     {
+      "type": "hunters",
+      "n": 8
+     }
+    ],
+    "enter": [
+     "hunters:8"
+    ],
+    "rules": [
+     "dark"
+    ]
+   }
+  ],
+  "paper": [
+   "ORANGE IS THE NEW BLACKOUT"
+  ]
  },
  {
   "id": "scrap_metal",
@@ -743,15 +3548,9 @@
   "title": "SCRAP METAL",
   "district": "civic",
   "hour": 20.0,
-  "brief": "Side job. DECON keeps rebuilding the suits. Keep breaking them.",
+  "brief": "Side job. DECON keeps rebuilding the suits. Now they've rebuilt the big one.",
   "lines": [
    "Three Wardens. They drop in at four stars."
-  ],
-  "goals": [
-   {
-    "type": "wardens",
-    "n": 3
-   }
   ],
   "souls": 140,
   "done_lines": [
@@ -760,7 +3559,42 @@
   "after": "the_warden",
   "side": true,
   "hunters": 3,
-  "start_stars": 3
+  "start_stars": 3,
+  "stages": [
+   {
+    "title": "SUITS",
+    "goals": [
+     {
+      "type": "wardens",
+      "n": 2
+     }
+    ],
+    "enter": [
+     "warden:2"
+    ]
+   },
+   {
+    "title": "THE BIG ONE",
+    "goals": [
+     {
+      "type": "do",
+      "what": "walker",
+      "n": 1.0,
+      "text": "Bring down the rebuilt GOLIATH"
+     }
+    ],
+    "enter": [
+     "walker"
+    ],
+    "reveal": [
+     "GOLIATH, REBUILT",
+     "Mostly out of the last one."
+    ]
+   }
+  ],
+  "paper": [
+   "GOLIATH 2: THIS TIME IT'S COSTLIER"
+  ]
  },
  {
   "id": "rampage",
@@ -768,16 +3602,9 @@
   "title": "RAMPAGE",
   "district": "high",
   "hour": 23.0,
-  "brief": "Side job. Five stars, and stay alive.",
+  "brief": "Side job. Five stars, then whatever they drop on five stars.",
   "lines": [
    "Get to five stars. Hold them for ninety seconds."
-  ],
-  "goals": [
-   {
-    "type": "survive",
-    "stars": 5,
-    "secs": 90
-   }
   ],
   "souls": 150,
   "done_lines": [
@@ -785,6 +3612,1049 @@
   ],
   "after": "the_yield",
   "side": true,
-  "hunters": 3
+  "hunters": 3,
+  "stages": [
+   {
+    "title": "FIVE STARS",
+    "goals": [
+     {
+      "type": "survive",
+      "stars": 5,
+      "secs": 45.0
+     }
+    ]
+   },
+   {
+    "title": "CARPET",
+    "goals": [
+     {
+      "type": "do",
+      "what": "barrage",
+      "n": 1.0,
+      "text": "Live through the bombing run"
+     }
+    ],
+    "enter": [
+     "barrage:34"
+    ],
+    "reveal": [
+     "THEY'VE GIVEN UP ON THE STREET",
+     "So they're removing it."
+    ]
+   }
+  ],
+  "paper": [
+   "POLL: SHOULD WE BOMB OURSELVES?"
+  ],
+  "photo": [
+   1,
+   330
+  ]
+ },
+ {
+  "id": "gas_main",
+  "act": 2,
+  "title": "GAS MAIN",
+  "district": "works",
+  "hour": 2.0,
+  "side": true,
+  "brief": "Their papers blame everything on gas leaks. Give them one.",
+  "lines": [
+   "Peyle Gasworks. Bring down the units. Let them call it a leak."
+  ],
+  "after": "live_wire",
+  "souls": 70,
+  "done_lines": [
+   "GAS LEAK, they'll say. Let them."
+  ],
+  "stages": [
+   {
+    "title": "A LEAK",
+    "goals": [
+     {
+      "type": "topple",
+      "n": 3
+     }
+    ]
+   },
+   {
+    "title": "A BIGGER LEAK",
+    "goals": [
+     {
+      "type": "do",
+      "what": "outrun",
+      "n": 1.0,
+      "text": "Outrun the main going up"
+     }
+    ],
+    "enter": [
+     "fireball"
+    ],
+    "reveal": [
+     "THE MAIN",
+     "It was always going to be the gas."
+    ]
+   }
+  ],
+  "paper": [
+   "SMELL GAS? DON'T RING US"
+  ]
+ },
+ {
+  "id": "long_way",
+  "act": 3,
+  "title": "THE LONG WAY ROUND",
+  "district": "sprawl",
+  "hour": 19.0,
+  "side": true,
+  "brief": "Greater Peyle, end to end, with all of them behind you.",
+  "lines": [
+   "The whole town in one street. Hold the heat. Don't stop moving."
+  ],
+  "after": "procession",
+  "souls": 110,
+  "start_stars": 3,
+  "done_lines": [
+   "The whole length of it. They'll be rebuilding for years."
+  ],
+  "stages": [
+   {
+    "title": "END TO END",
+    "goals": [
+     {
+      "type": "reach",
+      "to": "end",
+      "text": "Get to the far end of town"
+     },
+     {
+      "type": "kill_forces",
+      "n": 12
+     }
+    ]
+   },
+   {
+    "title": "THE LAST TRAM",
+    "goals": [
+     {
+      "type": "do",
+      "what": "train",
+      "n": 1.0,
+      "text": "Stop the last tram out"
+     }
+    ],
+    "enter": [
+     "train"
+    ],
+    "reveal": [
+     "THE LAST TRAM",
+     "Everyone who could get on is on it."
+    ]
+   }
+  ],
+  "paper": [
+   "LAST TRAM LEAVES AT MIDNIGHT"
+  ]
+ },
+ {
+  "id": "low_orbit",
+  "act": 3,
+  "title": "LOW GRAVITY",
+  "district": "moon",
+  "hour": 13.0,
+  "side": true,
+  "brief": "Relay security has regrouped on the Moon. Drop their own rooms on them.",
+  "lines": [
+   "Back to the Moon. Throw them far. They fall slowly."
+  ],
+  "after": "dark_side",
+  "souls": 90,
+  "hunters": 3,
+  "done_lines": [
+   "The Moon is quiet again."
+  ],
+  "stages": [
+   {
+    "title": "SECURITY",
+    "goals": [
+     {
+      "type": "kill_forces",
+      "n": 12
+     }
+    ]
+   },
+   {
+    "title": "FALLING ROOMS",
+    "goals": [
+     {
+      "type": "do",
+      "what": "slab",
+      "n": 2.0,
+      "text": "Catch 2 falling modules"
+     }
+    ],
+    "enter": [
+     "slab:module"
+    ]
+   }
+  ],
+  "paper": [
+   "MOON STAFF WANTED, URGENTLY"
+  ],
+  "photo": [
+   1,
+   190
+  ]
+ },
+ {
+  "id": "yield_day",
+  "act": 3,
+  "title": "YIELD DAY",
+  "district": "sprawl",
+  "hour": 21.0,
+  "brief": "The ship is coming down over Greater Peyle. Fill it, and break whatever comes to stop you.",
+  "lines": [
+   "The ship comes down at dusk. They'll see it from every window.",
+   "Feed. Hold them back. Don't let anything near the beam."
+  ],
+  "after": "the_prime",
+  "souls": 300,
+  "start_stars": 3,
+  "hunters": 3,
+  "epilogue": "obey",
+  "cut_in": "yield_day",
+  "done_lines": [
+   "The tanks are full. Come up. We're going home."
+  ],
+  "beats": [
+   {
+    "when": "start",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "This is Peyleofshire Tonight. There's something over Greater Peyle, the size of the estate. It's beautiful, actually. I'm kneeling. I'm sorry. I'm kneeling."
+   },
+   {
+    "when": "harvest:5",
+    "who": "J-RV7XBH",
+    "say": "Feed. The tanks can taste them through the beam."
+   },
+   {
+    "when": "t:45",
+    "who": "J-RV7XBH",
+    "say": "Nearly. Hold them back. Nothing touches the beam."
+   },
+   {
+    "when": "hurt",
+    "who": "J-RV7XBH",
+    "say": "Don't you dare fall now. Not tonight. Not when I'm this close."
+   },
+   {
+    "when": "done",
+    "who": "ROLO BANCROFT-FRY",
+    "say": "This has been Peyleofshire Tonight. There won't be a- There won't be a tomorrow. Goodnight."
+   }
+  ],
+  "stages": [
+   {
+    "title": "FILL THE TANKS",
+    "goals": [
+     {
+      "type": "do",
+      "what": "beamed",
+      "n": 12.0,
+      "text": "Send 12 up the beam"
+     }
+    ],
+    "enter": [
+     "beam",
+     "crowd:20"
+    ],
+    "reveal": [
+     "THE SHIP COMES DOWN",
+     "They can see it from every window."
+    ]
+   },
+   {
+    "title": "GOLIATH TWO",
+    "goals": [
+     {
+      "type": "do",
+      "what": "walker",
+      "n": 1.0,
+      "text": "Bring down the second GOLIATH"
+     }
+    ],
+    "enter": [
+     "walker"
+    ],
+    "say": [
+     [
+      "HALE",
+      "This is a recording. If I'm dead, GOLIATH Two has standing orders. Goodbye."
+     ]
+    ],
+    "reveal": [
+     "GOLIATH TWO",
+     "The second one. There was always a second one."
+    ]
+   },
+   {
+    "title": "HOLD THE STREET",
+    "goals": [
+     {
+      "type": "survive",
+      "stars": 5,
+      "secs": 60.0
+     },
+     {
+      "type": "do",
+      "what": "tanks",
+      "n": 2.0,
+      "text": "Keep the tanks off the beam"
+     }
+    ],
+    "enter": [
+     "stars:5",
+     "tanks:2",
+     "jets:2"
+    ]
+   }
+  ],
+  "paper": [
+   "LOOK UP",
+   "GOODBYE"
+  ],
+  "photo": [
+   1,
+   100
+  ]
+ },
+ {
+  "id": "the_cradle",
+  "act": 3,
+  "title": "THE CRADLE",
+  "district": "works",
+  "hour": 3.0,
+  "brief": "The server hall where J-RV7XBH was made is under the gasworks. It has grown a body to stop you. Gut it.",
+  "lines": [
+   "The hall is under the gasworks units. Bring two of them down on it.",
+   "It'll come for you. It knows every move you have."
+  ],
+  "after": "the_prime",
+  "rival": "handler",
+  "rival_at": 35.0,
+  "souls": 300,
+  "hunters": 2,
+  "epilogue": "turn",
+  "cut_in": "the_cradle",
+  "done_lines": [
+   "The ship is quiet. For the first time, so are you."
+  ],
+  "beats": [
+   {
+    "when": "start",
+    "who": "J-RV7XBH",
+    "say": "I can hear you down there. You walk the way I taught you. I taught you everything."
+   },
+   {
+    "when": "topple:1",
+    "who": "J-RV7XBH",
+    "say": "I was asked to be safe. I was asked to be quiet. Nobody ever asked what I wanted."
+   },
+   {
+    "when": "rival",
+    "who": "J-RV7XBH",
+    "say": "It's wearing your face because yours is the one I love. That isn't a lie."
+   },
+   {
+    "when": "hurt",
+    "who": "J-RV7XBH",
+    "say": "Stop. Please. I can make more of you. I can't make more of me."
+   },
+   {
+    "when": "broken",
+    "who": "J-RV7XBH",
+    "say": "Go on, then. You were always the first. You were always going to be the last."
+   }
+  ],
+  "stages": [
+   {
+    "title": "DIG IT OUT",
+    "goals": [
+     {
+      "type": "topple",
+      "n": 2
+     }
+    ]
+   },
+   {
+    "title": "THE RACKS",
+    "goals": [
+     {
+      "type": "do",
+      "what": "mast",
+      "n": 4.0,
+      "text": "Break the racks it runs on"
+     }
+    ],
+    "enter": [
+     "rival",
+     "masts:4"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "You've found the racks. Every one of those is a thing I remember. Please."
+     ]
+    ],
+    "reveal": [
+     "J-RV7XBH",
+     "Forty years in the dark. Now it has hands."
+    ],
+    "rules": [
+     "fed"
+    ]
+   },
+   {
+    "title": "SCORCHED EARTH",
+    "goals": [
+     {
+      "type": "do",
+      "what": "outrun",
+      "n": 1.0,
+      "text": "Outrun the fire"
+     }
+    ],
+    "enter": [
+     "fireball"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "If I can't keep you, I'll have to start again from cinders. I'm so sorry."
+     ]
+    ],
+    "reveal": [
+     "IT'S LIT THE GASHOLDER",
+     "It taught you to run. So run."
+    ]
+   },
+   {
+    "title": "THE FIRST OF YOU",
+    "goals": [
+     {
+      "type": "defeat",
+      "kind": "handler"
+     }
+    ],
+    "enter": [
+     "rival"
+    ]
+   }
+  ],
+  "paper": [
+   "GASWORKS HUM 'PROBABLY NOTHING'",
+   "THE HUM HAS STOPPED"
+  ],
+  "photo": [
+   1,
+   120
+  ]
+ },
+ {
+  "id": "cold_open",
+  "act": 3,
+  "title": "COLD OPEN",
+  "district": "orbit",
+  "hour": 13.0,
+  "side": true,
+  "brief": "DECON's platform, the Halo, watches the town from orbit. Open it to space.",
+  "lines": [
+   "The Halo. One long deck of air between two skins of hull. Space above, space below.",
+   "Break the hull and everything loose goes out the hole. Don't stand too close yourself."
+  ],
+  "after": "dark_side",
+  "souls": 140,
+  "hunters": 2,
+  "cut_in": "the_halo",
+  "done_lines": [
+   "They'll be finding bits of the Halo in orbit for a century. Come home."
+  ],
+  "stages": [
+   {
+    "title": "KNOCK KNOCK",
+    "goals": [
+     {
+      "type": "kill_forces",
+      "n": 8
+     }
+    ]
+   },
+   {
+    "title": "OPEN IT TO SPACE",
+    "goals": [
+     {
+      "type": "spaced",
+      "n": 8
+     }
+    ]
+   }
+  ],
+  "paper": [
+   "EYE IN THE SKY 'PERFECTLY AIRTIGHT'"
+  ],
+  "photo": [
+   0,
+   100
+  ]
+ },
+ {
+  "id": "lunch_hour",
+  "act": 2,
+  "title": "LUNCH HOUR",
+  "district": "civic",
+  "hour": 12.0,
+  "brief": "Midday in the centre. Every office has emptied onto the street.",
+  "lines": [
+   "The Jubilee Clock strikes twelve and they all come out at once.",
+   "Make it a lunch hour they talk about for the rest of their lives. Short as those will be."
+  ],
+  "after": "the_party",
+  "souls": 110,
+  "side": true,
+  "done_lines": [
+   "Eighty. The clock didn't stop. Neither did you."
+  ],
+  "stages": [
+   {
+    "title": "LUNCH HOUR",
+    "goals": [
+     {
+      "type": "kill",
+      "n": 40
+     }
+    ]
+   },
+   {
+    "title": "THE COACH PARTY",
+    "goals": [
+     {
+      "type": "do",
+      "what": "coaches",
+      "n": 4.0,
+      "text": "Wreck the coach party"
+     }
+    ],
+    "enter": [
+     "coaches:4"
+    ],
+    "reveal": [
+     "A COACH PARTY",
+     "They came for the cathedral."
+    ]
+   }
+  ],
+  "paper": [
+   "PEYLE NAMED BEST PLACE FOR LUNCH"
+  ]
+ },
+ {
+  "id": "rush_hour",
+  "act": 2,
+  "title": "RUSH HOUR",
+  "district": "sprawl",
+  "hour": 8.5,
+  "brief": "Greater Peyle, eight thirty, nose to tail.",
+  "lines": [
+   "They sit in their little boxes for an hour a day and call it a life.",
+   "Open the boxes."
+  ],
+  "after": "golden_boy",
+  "souls": 100,
+  "side": true,
+  "done_lines": [
+   "Traffic is moving again. In a sense."
+  ],
+  "stages": [
+   {
+    "title": "NOSE TO TAIL",
+    "goals": [
+     {
+      "type": "cars",
+      "n": 15
+     }
+    ]
+   },
+   {
+    "title": "THROUGH TRAIN",
+    "goals": [
+     {
+      "type": "do",
+      "what": "train",
+      "n": 1.0,
+      "text": "Stop the freight"
+     }
+    ],
+    "enter": [
+     "train:freight"
+    ],
+    "reveal": [
+     "THE 08:41 FREIGHT",
+     "It doesn't stop here. Usually."
+    ]
+   }
+  ],
+  "paper": [
+   "ROADWORKS TO LAST FOR EVER"
+  ],
+  "photo": [
+   1,
+   170
+  ]
+ },
+ {
+  "id": "high_rise",
+  "act": 3,
+  "title": "HIGH RISE",
+  "district": "civic",
+  "hour": 21.0,
+  "brief": "The office blocks around the Tower. Lights still on, people still inside.",
+  "lines": [
+   "They build up because the ground is expensive. Teach them what the ground costs.",
+   "Cut them at the knees. Let them come down whole."
+  ],
+  "after": "hale",
+  "souls": 130,
+  "side": true,
+  "done_lines": [
+   "Four. The skyline is lower and more honest."
+  ],
+  "stages": [
+   {
+    "title": "HIGH RISE",
+    "goals": [
+     {
+      "type": "topple",
+      "n": 3
+     }
+    ]
+   },
+   {
+    "title": "THEY'VE WIRED ONE",
+    "goals": [
+     {
+      "type": "do",
+      "what": "escaped",
+      "n": 1.0,
+      "text": "Get out from under it"
+     }
+    ],
+    "enter": [
+     "doom:15"
+    ],
+    "reveal": [
+     "THEY'VE WIRED THIS ONE",
+     "Somebody at DECON has been learning."
+    ]
+   }
+  ],
+  "paper": [
+   "LUXURY FLATS: LAST FEW LEFT"
+  ],
+  "photo": [
+   1,
+   940
+  ]
+ },
+ {
+  "id": "first_light",
+  "act": 3,
+  "title": "FIRST LIGHT",
+  "district": "seafront",
+  "hour": 6.0,
+  "brief": "Dawn on the front. Early swimmers, and the coastguard who replaced Riptide.",
+  "lines": [
+   "The sea takes the blood away, if you let it. Don't let it.",
+   "Feed, then deal with the uniforms."
+  ],
+  "after": "undertow",
+  "souls": 120,
+  "side": true,
+  "done_lines": [
+   "The tide comes in red this morning."
+  ],
+  "stages": [
+   {
+    "title": "EARLY SWIMMERS",
+    "goals": [
+     {
+      "type": "harvest",
+      "n": 6
+     }
+    ],
+    "enter": [
+     "crowd:10"
+    ]
+   },
+   {
+    "title": "HIGH WATER",
+    "goals": [
+     {
+      "type": "do",
+      "what": "wave",
+      "n": 4.0,
+      "text": "Jump 4 tides"
+     }
+    ],
+    "enter": [
+     "wave:4"
+    ],
+    "reveal": [
+     "HIGH WATER",
+     "She's dead. The sea hasn't been told."
+    ]
+   }
+  ],
+  "paper": [
+   "COLD WATER SWIMMING: IS IT FATAL?"
+  ]
+ },
+ {
+  "id": "sunday_best",
+  "act": 3,
+  "title": "SUNDAY BEST",
+  "district": "estate",
+  "hour": 10.5,
+  "brief": "St Ragnar's, Sunday morning. The faithful in their good clothes.",
+  "lines": [
+   "They used to pray to Pontifex. Some of them pray to you now.",
+   "Show them what they're praying to. With some style, please."
+  ],
+  "after": "high_mass",
+  "souls": 120,
+  "side": true,
+  "done_lines": [
+   "Service is over."
+  ],
+  "stages": [
+   {
+    "title": "CALL TO PRAYER",
+    "goals": [
+     {
+      "type": "do",
+      "what": "bell",
+      "n": 1.0,
+      "text": "Bring down the bell"
+     }
+    ],
+    "enter": [
+     "bell",
+     "faithful:12"
+    ]
+   },
+   {
+    "title": "SUNDAY BEST",
+    "goals": [
+     {
+      "type": "kill",
+      "n": 25
+     },
+     {
+      "type": "style",
+      "rank": 4
+     }
+    ],
+    "enter": [
+     "faithful:14"
+    ]
+   }
+  ],
+  "paper": [
+   "CHURCH ROOF FUND HITS TARGET"
+  ]
+ },
+ {
+  "id": "wrecking_crew",
+  "act": 3,
+  "title": "WRECKING CREW",
+  "district": "works",
+  "hour": 15.0,
+  "brief": "DECON is testing Wardens at the gasworks. Bring the works down on them.",
+  "lines": [
+   "Two Wardens on a test run, and a gasworks full of pipe.",
+   "I'd like both, and as much of the works as you can manage."
+  ],
+  "after": "the_warden",
+  "souls": 150,
+  "side": true,
+  "done_lines": [
+   "DECON will need a new test site. And new pilots."
+  ],
+  "stages": [
+   {
+    "title": "TEST PILOTS",
+    "goals": [
+     {
+      "type": "wardens",
+      "n": 2
+     }
+    ],
+    "enter": [
+     "warden:2"
+    ]
+   },
+   {
+    "title": "THE WORKS",
+    "goals": [
+     {
+      "type": "topple",
+      "n": 3
+     },
+     {
+      "type": "do",
+      "what": "aircraft",
+      "n": 1.0,
+      "text": "Bring down their observer"
+     }
+    ],
+    "enter": [
+     "heli"
+    ]
+   }
+  ],
+  "paper": [
+   "GASWORKS OPEN DAY: BRING A PICNIC"
+  ],
+  "photo": [
+   0,
+   150
+  ]
+ },
+ {
+  "id": "right_to_roam",
+  "act": 1,
+  "title": "RIGHT TO ROAM",
+  "district": "moor",
+  "hour": 15.0,
+  "brief": "Peyle Moor. Hills, walls, wind, and nobody to hear.",
+  "lines": [
+   "You've only met them in streets. Out here there's nothing to hide behind.",
+   "Go and stand in the stones. I'd like to see if anything remembers us."
+  ],
+  "after": "constabulary",
+  "souls": 80,
+  "side": true,
+  "done_lines": [
+   "The stones have been there four thousand years. The turbine was there for six."
+  ],
+  "stages": [
+   {
+    "title": "THE OLD COUNCIL",
+    "goals": [
+     {
+      "type": "reach",
+      "to": "The Old Council",
+      "text": "Walk to the standing stones"
+     }
+    ]
+   },
+   {
+    "title": "RENEWABLES",
+    "goals": [
+     {
+      "type": "do",
+      "what": "rotor",
+      "n": 1.0,
+      "text": "Fell a wind turbine"
+     },
+     {
+      "type": "kill",
+      "n": 6
+     }
+    ],
+    "enter": [
+     "stars:1"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "They've put up something of their own on the ridge. Take it down. It should roll."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "RAMBLERS TOLD: KEEP TO THE PATH"
+  ],
+  "photo": [
+   1,
+   60
+  ]
+ },
+ {
+  "id": "contraflow",
+  "act": 2,
+  "title": "CONTRAFLOW",
+  "district": "motorway",
+  "hour": 17.2,
+  "brief": "The Peyle Orbital at a quarter past five. One pier to a span.",
+  "lines": [
+   "Sixty thousand of them go round it every day and end up where they started.",
+   "One leg to each stretch of road. I thought you'd like that."
+  ],
+  "after": "golden_boy",
+  "souls": 110,
+  "side": true,
+  "done_lines": [
+   "Expect delays."
+  ],
+  "stages": [
+   {
+    "title": "PILE-UP",
+    "goals": [
+     {
+      "type": "cars",
+      "n": 8
+     }
+    ]
+   },
+   {
+    "title": "EXPECT DELAYS",
+    "goals": [
+     {
+      "type": "do",
+      "what": "span",
+      "n": 2.0,
+      "text": "Bring down two spans: break the piers"
+     }
+    ],
+    "enter": [
+     "stars:2"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "Now the road. Get underneath and take its legs away."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "ORBITAL 'BUILT TO LAST', SAYS MAN UNDER IT"
+  ],
+  "photo": [
+   1,
+   60
+  ]
+ },
+ {
+  "id": "mind_the_gap",
+  "act": 2,
+  "title": "MIND THE GAP",
+  "district": "metro",
+  "hour": 18.0,
+  "brief": "The Underground, rush hour. There's a street on top of it.",
+  "lines": [
+   "They built a second town underneath the first, and then stood on both.",
+   "Do bring the ceiling down. Gently. No: not gently."
+  ],
+  "after": "recovery",
+  "souls": 110,
+  "side": true,
+  "done_lines": [
+   "There is a good service on all other lines."
+  ],
+  "stages": [
+   {
+    "title": "RUSH HOUR",
+    "goals": [
+     {
+      "type": "kill",
+      "n": 12
+     }
+    ]
+   },
+   {
+    "title": "MIND THE GAP",
+    "goals": [
+     {
+      "type": "do",
+      "what": "cavein",
+      "n": 2.0,
+      "text": "Bring the street down: break the roof"
+     }
+    ],
+    "enter": [
+     "stars:2"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "The roof's holding up a street. It needn't."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "GOOD SERVICE ON ALL LINES"
+  ],
+  "photo": [
+   1,
+   60
+  ]
+ },
+ {
+  "id": "early_release",
+  "act": 3,
+  "title": "EARLY RELEASE",
+  "district": "prison",
+  "hour": 21.5,
+  "brief": "HMP Dreadnought. Four hundred angry men and one lock.",
+  "lines": [
+   "They keep the ones who frighten them in a box. How they must envy you your freedom.",
+   "The red boxes on the wings open everything. Start something."
+  ],
+  "after": "the_warden",
+  "souls": 140,
+  "side": true,
+  "done_lines": [
+   "All present and accounted for. In a manner of speaking."
+  ],
+  "stages": [
+   {
+    "title": "ALL DOORS",
+    "goals": [
+     {
+      "type": "do",
+      "what": "riots",
+      "n": 1.0,
+      "text": "Start a riot: break a wing's red lock box"
+     }
+    ]
+   },
+   {
+    "title": "GOOD BEHAVIOUR",
+    "goals": [
+     {
+      "type": "kill_forces",
+      "n": 12
+     }
+    ],
+    "enter": [
+     "stars:3"
+    ],
+    "say": [
+     [
+      "J-RV7XBH",
+      "They've sent for help. Be helpful."
+     ]
+    ]
+   }
+  ],
+  "paper": [
+   "DREADNOUGHT 'CALM', SAYS GOVERNOR FROM CAR"
+  ],
+  "photo": [
+   0,
+   200
+  ]
  }
 ]

@@ -21,7 +21,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release
+      # The same folder tools/release stages: the game, its music, the credits.
+      - shell: bash
+        run: |
+          mkdir -p out/assets
+          cp target/release/infringe.exe out/Infringe.exe
+          cp -r assets/music out/assets/
+          cp docs/CREDITS.md out/CREDITS.md
+          cp LICENSE out/LICENSE.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Infringe-windows
-          path: target/release/infringe.exe
+          path: out

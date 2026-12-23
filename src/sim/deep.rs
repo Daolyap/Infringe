@@ -174,14 +174,16 @@ pub fn escalation(depth: u32) -> f32 {
 pub fn floor(depth: u32, seed: u64) -> Directive {
     let mut rng = Rng::new(seed ^ (depth as u64).wrapping_mul(0xD1B5_4A32_D192_ED03));
     let d = depth;
-    let districts = ["high", "estate", "docks", "seafront", "civic"];
-    let district = districts[rng.int(0, 5) as usize].to_string();
+    // Deeper floors reach the gasworks, then the Moon.
+    const WHERE: [(&str, u32); 12] = [("high", 1), ("estate", 1), ("docks", 1), ("seafront", 1), ("civic", 1), ("moor", 2), ("motorway", 2), ("works", 4), ("metro", 4), ("prison", 5), ("moon", 10), ("orbit", 13)];
+    let districts: Vec<&str> = WHERE.iter().filter(|w| d >= w.1).map(|w| w.0).collect();
+    let district = districts[rng.int(0, districts.len() as i32) as usize].to_string();
     let hour = *rng.pick(&[9.0, 13.0, 18.5, 21.0, 23.5, 2.0]);
     let boss = d % 3 == 0;
     let mut goals = Vec::new();
     let mut rival = None;
     if boss {
-        let kind = if d % 9 == 0 { "prime" } else { *rng.pick(&["paragon", "bulwark", "blitz", "lumen"]) };
+        let kind = if d % 9 == 0 { "prime" } else { *rng.pick(&["paragon", "bulwark", "blitz", "lumen", "gravitas", "static", "riptide", "regal", "pontifex"]) };
         rival = Some(kind.to_string());
         goals.push(Goal::Absorb { kind: kind.into() });
     } else {
@@ -196,6 +198,17 @@ pub fn floor(depth: u32, seed: u64) -> Directive {
         ];
         if d >= 2 {
             pool.push(Goal::Hunters { n: 3 + d });
+        }
+        if district == "moon" || district == "orbit" {
+            pool.retain(|g| !matches!(g, Goal::Cars { .. }));
+        }
+        // No road in the prison; nothing in the tunnels to topple but the roof; the moor's too
+        // empty for a massacre.
+        match district.as_str() {
+            "prison" => pool.retain(|g| !matches!(g, Goal::Cars { .. })),
+            "metro" => pool.retain(|g| !matches!(g, Goal::Cars { .. } | Goal::Topple { .. })),
+            "moor" => pool.retain(|g| !matches!(g, Goal::Cars { .. } | Goal::Kill { .. } | Goal::Topple { .. })),
+            _ => {}
         }
         if d >= 4 {
             pool.push(Goal::Wardens { n: 1 + d / 6 });
@@ -220,6 +233,7 @@ pub fn floor(depth: u32, seed: u64) -> Directive {
         brief: if boss { "Something with a name is waiting.".into() } else { "Clear the floor, then rise and go deeper.".into() },
         lines: vec![if boss { "A supe. Take it into you.".into() } else { "Clear it. Hold R to rise and go deeper.".into() }],
         goals,
+        stages: Vec::new(),
         rival,
         rival_at: 8.0,
         after: None,
@@ -234,5 +248,53 @@ pub fn floor(depth: u32, seed: u64) -> Directive {
         start_stars: ((d.saturating_sub(1)) / 2).min(4) as u8,
         tower: false,
         par: None,
+        cut_in: None,
+        cut_out: None,
+        epilogue: None,
+        rush: Vec::new(),
+        escalate: None,
+        tutorial: false,
+        paper: Vec::new(),
+        photo: None,
+        beats: Vec::new(),
+    }
+}
+
+/// The calendar date `days` after 1970-01-01, as "YYYY-MM-DD" (Howard Hinnant's civil_from_days).
+pub fn date_of(days: i64) -> String {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    format!("{:04}-{:02}-{:02}", if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// Today's date (UTC), for the daily descent.
+pub fn today() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    date_of((secs / 86_400) as i64)
+}
+
+/// The daily descent's seed: the same run for everyone on the same date.
+pub fn daily_seed(date: &str) -> u64 {
+    date.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
+}
+
+#[cfg(test)]
+mod daily_tests {
+    use super::*;
+
+    #[test]
+    fn dates_and_daily_seeds() {
+        assert_eq!(date_of(0), "1970-01-01");
+        assert_eq!(date_of(11_016), "2000-02-29");
+        assert_eq!(date_of(20_805), "2026-12-18");
+        assert_eq!(daily_seed("2026-12-18"), daily_seed("2026-12-18"));
+        assert_ne!(daily_seed("2026-12-18"), daily_seed("2026-12-19"));
     }
 }

@@ -7,14 +7,22 @@ pub const TEAL: Color = Color::new(0.25, 0.88, 0.78, 1.0);
 pub const TEAL_DIM: Color = Color::new(0.12, 0.42, 0.38, 1.0);
 pub const BONE: Color = Color::new(0.90, 0.87, 0.80, 1.0);
 pub const BLOOD: Color = Color::new(0.75, 0.08, 0.10, 1.0);
-pub const INK: Color = Color::new(0.03, 0.035, 0.05, 0.86);
 
 pub struct Ui {
     pub bold: Font,
     pub semi: Font,
     pub med: Font,
+    /// The Peyle Post's faces: headlines, and three weights of body.
+    pub head: Font,
+    pub serif: Font,
+    pub serif_b: Font,
+    pub serif_i: Font,
+    /// Membranes already grown, by size: skin and veins.
+    skins: std::cell::RefCell<std::collections::HashMap<(i32, i32), (Texture2D, Texture2D)>>,
     pub s: f32,
     pub t: f32,
+    /// Accessibility: body text (26 and under) is drawn this much larger.
+    pub ts: f32,
 }
 
 impl Ui {
@@ -22,7 +30,11 @@ impl Ui {
         let bold = load_ttf_font_from_bytes(include_bytes!("../../assets/fonts/BarlowCondensed-Bold.ttf")).unwrap();
         let semi = load_ttf_font_from_bytes(include_bytes!("../../assets/fonts/BarlowCondensed-SemiBold.ttf")).unwrap();
         let med = load_ttf_font_from_bytes(include_bytes!("../../assets/fonts/BarlowCondensed-Medium.ttf")).unwrap();
-        Ui { bold, semi, med, s: 1.0, t: 0.0 }
+        let head = load_ttf_font_from_bytes(include_bytes!("../../assets/fonts/Anton-Regular.ttf")).unwrap();
+        let serif = load_ttf_font_from_bytes(include_bytes!("../../assets/fonts/OldStandard-Regular.ttf")).unwrap();
+        let serif_b = load_ttf_font_from_bytes(include_bytes!("../../assets/fonts/OldStandard-Bold.ttf")).unwrap();
+        let serif_i = load_ttf_font_from_bytes(include_bytes!("../../assets/fonts/OldStandard-Italic.ttf")).unwrap();
+        Ui { bold, semi, med, head, serif, serif_b, serif_i, skins: Default::default(), s: 1.0, t: 0.0, ts: 1.0 }
     }
 
     pub fn begin(&mut self, t: f32) {
@@ -39,14 +51,24 @@ impl Ui {
         (b, px / b as f32)
     }
 
+    fn px(&self, size: f32) -> f32 {
+        size * self.s * if size <= 26.0 { self.ts } else { 1.0 }
+    }
+
     pub fn text(&self, s: &str, x: f32, y: f32, size: f32, c: Color, font: &Font) -> f32 {
-        let (fs, k) = Self::baked(size * self.s);
+        let (fs, k) = Self::baked(self.px(size));
         draw_text_ex(s, x, y, TextParams { font: Some(font), font_size: fs, font_scale: k, color: c, ..Default::default() });
         measure_text(s, Some(font), fs, k).width
     }
 
+    /// Text turned by `rot` radians about its start.
+    pub fn text_rot(&self, s: &str, x: f32, y: f32, size: f32, c: Color, font: &Font, rot: f32) {
+        let (fs, k) = Self::baked(self.px(size));
+        draw_text_ex(s, x, y, TextParams { font: Some(font), font_size: fs, font_scale: k, color: c, rotation: rot, ..Default::default() });
+    }
+
     pub fn measure(&self, s: &str, size: f32, font: &Font) -> f32 {
-        let (fs, k) = Self::baked(size * self.s);
+        let (fs, k) = Self::baked(self.px(size));
         measure_text(s, Some(font), fs, k).width
     }
 
@@ -79,17 +101,33 @@ impl Ui {
         lines
     }
 
-    /// A membrane panel: dark with a soft teal edge that breathes.
+    /// A membrane: living tissue stretched to fit, with veins that light on the ship's pulse.
     pub fn panel(&self, x: f32, y: f32, w: f32, h: f32) {
-        draw_rectangle(x, y, w, h, INK);
-        let k = (self.t * 1.6).sin() * 0.5 + 0.5;
-        let edge = Color::new(TEAL.r, TEAL.g, TEAL.b, 0.25 + 0.2 * k);
-        draw_rectangle_lines(x, y, w, h, 2.0 * self.s, edge);
-        // Veins at the corners.
-        for (cx, cy, sx, sy) in [(x, y, 1.0, 1.0), (x + w, y, -1.0, 1.0), (x, y + h, 1.0, -1.0), (x + w, y + h, -1.0, -1.0)] {
-            draw_line(cx, cy, cx + sx * 18.0 * self.s, cy, 3.0 * self.s, TEAL);
-            draw_line(cx, cy, cx, cy + sy * 18.0 * self.s, 3.0 * self.s, TEAL);
+        use crate::render::flesh::{membrane, PAD};
+        let px = 2.0 * self.s;
+        // Grown in steps, so a panel that changes size doesn't regrow every frame.
+        let (gw, gh) = ((((w / px) / 6.0).round() as i32 * 6).max(18), (((h / px) / 6.0).round() as i32 * 6).max(12));
+        let mut skins = self.skins.borrow_mut();
+        if skins.len() > 48 {
+            skins.clear();
         }
+        let (skin, veins) = skins.entry((gw, gh)).or_insert_with(|| {
+            let (tw, th, a, b) = membrane(gw, gh, (gw * 7 + gh * 13) as u32);
+            let t = |d: &[u8]| {
+                let t = Texture2D::from_rgba8(tw as u16, th as u16, d);
+                t.set_filter(FilterMode::Nearest);
+                t
+            };
+            (t(&a), t(&b))
+        });
+        let (kx, ky) = (w / gw as f32, h / gh as f32);
+        let (ox, oy) = (x - PAD as f32 * kx, y - PAD as f32 * ky);
+        let size = Some(vec2(w + 2.0 * PAD as f32 * kx, h + 2.0 * PAD as f32 * ky));
+        draw_texture_ex(skin, ox, oy, WHITE, DrawTextureParams { dest_size: size, ..Default::default() });
+        // Two beats close together, then a rest.
+        let b = (self.t * 0.9).fract();
+        let k = (1.0 - (b - 0.1).abs() * 9.0).max(0.0) + 0.7 * (1.0 - (b - 0.32).abs() * 9.0).max(0.0);
+        draw_texture_ex(veins, ox, oy, Color::new(TEAL.r, TEAL.g, TEAL.b, 0.10 + 0.38 * k), DrawTextureParams { dest_size: size, ..Default::default() });
     }
 }
 
@@ -109,11 +147,11 @@ impl Menu {
         if n == 0 {
             return false;
         }
-        if is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S) {
+        if is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::S) || super::pad::menu_down() {
             self.sel = (self.sel + 1) % n;
             return true;
         }
-        if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W) {
+        if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::W) || super::pad::menu_up() {
             self.sel = (self.sel + n - 1) % n;
             return true;
         }
@@ -176,10 +214,15 @@ impl Menu {
             };
             if on {
                 let pulse = (ui.t * 6.0).sin() * 0.5 + 0.5;
-                draw_rectangle(x - 16.0 * ui.s, yy - size * 0.55 * ui.s, 6.0 * ui.s, 6.0 * ui.s, Color::new(TEAL.r, TEAL.g, TEAL.b, 0.6 + 0.4 * pulse));
+                // An eye opens beside it, and a cut opens under it.
+                let (ex, ey, r) = (x - 13.0 * ui.s, yy - size * 0.36 * ui.s, size * 0.24 * ui.s);
+                draw_ellipse(ex, ey, r * 1.35, r * (0.75 + 0.1 * pulse), 0.0, TEAL);
+                draw_ellipse(ex, ey, r * (0.22 + 0.12 * pulse), r * 0.72, 0.0, Color::new(0.02, 0.03, 0.04, 1.0));
+                let cut = ui.measure(label, size, &ui.bold);
+                draw_triangle(vec2(x + 6.0 * ui.s, yy + size * 0.12 * ui.s), vec2(x + 6.0 * ui.s, yy + size * 0.2 * ui.s), vec2(x + 6.0 * ui.s + cut, yy + size * 0.13 * ui.s), BLOOD);
             }
             ui.shadow_text(label, x + if on { 6.0 * ui.s } else { 0.0 }, yy, size, col, &ui.bold);
-            if *enabled && on && (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) || (hover && is_mouse_button_pressed(MouseButton::Left))) {
+            if *enabled && on && (is_key_pressed(KeyCode::Enter) || is_key_pressed(KeyCode::Space) || super::pad::menu_ok() || (hover && is_mouse_button_pressed(MouseButton::Left))) {
                 chosen = Some(i);
             }
         }

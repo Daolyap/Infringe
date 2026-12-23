@@ -134,3 +134,25 @@ My recommendation is 2, then 1 as the epilogue: the space fight is the spectacle
 - **HUD:** living and biomechanical. Glyphs that grow, pulse and tear, in alien type: never flat panels (see the UI pass).
 - **Voices:** the handler is AI-voiced (approved per voice). The owner can record some NPC lines, creature sounds and the main character's sounds. Every sound from the internet goes through an approval page.
 - **Limits:** the owner sets no limits beyond the project's standing rules, which stay: no child characters, no sexual violence, no real brands or people, and no animal cruelty.
+
+## How the story is told (round five, 2026-12-18)
+The owner found the story "dead": lines at the start of a mission and nothing after. The story now plays out during the missions, through a recurring cast.
+
+- **Comms.** Every line comes over a channel, with a drawn portrait (`render/portrait.rs`), a typed line and a voice: THE SHIP (J-RV7XBH), PEYLEOFSHIRE TONIGHT (live), DECON (on your channel) and THE FALLING LIGHT (a pirate broadcast). Supes speak on an open channel. Lines wait for any banner to clear.
+- **Beats.** Each story directive has 3 to 5 `beats` (`data/directives.json`): a line from a cast member when something first happens, such as the reveal, the first harvest, a star level, a building down, the supe arriving, the supe broken, the absorb, low vitae, done or a time. Side jobs and free play draw on `chatter` in `story.json` instead.
+- **Act cards** open each act and the epilogue (`story.json` `acts`).
+- **Memories** are illustrated: each plays over a stage (`cine::memory_stage`), graded as recovered footage (`cine::memory_look`).
+
+### The Peyle Post (round eight, 2026-12-22)
+The town's voice is its newspaper: chirpy, wrong, and loyal to whoever is in charge. Every directive is that morning's front page and the debrief is tomorrow's. It never says what you are. Up to The Prime it finds something else to blame ("SUBSIDENCE EATS ESTATE"); after The Prime the page is blank, and the last headline is "GOODBYE".
+
+### Strangers (round nine, 2026-12-23)
+People with lives of their own, in `data/encounters.json`: dry, small, and never quite about you. Some come back depending on how you left them: the robber becomes a security guard, Clive wants to be eaten and won't be told, the constable is made inspector.
+
+### The cast and their arcs
+- **J-RV7XBH**, the ship's mind. She stays seductive and cold, and her half-truths read differently after the ending ("I can't make more of me").
+- **Rolo Bancroft-Fry**, presenter of Peyleofshire Tonight. Act 1: smug denial ("a gas main"). Act 2: broadcasting from car parks, unravelling. Act 3: he goes to St Ragnar's and kneels; on the pier (`the_pier`) he apologises on air; on Yield Day he signs off for good. He doesn't die on screen.
+- **Director Ines Hale** (DECON). She first speaks at the party, leaving with the hand ("do enjoy the party"). From Act 2 she is on your channel, cold and procedural, telling you about your peers (the net, the ceiling tiles) and about her own people (Gareth, Martin). Her arc ends at the Tower.
+- **Mother Agnes** (new, decided), keeper of the Church of the Falling Light, an older woman who waited forty years for a second light. She welcomes you (`the_faithful`), blesses each harvest, and in THE YIELD brings the faithful to the town hall and asks to be taken last. She doesn't speak after that.
+- **Gareth**, the first Warden's pilot: two lines, then gone.
+- **The supes** each get an arrival line, a taunt when they hurt you, and last words when broken.

@@ -3,7 +3,7 @@
 The six steps from `docs/REVIEW-2026-12-08.md`, in the approved order, each answering a point from your playtest. All of it is on `main`.
 
 ## Get it
-- Windows: the `Infringe-windows` artifact from the latest CI run on `main` (or `tools/build` → `build/windows/Infringe.exe`).
+- Windows: the `Infringe-windows` artifact from the latest CI run on `main` (or `tools/release` → `build/release/Infringe-<version>-windows/`).
 - Old street saves are ignored: the town and the save format changed.
 
 ## What changed, and what to try

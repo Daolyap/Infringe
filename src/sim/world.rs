@@ -16,6 +16,8 @@ pub const F_OPEN: u8 = 1;
 pub const F_LIT: u8 = 2;
 /// A floor slab: you jump up through it and stand on it; hold down to drop through.
 pub const F_SLAB: u8 = 4;
+/// A stair's tread: furniture to walkers, a floor slab to you. Hop on and it carries you up.
+pub const F_TREAD: u8 = 8;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PK {
@@ -103,6 +105,10 @@ pub enum WEvent {
     /// Cells broken by a blast.
     Broke { x: f32, y: f32, n: u32 },
     Toppled { b: usize },
+    /// A gas main, riser or tank was broken or caught fire at (x, y). `big` for the gasholder.
+    Gas { x: f32, y: f32, big: bool },
+    /// A water main burst.
+    Burst { x: f32, y: f32 },
 }
 
 pub struct World {
@@ -131,6 +137,32 @@ pub struct World {
     last_push: Vec2,
     /// Cells broken this run (for the score).
     pub broken_total: u64,
+    /// Gravity scale (the moon is about a sixth).
+    pub grav_k: f32,
+    /// Burst water mains: (x, y, seconds left), each pouring water out.
+    pub springs: Vec<(i32, i32, f32)>,
+    /// Rain (0-1): puts out fires open to the sky.
+    pub rain: f32,
+    /// How dry it all is: fire spreads this much faster (a heatwave).
+    pub dry: f32,
+    /// In orbit: (top of the ceiling skin, bottom of the floor skin). Outside them is vacuum and
+    /// nothing falls.
+    pub space: Option<(i32, i32)>,
+    /// Hills and raised roads, a height for every x (both empty where the map is flat): the
+    /// natural surface, and the road, which can run above it on a deck.
+    pub land_h: Vec<i16>,
+    pub road_h: Vec<i16>,
+    /// What the map's builder left for `sim/land.rs` (taken when the game starts).
+    pub land_plan: Option<Box<super::land::Land>>,
+    /// The level vehicles drive on (`ground_y`, unless the street's over your head).
+    pub road_y: i32,
+    /// Ways between levels for people on foot: (foot, head).
+    pub stairs: Vec<(Vec2, Vec2)>,
+    /// What comes loose this tick drops clear of what it broke from for this long (a cave-in's
+    /// ragged edges would jam otherwise).
+    pub free_fall: f32,
+    /// What a map laid out besides its cells (`maps/plan.rs`).
+    pub plan: super::maps::plan::Plan,
 }
 
 impl World {
@@ -161,7 +193,19 @@ impl World {
             gen: 0,
             checks: Vec::new(),
             last_push: Vec2::ZERO,
+            springs: Vec::new(),
+            rain: 0.0,
+            dry: 1.0,
+            space: None,
+            land_h: Vec::new(),
+            road_h: Vec::new(),
+            land_plan: None,
+            road_y: ground_y,
+            stairs: Vec::new(),
+            free_fall: 0.0,
+            plan: Default::default(),
             broken_total: 0,
+            grav_k: 1.0,
         }
     }
 
@@ -205,7 +249,7 @@ impl World {
         }
         let i = self.idx(x, y);
         self.mat[i] = m;
-        self.flags[i] &= !F_SLAB;
+        self.flags[i] &= !(F_SLAB | F_TREAD);
         self.shade[i] = 100 + (hash2(x, y, self.tick.wrapping_add(m as u32)) % 57) as u8;
         if m == AIR {
             self.stain[i] = self.stain[i].min(if self.bg[i] != 0 { 255 } else { 0 });
@@ -260,6 +304,40 @@ impl World {
     }
 
     /// First cell at or below `y` that blocks walkers, within `maxd`.
+    /// Gravity scale at height `y` (none out in space).
+    #[inline]
+    pub fn grav_at(&self, y: f32) -> f32 {
+        match self.space {
+            Some((top, bottom)) if y < top as f32 || y > bottom as f32 => 0.0,
+            _ => self.grav_k,
+        }
+    }
+
+    fn height(h: &[i16], x: f32, flat: i32) -> f32 {
+        if h.is_empty() { flat as f32 } else { h[(x.max(0.0) as usize).min(h.len() - 1)] as f32 }
+    }
+
+    /// The natural surface at `x` (hills; the plain ground elsewhere).
+    pub fn land_at(&self, x: f32) -> f32 {
+        Self::height(&self.land_h, x, self.ground_y)
+    }
+
+    /// The road at `x`: over the hills, or up on its deck.
+    pub fn road_at(&self, x: f32) -> f32 {
+        Self::height(&self.road_h, x, self.road_y)
+    }
+
+    /// Where the police mend and cars park: the natural surface, or the street over a tunnel.
+    pub fn street_at(&self, x: f32) -> f32 {
+        Self::height(&self.land_h, x, self.road_y)
+    }
+
+    /// Which of the two something at height `y` is on.
+    pub fn lane_at(&self, x: f32, y: f32) -> f32 {
+        let r = self.road_at(x);
+        if y <= r + 10.0 { r } else { self.land_at(x) }
+    }
+
     pub fn surface_below(&self, x: i32, y: i32, maxd: i32) -> Option<i32> {
         for d in 0..maxd {
             if self.walk_blocked(x, y + d) {
@@ -351,9 +429,11 @@ impl World {
                 }
             }
         }
+        self.step_springs();
         self.step_parts();
         self.step_pieces();
         self.run_checks();
+        self.free_fall = 0.0;
         if self.tick % 30 == 0 {
             self.count_buildings();
         }
@@ -467,7 +547,7 @@ impl World {
             let b = mat(n).burn;
             if b > 0 {
                 fuel = true;
-                if self.rng.f() * 255.0 < b as f32 * 0.35 {
+                if self.rng.f() * 255.0 < b as f32 * 0.35 * self.dry {
                     let (nx, ny) = (x + dx, y + dy);
                     if self.inb(nx, ny) {
                         let j = self.idx(nx, ny);
@@ -481,7 +561,20 @@ impl World {
                 self.mat[id] = SMOKE;
                 self.shade[id] = 60;
                 return;
+            } else if n == GASPIPE || n == GASTANK {
+                let (nx, ny) = (x + dx, y + dy);
+                let j = self.idx(nx, ny);
+                self.mat[j] = FIRE;
+                self.shade[j] = 200;
+                self.wake(nx, ny);
+                self.events.push(WEvent::Gas { x: nx as f32, y: ny as f32, big: n == GASTANK });
             }
+        }
+        // Rain douses fires out in the open.
+        if self.rain > 0.0 && self.rng.chance(self.rain * 0.03) && self.bg[id] == 0 {
+            self.mat[id] = SMOKE;
+            self.shade[id] = 60;
+            return;
         }
         let life = self.shade[id];
         let burn = if fuel { 1 } else { 4 };
@@ -495,7 +588,7 @@ impl World {
             return;
         }
         self.shade[id] = life - burn;
-        if self.get(x, y - 1) == AIR && self.rng.chance(0.06) {
+        if y > 0 && self.get(x, y - 1) == AIR && self.rng.chance(0.06) {
             let j = self.idx(x, y - 1);
             self.mat[j] = SMOKE;
             self.shade[j] = 80 + self.rng.int(0, 80) as u8;
@@ -538,6 +631,14 @@ impl World {
 
     // -------------------------------------------------------------- particles
 
+    /// Under a roof or inside a room: a back wall here, or something solid within 80 cells above.
+    pub fn indoors_at(&self, x: i32, y: i32) -> bool {
+        if self.inb(x, y) && self.bg[self.idx(x, y)] != 0 {
+            return true;
+        }
+        (1..80).any(|d| blocks_body(self.get(x, y - d)))
+    }
+
     pub fn parts_push(&mut self, p: Particle) {
         if self.parts.len() < MAX_PARTS {
             self.parts.push(p);
@@ -572,7 +673,8 @@ impl World {
 
     pub fn gibs(&mut self, at: Vec2, vel: Vec2, n: usize, skin: u32) {
         for i in 0..n {
-            let col = if i % 3 == 0 { skin } else if i % 3 == 1 { 0x8a1a22 } else { 0xb84850 };
+            // Skin, dark meat, pink meat, and the odd shard of bone.
+            let col = if i % 7 == 6 { 0xe4dccb } else if i % 3 == 0 { skin } else if i % 3 == 1 { 0x8a1a22 } else { 0xb84850 };
             { let pp = Particle {
                 x: at.x + self.rng.sym() * 4.0,
                 y: at.y + self.rng.sym() * 6.0,
@@ -632,7 +734,7 @@ impl World {
                         p.y += p.vy * dt;
                     }
                     PK::Ember | PK::Spark => {
-                        p.vy += if p.kind == PK::Ember { -10.0 } else { G_DEBRIS * 0.6 } * dt;
+                        p.vy += if p.kind == PK::Ember { -10.0 } else { G_DEBRIS * 0.6 * self.grav_at(p.y) } * dt;
                         let nx = p.x + p.vx * dt;
                         let ny = p.y + p.vy * dt;
                         if self.body_blocked(nx as i32, ny as i32) {
@@ -648,7 +750,7 @@ impl World {
                         p.y = ny;
                     }
                     _ => {
-                        p.vy += G_DEBRIS * dt;
+                        p.vy += G_DEBRIS * self.grav_at(p.y) * dt;
                         p.vx *= 0.995;
                         let sp = (p.vx * p.vx + p.vy * p.vy).sqrt() * dt;
                         let steps = sp.ceil().max(1.0) as i32;
@@ -761,6 +863,10 @@ impl World {
         let p_part = (500.0 / area).min(1.0);
         let mut broken = 0u32;
         let mut glass = 0u32;
+        // Utilities broken: the ends of the gas run, the top of a riser, a tank, a water main.
+        let mut gas: Option<[(i32, i32); 3]> = None;
+        let mut tank: Option<(i32, i32)> = None;
+        let mut water: Option<(i32, i32)> = None;
         for dy in -ri..=ri {
             for dx in -ri..=ri {
                 let d2 = (dx * dx + dy * dy) as f32;
@@ -804,6 +910,17 @@ impl World {
                     continue;
                 }
                 if pw > mt.tough {
+                    match m {
+                        GASPIPE => {
+                            let g = gas.get_or_insert([(x, y); 3]);
+                            if x < g[0].0 { g[0] = (x, y); }
+                            if x > g[1].0 { g[1] = (x, y); }
+                            if y < g[2].1 { g[2] = (x, y); }
+                        }
+                        GASTANK => tank = Some((x, y)),
+                        WATERPIPE => water = Some((x, y)),
+                        _ => {}
+                    }
                     let col = rgb(shade_color(m, self.shade[i]));
                     let stain = self.stain[i];
                     self.mat[i] = AIR;
@@ -824,7 +941,7 @@ impl World {
                             vy: v.y - self.rng.f() * 60.0,
                             col,
                             kind,
-                            mat: mt.rubble,
+                            mat: self.spoil(m),
                             life: 5.0,
                             size: if self.rng.chance(0.15) { 2 } else { 1 },
                         }; self.parts_push(pp); };
@@ -860,7 +977,63 @@ impl World {
         if glass > 0 {
             self.events.push(WEvent::Glass { x: cx, y: cy });
         }
+        if let Some(g) = gas {
+            for (x, y) in g {
+                self.events.push(WEvent::Gas { x: x as f32, y: y as f32, big: false });
+            }
+        }
+        if let Some((x, y)) = tank {
+            self.events.push(WEvent::Gas { x: x as f32, y: y as f32, big: true });
+        }
+        if let Some((x, y)) = water {
+            if self.springs.len() < 3 && !self.springs.iter().any(|s| (s.0 - x).abs() < 160) {
+                // The pressure bursts up through the road above the break.
+                for yy in (self.road_y - 1).max(0)..y {
+                    for xx in x - 1..=x + 1 {
+                        let m = self.get(xx, yy);
+                        if m != BEDROCK && m != GASPIPE && kind(m) != Kind::Liquid && self.inb(xx, yy) {
+                            self.set(xx, yy, AIR);
+                        }
+                    }
+                }
+                self.springs.push((x, y, 8.0));
+                self.events.push(WEvent::Burst { x: x as f32, y: y as f32 });
+            }
+        }
         broken
+    }
+
+    /// Burst mains pour water up through their hole until they run dry.
+    fn step_springs(&mut self) {
+        let dt = crate::DT;
+        let mut k = 0;
+        while k < self.springs.len() {
+            let (x, y, t) = self.springs[k];
+            if t <= 0.0 {
+                self.springs.swap_remove(k);
+                continue;
+            }
+            self.springs[k].2 = t - dt;
+            // Pour out at the top of the water standing over the break.
+            let mut placed = 0;
+            for dx in [0, -1, 1, -2, 2] {
+                let mut yy = y;
+                // Through standing water and the pipes in the way, up to the first open cell.
+                while yy > 0 && y - yy < 80 && self.get(x + dx, yy) != AIR {
+                    yy -= 1;
+                }
+                if placed < 2 && self.inb(x + dx, yy) && self.get(x + dx, yy) == AIR {
+                    self.set(x + dx, yy, WATER);
+                    placed += 1;
+                }
+            }
+            // A plume of spray.
+            if self.rng.chance(0.6) {
+                let pp = Particle { x: x as f32, y: y as f32 - 4.0, vx: self.rng.sym() * 40.0, vy: -160.0 - self.rng.f() * 120.0, col: 0x5a90c0, kind: PK::Debris, mat: WATER, life: 2.0, size: 1 };
+                self.parts_push(pp);
+            }
+            k += 1;
+        }
     }
 
     /// A body hitting a wall that holds: a dent, cracks running out from it, and a smear.
@@ -869,7 +1042,8 @@ impl World {
     pub fn slab(&self, x: i32, y: i32) -> bool {
         self.inb(x, y) && {
             let i = self.idx(x, y);
-            self.flags[i] & F_SLAB != 0 && kind(self.mat[i]) == Kind::Solid
+            let f = self.flags[i];
+            f & F_SLAB != 0 && (kind(self.mat[i]) == Kind::Solid || f & F_TREAD != 0 && self.mat[i] == POST)
         }
     }
 
@@ -1009,6 +1183,23 @@ impl World {
         }
     }
 
+    /// What a cell of `m` ends up as when it's broken. Under a street, earth comes down loose.
+    #[inline]
+    fn spoil(&self, m: u8) -> u8 {
+        if m == DIRT && self.plan.under.is_some() { SPOIL } else { mat(m).rubble }
+    }
+
+    /// Look again at what's holding this box up.
+    pub fn recheck(&mut self, x0: i32, y0: i32, x1: i32, y1: i32) {
+        self.checks.push((x0, y0, x1, y1));
+    }
+
+    /// A stair's tread at the feet?
+    #[inline]
+    pub fn tread(&self, x: i32, y: i32) -> bool {
+        self.inb(x, y) && self.flags[self.idx(x, y)] & F_TREAD != 0 && self.slab(x, y)
+    }
+
     fn detach(&mut self, cells: &[u32]) {
         if cells.len() < 24 {
             for &c in cells {
@@ -1024,7 +1215,7 @@ impl World {
                     vy: self.last_push.y * 0.3,
                     col,
                     kind: if m == GLASS { PK::Glass } else { PK::Debris },
-                    mat: mat(m).rubble,
+                    mat: self.spoil(m),
                     life: 5.0,
                     size: 1,
                 }; self.parts_push(pp); };
@@ -1073,11 +1264,12 @@ impl World {
             self.stain[i] = 0;
             self.stamp[i] = 0;
         }
-        // Clear the back wall the piece leaves behind, so nothing floats.
+        // Clear the back wall the piece leaves behind, so nothing floats (a hillside keeps its earth).
+        let hills = !self.land_h.is_empty();
         for y in y0..=y1 {
             for x in x0..=x1 {
                 let i = self.idx(x, y);
-                if self.mat[i] == AIR && y < self.ground_y {
+                if self.mat[i] == AIR && y < if hills { self.land_at(x as f32) as i32 } else { self.road_y } {
                     self.bg[i] = 0;
                     self.stain[i] = 0;
                 }
@@ -1092,17 +1284,20 @@ impl World {
         let mass = cells.len() as f32;
         // Lopsided pieces tip: spin from where the last blow came and the shape's offset.
         let tip = self.last_push.x.signum() * 0.25 + self.rng.sym() * 0.2;
+        // A span of deck drops flat between its neighbours instead of swinging into them.
+        let flat = hills && x1 - x0 > 150;
+        let (swing, tip) = if flat { (0.0, 0.0) } else { (0.15, tip) };
         self.pieces.push(Piece {
             cells: pcs,
             x: mx,
             y: my,
-            vx: self.last_push.x * 0.15,
+            vx: self.last_push.x * swing,
             vy: self.last_push.y.min(0.0) * 0.1,
             ang: 0.0,
             av: tip / (1.0 + mass / 4000.0),
             samples,
             mass,
-            age: 0.0,
+            age: if mass > 1500.0 { -self.free_fall } else { 0.0 },
             radius: r2.sqrt(),
         });
         for b in self.buildings.iter_mut() {
@@ -1116,16 +1311,17 @@ impl World {
         let dt = crate::DT;
         let mut i = 0;
         while i < self.pieces.len() {
+            let gk = self.grav_at(self.pieces[i].y);
             let crashed = {
                 let p = &mut self.pieces[i];
                 p.age += dt;
-                p.vy = (p.vy + G_PIECE * dt).min(1400.0);
+                p.vy = (p.vy + G_PIECE * gk * dt).min(1400.0);
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
                 p.ang += p.av * dt;
                 let p = &self.pieces[i];
                 let mut hit = None;
-                for &s in &p.samples {
+                for &s in if p.age < 0.0 { &[][..] } else { &p.samples[..] } {
                     let c = &p.cells[s as usize];
                     let (wx, wy) = p.to_world(c);
                     let (x, y) = (wx.round() as i32, wy.round() as i32);
@@ -1133,13 +1329,24 @@ impl World {
                         hit = Some(vec2(wx, wy));
                         break;
                     }
-                    if blocks_walk(self.get(x, y)) {
+                    let m = self.get(x, y);
+                    // A span of road isn't held up by the grit falling with it.
+                    if blocks_walk(m) && !(kind(m) == Kind::Powder && p.mass > 900.0 && !self.land_h.is_empty() && (y as f32) < self.land_at(wx) - 24.0) {
                         hit = Some(vec2(wx, wy));
                         break;
                     }
                 }
                 hit
             };
+            // A span of road goes through whatever was standing under it, down to the ground.
+            let slab = !self.land_h.is_empty() && self.pieces[i].radius > 100.0 && self.pieces[i].mass > 900.0;
+            if let Some(at) = crashed.filter(|at| slab && at.y < self.land_at(at.x) - 24.0 && self.pieces[i].age < 3.0) {
+                let v = vec2(0.0, self.pieces[i].vy);
+                self.blast(at.x, at.y + 4.0, 15.0, 420.0, v);
+                self.pieces[i].vy *= 0.97;
+                i += 1;
+                continue;
+            }
             if let Some(at) = crashed {
                 let p = self.pieces.swap_remove(i);
                 self.crash_piece(p, at);
@@ -1177,13 +1384,13 @@ impl World {
                             vy: -self.rng.f() * speed * 0.45,
                             col,
                             kind: k,
-                            mat: mat(c.mat).rubble,
+                            mat: self.spoil(c.mat),
                             life: 5.0,
                             size: if self.rng.chance(0.2) { 2 } else { 1 },
                         }; self.parts_push(pp); };
                     }
                 } else {
-                    let rm = mat(c.mat).rubble;
+                    let rm = self.spoil(c.mat);
                     if rm != AIR {
                         self.stamp_cell(wx, wy, rm, c.shade, c.stain);
                     }

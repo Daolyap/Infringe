@@ -34,6 +34,19 @@ impl How {
             How::Harvest => "HARVESTED",
             How::Ram => "RUN DOWN",
             How::Fire => "BURNED",
+            How::Gun => "GUNNED DOWN",
+            How::Grind => "GROUND DOWN",
+            How::WallRun => "WALL-RUN SLAM",
+            How::Spaced => "SPACED",
+            How::Execution => "EXECUTED",
+            How::Club => "CLUBBED",
+            How::Impaled => "IMPALED",
+            How::Chop => "CHOPPED",
+            How::Stab => "STUCK",
+            How::Saw => "SAWN UP",
+            How::Hook => "REELED IN",
+            How::Hunt => "HUNTED",
+            How::Seatbelt => "NO SEATBELT",
         }
     }
     fn worth(self) -> f32 {
@@ -50,6 +63,19 @@ impl How {
             How::Harvest => 1.2,
             How::Ram => 0.9,
             How::Fire => 1.0,
+            How::Gun => 0.9,
+            How::Grind => 1.4,
+            How::WallRun => 1.5,
+            How::Spaced => 1.6,
+            How::Execution => 1.3,
+            How::Club => 1.4,
+            How::Impaled => 1.7,
+            How::Chop => 1.4,
+            How::Stab => 1.4,
+            How::Saw => 1.4,
+            How::Hook => 1.5,
+            How::Hunt => 0.9,
+            How::Seatbelt => 1.6,
         }
     }
 }
@@ -96,6 +122,13 @@ impl Style {
         self.last = Some((how, fresh, 0.0));
         self.best = self.best.max(self.rank());
         fresh
+    }
+
+    /// A flourish that isn't a kill (a body through several walls).
+    pub fn add_bonus(&mut self, v: f32) {
+        self.meter = (self.meter + v).min(CAP);
+        self.total += v;
+        self.best = self.best.max(self.rank());
     }
 
     pub fn hit_taken(&mut self, dmg: f32) {

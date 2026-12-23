@@ -174,6 +174,31 @@ impl Canvas {
         }
     }
 
+    /// A blended line in screen pixels (not world cells).
+    pub fn screen_line(&mut self, a: Vec2, b: Vec2, c: u32, alpha: f32) {
+        let d = b - a;
+        let n = d.x.abs().max(d.y.abs()).ceil().max(1.0) as i32;
+        if n > 4000 {
+            return;
+        }
+        for i in 0..=n {
+            let p = a + d * (i as f32 / n as f32);
+            self.blend(p.x.floor() as i32, p.y.floor() as i32, c, alpha);
+        }
+    }
+
+    /// A blended disc in screen pixels.
+    pub fn blend_disc(&mut self, c0: Vec2, r: f32, c: u32, a: f32) {
+        let ri = r.ceil() as i32 + 1;
+        for dy in -ri..=ri {
+            for dx in -ri..=ri {
+                if ((dx * dx + dy * dy) as f32) <= r * r {
+                    self.blend(c0.x as i32 + dx, c0.y as i32 + dy, c, a);
+                }
+            }
+        }
+    }
+
     pub fn line(&mut self, a: Vec2, b: Vec2, c: u32, alpha: f32) {
         let a = self.to_screen(a);
         let b = self.to_screen(b);

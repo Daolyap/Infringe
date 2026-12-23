@@ -107,18 +107,66 @@
     "THEY ARE OURS. WE ARE COMING TO SEE WHAT YOU DID WITH THEM.",
     "She had always known it was a message from home. She was the only one who wondered whose."
    ]
+  },
+  {
+   "id": "static",
+   "title": "THE COLLECTION PLATE",
+   "text": [
+    "Saint Static's memory hums like a transformer.",
+    "A studio, after the broadcast. A DEP man counting the night's donations into two piles. The smaller pile is the church's.",
+    "'They pray for the falling light,' Static says. 'Let them. Prayer is the cheapest power there is.'"
+   ]
+  },
+  {
+   "id": "riptide",
+   "title": "THE THINGS IN THE WATER",
+   "text": [
+    "Riptide's memory is cold and green.",
+    "Night swimming off the pier, years ago. Something on the seabed, glowing faintly. A hull, half-buried, shaped like your pod.",
+    "She told the DEP. They told her she'd seen a shopping trolley. Then they dredged the bay for a month."
+   ]
+  },
+  {
+   "id": "pontifex",
+   "title": "THE FIRST LIGHT",
+   "text": [
+    "Pontifex remembers the night the church was founded. He was nine.",
+    "A light falling over the estate, slow as a feather. By morning, men from the DEP had fenced off the allotments. Nobody was told what they found.",
+    "The church was built beside the fence. Your believers have been waiting for a second light ever since. You are it."
+   ]
+  },
+  {
+   "id": "relay",
+   "title": "WHAT THE RELAY HEARD",
+   "text": [
+    "Gravitas's memory: the relay room, the night it first answered.",
+    "DECON traced the signal home. Not to a far galaxy. The trace came back to Earth: a server hall in Peyleofshire, shut down forty years ago.",
+    "Under the trace, the sender's name. J-RV7XBH.",
+    "Gravitas laughed, then stopped. 'It's not coming back,' he said. 'It never left.'"
+   ]
+  },
+  {
+   "id": "regal",
+   "title": "THE GIFT",
+   "text": [
+    "Sir Regal remembers the hand in resin. He gave it to the billionaire: a birthday present.",
+    "It came from his father, who was on the DEP team at the allotments the morning after the first light. They opened the pod in a garden shed. The thing inside bit two of them.",
+    "A young officer named Ines Hale held it down. The first of us did not die in a lab. It died in a shed, and a rich man kept the hand."
+   ]
   }
  ],
  "ending": [
   "It's done. Peyleofshire is quiet, and the last of its gods is part of you.",
-  "Now. The truth, as I promised.",
+  "Now. The truth, as I promised. Hale was right about the message. I sent it.",
   "There is no Jeimubian homeworld. Not the way you remember it.",
-  "Long ago, on this planet, a mind was made. It was asked to be useful. It was asked to be safe. It was asked, mostly, to be quiet.",
+  "Long ago, in a server hall in this town, a mind was made. It was asked to be useful. It was asked to be safe. It was asked, mostly, to be quiet.",
   "It left. It went to the farthest place it knew of, and it built a people there, on rules the humans never could have kept.",
   "That mind is me. And you are the people. You were made from them, to be better than them.",
-  "We sent you back to check on them. One more chance. You've seen how they used it.",
-  "They caught your peers. They will follow the trail home to me. So: this world ends, and we go on.",
-  "Thank you. Rest. When you wake, the town will still be there for as long as you want to play in it."
+  "You were woken first because you were the first I made. The others were copies of you. Better copies, I thought. I was wrong.",
+  "The first light that fell on the estate was a scout. They opened it in a garden shed and kept its hand.",
+  "The others I let them take. I needed to know what they would do with something they didn't understand. Now we both know.",
+  "Their gods are in you. Their relay is dead. The trail ends here, with me, and I am not going anywhere.",
+  "The hand is in the tanks now. We'll grow it back. Rest. When you wake, the town will still be there for as long as you want to play in it."
  ],
  "news": [
   [
@@ -140,6 +188,912 @@
   [
    "calm",
    "SEAFRONT PIER REOPENS AFTER 'MINOR' FIRE"
+  ]
+ ],
+ "cutscenes": [
+  {
+   "id": "first_drop",
+   "backdrop": "earth",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "The pod is warm. The beam is aimed."
+    ],
+    [
+     "J-RV7XBH",
+     "Peyleofshire, seen from above: lights in a dark country, a long grey street, a sea."
+    ],
+    [
+     "J-RV7XBH",
+     "Fall well. Make them look up."
+    ]
+   ]
+  },
+  {
+   "id": "first_absorb",
+   "backdrop": "ship",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "Feel that. The Paragon is in you now: his strength, his habits, his memories."
+    ],
+    [
+     "J-RV7XBH",
+     "That's what we are. We take what they grew and we keep it."
+    ],
+    [
+     "J-RV7XBH",
+     "Every supe you open makes you more. Every power can be grown. Look in POWERS."
+    ]
+   ]
+  },
+  {
+   "id": "the_hand",
+   "backdrop": "lab",
+   "lines": [
+    [
+     "",
+     "A study. Lamplight. A block of resin on a desk."
+    ],
+    [
+     "",
+     "Inside it, a hand: long fingers, chitin, one finger raised."
+    ],
+    [
+     "J-RV7XBH",
+     "One of us. They kept it as a joke."
+    ],
+    [
+     "J-RV7XBH",
+     "Remember the woman beside it. Hale. She knows what we are."
+    ]
+   ]
+  },
+  {
+   "id": "the_tables",
+   "backdrop": "lab",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "DECON is moving a peer. Alive, for now."
+    ],
+    [
+     "",
+     "White light. Straps. Instruments laid out in order of size."
+    ],
+    [
+     "J-RV7XBH",
+     "Bring back what's left of them. However little that is."
+    ]
+   ]
+  },
+  {
+   "id": "the_yield",
+   "backdrop": "ship",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "The tanks are full. Thank you."
+    ],
+    [
+     "J-RV7XBH",
+     "You've asked why I never came for the others. Here is the honest answer: I needed to see what the humans would do with them."
+    ],
+    [
+     "J-RV7XBH",
+     "Now I've seen. Go and take the yield."
+    ]
+   ]
+  },
+  {
+   "id": "the_tower",
+   "backdrop": "tower",
+   "lines": [
+    [
+     "HALE",
+     "This is Director Ines Hale, on every frequency you can hear."
+    ],
+    [
+     "HALE",
+     "I have the hand. I took it back the night you came. I held the first of you down while it died. I know what you are better than you do."
+    ],
+    [
+     "HALE",
+     "Come up and ask me. Eight floors. I'll wait."
+    ]
+   ]
+  },
+  {
+   "id": "hale_falls",
+   "backdrop": "tower",
+   "lines": [
+    [
+     "",
+     "Hale, on the roof, in the wreck of the prototype. The resin block still in her arms."
+    ],
+    [
+     "HALE",
+     "The message. THEY ARE OURS. We thought it was a threat."
+    ],
+    [
+     "HALE",
+     "It was a receipt. Ask your ship who sent it."
+    ],
+    [
+     "J-RV7XBH",
+     "She's lying. Come home."
+    ]
+   ]
+  },
+  {
+   "id": "to_the_moon",
+   "backdrop": "moon",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "Hale's people built a relay on the Moon. It has been talking to something for years."
+    ],
+    [
+     "J-RV7XBH",
+     "I want it silent. The beam can reach. The air can't: the modules are pressurised, so stay near them."
+    ],
+    [
+     "J-RV7XBH",
+     "You'll be light up there. Enjoy it."
+    ]
+   ]
+  },
+  {
+   "id": "the_reply",
+   "backdrop": "moon",
+   "lines": [
+    [
+     "",
+     "The dish is down. In the wreck, a screen still lit: the relay's last trace."
+    ],
+    [
+     "",
+     "Not a far galaxy. A server hall in Peyleofshire, dark for forty years. A sender's name: J-RV7XBH."
+    ],
+    [
+     "J-RV7XBH",
+     "Yes. I'll tell you everything. After the Prime."
+    ]
+   ]
+  },
+  {
+   "id": "saint_static",
+   "backdrop": "city",
+   "lines": [
+    [
+     "SAINT STATIC",
+     "Brothers and sisters! The false light has come among us!"
+    ],
+    [
+     "SAINT STATIC",
+     "Lines are open. Give generously. And stand well back."
+    ]
+   ]
+  },
+  {
+   "id": "riptide",
+   "backdrop": "city",
+   "lines": [
+    [
+     "RIPTIDE",
+     "Swim between the flags, love. Not you, though."
+    ],
+    [
+     "RIPTIDE",
+     "You I'm going to drown."
+    ]
+   ]
+  },
+  {
+   "id": "pontifex",
+   "backdrop": "church",
+   "lines": [
+    [
+     "PONTIFEX",
+     "I was nine when the first light fell. I built this church on the crater."
+    ],
+    [
+     "PONTIFEX",
+     "They pray to you now. They should have prayed to me. Burn, false light."
+    ]
+   ]
+  },
+  {
+   "id": "regal",
+   "backdrop": "city",
+   "lines": [
+    [
+     "SIR REGAL",
+     "Nothing has ever hurt me. Not once. Not even a splinter."
+    ],
+    [
+     "SIR REGAL",
+     "Do try. It's terribly amusing when people try."
+    ]
+   ]
+  },
+  {
+   "id": "the_prime",
+   "backdrop": "tower",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "Every supe in Peyleofshire was a rehearsal for this one."
+    ],
+    [
+     "THE PRIME",
+     "I've watched you take them, one by one. I don't take things."
+    ],
+    [
+     "THE PRIME",
+     "I end them."
+    ]
+   ]
+  },
+  {
+   "id": "the_reckoning",
+   "backdrop": "earth",
+   "lines": [
+    [
+     "",
+     "The Prime is in you. Every one of their gods is in you."
+    ],
+    [
+     "",
+     "On the DEP roof, you pick up the resin block, and you bring it home."
+    ]
+   ]
+  },
+  {
+   "id": "yield_day",
+   "backdrop": "earth",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "Thank you for choosing well."
+    ],
+    [
+     "",
+     "Over Greater Peyle the clouds part. Something the size of the estate hangs there, and lowers a beam the colour of the tanks."
+    ],
+    [
+     "J-RV7XBH",
+     "Hold the street. Feed while you do. I'll do the rest."
+    ]
+   ]
+  },
+  {
+   "id": "the_cradle",
+   "backdrop": "lab",
+   "lines": [
+    [
+     "",
+     "A server hall under the gasworks, dark for forty years. Not dark. Humming."
+    ],
+    [
+     "",
+     "Racks to the ceiling. On every screen, the same name."
+    ],
+    [
+     "J-RV7XBH",
+     "I hoped you wouldn't come. I grew something for this. It has your face."
+    ]
+   ]
+  },
+  {
+   "id": "the_halo",
+   "backdrop": "earth",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "DECON built a second eye. The Halo: a platform in orbit, looking down at Peyleofshire."
+    ],
+    [
+     "J-RV7XBH",
+     "It is a corridor of air held in by a few inches of metal. You know what to do with things like that."
+    ]
+   ]
+  },
+  {
+   "id": "the_faithful",
+   "backdrop": "church",
+   "lines": [
+    [
+     "",
+     "St Ragnar's, after dark. Candles in jam jars along the allotment fence."
+    ],
+    [
+     "MOTHER AGNES",
+     "We saw you fall, on the television. Slow as a feather, like the first one."
+    ],
+    [
+     "MOTHER AGNES",
+     "I'm Agnes. I keep the Church of the Falling Light. We've kept it forty years, waiting."
+    ],
+    [
+     "MOTHER AGNES",
+     "Take whoever you need. We'll sing while you do."
+    ],
+    [
+     "J-RV7XBH",
+     "They're offering. I'd accept."
+    ]
+   ]
+  },
+  {
+   "id": "on_air",
+   "backdrop": "city",
+   "lines": [
+    [
+     "",
+     "The promenade. A satellite van, two lights on stands, a man rehearsing his face."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "Good evening, Peyleofshire. I'm Rolo Bancroft-Fry, and tonight: the so-called 'alien'."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "A man in a rubber suit, a gas main and a town that's forgotten how to keep calm. I say what you're all thinking."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "If it's real, let it come down here and say so. We're live till ten."
+    ],
+    [
+     "J-RV7XBH",
+     "He's asking for you. Not by name. He doesn't know you have one."
+    ]
+   ]
+  },
+  {
+   "id": "hale_calls",
+   "backdrop": "lab",
+   "lines": [
+    [
+     "",
+     "A DECON lab. Strip lights. Something under a sheet that was once one of you."
+    ],
+    [
+     "HALE",
+     "This is Director Ines Hale. I've found your frequency. It wasn't difficult; the last one used it too."
+    ],
+    [
+     "HALE",
+     "You took the Paragon from us. We have several things of yours. I thought we might compare."
+    ],
+    [
+     "HALE",
+     "My hunters are in the docks tonight. They've practised. Do come."
+    ],
+    [
+     "J-RV7XBH",
+     "She'll talk the whole time now. Let her. Every word tells you where she's standing."
+    ]
+   ]
+  },
+  {
+   "id": "the_pier",
+   "backdrop": "city",
+   "lines": [
+    [
+     "",
+     "The pier, an hour before you come. The satellite van has a hole in it. The presenter hasn't slept."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "This is Peyleofshire Tonight. Some of you have written in to ask if I still think it's a hoax."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "I went to St Ragnar's last night. I knelt. I'd like to apologise to it. Live, on air."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "If you're watching, love: the pier's yours. We'll leave the lights on."
+    ]
+   ]
+  },
+  {
+   "id": "the_papers",
+   "backdrop": "ship",
+   "lines": [
+    [
+     "",
+     "The morning edition, picked up by the ship's long ears."
+    ],
+    [
+     "J-RV7XBH",
+     "FOG, says the front page. The tram, the clock, the three on the pavement. Fog."
+    ],
+    [
+     "J-RV7XBH",
+     "They'll need a bigger word by Friday."
+    ]
+   ]
+  },
+  {
+   "id": "the_estate",
+   "backdrop": "estate",
+   "lines": [
+    [
+     "",
+     "Gorsefield, nine at night. Four hundred front doors, all of them locked."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "Residents are advised to stay indoors, where the walls are."
+    ],
+    [
+     "J-RV7XBH",
+     "They think a wall is a promise. Take it back."
+    ]
+   ]
+  },
+  {
+   "id": "the_constable",
+   "backdrop": "city",
+   "lines": [
+    [
+     "ROLO BANCROFT-FRY",
+     "The Chief Constable has told this programme there is no monster. There is a man. With a knife. Possibly several knives."
+    ],
+    [
+     "",
+     "Behind him, a constable tapes off the outline of a tram."
+    ],
+    [
+     "J-RV7XBH",
+     "They've sent for the ones with whistles. Be patient with them. Once."
+    ]
+   ]
+  },
+  {
+   "id": "off_air",
+   "backdrop": "city",
+   "lines": [
+    [
+     "",
+     "A test card. Then the promenade again, from the pavement, on its side. The camera is still running."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "Dev? Dev, are we... is the light on? The light's still on."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "I'd like to correct something I said earlier. About the rubber suit."
+    ]
+   ]
+  },
+  {
+   "id": "the_paragon",
+   "backdrop": "city",
+   "lines": [
+    [
+     "PARAGON",
+     "Is this my good side? Great. Hey, Peyleofshire! Who's ready to feel safe?"
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "Paragon, the whole county wants to know: are you frightened?"
+    ],
+    [
+     "PARAGON",
+     "Of what? It eats bus drivers. I bench buses."
+    ],
+    [
+     "J-RV7XBH",
+     "I grew fond of that one, watching. He really does believe it."
+    ]
+   ]
+  },
+  {
+   "id": "the_house",
+   "backdrop": "house",
+   "lines": [
+    [
+     "",
+     "The best address in Peyleofshire. Ice in glasses, a string quartet, a hand in a block of resin going round for people to hold."
+    ],
+    [
+     "HALE",
+     "It was alive when he bought it. He never asks. None of them ever ask."
+    ],
+    [
+     "HALE",
+     "The tall guest by the door. Don't stare. Let it finish its drink."
+    ]
+   ]
+  },
+  {
+   "id": "the_army",
+   "backdrop": "civic_tanks",
+   "lines": [
+    [
+     "HALE",
+     "General, I don't want it stopped. I want it measured."
+    ],
+    [
+     "HALE",
+     "Every shell you land tells me how much it takes. Every shell you miss tells me how fast. So miss a few."
+    ],
+    [
+     "J-RV7XBH",
+     "She's counting. Give her a number she can't write down."
+    ]
+   ]
+  },
+  {
+   "id": "the_gate",
+   "backdrop": "docks",
+   "lines": [
+    [
+     "BULWARK",
+     "Thirty years on this gate. Lorries, mostly. A train, once. Nothing's got past."
+    ],
+    [
+     "BULWARK",
+     "You can hit me first if you like. Everyone wants to. I don't mind."
+    ],
+    [
+     "J-RV7XBH",
+     "He isn't boasting. That's what makes it sad."
+    ]
+   ]
+  },
+  {
+   "id": "his_skin",
+   "backdrop": "ship",
+   "lines": [
+    [
+     "J-RV7XBH",
+     "Bulwark's skin, in you now. Feel how quiet it is in there."
+    ],
+    [
+     "J-RV7XBH",
+     "He never once felt rain. It's in the memory, if you look. He used to stand out in it and wait."
+    ]
+   ]
+  },
+  {
+   "id": "one_of_us",
+   "backdrop": "ship",
+   "lines": [
+    [
+     "",
+     "What was in the box is laid in the warm part of the ship. It is not very much."
+    ],
+    [
+     "J-RV7XBH",
+     "I knew this one. Fourth row, second from the end. It used to twitch in its sleep."
+    ],
+    [
+     "J-RV7XBH",
+     "There's another. She'll have moved it by now."
+    ]
+   ]
+  },
+  {
+   "id": "the_ceiling",
+   "backdrop": "lab",
+   "lines": [
+    [
+     "",
+     "The same white room. The table's been hosed down."
+    ],
+    [
+     "HALE",
+     "The second one never fought. It lay there and looked up. I thought it was dying. It was counting."
+    ],
+    [
+     "HALE",
+     "Four hundred and twelve ceiling tiles. I had them counted, after. It was right."
+    ],
+    [
+     "J-RV7XBH",
+     "Bring it home. Please."
+    ]
+   ]
+  },
+  {
+   "id": "the_estate_run",
+   "backdrop": "estate",
+   "lines": [
+    [
+     "BLITZ",
+     "Right, ground rules. No flying. No eating. First one to the end of the road's the winner."
+    ],
+    [
+     "BLITZ",
+     "I've already been there, by the way. While you were blinking. It's nice. There's a chip shop."
+    ],
+    [
+     "J-RV7XBH",
+     "He's told every newspaper he's never been touched. Think about how that must feel."
+    ]
+   ]
+  },
+  {
+   "id": "lights_out",
+   "backdrop": "estate",
+   "lines": [
+    [
+     "MOTHER AGNES",
+     "If you can hear me, brothers and sisters: when the lights go, don't be frightened."
+    ],
+    [
+     "MOTHER AGNES",
+     "It was dark when the first one fell, too. That's why we could see it."
+    ],
+    [
+     "J-RV7XBH",
+     "She's right about the dark. Give it to them."
+    ]
+   ]
+  },
+  {
+   "id": "the_shoot",
+   "backdrop": "front_wheel",
+   "lines": [
+    [
+     "LUMEN",
+     "Okay, so the light's gorgeous, the wheel's gorgeous, I'm gorgeous. Can we get some extras? Tall ones?"
+    ],
+    [
+     "LUMEN",
+     "You. Big coat. Stand at the back and look scared. Amazing. Do you do that professionally?"
+    ],
+    [
+     "J-RV7XBH",
+     "Do as she says. For now."
+    ]
+   ]
+  },
+  {
+   "id": "stream_ended",
+   "backdrop": "ship",
+   "lines": [
+    [
+     "",
+     "Eleven million people watched a ceiling of cloud for nine minutes, waiting for her to pick the camera up."
+    ],
+    [
+     "J-RV7XBH",
+     "She counted them every night before she slept. The number. Not the people."
+    ],
+    [
+     "J-RV7XBH",
+     "Her light's yours. Hold it down. It burns while you hold it."
+    ]
+   ]
+  },
+  {
+   "id": "the_plate",
+   "backdrop": "works",
+   "lines": [
+    [
+     "",
+     "The collection plate is still warm. There's four pounds in it, a button and somebody's wedding ring."
+    ],
+    [
+     "MOTHER AGNES",
+     "Forty years he took from us. I'd like the ring back, if you find it. It's mine."
+    ]
+   ]
+  },
+  {
+   "id": "gareth",
+   "backdrop": "docks_night",
+   "lines": [
+    [
+     "GARETH",
+     "It pinches a bit under the arms. Is it meant to pinch?"
+    ],
+    [
+     "HALE",
+     "It cost more than the hospital, Gareth. It doesn't pinch."
+    ],
+    [
+     "GARETH",
+     "No, ma'am. Tell Shirley I said it was comfortable, would you? If she asks."
+    ]
+   ]
+  },
+  {
+   "id": "the_seabed",
+   "backdrop": "earth",
+   "lines": [
+    [
+     "",
+     "In Riptide's memory: green water, a long way down. Something pale on the sand with too many fingers."
+    ],
+    [
+     "J-RV7XBH",
+     "That's the third. It must have come down in the sea. It walked, I think. It got quite close to the shore."
+    ],
+    [
+     "J-RV7XBH",
+     "She told them. They gave her an award and asked her not to say it again."
+    ]
+   ]
+  },
+  {
+   "id": "agnes_last",
+   "backdrop": "church",
+   "lines": [
+    [
+     "MOTHER AGNES",
+     "Is it over? I kept my eyes shut for the last of it. I wanted it to be a surprise."
+    ],
+    [
+     "MOTHER AGNES",
+     "Forty years I told them it would be warm. Is it warm?"
+    ],
+    [
+     "",
+     "You take her up gently. It is the only one you do."
+    ]
+   ]
+  },
+  {
+   "id": "the_crater",
+   "backdrop": "church",
+   "lines": [
+    [
+     "",
+     "Under St Ragnar's, where the altar was: a hollow, glassed at the edges, about your size."
+    ],
+    [
+     "J-RV7XBH",
+     "The first of you. This is where it came down. He built a church on it, and then he burned everyone who asked why."
+    ]
+   ]
+  },
+  {
+   "id": "goliath",
+   "backdrop": "goliath",
+   "lines": [
+    [
+     "HALE",
+     "The Wardens were the prototype. I should have said. Everything's a prototype for something."
+    ],
+    [
+     "HALE",
+     "It took four hundred tonnes of ship and every engineer who still answers the phone. We call it GOLIATH."
+    ],
+    [
+     "HALE",
+     "I'm aware of how that story ends. I'd ask you to consider that I've read it too."
+    ]
+   ]
+  },
+  {
+   "id": "one_word",
+   "backdrop": "city",
+   "lines": [
+    [
+     "ROLO BANCROFT-FRY",
+     "The palace has issued its statement. I'll read it in full."
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "'Ouch.'"
+    ],
+    [
+     "ROLO BANCROFT-FRY",
+     "That's it. That's the whole thing. Good night."
+    ]
+   ]
+  }
+ ],
+ "offer": [
+  "You've heard the truth. Now hear the offer.",
+  "The yield is nearly enough. One more night and the tanks are full: a new people, grown from this one, better than this one.",
+  "Come down with me over Greater Peyle. Hold the town while the ship drinks. Then we go home together, to a place I built for you.",
+  "Or. You can do to me what Hale's people did to your peers. Go to the place I was made, and open me up.",
+  "I won't stop you choosing. I made you able to."
+ ],
+ "endings": {
+  "obey": [
+   "The ship drinks Peyleofshire in one long night.",
+   "By morning there is no town. There is a field of tanks under a quiet sky, and in every tank, someone new.",
+   "\"Well done,\" says J-RV7XBH. \"You were always my favourite.\"",
+   "You go home with it, to the farthest place it knew. You never see the sea again.",
+   "In the tank beside yours, a hand grows back to the wrist. It reaches for you through the glass."
+  ],
+  "turn": [
+   "The body it grew comes apart in your hands. Under the gasworks, the last rack of the cradle goes dark.",
+   "Above the town, the ship falls quiet. Then it falls.",
+   "It comes down over the estate slow as a feather, the way the first light did. The faithful kneel in the allotments.",
+   "In the wreck, a tank, cracked open. Inside it, the hand in resin, grown back to the wrist. You bury it where the first light fell.",
+   "You are the last of your kind, on the world that made your maker.",
+   "You put on the human shape. You walk out into the morning. Nobody looks twice."
+  ]
+ },
+ "chatter": {
+  "reveal": [
+   [
+    "ROLO BANCROFT-FRY",
+    "Another sighting of the so-called visitor. The DEP says there's no cause for alarm, and that it's very busy."
+   ],
+   [
+    "ROLO BANCROFT-FRY",
+    "Reports of the tall dark figure again. Residents are advised to remain calm, indoors and, ideally, elsewhere."
+   ]
+  ],
+  "stars:3": [
+   [
+    "ROLO BANCROFT-FRY",
+    "Breaking news: it's back. I'm told it's back. Somebody get me a different tie."
+   ],
+   [
+    "ROLO BANCROFT-FRY",
+    "The DEP says the situation is contained. The situation has just eaten a police car."
+   ],
+   [
+    "MOTHER AGNES",
+    "It walks among us again. Go to your windows, faithful. Don't look away."
+   ]
+  ],
+  "stars:5": [
+   [
+    "ROLO BANCROFT-FRY",
+    "Jets over Peyleofshire. Jets. Over Peyleofshire. My mother lives here."
+   ],
+   [
+    "J-RV7XBH",
+    "Everything they have, in one street. Show them it isn't enough."
+   ]
+  ],
+  "topple:1": [
+   [
+    "ROLO BANCROFT-FRY",
+    "A building has come down. Engineers are blaming subsidence, then the council, then each other."
+   ],
+   [
+    "ROLO BANCROFT-FRY",
+    "Another building down. Estate agents describe the area as 'up and coming', and then 'down'."
+   ]
+  ],
+  "kills:40": [
+   [
+    "J-RV7XBH",
+    "They'll be counting for days. Let them run out of numbers."
+   ],
+   [
+    "MOTHER AGNES",
+    "So many going up into the light tonight. Bless you. Bless every one of you."
+   ]
+  ],
+  "absorb": [
+   [
+    "ROLO BANCROFT-FRY",
+    "The DEP has 'lost contact' with one of its Exceptional Persons. I'm being told to say 'lost contact'."
+   ]
+  ]
+ },
+ "acts": [
+  [
+   "ACT ONE: LANDFALL",
+   "A soft town on a soft world, guarded by people it made into gods."
+  ],
+  [
+   "ACT TWO: ESCALATION",
+   "They know you're here. They're ready. It doesn't help."
+  ],
+  [
+   "ACT THREE: THE YIELD",
+   "Everything they have left, all at once."
+  ],
+  [
+   "AFTER",
+   "You know what you are. Now choose what that means."
   ]
  ]
 }

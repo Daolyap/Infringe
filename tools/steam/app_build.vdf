@@ -1,0 +1,16 @@
+"AppBuild"
+{
+	// Template only: fill in the App ID and depot IDs Steamworks gives you, then run
+	// steamcmd +login <builder account> +run_app_build <this file> +quit
+	// See docs/STEAM.md. Nothing in this repository uploads anything.
+	"AppID"	"APP_ID"
+	"Desc"	"Infringe VERSION"
+	"BuildOutput"	"../../build/steam_output/"
+	"ContentRoot"	"../../build/release/"
+	"SetLive"	""
+	"Depots"
+	{
+		"WINDOWS_DEPOT_ID"	"depot_windows.vdf"
+		"LINUX_DEPOT_ID"	"depot_linux.vdf"
+	}
+}
