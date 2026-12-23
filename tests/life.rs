@@ -590,12 +590,13 @@ fn every_trophy_does_its_one_thing() {
     });
     assert!(b < a - 0.25, "the ring {} {}", a, b);
     let (a, b) = both(RKind::Pontifex, &|g| {
-        let i = at(g, Role::Civ, 22.0);
+        let i = at(g, Role::Soldier, 34.0);
         g.people.list[i].hp = 900.0;
+        g.people.list[i].disarmed = true;
         let mut lit = 0.0f32;
         for t in 0..45 {
-            let c = g.people.list[i].body.p[CHEST];
-            let inp = Input { punch_p: t % 5 == 1, right: c.x > g.player.m.pos.x + 16.0, aim: vec2(c.x + 20.0, g.player.chest().y), ..idle(g) };
+            // The shortest of smashes: a long one finds the gas main.
+            let inp = Input { punch_p: t == 1, punch_h: t < 18, aim: g.player.chest() + vec2(60.0, -8.0), ..idle(g) };
             g.step(&inp);
             lit = lit.max(g.people.list[i].burning);
         }

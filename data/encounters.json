@@ -1,7 +1,7 @@
 [
 {"id":"robber","name":"The cash machine","where":"street","when":"night",
  "props":[["cash",18]],
- "cast":[{"id":"victim","x":6,"face":1,"woman":true,"coat":"6a4a8a"},{"id":"robber","x":-12,"face":1,"dress":"balaclava","coat":"2a2a2e","pants":"1e1e22","pose":"aim","gun":true}],
+ "cast":[{"id":"victim","x":6,"face":1,"woman":true,"coat":"6a4a8a","brave":true},{"id":"robber","x":-12,"face":1,"dress":"balaclava","coat":"2a2a2e","pants":"1e1e22","pose":"aim","gun":true,"brave":true}],
  "beats":[
   {"id":"hold","again":true,"say":[["robber","PIN. Now."],["victim","It's my birthday."],["robber","Happy birthday. PIN."],["victim","No. That's the PIN."],["robber","...That's everyone's PIN."],["victim","Not everyone was born on the first of the first."]],
    "offers":[["robber","TAKE HIS GUN","coat","gun","pose:robber:hands","say:robber:Oh. You've got strong hands.","go:thanks"]],
@@ -26,7 +26,7 @@
   {"id":"post","say":[["robber","Evening. Remember me? I was the other side of this."],["queue","Is it working?"],["robber","It's working. I'm working. We're all working."],["robber","They gave me a gun. I said I'd already got one."]],
    "offers":[["robber","TAKE HIS SPARE","coat","gun","say:robber:Company issue. They've never counted.","flag:robber:guard","end:armed you"],
              ["robber","SHAKE HIS HAND","claws","souls:9","say:robber:Big fan. Professionally.","flag:robber:guard","end:shook on it"]],
-   "on":[["reveal","say:queue:IT'S-","say:robber:It's a customer. Get back in line.","panic"],
+   "on":[["reveal","say:queue:IT'S-","say:robber:It's a customer. Get back in line.","run:queue:600"],
          ["gone:robber","ship:He was doing so well.","news:SECURITY GUARD KILLED ON FIRST DAY; REFERENCES 'GLOWING'","end:last shift"],
          ["wait:40","say:robber:Mind how you go. Actually, don't.","end:said hello"]]}
  ]},
