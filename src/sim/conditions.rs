@@ -740,7 +740,8 @@ impl Game {
         for (i, v) in self.vehicles.list.iter_mut().enumerate() {
             if let Some(p) = was.get(i).filter(|p| (p.x - v.pos.x).abs() < 40.0 && !v.gone && !v.kind.flies()) {
                 match v.state {
-                    VState::Drive | VState::Stop if v.kind != VKind::Tank => {
+                    // (A crash stops them however slippery it is.)
+                    VState::Drive | VState::Stop if v.kind != VKind::Tank && v.dmg.cd < 0.15 => {
                         let next = p.y + (v.vel.x - p.y) * 0.16;
                         // It keeps creeping; that counts as moving.
                         v.pos.x += (next - v.vel.x) * crate::DT;
@@ -758,7 +759,7 @@ impl Game {
                     _ => {}
                 }
             }
-            if matches!(v.state, VState::Drive | VState::Stop) && v.vel.x.abs() > 20.0 && !v.kind.flies() {
+            if matches!(v.state, VState::Drive | VState::Stop | VState::Driven) && v.vel.x.abs() > 20.0 && !v.kind.flies() {
                 for s in [-0.31, 0.31] {
                     press(&mut self.conditions.snow, v.pos.x + s * v.w, v.pos.y, 3, 26);
                     press(&mut self.conditions.street, v.pos.x + s * v.w, v.pos.y, 3, 26);

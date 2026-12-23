@@ -28,6 +28,8 @@ pub struct Audio {
     traffic_on: bool,
     heart_on: bool,
     hum_on: bool,
+    /// Which of the engine's loops are playing, and how loud.
+    engine: [f32; 5],
     gale_on: bool,
     pub muted: bool,
     pub music_volume: f32,
@@ -118,9 +120,41 @@ fn blip(kind: &str) -> Vec<f32> {
     out
 }
 
+/// An engine held at five speeds, each a second that loops without a seam: a four-cylinder's
+/// firing pulses, uneven from one cylinder to the next, over its exhaust and a rattle.
+pub const ENGINE: [&str; 5] = ["engine0", "engine1", "engine2", "engine3", "engine4"];
+
+fn engine(step: usize) -> Vec<f32> {
+    let rate = 44100usize;
+    // Whole firing cycles (four pulses each) in the second, so the ends meet.
+    let cycles = [9.0f32, 14.0, 20.0, 27.0, 35.0][step];
+    let mut rng = Rng::new(91 + step as u64);
+    let noise: Vec<f32> = (0..rate).map(|_| rng.sym()).collect();
+    let mut out = Vec::with_capacity(rate);
+    let mut lp = 0.0f32;
+    // Twice round: the second pass starts with the filter where the loop will leave it.
+    for i in 0..rate * 2 {
+        let t = (i % rate) as f32 / rate as f32;
+        let ph = t * cycles;
+        let cyl = (ph.fract() * 4.0) as usize;
+        let k = (ph * 4.0).fract();
+        let pulse = (-k * 5.0).exp() * [1.0, 0.86, 0.94, 0.8][cyl] - 0.2;
+        let hum = (ph * std::f32::consts::TAU * 2.0).sin() * 0.45 + (ph * std::f32::consts::TAU * 4.0).sin() * 0.3;
+        let x = pulse * 0.9 + hum + noise[i % rate] * 0.3 * (-k * 7.0).exp();
+        lp += (x - lp) * (0.05 + 0.035 * step as f32);
+        if i >= rate {
+            out.push((lp * 2.4).tanh() * 0.7);
+        }
+    }
+    out
+}
+
 fn synth(kind: &str) -> Vec<f32> {
     if kind.starts_with("blip_") {
         return blip(kind);
+    }
+    if let Some(i) = ENGINE.iter().position(|e| *e == kind) {
+        return engine(i);
     }
     let rate = 44100.0;
     let mut rng = Rng::new(kind.len() as u64 * 977);
@@ -215,6 +249,30 @@ fn synth(kind: &str) -> Vec<f32> {
                 lp2 += (lp - lp2) * 0.08;
                 let thud = (t * 38.0 * 6.283).sin() * (-t * 5.0).exp();
                 out.push((lp * crack * 2.4 + lp2 * 3.0 * (-t * 2.2).exp() + thud * 0.8).clamp(-1.0, 1.0));
+            }
+        }
+        "skid" => {
+            // Tyres: a dry, wavering squeal under a hiss.
+            let n = (0.7 * rate) as usize;
+            let (mut a, mut b, mut lp) = (0.0f32, 0.0f32, 0.0f32);
+            for i in 0..n {
+                let t = i as f32 / rate;
+                let wob = (t * 23.0).sin() * 26.0 + (t * 61.0).sin() * 14.0;
+                a += (880.0 - t * 190.0 + wob) / rate;
+                b += (1130.0 - t * 230.0 + wob * 1.3) / rate;
+                lp += (rng.sym() - lp) * 0.4;
+                let env = (t / 0.03).min(1.0) * ((0.7 - t) / 0.35).clamp(0.0, 1.0);
+                out.push((((a * 6.283).sin() * 1.6).tanh() * 0.3 + (b * 6.283).sin() * 0.16 + lp * 0.35) * env * 0.8);
+            }
+        }
+        "carhorn" => {
+            // A small car, two flat notes, cross about it.
+            let n = (0.42 * rate) as usize;
+            for i in 0..n {
+                let t = i as f32 / rate;
+                let env = (t / 0.012).min(1.0) * ((0.42 - t) / 0.05).clamp(0.0, 1.0);
+                let a = ((t * 415.0 * 6.283).sin() * 2.2).tanh() + ((t * 494.0 * 6.283).sin() * 2.2).tanh() * 0.8;
+                out.push(a * 0.3 * env);
             }
         }
         "horn" => {
@@ -475,7 +533,7 @@ impl Audio {
             }
         }
         let mut synthd = HashMap::new();
-        for k in ["stroke0", "stroke1", "stroke2", "stroke3", "cough", "groan", "hum", "gale", "horn", "bell", "creak", "powerdown", "jet", "cannon", "laser", "sonic", "boom", "ring", "cock", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "heart"] {
+        for k in ["skid", "carhorn", "engine0", "engine1", "engine2", "engine3", "engine4", "stroke0", "stroke1", "stroke2", "stroke3", "cough", "groan", "hum", "gale", "horn", "bell", "creak", "powerdown", "jet", "cannon", "laser", "sonic", "boom", "ring", "cock", "qte", "good", "bad", "reveal", "absorb", "rain", "siren", "explosion", "net", "tear", "servo", "rank_lo", "rank_mid", "rank_hi", "rank_down", "heart"] {
             if let Ok(s) = load_sound_from_bytes(&wav(&synth(k))).await {
                 synthd.insert(k, s);
             }
@@ -503,7 +561,7 @@ impl Audio {
         let out = if music.iter().any(|l| !l.paths.is_empty()) { super::music::Out::new() } else { None };
         // Seeded from the clock, so the first track differs from one run to the next.
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(42);
-        Audio { banks, synth: synthd, gaps: HashMap::new(), rng: Rng::new(seed | 1), volume: 0.8, rain, rain_on: false, siren, siren_on: false, traffic_on: false, heart_on: false, hum_on: false, gale_on: false, muted: false, music_volume: 0.6, music, out }
+        Audio { banks, synth: synthd, gaps: HashMap::new(), rng: Rng::new(seed | 1), volume: 0.8, rain, rain_on: false, siren, siren_on: false, traffic_on: false, heart_on: false, hum_on: false, gale_on: false, engine: [0.0; 5], muted: false, music_volume: 0.6, music, out }
     }
 
     /// How many music tracks were found (for the settings screen).
@@ -663,6 +721,14 @@ impl Audio {
             Cue::Horn(p) => self.play_bank("horn", (at(p) * 1.4).min(1.0), 1.5),
             Cue::Bell(p) => self.play_bank("bell", at(p), 0.12),
             Cue::Creak(p) => self.play_bank("creak", at(p), 0.5),
+            Cue::Crunch(p, k) => {
+                self.play_bank("car_hit", at(p) * (0.5 + 0.5 * k), 0.05);
+                self.play_bank("impact_heavy", at(p) * k, 0.06);
+                self.play_bank("shatter", at(p) * k * 0.6, 0.1);
+            }
+            Cue::Clang(p, k) => self.play_bank("car_hit", at(p) * k * 0.45, 0.09),
+            Cue::Skid(p) => self.play_bank("skid", at(p) * 0.45, 0.3),
+            Cue::CarHorn(p) => self.play_bank("carhorn", at(p) * 0.6, 0.25),
             Cue::PowerDown(p) => self.play_bank("powerdown", (at(p) * 1.4).min(1.0), 0.5),
             Cue::Stroke(n) => self.play_bank(["stroke0", "stroke1", "stroke2", "stroke3"][(n as usize).saturating_sub(1).min(3)], 0.6, 0.02),
             Cue::Cough => self.play_bank("cough", 0.8, 0.15),
@@ -706,6 +772,27 @@ impl Audio {
                 }
             }
             self.hum_on = want;
+        }
+    }
+
+    /// The car you're driving: `(revs, load)`, both 0-1, or None on foot. The loops either side of
+    /// the revs are mixed.
+    pub fn engine(&mut self, on: Option<(f32, f32)>) {
+        for (i, name) in ENGINE.iter().enumerate() {
+            let want = match on {
+                Some((rev, load)) if !self.muted => (1.0 - (rev.clamp(0.0, 1.0) * 4.0 - i as f32).abs()).max(0.0).sqrt() * (0.22 + 0.2 * load) * self.volume,
+                _ => 0.0,
+            };
+            let Some(s) = self.synth.get(name) else { continue };
+            let was = self.engine[i];
+            if want > 0.0 && was == 0.0 {
+                play_sound(s, PlaySoundParams { looped: true, volume: want });
+            } else if want == 0.0 && was > 0.0 {
+                stop_sound(s);
+            } else if want != was {
+                set_sound_volume(s, want);
+            }
+            self.engine[i] = want;
         }
     }
 
@@ -770,6 +857,7 @@ impl Audio {
 
     pub fn stop_beds(&mut self) {
         self.beds(0.0, false, false);
+        self.engine(None);
         self.heart(false);
         self.gale(0.0);
     }

@@ -569,7 +569,7 @@ impl Game {
     /// Who's offering you something, if you're close enough to take it.
     pub(crate) fn find_offer(&self) -> Option<Offer> {
         let sc = self.life.scene.as_ref()?;
-        if sc.over.is_some() || !self.player.alive() || !matches!(self.player.held, Held::None | Held::Club { .. }) || self.qte.is_some() || self.extract.is_some() {
+        if sc.over.is_some() || !self.player.alive() || self.driving().is_some() || !matches!(self.player.held, Held::None | Held::Club { .. }) || self.qte.is_some() || self.extract.is_some() {
             return None;
         }
         let c = self.player.chest();

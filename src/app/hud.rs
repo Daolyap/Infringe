@@ -571,12 +571,16 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
     let k = |i: usize| hs.keys[i];
     let hint = if g.life.offer.is_some() {
         String::new()
+    } else if g.driving().is_some() {
+        format!("{} {} drive   {} brake   {} through the buildings   {} get out   {} the roof", k(keys::LEFT), k(keys::RIGHT), k(keys::DOWN), k(keys::DASH), k(keys::USE), k(keys::DISGUISE))
     } else if broken {
         format!("{}  ABSORB", k(keys::USE))
     } else if near_gun {
         format!("{}  take the gun", k(keys::USE))
     } else if near_cop {
         format!("{}  snatch their gun", k(keys::USE))
+    } else if let Some(i) = g.near_car() {
+        format!("{}  {}", k(keys::USE), if g.vehicles.list[i].dmg.crew > 0 { "take their car" } else { "get in" })
     } else if near_body {
         format!("{}  take their clothes", k(keys::USE))
     } else if p.disguised && p.gun.is_some() {

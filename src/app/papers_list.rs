@@ -48,4 +48,8 @@ pub const PAPERS: &[(&str, &[u8])] = &[
     ("first_light", include_bytes!("../../assets/papers/first_light.png")),
     ("sunday_best", include_bytes!("../../assets/papers/sunday_best.png")),
     ("wrecking_crew", include_bytes!("../../assets/papers/wrecking_crew.png")),
+    ("right_to_roam", include_bytes!("../../assets/papers/right_to_roam.png")),
+    ("contraflow", include_bytes!("../../assets/papers/contraflow.png")),
+    ("mind_the_gap", include_bytes!("../../assets/papers/mind_the_gap.png")),
+    ("early_release", include_bytes!("../../assets/papers/early_release.png")),
 ];

@@ -85,6 +85,8 @@ pub enum How {
     Club,
     /// Run through by a thrown post.
     Impaled,
+    /// Out through the windscreen.
+    Seatbelt,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

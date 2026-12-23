@@ -101,6 +101,13 @@ pub enum Cue {
     Creak(Vec2),
     /// The lights going out.
     PowerDown(Vec2),
+    /// Two vehicles meeting, or one and a wall (0-1).
+    Crunch(Vec2, f32),
+    /// A loose part, or a bullet, on metal.
+    Clang(Vec2, f32),
+    /// Tyres.
+    Skid(Vec2),
+    CarHorn(Vec2),
     /// A stroke of a signal, by how many so far (it climbs).
     Stroke(u8),
     /// The ship didn't catch that.
