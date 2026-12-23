@@ -441,8 +441,21 @@ You asked for map diversity, replayability, and the best features of nine games.
 
 **Vehicles:** they crumple, shed parts and throw their drivers out. In disguise, E gets you in; hold SHIFT to go through buildings.
 
+**Found weapons** (right click to pick up): fire axe, sledgehammer, road sign, pub stool, bottle, hook and chain, gas bottle, disc cutter. Each does something the others don't, wears out, and can be thrown.
+
+**The hunting sense** (hold V): the world slows, hearts show through walls. Draw the cursor over heads, arms, legs and guts to mark them, let go, and you take every one. Kills refill it.
+
+**Town life:** 24 street scenes, some of which remember how you left them; organs that give you something (three at once); a trophy to wear from each supe; districts that remember what you did.
+
+**Sandbox:** TAB opens the shelves: serums, rope, weld, dead current, stop time, a weapon rack.
+
+**Balance:** the bot survives 55 s on average (57 in v0.6.0) and makes 68 kills a minute (74). It died in all 12 fights (9 before), and doesn't use anything new.
+
 **Check on your PC**
-- Frame time (F3) in the Underground, during a cave-in and in a pile-up. Here the 99th percentile was 7 to 10.5 ms of 16.7.
+- The hunting sense: is marking quick enough to use in a fight, and is it too strong?
+- Do strangers turn up often enough, and can you read them before they've gone?
+- Which organs and trophies do you ignore?
+- Frame time (F3) in the Underground, during a cave-in and in a pile-up. Here the 99th percentile was 4 to 11 ms of 16.7.
 - Sounds nobody has heard: engine, skids, horn, wind, the calls.
 - Driving: pace, weight, and whether SHIFT for buildings feels right.
 - Controller: L3 and the d-pad to signal.

@@ -10,8 +10,8 @@ Stack: **Rust + macroquad 0.4** (window, input, audio) + `image` (PNG) + serde. 
 One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Body::height`). Fixed 60 Hz (`DT`). y grows down. `gen::GROUND_Y` 448; the world is 7,680 x 512 by default.
 
 ## Commands
-- Tests: `cargo test --release` (`tests/sim.rs`, headless).
-- Shots (no window): `target/release/infringe --shot <name> --ticks N --out build/shots/x.png --scale 2`, or `tools/shot <name> <ticks>`. Scenarios (`src/shots.rs`): street, night, walk, sprint, punch, smash, collapse, gore, slam, harvest, fly, dive, police, army, car, hunters, jets, gas, stress, inferno, breach, impact, boom, superpunch, superdive, finisher (RIVAL=id), exfil_quiet, exfil_guns, exfil_bell, exfil_hot, wounded, surrender, club (or swing), spear, maimed, rival_<any RKind id>, ship. Env: HOUR, RAIN, SEED, DISTRICT (high, estate, docks, seafront, civic, works, sprawl, moon, orbit), AT, DISGUISE=1, WIDTH, HUNTERS.
+- Tests: `cargo test --release` (headless; one file per area in `tests/`).
+- Shots (no window): `target/release/infringe --shot <name> --ticks N --out build/shots/x.png --scale 2`, or `tools/shot <name> <ticks>`. Scenarios (`src/shots.rs`): street, night, walk, sprint, punch, smash, collapse, gore, slam, harvest, fly, dive, police, army, car, hunters, jets, gas, stress, inferno, breach, impact, boom, superpunch, superdive, finisher (RIVAL=id), exfil_quiet, exfil_guns, exfil_bell, exfil_hot, wounded, surrender, club (or swing), spear, maimed, rival_<any RKind id>, ship. Env: HOUR, RAIN, SEED, DISTRICT (high, estate, docks, seafront, civic, works, sprawl, moor, motorway, metro, prison, moon, orbit), AT, DISGUISE=1, WIDTH, HUNTERS.
 - Window captures (HUD and menus, real window): `infringe --capture <ship|evolve|directives|arena|achievements|play|sandbox|tutorial|style|rival|debrief|mutate|cutscene|controls|title|warning|credits|settings|keys|offer|epilogue|debrief_full|power_card|powers|finisher|memory|act|feed|inspect> <frames> out.png` (`CUT=<id>` picks the cutscene, or obey/turn for `epilogue`; `MEM=<id>` the memory; `ACT=1-4` the act card; `RIVAL=<id>` the finisher's supe; `TRAILER=1` records the frames to `trailer/` with the HUD hidden). On Linux, wrap it in `xvfb-run -a -s "-screen 0 1280x720x24"`. Shot `tower` (with DISTRICT=civic) puts you on the DEP Tower roof with Hale. Captures use a throwaway profile and never save.
 - Play: `cargo run --release`. `INFRINGE_MUTE=1` skips sound.
 - `cargo test` builds only the test binary: run `cargo build --release` before shots.
@@ -64,6 +64,15 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 
 ## Vehicles
 - `sim/wrecks.rs`: `Vehicle::dmg` (lattice `Shape`, parts, crew, fuse); bend with `crumple`/`wrap`/`flatten`, set `dmg.hit_at` before `hurt` to place a dent. `Game::driving()`, `VState::Driven`. Drawing: `render/wrecks.rs` (`sheet` is cached: anything the picture depends on goes in the key). Shots: `wreck`, `pileup`, `drive`, `wrap`.
+
+## Found weapons, the sense and the shelves
+- `sim/arsenal.rs`: `ArmK` (eight found, two left over when one breaks), spawned where they'd be; RMB takes one unless you're aiming at a person. `sim/hunt.rs`: the hunting sense (V): slow, mark parts, release to strike them all; its own meter, fed by kills. `sim/lab.rs` and `toys.rs`: serums, rope, weld, dead current, stop time; TAB opens the shelves.
+- Shots: `sense`, `rack`, `serums`. Captures: `sense`, `shelves`, `weapon`.
+
+## Town life
+- `sim/life.rs` and `sim/life/`: `strangers` (scenes in `data/encounters.json`: cast, props, beats with `say`, `offers`, `on`; allowed words are `WHENS` and `DOES`), `diet` (`Organ::of`), `trophy`, `memory` (what a district remembers, dressed in `Game::new`). Saved in `Profile::memory_*` by `life::settle`; the sandbox never saves.
+- `Person::part` is playing a part; fear or `release` ends it. Never remove from `people.list`: mark `gone`.
+- Shots and captures: `encounter` (ENC=<id>), `remembered` (WEIGHT=), `diet`; TROPHY= and WEIGHT= on any shot.
 
 ## Utilities and fire
 - Under every street: `GASPIPE` main at `gen::GAS_DEPTH` and `WATERPIPE` at `WATER_DEPTH`, in runs with valve gaps; gas risers into houses, shops and pubs (kept out of the street surface rows, or traffic stops and people fall). Pipes are `Kind::Prop` so walkers pass. Breaking gas (blast, fire) sends `WEvent::Gas` and `Game::step_gas` chains explosions as a slow fuse (runs of 180-300, small blasts, a cap on how many go at once; a test bounds the damage); `GASTANK` is the gasholder (one big blast). Breaking water opens a `World::springs` entry.
@@ -124,7 +133,7 @@ One cell is one pixel on the 640x360 view. A person is about 32 cells tall (`Bod
 - Campaign: 26 story directives and 2 epilogue directives (all staged, each with a `cut_in`) and 23 repeatable side jobs (`side: true`, one is the practice descent) in `data/directives.json`. The Deep and the daily descent (`deep::daily_seed(date)`, best per date in `Profile::daily`) unlock after `the_party` or the ending.
 - Every directive has three challenges (`Directive::challenges_met`: par time, S style, never below half vitae); profile keeps bits in `challenges`. Dying on a directive offers R to retry.
 - `tower: true` on a directive stages the DEP Tower (`Game::stage_tower`): guards on each floor, the `rival` (Hale) dormant on the roof until you get close.
-- First-time tips: `Game::tip(bit, text)`, bits in `game::tip`, saved in `Profile::tips`.
+- First-time tips: `Game::tip(bit, text)`, bits (0-63) in `game::tip` or a module's `TIP_*`, saved in `Profile::tips`. A test checks no two share a bit.
 - Arena: `directive::rematch(kind, tier)` and `boss_rush(kinds)` build directives (`rush`, `escalate`, `Goal::Rush`); ids start `arena_`, and `App::finish` records `Profile::arena` and `rush_board` instead of `done`.
 - Sandbox: `GameCfg.sandbox` (supes to drop) turns the toys on; nothing earned is kept. Practice: a directive with `tutorial: true` runs `tutor::LESSONS` and holds heat at zero until done.
 - The Deep's rule-changers (`deep::RULES`) set `game::Rules`; one is always offered while any are left.
