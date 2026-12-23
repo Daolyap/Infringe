@@ -218,6 +218,7 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                     g.people.spawn(role, p.x + if far { 90.0 + 34.0 * n as f32 } else { 21.0 + 11.0 * n as f32 }, p.y);
                 }
                 g.player.held = Held::Arm { kind: k, hp: k.wear() };
+                g.update_camera(1.0);
             }
             let who = g.people.list.iter().rev().take(3).last().map(|q| q.body.p[env_f("PT", 2.0) as usize]).unwrap_or(p);
             i.aim = if tick < 12 { who } else { vec2(p.x + 90.0, g.player.chest().y) };

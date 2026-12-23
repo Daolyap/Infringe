@@ -62,9 +62,13 @@ pub fn weapon(c: &mut Canvas, k: ArmK, grip: Vec2, d: Vec2, f: f32, spin: f32, w
         }
         ArmK::Chain => {
             for i in 0..7 {
-                let a = i as f32 * 1.7;
-                let w = (a * 0.5 + spin).sin() * 1.0;
-                c.disc(at(a, w), 1.0, if i % 2 == 0 { STEEL_L } else { STEEL_D });
+                let a = i as f32 * 1.8;
+                let w = (a * 0.5 + spin).sin() * 0.8;
+                if i % 2 == 0 {
+                    c.capsule(at(a - 0.7, w), at(a + 0.7, w), 0.9, 0.9, 0x8a929a, None);
+                } else {
+                    c.disc(at(a, w), 0.6, 0x4a5058);
+                }
             }
             hook(c, at(12.0, 0.0), d, f, wet);
         }
@@ -101,11 +105,11 @@ pub fn weapon(c: &mut Canvas, k: ArmK, grip: Vec2, d: Vec2, f: f32, spin: f32, w
 
 fn hook(c: &mut Canvas, at: Vec2, d: Vec2, f: f32, wet: bool) {
     let a0 = d.y.atan2(d.x);
-    let col = if wet { 0xa04848 } else { 0xd0d8e0 };
+    let col = if wet { 0xa04848 } else { 0xa8b0b8 };
     for i in 0..9 {
         let a = a0 + f * (-1.6 + i as f32 * 0.5);
         let q = at + d * 2.5 + Vec2::from_angle(a) * 2.8;
-        c.disc(q, 0.9, if i == 8 { 0xffffff } else { col });
+        c.disc(q, 0.7, if i == 8 { 0xffffff } else { col });
     }
 }
 
@@ -254,7 +258,8 @@ impl Frame {
                 let h = hash2(g.tick as i32, 4, 4);
                 jolt = vec2((h % 3) as f32 - 1.0, (h / 7 % 3) as f32 - 1.0) * 0.6;
             }
-            let hand = pl.chest() + d * arm_reach(pl) + jolt;
+            // Where `figs::player` puts the fist.
+            let hand = pl.m.pos - vec2(0.0, PH as f32 * 0.82) + d * (arm_reach(pl) + 4.0) + jolt;
             if kind == ArmK::Chain && a.hook.is_some() {
                 d = pl.aim;
             }
@@ -282,7 +287,8 @@ impl Frame {
                         }
                         let b = arm_dir(&was);
                         let r = arm_reach(pl) + kind.len();
-                        shade(&mut self.c, pl.chest() + b * (r - 7.0), pl.chest() + b * r, 2.2, 0xf0e8e0, 0.36 - 0.05 * i as f32);
+                        let o = pl.m.pos - vec2(0.0, PH as f32 * 0.82);
+                        shade(&mut self.c, o + b * (r - 7.0), o + b * r, 2.2, 0xf0e8e0, 0.36 - 0.05 * i as f32);
                     }
                 }
                 weapon(&mut self.c, kind, hand, d, edge, if a.sawing { t * 60.0 } else { 0.4 }, pl.bloody > 0.15);
@@ -430,10 +436,20 @@ impl Frame {
                     let p = &mut self.c.px[row + x];
                     let (r, gg, b) = (*p >> 16 & 255, *p >> 8 & 255, *p & 255);
                     // Blood keeps its colour.
-                    let red = r > gg * 2 + 24 && r > b * 2 + 24;
+                    let red = r > 84 && r > gg * 2 + 24 && r > b * 2 + 24;
                     let l = (r * 3 + gg * 6 + b) as f32 * 0.1 * (0.86 - 1.1 * (vx[x] + vy));
                     let cold = if red { (r as u32) << 16 | (gg / 2) << 8 | b / 2 } else { pack(l * 0.60, l * 0.74, l * 0.86) };
                     *p = mix(*p, cold, 0.94 * k);
+                }
+            }
+            // You're the one thing it lights.
+            let w = VIEW_W as usize;
+            for y in 1..VIEW_H as usize - 1 {
+                for x in 1..w - 1 {
+                    let i = y * w + x;
+                    if self.c.sil[i] == 1 && (self.c.sil[i - 1] != 1 || self.c.sil[i + 1] != 1 || self.c.sil[i - w] != 1) {
+                        self.c.px[i] = mix(self.c.px[i], 0x38c8b4, 0.75 * k);
+                    }
                 }
             }
             self.hearts(g, t, k);
@@ -571,9 +587,9 @@ impl Frame {
             let o = self.c.to_screen(at);
             let open = (1.0 - m.t * 9.0).max(0.0) * 9.0;
             for i in -1..=1 {
-                let q = o + vec2(i as f32 * 4.0, 0.0) + vec2(open * i as f32, -open);
+                let q = o + vec2(i as f32 * 3.0, 0.0) + vec2(open * i as f32, -open);
                 for w in 0..2 {
-                    self.c.screen_line(q + vec2(3.0 + w as f32, -7.0), q + vec2(-3.0 + w as f32, 7.0), if w == 0 { hot } else { edge }, k);
+                    self.c.screen_line(q + vec2(2.0 + w as f32, -4.0), q + vec2(-2.0 + w as f32, 4.0), if w == 0 { hot } else { edge }, k);
                 }
             }
             if !m.ok {
