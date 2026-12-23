@@ -1107,7 +1107,13 @@ pub async fn main() {
                     p.toy = 7;
                     p.g.banner = None;
                     if name == "sense" {
-                        crate::shots::sense_scene(&mut p.g);
+                        for k in 0..46 {
+                            let i = crate::shots::scripted("sense", &mut p.g, k);
+                            p.g.step(&i);
+                        }
+                        p.g.arsenal.sense.held = true;
+                        p.g.arsenal.sense.meter = 0.62;
+                        p.g.lines.clear();
                     }
                     if name == "weapon" {
                         let n = std::env::var("ARM").ok().and_then(|n| n.parse().ok()).unwrap_or(0usize);

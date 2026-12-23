@@ -2037,7 +2037,7 @@ impl Game {
     pub(crate) fn step_held(&mut self, dt: f32) {
         // A swing lands about a third of the way round.
         if let Some(a) = self.swing_angle() {
-            if !self.player.swing_hit && a > 0.9 {
+            if !self.player.swing_hit && a > if let Held::Arm { .. } = self.player.held { 1.35 } else { 0.9 } {
                 self.player.swing_hit = true;
                 self.swing_strike();
             }

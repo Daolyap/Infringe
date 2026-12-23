@@ -291,6 +291,23 @@ impl Frame {
                         shade(&mut self.c, o + b * (r - 7.0), o + b * r, 2.2, 0xf0e8e0, 0.36 - 0.05 * i as f32);
                     }
                 }
+                if kind == ArmK::Chain && pl.swing_t > 0.0 {
+                    // Round and round: the chain out at full stretch, and where it was.
+                    let o = pl.m.pos - vec2(0.0, PH as f32 * 0.7);
+                    for i in 0..7 {
+                        let b = Vec2::from_angle(-pl.swing_t * 40.0 - i as f32 * 0.22);
+                        let e = o + vec2(b.x * 56.0, b.y * 15.0);
+                        if i == 0 {
+                            for j in 3..22 {
+                                self.c.disc(o.lerp(e, j as f32 / 22.0), 0.9, if j % 2 == 0 { STEEL_L } else { STEEL_D });
+                            }
+                            hook(&mut self.c, e, (e - o).normalize_or(d), f, true);
+                        } else {
+                            shade(&mut self.c, o.lerp(e, 0.4), e, 1.0, 0xe8e0d8, 0.3 - 0.04 * i as f32);
+                        }
+                    }
+                    return self.instruments(g, t);
+                }
                 weapon(&mut self.c, kind, hand, d, edge, if a.sawing { t * 60.0 } else { 0.4 }, pl.bloody > 0.15);
             }
             if a.sawing {
@@ -437,7 +454,7 @@ impl Frame {
                     let (r, gg, b) = (*p >> 16 & 255, *p >> 8 & 255, *p & 255);
                     // Blood keeps its colour.
                     let red = r > 84 && r > gg * 2 + 24 && r > b * 2 + 24;
-                    let l = (r * 3 + gg * 6 + b) as f32 * 0.1 * (0.86 - 1.1 * (vx[x] + vy));
+                    let l = (9.0 + (r * 3 + gg * 6 + b) as f32 * 0.1) * (0.9 - 1.1 * (vx[x] + vy));
                     let cold = if red { (r as u32) << 16 | (gg / 2) << 8 | b / 2 } else { pack(l * 0.60, l * 0.74, l * 0.86) };
                     *p = mix(*p, cold, 0.94 * k);
                 }
