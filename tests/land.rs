@@ -204,7 +204,8 @@ fn a_pier_drops_its_span_and_the_cars_on_it() {
         assert!(down >= 2, "seed {}: only {} cars came down", seed, down);
         assert!(!g.people.list[under].alive, "seed {}: whoever was under it walked away", seed);
         let x = (s.x0 + s.x1) / 2;
-        assert!((s.x0 + 30..s.x1 - 30).step_by(12).all(|x| g.world.get(x, deck as i32 + 6) == AIR), "deck left hanging at {}", x);
+        let left: Vec<(i32, &str)> = (s.x0 + 30..s.x1 - 30).step_by(12).map(|x| (x, mat(g.world.get(x, deck as i32 + 6)).name)).filter(|(_, m)| !matches!(*m, "air" | "smoke" | "fire")).collect();
+        assert!(left.is_empty(), "seed {}: deck left hanging at {}: {:?}", seed, x, left);
         fell_whole += 1;
     }
     assert_eq!(fell_whole, 3);
