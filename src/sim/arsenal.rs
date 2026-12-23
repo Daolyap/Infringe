@@ -298,6 +298,19 @@ impl Game {
             let w = (b.x1 - b.x0) as f32;
             let at = |k: f32| b.x0 as f32 + 10.0 + (w - 20.0) * k;
             let y = b.ground as f32 - 12.0;
+            // Whatever the building's made of, some rooms have a use.
+            let tools: &[(ArmK, f32)] = if b.name.contains("LAUNDRY") {
+                &[(ArmK::Sledge, 0.2), (ArmK::Chain, 0.35), (ArmK::Saw, 0.6), (ArmK::Gas, 0.8)]
+            } else if b.name.contains("CANTEEN") {
+                &[(ArmK::Stool, 0.2), (ArmK::Stool, 0.5), (ArmK::Bottle, 0.35), (ArmK::Gas, 0.9)]
+            } else if b.name.contains(" WING") {
+                &[(ArmK::Stool, 0.3), (ArmK::Stool, 0.7)]
+            } else {
+                &[]
+            };
+            for (k, u) in tools {
+                lay(self, *k, at(*u), y);
+            }
             match Style::from_u8(b.style) {
                 Style::Pub => {
                     lay(self, ArmK::Stool, at(0.3), y);
@@ -360,9 +373,10 @@ impl Game {
         self.arsenal.boxes = boxes;
         // A few people have something in their hand already.
         let mut n = 0;
-        for p in self.people.list.iter().filter(|p| p.role == Role::Civ && !p.indoors) {
-            if n < 14 && hash2(p.id as i32, 3, 41) % 11 == 0 {
-                let k = if hash2(p.id as i32, 8, 2) % 5 == 0 { ArmK::Chain } else { ArmK::Bottle };
+        for p in self.people.list.iter().filter(|p| p.role == Role::Civ && (!p.indoors || p.kit == 1)) {
+            // (An inmate's is a chair leg, sharpened.)
+            if n < 14 && hash2(p.id as i32, 3, 41) % if p.kit == 1 { 5 } else { 11 } == 0 {
+                let k = if p.kit == 1 { ArmK::Stake } else if hash2(p.id as i32, 8, 2) % 5 == 0 { ArmK::Chain } else { ArmK::Bottle };
                 self.arsenal.carry.push((p.id, k));
                 n += 1;
             }

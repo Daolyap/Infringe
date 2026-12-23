@@ -10,6 +10,7 @@ pub mod cine;
 pub mod icon;
 pub mod portrait;
 pub mod sets;
+pub mod land;
 pub mod flesh;
 mod conditions;
 pub mod support;
@@ -18,11 +19,13 @@ mod arsenal;
 mod life;
 mod heist;
 pub mod county;
+mod deep;
 pub mod press;
 
 use crate::rng::hash2;
 use crate::sim::game::{BeamOwner, Fx, Game, ProjK};
 use crate::sim::gen::Style;
+use crate::sim::maps::plan;
 use crate::sim::mat::*;
 use crate::sim::player::Held;
 use crate::sim::vehicles::VKind;
@@ -174,6 +177,14 @@ fn cell_color(g: &Game, x: i32, y: i32, l: &Look, t: f32) -> Option<(u32, bool)>
         if b == 0 {
             return None;
         }
+        if b == plan::MURAL {
+            let v = w.plan.mural.get(i).copied().unwrap_or(0);
+            let mut col = v & 0xff_ffff;
+            if st > 0 {
+                col = mix(col, 0x5a0408, (st as f32 / 255.0) * 0.9);
+            }
+            return Some((col, v & plan::GLOW != 0));
+        }
         let mut col = BG[b as usize % BG.len()];
         // Wallpaper: faint stripes and a skirting board.
         let stripe = if b < 15 && (x + (b as i32) * 3) % 7 == 0 { 0.92 } else { 1.0 };
@@ -218,7 +229,7 @@ fn cell_color(g: &Game, x: i32, y: i32, l: &Look, t: f32) -> Option<(u32, bool)>
             glow = true;
         }
         LAMP => {
-            glow = l.night > 0.15 || l.dusk > 0.3;
+            glow = l.night > 0.15 || l.dusk > 0.3 || w.plan.under.map(|u| y >= u - 66).unwrap_or(false);
             if !glow {
                 col = 0xb8b0a0;
             }
@@ -243,6 +254,9 @@ fn rgb_of(c: [u8; 3]) -> u32 {
 
 /// How shut a building's front is (1 shut, 0 open), from where you are.
 fn facade_shut(g: &Game, b: &crate::sim::world::Building) -> f32 {
+    if b.style == plan::CUTAWAY {
+        return 0.0;
+    }
     let p = g.player.m.pos;
     let inside_x = p.x > b.x0 as f32 + 2.0 && p.x < b.x1 as f32 - 2.0;
     let in_body = p.y <= b.ground as f32 + 2.0 && p.y > b.top as f32 - 20.0;
@@ -464,13 +478,15 @@ pub struct Frame {
     /// Where the last frame's time went (ms by section): `--bench` averages it.
     pub laps: Vec<(&'static str, f32)>,
     lap_t: std::time::Instant,
+    /// How much daylight gets to each block of the light map (`deep.rs`).
+    sun: Vec<f32>,
 }
 
 impl Frame {
     pub fn new() -> Frame {
         let lw = VIEW_W / 4 + 2;
         let lh = VIEW_H / 4 + 2;
-        Frame { c: Canvas::new(VIEW_W, VIEW_H), light: vec![0.0; (lw * lh * 3) as usize], light2: vec![0.0; (lw * lh * 3) as usize], lw, lh, back: backdrop::Backdrop::new(), scratch: Default::default(), laps: Vec::new(), lap_t: std::time::Instant::now() }
+        Frame { c: Canvas::new(VIEW_W, VIEW_H), light: vec![0.0; (lw * lh * 3) as usize], light2: vec![0.0; (lw * lh * 3) as usize], lw, lh, back: backdrop::Backdrop::new(), scratch: Default::default(), laps: Vec::new(), lap_t: std::time::Instant::now(), sun: Vec::new() }
     }
 
     fn lap(&mut self, name: &'static str) {
@@ -520,6 +536,10 @@ impl Frame {
         let (ox, oy) = origin(g, shake);
         let mut l = look(g.hour);
         // A blackout: no light but what somebody's carrying.
+        if g.district == crate::sim::gen::District::Moor {
+            // No lamps out here: the moon has to do.
+            l.ambient = l.ambient.max(0.58);
+        }
         l.ambient *= 1.0 - 0.62 * g.dark;
         l.snow = g.condition(crate::sim::conditions::Kind::Snow);
         let l = l;
@@ -532,7 +552,7 @@ impl Frame {
             c.sil_on = 0;
         }
         self.light.iter_mut().for_each(|v| *v = 0.0);
-        let ground_screen = g.world.ground_y - oy;
+        let ground_screen = if g.world.plan.under.is_some() { g.world.road_y } else { g.world.ground_y } - oy;
         if g.district == crate::sim::gen::District::Orbit {
             orbit_sky(&mut self.c, t, g.cam.x, ground_screen);
         } else if g.district.off_world() {
@@ -550,13 +570,15 @@ impl Frame {
         self.lap("backdrop");
         // Is a pixel still sky (for lighting)?
         let mut is_sky = vec![true; (VIEW_W * VIEW_H) as usize];
+        let land: Vec<i32> = (0..VIEW_W).map(|sx| g.world.land_at((sx + ox) as f32) as i32).collect();
         // Cells.
         for sy in 0..VIEW_H {
             // The ground is a cutaway: it falls into shadow with depth, so the street stays the
             // brightest thing on the screen and the pipes read as buried.
-            let deep = ((sy + oy - g.world.ground_y - 4) as f32 / 12.0).clamp(0.0, 1.0);
-            let sink = 1.0 - 0.42 * deep;
             for sx in 0..VIEW_W {
+                let under = sy + oy - land[sx as usize] - 4;
+                let deep = if under <= 0 { 0.0 } else { (under as f32 / 12.0).min(1.0) };
+                let sink = 1.0 - 0.42 * deep;
                 let (x, y) = (sx + ox, sy + oy);
                 if let Some((col, glow)) = cell_color(g, x, y, &l, t) {
                     let col = if deep > 0.0 && !glow { mul(col & 0xffffff, sink) | (col & 0xff00_0000) } else { col };
@@ -629,7 +651,7 @@ impl Frame {
                     let m = g.world.mat[i];
                     let km = kind(m);
                     // Only where there's still building: the back wall, furniture or structure.
-                    let has = g.world.bg[i] != 0 && g.world.bg[i] < 16 || km == Kind::Solid && m != GLASS || km == Kind::Prop;
+                    let has = g.world.bg[i] != 0 && (g.world.bg[i] < 16 || g.world.bg[i] == 17) || km == Kind::Solid && m != GLASS || km == Kind::Prop;
                     if !has || km == Kind::Fire || m == SMOKE {
                         continue;
                     }
@@ -651,7 +673,7 @@ impl Frame {
                 let (tx, ty) = match style {
                     Style::Shop | Style::Pub => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - b.storey_h + 3),
                     Style::Dep => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, body_top + 6),
-                    Style::Church => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - 52),
+                    Style::Church => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - 113),
                     _ => ((b.x0 + b.x1) / 2 - Canvas::text_w(s, 1) / 2, b.ground - 44),
                 };
                 let col = if style == Style::Pub { 0xe8c870 } else { 0xf0f0e8 };
@@ -673,6 +695,8 @@ impl Frame {
         self.draw_arsenal(g, t, false);
         self.draw_life(g, t, false);
         self.draw_ops(g, t, false);
+        self.draw_land(g, &l, t, false);
+        self.draw_deep(g, t, false);
         self.lap("fronts");
         self.shadows(g, &l, &in_view);
         // Vehicles.
@@ -682,7 +706,10 @@ impl Frame {
             }
             figs::vehicle(&mut self.c, v, t);
             let s = self.c.to_screen(v.center());
-            if !v.exploded && l.night > 0.1 && !v.kind.flies() {
+            if v.dmg.burning(v.hp) && !v.exploded && v.kind.road() {
+                self.add_light(s.x + v.facing * v.w * 0.35, s.y - 4.0, 0xff7a28, 190.0, 40.0);
+            }
+            if !v.exploded && l.night > 0.1 && !v.kind.flies() && v.dmg.off & crate::sim::wrecks::BUMPER_F == 0 {
                 self.add_light(s.x + v.facing * (v.w * 0.5 + 20.0), s.y, 0xfff0c0, 200.0 * l.night, 46.0);
             }
             if v.siren {
@@ -732,7 +759,7 @@ impl Frame {
         // You.
         let held_car = matches!(g.player.held, Held::Car(_));
         let aboard = g.extract.map(|e| e.grabbed && e.lift >= 1.0).unwrap_or(false);
-        if !aboard {
+        if !aboard && g.wrecks.drive.is_none() {
             figs::player(&mut self.c, &g.player, t, held_car);
         }
         if g.player.net > 0.0 {
@@ -791,6 +818,8 @@ impl Frame {
         self.draw_life(g, t, true);
         self.draw_ops(g, t, true);
         self.weather_solid(g, &mut is_sky, true);
+        self.draw_land(g, &l, t, true);
+        self.draw_deep(g, t, true);
         // Particles.
         for p in g.world.parts.iter() {
             let sx = p.x.floor() as i32 - ox;
@@ -945,7 +974,8 @@ impl Frame {
 
         self.lap("figures");
         // ---- light
-        if l.ambient < 0.98 || l.dusk > 0.02 || g.flash > 0.0 {
+        let under = self.daylight(g, oy);
+        if l.ambient < 0.98 || l.dusk > 0.02 || g.flash > 0.0 || under {
             // Glowing cells and lit windows feed the light map.
             for ly in 0..self.lh {
                 for lx in 0..self.lw {
@@ -967,6 +997,10 @@ impl Frame {
             }
             for lp in g.lamps.iter() {
                 let s = self.c.to_screen(*lp);
+                if under && lp.y > g.world.road_y as f32 - 70.0 && s.x > -60.0 && s.x < VIEW_W as f32 + 60.0 {
+                    self.tube_light(g, *lp, s, t);
+                    continue;
+                }
                 if s.x > -60.0 && s.x < VIEW_W as f32 + 60.0 && g.lamp_lit(*lp) {
                     // Down onto the pavement, not just round the head.
                     let k = (l.night + l.dusk * 0.5) * (1.0 - g.dark).max(0.0);
@@ -1018,34 +1052,35 @@ impl Frame {
             let ar = amb * (night_tint.0 + (1.0 - night_tint.0) * tn) * (1.0 + 0.16 * low);
             let ag = amb * (night_tint.1 + (1.0 - night_tint.1) * tn) * (1.0 - 0.04 * low);
             let ab = amb * (night_tint.2 + (1.0 - night_tint.2) * tn) * (1.0 - 0.14 * low);
+            let mut across = vec![0.0f32; lw * 3];
             for sy in 0..VIEW_H {
+                // This row of the light map, blended down between its two neighbours once.
+                let (y0, ty) = ((sy >> 2) as usize, (sy & 3) as f32 / 4.0);
+                let (a, b) = (y0 * lw * 3, (y0 + 1).min(lh - 1) * lw * 3);
+                for k in 0..lw * 3 {
+                    across[k] = self.light[a + k] * (1.0 - ty) + self.light[b + k] * ty;
+                }
                 for sx in 0..VIEW_W {
                     let i = (sy * VIEW_W + sx) as usize;
                     if self.c.emit[i] > 0 {
                         continue;
                     }
+                    // Under the street, only what daylight gets down there.
+                    let day = if under { self.sun[(sy >> 2) as usize * lw + (sx >> 2) as usize] } else { 1.0 };
                     if dark[(sy >> 2) as usize * lw + (sx >> 2) as usize] {
                         if !is_sky[i] {
                             let (r, gg, b) = ch(self.c.px[i]);
-                            self.c.px[i] = pack(r * ar, gg * ag, b * ab);
+                            self.c.px[i] = pack(r * ar * day, gg * ag * day, b * ab * day);
                         }
                         continue;
                     }
                     // Bilinear sample of the light map.
-                    let fx = sx as f32 / 4.0;
-                    let fy = sy as f32 / 4.0;
-                    let x0 = fx as i32;
-                    let y0 = fy as i32;
-                    let tx = fx - x0 as f32;
-                    let ty = fy - y0 as f32;
+                    let tx = (sx & 3) as f32 / 4.0;
+                    let q = (sx >> 2) as usize * 3;
+                    let r = (q + 3).min(lw * 3 - 3);
                     let mut lr = [0.0f32; 3];
-                    for (dx, dy, w) in [(0, 0, (1.0 - tx) * (1.0 - ty)), (1, 0, tx * (1.0 - ty)), (0, 1, (1.0 - tx) * ty), (1, 1, tx * ty)] {
-                        let xx = (x0 + dx).min(self.lw - 1);
-                        let yy = (y0 + dy).min(self.lh - 1);
-                        let li = ((yy * self.lw + xx) * 3) as usize;
-                        lr[0] += self.light[li] * w;
-                        lr[1] += self.light[li + 1] * w;
-                        lr[2] += self.light[li + 2] * w;
+                    for (k, v) in lr.iter_mut().enumerate() {
+                        *v = across[q + k] * (1.0 - tx) + across[r + k] * tx;
                     }
                     if is_sky[i] {
                         // The air itself glows a little round a light.
@@ -1061,7 +1096,7 @@ impl Frame {
                         *v = *v * 1.3 / (1.0 + *v);
                     }
                     let (r, gg, b) = ch(self.c.px[i]);
-                    self.c.px[i] = pack(r * (ar + lr[0]), gg * (ag + lr[1]), b * (ab + lr[2]));
+                    self.c.px[i] = pack(r * (ar * day + lr[0]), gg * (ag * day + lr[1]), b * (ab * day + lr[2]));
                 }
             }
         }
@@ -1071,7 +1106,7 @@ impl Frame {
         if k > 0.1 && !g.district.off_world() {
             for lp in g.lamps.iter() {
                 let s = self.c.to_screen(*lp);
-                if s.x < -40.0 || s.x > VIEW_W as f32 + 40.0 || !g.lamp_lit(*lp) {
+                if s.x < -40.0 || s.x > VIEW_W as f32 + 40.0 || under && lp.y > g.world.road_y as f32 - 70.0 || !g.lamp_lit(*lp) {
                     continue;
                 }
                 for d in 0..57 {
@@ -1098,6 +1133,9 @@ impl Frame {
                 let speed = 600.0;
                 let x = ((h % 997) as f32 * 0.643 + t * 60.0 + ox as f32 * 0.0).rem_euclid(VIEW_W as f32) as i32;
                 let y = (((h / 997) % 1000) as f32 + t * speed).rem_euclid(VIEW_H as f32 + 20.0) as i32 - 10;
+                if g.world.plan.under.map(|u| y + oy > u - 4).unwrap_or(false) {
+                    continue;
+                }
                 for d in 0..5 {
                     self.c.blend(x - d / 3, y + d, 0xb0c0d8, 0.35);
                 }

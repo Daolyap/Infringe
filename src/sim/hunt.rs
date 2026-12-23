@@ -193,6 +193,7 @@ impl Game {
             && self.finisher.is_none()
             && self.player.net <= 0.0
             && !self.cinematic
+            && self.wrecks.drive.is_none()
             && !matches!(self.player.state, PState::Knocked { .. } | PState::Harvest { .. } | PState::Absorb { .. } | PState::Clash)
     }
 

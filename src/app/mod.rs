@@ -1145,6 +1145,27 @@ pub async fn main() {
                     p.g.feed.push(Post { handle: "@dazza_77".into(), caption: "this is NOT a costume".into(), views: 12_400.0, rate: 900.0, t: 1.0 });
                 }
             }
+            // At the wheel: the dashboard (CAR=near stands beside one instead).
+            "drive" => {
+                app.descend(None, District::High, 17.5);
+                if let Scene::Play(p) = &mut app.scene {
+                    p.g.banner = None;
+                    p.g.lines.clear();
+                    let (at, y) = (p.g.player.m.pos.x + 16.0, p.g.ground());
+                    p.g.player.m.pos.y = y;
+                    p.g.player.disguised = true;
+                    let v = p.g.vehicles.spawn(crate::sim::vehicles::VKind::Car, at, y, 1.0);
+                    if std::env::var("CAR").is_err() {
+                        p.g.vehicles.list[v].park();
+                        p.g.use_car();
+                        p.g.vehicles.list[v].vel.x = 420.0;
+                        p.g.vehicles.list[v].hp *= 0.4;
+                    } else {
+                        p.g.vehicles.list[v].cruise = 0.0;
+                        p.g.vehicles.list[v].vel.x = 0.0;
+                    }
+                }
+            }
             "act" => {
                 let n = std::env::var("ACT").ok().and_then(|s| s.parse().ok()).unwrap_or(2);
                 app.scene = Scene::Act { n, t: 2.4, then: Box::new(Then::Ship) };
@@ -2077,6 +2098,9 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
         p.latch = Latch::default();
     } else if (is_key_pressed(KeyCode::Escape) || pad::pressed(pad::START) || p.paused && pad::menu_back() && !p.settings) && !app.keys_open {
         p.paused = !p.paused;
+        if let Some(a) = &mut app.audio {
+            a.engine(None);
+        }
         p.settings = false;
         p.pause_menu = Menu::new();
         show_mouse(p.paused);
@@ -2166,6 +2190,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
             let siren = p.g.vehicles.list.iter().any(|v| v.siren && (v.pos.x - listener.x).abs() < 900.0);
             a.beds(p.g.rain, siren, p.g.heat.stars == 0);
             a.heart((p.g.player.starving() || p.g.arsenal.sense.on) && p.g.player.alive());
+            a.engine(p.g.engine());
             // Comms: a blip every other letter as the line types out.
             if let Some(l) = p.g.lines.first() {
                 let n = ((l.age * 45.0) as usize).min(l.text.chars().count());
@@ -2177,7 +2202,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
                 }
                 p.voiced = (l.age, n);
             }
-            a.hum(p.g.district == District::Orbit);
+            a.hum(p.g.district == District::Orbit || p.g.underground());
             a.gale(p.g.wind().abs());
             let boss = p.g.rivals.iter().any(|r| r.fighting() && r.dormant.is_none());
             let layer = if boss {

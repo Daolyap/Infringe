@@ -31,6 +31,8 @@ pub fn make(name: &str) -> Game {
         "orbit" | "breach" => District::Orbit,
         "works" => District::Works,
         "sprawl" => District::Sprawl,
+        "metro" | "tube" | "cavein" | "escalator" => District::Metro,
+        "prison" | "riot" => District::Prison,
         _ => District::High,
     });
     let hour = env_f("HOUR", if name == "night" { 23.0 } else if district.off_world() { 13.0 } else { 16.5 });
@@ -60,8 +62,14 @@ pub fn make(name: &str) -> Game {
     }
     if let Ok(at) = std::env::var("AT") {
         if let Ok(x) = at.parse::<f32>() {
-            g.player.m.pos = vec2(x, GROUND_Y as f32);
+            g.player.m.pos = vec2(x, g.world.land_at(x));
+            g.update_camera(1.0);
         }
+    }
+    if std::env::var("DECK").is_ok() {
+        // Up on the motorway (with AT).
+        g.player.m.pos.y = g.world.road_at(g.player.m.pos.x);
+        g.update_camera(1.0);
     }
     g
 }
@@ -71,10 +79,152 @@ fn next_building(g: &Game, x: f32) -> usize {
     g.world.buildings.iter().enumerate().filter(|(_, b)| b.x0 as f32 > x && b.storeys >= 2).min_by_key(|(_, b)| b.x0).map(|(i, _)| i).unwrap_or(0)
 }
 
+/// Stand somewhere worth looking at.
+fn land_scene(g: &mut Game, what: &str) {
+    let mid = g.world.w as f32 * 0.5;
+    let near = |xs: Vec<f32>| xs.into_iter().min_by(|a, b| (a - mid).abs().total_cmp(&(b - mid).abs())).unwrap_or(mid);
+    let l = &g.land;
+    let x = match what {
+        "span" | "rope" | "traffic" => near(l.spans.iter().map(|s| s.pier as f32).collect()) - 110.0,
+        "rotor" | "blade" => near(l.rotors.iter().map(|r| r.hub.x).collect()) - 80.0,
+        "pylon" => near(l.pylons.iter().map(|p| p.top.x).collect()) - 60.0,
+        "pumps" => near(l.pumps.iter().map(|p| p.at.x).collect()) - 70.0,
+        "altar" => l.altar.map(|a| a.x - 70.0).unwrap_or(mid),
+        "bog" => l.bogs.first().map(|b| (b.0 + b.1) * 0.5).unwrap_or(mid),
+        "ramp" => l.ramp_end + l.ramp_dir * 120.0,
+        mark => g.landmarks.iter().find(|m| !mark.is_empty() && m.1.starts_with(mark)).map(|m| m.0).unwrap_or(mid),
+    };
+    let mut y = g.world.land_at(x);
+    if what == "rope" {
+        y = g.world.road_at(x);
+    }
+    g.player.m.pos = vec2(x, y);
+    g.update_camera(1.0);
+    if what == "traffic" {
+        // The road as it is with nobody watching: a wave of traffic, and the police if STARS says so.
+        g.events = true;
+        let stars = env_f("STARS", 0.0) as usize;
+        g.player.disguised = stars == 0;
+        if stars > 0 {
+            let c = g.player.chest();
+            g.heat.add(crate::sim::heat::STARS[stars.min(5) - 1] + 4.0, c);
+            g.heat.seen(c);
+        }
+    }
+    if what == "rope" {
+        g.player.disguised = false;
+        g.heat.last_known = Some(vec2(x, y));
+        for k in 0..4 {
+            let px = x + 40.0 + 22.0 * k as f32;
+            let i = g.people.spawn(crate::sim::people::Role::Armed, px, g.world.land_at(px));
+            g.people.list[i].act = crate::sim::people::Act::Pursue;
+        }
+    }
+}
+
+fn land_act(g: &mut Game, what: &str) {
+    let x = g.player.m.pos.x;
+    let v = |x: f32, y: f32| vec2(x, y);
+    match what {
+        "span" => {
+            let s = g.land.spans.iter().find(|s| (s.pier as f32 - x - 110.0).abs() < 4.0).cloned();
+            if let Some(s) = s {
+                for y in [430.0, 410.0, 395.0] {
+                    g.world.blast(s.pier as f32, y, 18.0, 700.0, v(200.0, 0.0));
+                }
+            }
+        }
+        "rotor" => {
+            let Some(r) = g.land.rotors.iter().find(|r| (r.hub.x - x - 80.0).abs() < 4.0).cloned() else { return };
+            for k in 0..3 {
+                g.world.blast(r.hub.x, r.hub.y + 40.0 + k as f32 * 12.0, 10.0, 700.0, v(260.0, 0.0));
+            }
+        }
+        "blade" => {
+            let Some(r) = g.land.rotors.iter().find(|r| (r.hub.x - x - 80.0).abs() < 4.0).cloned() else { return };
+            g.explode(r.tip(0) * 0.5 + r.hub * 0.5, 16.0, 500.0, true);
+        }
+        "pylon" => {
+            let gy = g.world.land_at(x + 60.0);
+            for k in 0..3 {
+                g.world.blast(x + 60.0, gy - 60.0 + k as f32 * 10.0, 22.0, 900.0, v(300.0, 0.0));
+            }
+        }
+        "pumps" => {
+            g.world.blast(x + 70.0, g.world.land_at(x) - 12.0, 9.0, 400.0, v(0.0, 0.0));
+        }
+        "ramp" => {
+            for k in 0..3 {
+                let dir = if g.land.ramp_dir < 0.0 { -1.0 } else { 1.0 };
+                let cx = x - dir * (270.0 + 90.0 * k as f32);
+                let i = g.vehicles.spawn(VKind::Car, cx, g.world.road_at(cx), dir);
+                g.vehicles.list[i].vel.x = dir * 340.0;
+                g.vehicles.list[i].cruise = 340.0;
+            }
+            g.heat.stars = 1;
+            g.violence_t = 9.0;
+        }
+        "altar" => {
+            let Some(a) = g.land.altar else { return };
+            let i = g.people.spawn(crate::sim::people::Role::Civ, a.x, a.y);
+            g.people.list[i].hp = 0.0;
+            g.people.list[i].alive = false;
+            g.people.list[i].ragdoll = true;
+        }
+        "bog" => {
+            for k in 0..4 {
+                let px = x - 60.0 + 34.0 * k as f32;
+                g.people.spawn(crate::sim::people::Role::Civ, px, g.world.land_at(px));
+            }
+        }
+        _ => {}
+    }
+}
+
 pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
     let mut i = Input { aim: g.player.chest() + vec2(80.0, 0.0), ..Default::default() };
     let p = g.player.m.pos;
     match name {
+        // The Underground: a train coming in, the street coming down, the way up.
+        "tube" => {
+            if tick == 0 {
+                g.events = true;
+                g.metro.train_t = 0.01;
+            }
+        }
+        "cavein" => {
+            if tick == 20 {
+                let x = env_f("DX", 90.0) + g.player.m.pos.x;
+                g.cave_in(x);
+            }
+        }
+        "escalator" => {
+            // On at the bottom, up to the street.
+            let s = g.world.stairs[0];
+            if tick == 0 {
+                g.player.m.pos = s.0 + vec2((s.1.x - s.0.x).signum() * -20.0, 0.0);
+            }
+            i.right = s.1.x > s.0.x && g.player.m.pos.x < s.1.x + 20.0;
+            i.left = s.1.x < s.0.x && g.player.m.pos.x > s.1.x - 20.0;
+            i.jump_p = tick == 6;
+            i.jump_h = tick > 5 && tick < 16;
+        }
+        // Lock box broken on the first wing (or a street fight, anywhere else).
+        "riot" => {
+            if tick == 0 {
+                if let Some(b) = g.world.plan.boxes.iter().find(|b| b.wing != 255).copied() {
+                    let (x0, x1, _) = g.world.plan.wings[b.wing as usize].clone();
+                    g.player.disguised = std::env::var("SHOW").is_err();
+                    g.player.m.pos = vec2((x0 + x1) * 0.5, GROUND_Y as f32);
+                    g.open_wing(b.wing);
+                    g.banner = None;
+                } else {
+                    let at = g.player.m.pos + vec2(120.0, 0.0);
+                    g.player.disguised = true;
+                    g.start_riot(at, env_f("N", 24.0) as usize);
+                }
+            }
+        }
         "walk" => {
             i.right = true;
         }
@@ -645,9 +795,74 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
                 g.vehicles.list[v].cruise = 0.0;
                 g.vehicles.list[v].vel = vec2(0.0, 0.0);
             }
-            i.aim = g.player.chest() + vec2(100.0, -20.0);
+            i.aim = g.player.chest() + vec2(100.0, env_f("AIM", -20.0));
             i.grab_p = tick == 3;
             i.punch_p = tick == 30;
+        }
+        // One of everything, each hit differently: KIND=van and so on for one kind, HARD=speed.
+        "wreck" => {
+            if tick == 30 {
+                g.vehicles.list.clear();
+                g.people.list.clear();
+                let hard = env_f("HARD", 420.0);
+                for (k, (kind, how)) in [(VKind::Car, 0), (VKind::Car, 1), (VKind::Police, 2), (VKind::Van, 0), (VKind::Truck, 0), (VKind::Coach, 0)].iter().enumerate() {
+                    let row = (k % 3) as f32;
+                    let v = g.vehicles.spawn(*kind, p.x - 150.0 + row * 120.0 + if k > 2 { 20.0 } else { 0.0 }, if k > 2 { p.y } else { p.y - 90.0 }, 1.0);
+                    let v = &mut g.vehicles.list[v];
+                    v.park();
+                    v.state = crate::sim::vehicles::VState::Driven;
+                    let (x, y, w, h) = (v.pos.x, v.pos.y, v.w, v.h);
+                    match how {
+                        0 => v.wrap(x + w * 0.5, y - h, y, vec2(-1.0, 0.0), hard),
+                        1 => v.flatten(x, (hard - 50.0) / 26.0),
+                        _ => v.wrap(x - w * 0.5, y - h, y, vec2(1.0, 0.0), hard),
+                    }
+                }
+            }
+        }
+        // One comes at you flat out and you don't move.
+        "wrap" => {
+            if tick == 30 {
+                g.vehicles.list.clear();
+                let v = g.vehicles.spawn(VKind::Car, p.x + 190.0, p.y, -1.0);
+                g.vehicles.list[v].cruise = env_f("HARD", 290.0);
+                g.vehicles.list[v].vel.x = -env_f("HARD", 290.0);
+            }
+        }
+        // A dozen cars and somebody who doesn't stop (`--bench pileup`).
+        "pileup" => {
+            if tick == 0 {
+                pile_up(g, p.x + 60.0, 12);
+            }
+        }
+        // Take the parked car and put your foot down: RAM=1 goes through the buildings, OUT=tick
+        // comes out through the roof.
+        "drive" => {
+            if tick == 1 {
+                g.vehicles.list.clear();
+                g.player.disguised = true;
+                let v = g.vehicles.spawn(VKind::Car, p.x + 16.0, p.y, 1.0);
+                g.vehicles.list[v].park();
+                for k in 0..10 {
+                    let i = g.people.spawn(Role::Civ, p.x + 330.0 + k as f32 * 16.0, p.y);
+                    g.people.list[i].act = crate::sim::people::Act::Chat;
+                }
+            }
+            i.use_p = tick == 5;
+            i.right = tick > 12 && tick < env_f("BRAKE", 1e9) as u32;
+            i.left = tick > env_f("BRAKE", 1e9) as u32 && std::env::var("TURN").is_ok();
+            i.down = tick > env_f("BRAKE", 1e9) as u32 && !i.left;
+            i.dash_h = std::env::var("RAM").is_ok() && tick > 30;
+            i.disguise_p = tick == env_f("OUT", 1e9) as u32;
+        }
+        // The moor and the motorway: LAND=span, traffic, rotor, blade, pylon, pumps, ramp, rope, altar, bog.
+        "land" => {
+            let what = std::env::var("LAND").unwrap_or_default();
+            if tick == 1 {
+                land_scene(g, &what);
+            } else if tick == 12 {
+                land_act(g, &what);
+            }
         }
         "tower" => {
             if tick == 1 {
@@ -752,6 +967,29 @@ fn sense_hands(g: &mut Game, tick: u32) -> Input {
         g.arsenal.sense.meter = g.arsenal.sense.meter.max(0.4);
     }
     i
+}
+
+/// `n` cars nose to tail from `x` on, and a stopped one across the road in front of them.
+pub fn pile_up(g: &mut Game, x: f32, n: usize) {
+    use crate::sim::vehicles::VState;
+    // On the level you're on: the street, or up on the deck.
+    let on = g.player.m.pos.y;
+    g.vehicles.list.clear();
+    let b = g.vehicles.spawn(VKind::Van, x + 90.0, g.world.lane_at(x + 90.0, on), -1.0);
+    let v = &mut g.vehicles.list[b];
+    v.park();
+    v.dmg.parked = false;
+    v.dmg.crashed = true;
+    v.by_player = true;
+    for k in 0..n {
+        let kind = if k % 5 == 3 { VKind::Van } else { VKind::Car };
+        let at = x - 30.0 - 84.0 * k as f32;
+        let i = g.vehicles.spawn(kind, at, g.world.lane_at(at, on), 1.0);
+        let v = &mut g.vehicles.list[i];
+        v.cruise = 300.0;
+        v.vel.x = 300.0;
+        v.state = VState::Drive;
+    }
 }
 
 /// Time every tick of a scenario (sim step and render) and print the spread. For tuning:

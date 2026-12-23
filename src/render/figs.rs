@@ -18,9 +18,10 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
         Role::Armed => (None, Some(0x101216)),
         Role::Soldier | Role::Rocket => (None, Some(0x3a4228)),
         Role::Netter | Role::Sonic => (Some(0xd06020), Some(0x18191c)),
+        _ if p.kit == 2 => (None, Some(0x14182a)),
         _ => (None, None),
     };
-    let sleeve_skin = p.hairstyle == 2 && p.role == Role::Civ;
+    let sleeve_skin = p.hairstyle == 2 && p.role == Role::Civ && p.kit == 0;
     let dark = 0.72;
     // Blood loss drains the colour out of the skin; fire chars everything.
     let char_ = |c: u32| mix(c, 0x1c1612, p.char_k * 0.85);
@@ -92,6 +93,7 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
             c.disc(b.p[pa], r * 0.9, 0xa01420);
         }
     }
+    super::deep::kit(c, p);
     // Weapon or phone in the near hand.
     if p.standing() {
         let hand = b.p[RHAND];
@@ -676,7 +678,7 @@ pub fn rival(c: &mut Canvas, r: &Rival, t: f32) {
 }
 
 /// Vehicle colour at local (lx right, ly up from the bottom, both in cells), or None.
-fn vehicle_px(v: &Vehicle, lx: f32, ly: f32, t: f32) -> Option<(u32, bool)> {
+pub(super) fn vehicle_px(v: &Vehicle, lx: f32, ly: f32, t: f32) -> Option<(u32, bool)> {
     let w = v.w;
     let h = v.h;
     let hw = w * 0.5;
@@ -713,25 +715,6 @@ fn vehicle_px(v: &Vehicle, lx: f32, ly: f32, t: f32) -> Option<(u32, bool)> {
         }
         return None;
     }
-    if v.kind == VKind::Coach && !burnt && ly > 4.0 && ly < h && lx.abs() < hw - 1.0 {
-        // Big windows with everyone looking out, a swoosh down the side.
-        let slope = (ly - 12.0).max(0.0) * 0.12;
-        if fx > hw - 1.0 - slope {
-            return None;
-        }
-        if ly > 18.0 && ly < h - 5.0 {
-            let cell = (fx + hw).rem_euclid(15.0);
-            if fx > hw - 14.0 || cell > 1.5 {
-                let id = ((fx + hw) / 15.0).floor() as i32;
-                let head = vec2(cell - 8.0, ly - 23.0).length() < 2.8 && fx < hw - 14.0 && crate::rng::hash2(id, v.w as i32, 3) % 4 != 0;
-                return Some((if head { 0x3a2c28 } else { 0xa8d0dc }, false));
-            }
-        }
-        if ly > 9.0 && ly < 17.0 && (ly - 9.0 - (fx + hw) * 0.07).abs() < 1.6 {
-            return Some((0xc83a4a, false));
-        }
-    }
-    let wheel_r = if matches!(v.kind, VKind::Truck | VKind::Decon | VKind::Armed) { 5.0 } else { 4.2 };
     if v.kind == VKind::Jet {
         // Fuselage, nose cone, swept wing, tail fin.
         let cy = ly - h * 0.5;
@@ -779,77 +762,16 @@ fn vehicle_px(v: &Vehicle, lx: f32, ly: f32, t: f32) -> Option<(u32, bool)> {
         }
         return None;
     }
-    // Wheels.
-    for wx in [-hw * 0.62, hw * 0.62] {
-        let d = vec2(lx - wx, ly - wheel_r).length();
-        if d <= wheel_r {
-            return Some((if d < wheel_r * 0.45 { 0x6a6a70 } else { 0x141414 }, false));
-        }
-    }
-    let low = ly >= wheel_r * 0.6;
-    let cab_split = match v.kind {
-        VKind::Car | VKind::Police => h * 0.55,
-        _ => h * 0.4,
-    };
-    let in_body = low && ly < cab_split && lx.abs() < hw - (if ly > cab_split - 2.0 { 1.0 } else { 0.0 });
-    let in_cab = match v.kind {
-        VKind::Car | VKind::Police => {
-            let slant = (ly - cab_split) * 0.9;
-            ly >= cab_split && ly < h && fx > -hw * 0.62 + slant * 0.5 && fx < hw * 0.35 - slant
-        }
-        VKind::Truck => ly >= cab_split && ly < h && (fx > hw * 0.45 || fx < hw * 0.4),
-        _ => ly >= cab_split && ly < h && lx.abs() < hw - 1.0 - if fx > hw - 8.0 { (ly - cab_split) * 0.6 } else { 0.0 },
-    };
-    if !(in_body || in_cab) {
-        return None;
-    }
-    // Lights.
-    if in_body && ly > cab_split - 5.0 && ly < cab_split - 2.0 && !burnt {
-        if fx > hw - 2.5 {
-            return Some((0xfff0b0, true));
-        }
-        if fx < -hw + 2.0 {
-            return Some((0xe02020, true));
-        }
-    }
-    // Windows.
-    if in_cab && !burnt {
-        let win = match v.kind {
-            VKind::Car | VKind::Police => ly > cab_split + 1.5 && ly < h - 1.5,
-            VKind::Truck => fx > hw * 0.55 && ly > cab_split + 3.0 && ly < h - 3.0 && fx < hw - 2.0,
-            VKind::Decon | VKind::Armed => fx > hw - 12.0 && ly > cab_split + 3.0 && ly < h - 4.0,
-            _ => fx > hw - 14.0 && ly > cab_split + 2.0 && ly < h - 3.0,
-        };
-        if win {
-            return Some((0x5a7a94, false));
-        }
-    }
-    if v.kind == VKind::Police && !burnt {
-        // Battenberg band and the light bar.
-        if in_body && ly > cab_split * 0.35 && ly < cab_split * 0.75 {
-            let chk = ((lx / 4.0).floor() as i32 + (ly / 3.0).floor() as i32) & 1 == 0;
-            return Some((if chk { 0x2050c0 } else { 0xd8e020 }, false));
-        }
-    }
-    if v.kind == VKind::Decon && in_body && !burnt {
-        // A white triangle.
-        let cx = lx.abs();
-        let cy = ly - cab_split * 0.5;
-        if cy.abs() < 4.0 && cx < 4.0 - cy {
-            return Some((0xe0e0e0, false));
-        }
-    }
-    if v.kind == VKind::Armed && in_body && !burnt && (ly - cab_split * 0.5).abs() < 1.0 {
-        return Some((0xc0c020, false));
-    }
-    let shade = if in_cab { 1.08 } else { 1.0 } * if ly < wheel_r * 1.4 { 0.75 } else { 1.0 };
-    let _ = t;
-    Some((mul(body, shade), false))
+    None
 }
 
 pub fn vehicle(c: &mut Canvas, v: &Vehicle, t: f32) {
+    if !v.kind.flies() {
+        super::wrecks::vehicle(c, v, t);
+        return;
+    }
     let ctr = v.pos;
-    let r = (v.w * 0.5).hypot(v.h) + if v.kind == VKind::Tank { 14.0 } else { 2.0 };
+    let r = (v.w * 0.5).hypot(v.h) + 2.0;
     let s = c.to_screen(ctr);
     let (sn, cs) = (-v.ang).sin_cos();
     let x0 = (s.x - r) as i32;
@@ -872,16 +794,6 @@ pub fn vehicle(c: &mut Canvas, v: &Vehicle, t: f32) {
                     c.mark_emit(x, y);
                 }
             }
-        }
-    }
-    // Siren lights.
-    if v.siren && !v.exploded {
-        let on = (t * 8.0) as i32 % 2 == 0;
-        let top = ctr - vec2(0.0, v.h + 1.0);
-        let st = c.to_screen(top);
-        for dx in -4..=4 {
-            let col = if (dx < 0) == on { 0x3060ff } else { 0xff2020 };
-            c.glow(st.x as i32 + dx, st.y as i32, col, 1.0);
         }
     }
     if v.kind == VKind::Heli {

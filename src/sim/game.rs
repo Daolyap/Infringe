@@ -343,6 +343,10 @@ pub mod tip {
     pub const SURRENDER: u32 = 11;
     pub const FLASH: u32 = 12;
     pub const FEED: u32 = 13;
+    pub const DRIVE: u32 = 30;
+    // 28 and 29: the Underground and the prison.
+    pub const STAIRS: u32 = 18;
+    pub const LOCKS: u32 = 19;
 }
 
 impl Default for GameCfg {
@@ -503,6 +507,9 @@ pub struct Game {
     pub life: super::life::Life,
     /// What an operation put here: cases, marked people, opportunities (`heist.rs`).
     pub ops: super::heist::Ops,
+    pub land: super::land::Land,
+    pub riot: super::riot::Riot,
+    pub metro: super::maps::metro::Metro,
     pub(crate) big_id: u32,
     pub tallies: std::collections::BTreeMap<&'static str, f32>,
     /// Blasts on a fuse: (where, radius, power, seconds left).
@@ -532,6 +539,7 @@ impl Game {
     pub fn new(cfg: GameCfg) -> Game {
         let Town { mut world, spawns, lamps, player_spawn, district, landmarks, road } = gen::town(cfg.seed, cfg.width, cfg.district, cfg.hour);
         world.grav_k = district.grav();
+        let plan = world.land_plan.take().map(|p| *p).unwrap_or_default();
         let mut people = People::new(cfg.seed);
         let mut rng = Rng::new(cfg.seed ^ 0x6A3E);
         for s in spawns.iter() {
@@ -669,6 +677,9 @@ impl Game {
             arsenal: Default::default(),
             life: Default::default(),
             ops: Default::default(),
+            land: plan,
+            riot: Default::default(),
+            metro: Default::default(),
             big_id: 0,
             tallies: Default::default(),
             booms: Vec::new(),
@@ -685,14 +696,13 @@ impl Game {
             snap: None,
             from_stage: start_stage,
         };
+        g.people_the_map();
         // Parked cars along the road.
         let mut x = 500.0;
         while x < g.road.1 - 200.0 && !g.district.off_world() {
-            if rng.chance(0.35) {
-                let i = g.vehicles.spawn(VKind::Car, x, gen::GROUND_Y as f32, if rng.chance(0.5) { 1.0 } else { -1.0 });
-                g.vehicles.list[i].state = VState::Stop;
-                g.vehicles.list[i].cruise = 0.0;
-                g.vehicles.list[i].vel = Vec2::ZERO;
+            if rng.chance(0.35) && g.land.can_park(&g.world, x) {
+                let i = g.vehicles.spawn(VKind::Car, x, g.world.street_at(x), if rng.chance(0.5) { 1.0 } else { -1.0 });
+                g.vehicles.list[i].park();
             }
             x += rng.range(160.0, 420.0);
         }
@@ -936,7 +946,7 @@ impl Game {
             self.step_finisher();
             return;
         }
-        if self.arsenal.lab.frozen && self.qte.is_none() && self.extract.is_none() && self.player.alive() {
+        if self.arsenal.lab.frozen && self.wrecks.drive.is_none() && self.qte.is_none() && self.extract.is_none() && self.player.alive() {
             self.step_frozen(inp);
             return;
         }
@@ -1020,7 +1030,7 @@ impl Game {
         let mut strikes = std::mem::take(&mut self.strikes);
         strikes.clear();
         let busy_qte = self.qte.is_some() && matches!(self.player.state, PState::Clash);
-        let aboard = self.extract.map(|e| e.grabbed).unwrap_or(false);
+        let aboard = self.extract.map(|e| e.grabbed).unwrap_or(false) || self.wrecks.drive.is_some();
         if self.arsenal.sense.flurry.is_some() {
             self.step_flurry();
         } else if !busy_qte && !aboard {
@@ -1069,12 +1079,12 @@ impl Game {
         self.pev = pev;
 
         let panic = self.heat.stars > 0 || self.violence_t > 0.0;
-        if self.events && !self.district.off_world() {
-            self.vehicles.traffic(self.cam.x, self.road, self.ground(), !panic, wdt);
+        if self.events && !self.district.off_world() && !self.land.own_traffic && self.district != District::Prison {
+            self.vehicles.traffic(self.cam.x, self.road, self.world.road_y as f32, !panic, wdt);
         }
         let mut vev = std::mem::take(&mut self.vev);
         vev.clear();
-        let gy = self.ground();
+        let gy = self.world.road_y as f32;
         let pc = self.player.chest();
         self.vehicles.step(&mut self.world, self.cam.x, gy, pc, panic, wdt, &mut vev);
         for e in vev.iter() {
@@ -1098,6 +1108,9 @@ impl Game {
         self.step_arsenal(inp, wdt);
         self.step_life(inp, wdt);
         self.step_ops(inp, wdt);
+        self.step_land(inp, wdt);
+        self.step_metro(inp, wdt);
+        self.step_riot(wdt);
 
         // The world itself (cells move on the fixed step only when time runs).
         self.world.rain = self.rain;
@@ -1171,6 +1184,13 @@ impl Game {
         if inp.use_p && self.take_case() {
             return;
         }
+        // At the wheel, E is the door.
+        if self.wrecks.drive.is_some() {
+            if inp.use_p {
+                self.use_car();
+            }
+            return;
+        }
         if inp.drop_p {
             if let Some((weapon, ammo)) = self.player.gun.take() {
                 self.pickups.push(Pickup { pos: self.player.hand(), vel: vec2(self.player.facing * 60.0, -100.0), weapon, ammo });
@@ -1205,6 +1225,10 @@ impl Game {
                     self.heat.seen(c);
                     return;
                 }
+            }
+            // A car beside you: in you get (`wrecks.rs`).
+            if self.use_car() {
+                return;
             }
             // A body at your feet: their clothes, and somebody else's description.
             let body = self.people.list.iter().position(|p| !p.gone && !p.held && (!p.alive || p.ragdoll) && p.role == Role::Civ && (p.body.p[CHEST] - c).length() < 28.0);
@@ -1325,7 +1349,7 @@ impl Game {
     }
 
     /// Witnesses saw you: the police now have your coat.
-    fn describe(&mut self) {
+    pub(crate) fn describe(&mut self) {
         let coat = self.player.coat;
         if self.heat.wanted != Some(coat) {
             self.heat.wanted = Some(coat);
@@ -1533,12 +1557,20 @@ impl Game {
             let hit = if s.radial { (v.center() - s.at).length() < s.r * 0.8 } else { v.contains(s.at, s.r * 0.4) };
             if hit {
                 let dir = if s.radial { (v.center() - s.at).normalize_or(vec2(0.0, -1.0)) } else { s.dir };
+                v.dmg.hit_at = Some(s.at);
+                if s.radial && (s.at.x - v.pos.x).abs() < v.w * 0.5 + 6.0 && matches!(s.kind, SK::Slam | SK::Land | SK::WallRun) {
+                    // Came down on it.
+                    v.flatten(s.at.x, s.dmg * 0.12 + s.imp / 90.0);
+                }
                 v.hurt(s.dmg * 1.6 + s.imp * 0.02, dir * s.imp * 0.9 + vec2(0.0, -s.lift), true);
                 self.cues.push(Cue::CarHit(s.at));
                 hit_any = true;
             }
         }
         self.support_struck(s.at, s.r, s.dmg);
+        if self.strike_land(s.at, s.r, s.dmg, s.dir * s.imp) {
+            hit_any = true;
+        }
         if s.kind != SK::Ram && self.strike_bigs(s.at, s.r, s.dmg, s.dir, s.imp) {
             hit_any = true;
         }
@@ -1619,6 +1651,12 @@ impl Game {
             self.incident(s.at, 0.8);
         }
         hit_any
+    }
+
+    /// Is what's just gone wrong likely to be your doing? (A riot can set off a gas main, or bring
+    /// a house down, while you stand about in a coat.)
+    fn yours(&self) -> bool {
+        !self.player.disguised || self.violence_t > 0.0
     }
 
     /// Something violent happened at `at`: those who see it are frightened, and the forces that
@@ -2629,6 +2667,7 @@ impl Game {
                 true
             }
         });
+        let yours = self.yours();
         for (at, big) in due {
             if big {
                 // Burn away the whole tank so it only goes once, then the fireball.
@@ -2648,7 +2687,7 @@ impl Game {
                     }
                 }
                 let c = if n > 0.0 { sum / n } else { at };
-                self.explode(c, 80.0, 700.0, true);
+                self.explode(c, 80.0, 700.0, yours);
                 for k in 0..6 {
                     let off = vec2(self.rng.sym() * 70.0, self.rng.sym() * 90.0);
                     self.gas_q.push((c + off, 0.25 + k as f32 * 0.18, false));
@@ -2659,7 +2698,7 @@ impl Game {
                 self.news_once("gasholder", "GASWORKS FIREBALL SEEN FROM SPACE: 'ROUTINE', SAYS COUNCIL");
                 self.heat.add(60.0, c);
             } else {
-                self.explode(at, 13.0, 220.0, true);
+                self.explode(at, 13.0, 220.0, yours);
                 self.world.ignite(at.x as i32, at.y as i32 - 10, 3);
                 self.news_once("gas", "STREET EXPLODES: 'DEFINITELY A GAS LEAK', SAY ENGINEERS");
             }
@@ -2876,6 +2915,7 @@ impl Game {
         let (arrive, grab, leave, end) = e.kind.beats();
         let c = self.player.chest();
         let orbit = self.district == District::Orbit;
+        let under = self.underground();
         let hover = match e.kind {
             Exfil::Quiet => 62.0,
             Exfil::Guns => 96.0,
@@ -2886,6 +2926,9 @@ impl Game {
         let mut over = anchor - vec2(0.0, hover);
         if orbit {
             over.y = over.y.max(gen::HALO_CEIL as f32 + 24.0);
+        } else if under {
+            // Down as far as the street, and a shaft cut the rest of the way.
+            over.y = over.y.min(self.world.road_y as f32 - 66.0);
         }
         let prev = e.pos;
         if e.t < arrive {
@@ -2918,7 +2961,7 @@ impl Game {
             if !self.world.line_of_sight(c - vec2(0.0, 22.0), belly) {
                 let mut y = c.y - 22.0;
                 while y > belly.y {
-                    let n = self.world.blast(c.x, y, 9.0, 500.0, vec2(0.0, -300.0));
+                    let n = self.world.blast(c.x, y, if under { 15.0 } else { 9.0 }, 500.0, vec2(0.0, -300.0));
                     self.broken_recent += n as f32;
                     y -= 8.0;
                 }
@@ -3363,6 +3406,12 @@ impl Game {
                 self.text(at - vec2(0.0, 20.0), "POSTED", 0x80c0ff);
                 self.tip(tip::FEED, "Someone filmed you and posted it. Get to the ones holding phones up first.");
             }
+            PEvent::Blow { at, dir, dmg } => {
+                if self.player.hurt(dmg, vec2(dir * 40.0, 0.0)) {
+                    self.cues.push(Cue::Punch(at));
+                    self.shake(0.08);
+                }
+            }
             PEvent::Deleted { at } => {
                 self.text(at - vec2(0.0, 20.0), "DELETED", 0x80c0ff);
                 self.style.add_bonus(30.0);
@@ -3503,6 +3552,7 @@ impl Game {
             VEvent::Explode { at, by_player, kind, relic } => {
                 self.explode(at, 28.0, 240.0, by_player);
                 self.world.ignite(at.x as i32, at.y as i32, 6);
+                let aboard = self.crew_burnt(at, kind == VKind::Coach);
                 if by_player {
                     self.stats.cars += 1;
                     self.stats.souls += 1;
@@ -3516,7 +3566,7 @@ impl Game {
                     VKind::Heli | VKind::Jet => self.count("aircraft", 1.0),
                     VKind::Coach => {
                         self.count("coaches", 1.0);
-                        self.coach_burst(at);
+                        self.coach_burst(at, aboard);
                     }
                     _ => {}
                 }
@@ -3600,10 +3650,10 @@ impl Game {
     }
 
     /// A coach goes up with everyone in it.
-    fn coach_burst(&mut self, at: Vec2) {
+    fn coach_burst(&mut self, at: Vec2, aboard: usize) {
         let mut cues = std::mem::take(&mut self.cues);
         self.people.method = How::Blast;
-        for k in 0..9 {
+        for k in 0..aboard.min(9) {
             let i = self.people.spawn(Role::Civ, at.x + (k as f32 - 4.0) * 9.0, at.y + 8.0);
             let v = vec2((k as f32 - 4.0) * 90.0 + self.rng.sym() * 60.0, -260.0 - 220.0 * self.rng.f());
             self.people.hurt(i, at + vec2((k as f32 - 4.0) * 8.0, -10.0), v, 180.0, &mut self.world, &mut cues, true);
@@ -3658,7 +3708,11 @@ impl Game {
                 // You stop the car dead.
                 let sp = v.vel.x;
                 let v = &mut self.vehicles.list[vi];
-                v.hurt(sp.abs() * 0.8, vec2(-sp * 1.2, -300.0), true);
+                v.wrap(pc.x, pc.y - 26.0, pc.y + 6.0, vec2(-sp.signum(), 0.0), sp.abs() * 1.5);
+                v.dmg.hit_at = Some(front);
+                v.dmg.jolt.x -= sp;
+                v.dmg.crashed = true;
+                v.hurt(sp.abs() * 0.24, vec2(-sp * 0.75, -190.0), true);
                 cues.push(Cue::CarHit(front));
                 self.trauma = (self.trauma + 0.3).min(1.0);
             }
@@ -3670,6 +3724,7 @@ impl Game {
         self.support_struck(at, r, power * 0.4);
         self.people.method = How::Blast;
         self.world.blast(at.x, at.y, r, power, Vec2::ZERO);
+        self.riot.blasts.push((at, r * 1.5, power * 0.3));
         self.world.scorch(at, r + 8.0);
         self.arsenal.blasts.push((at, r * 2.2));
         self.world.ignite(at.x as i32, at.y as i32, (r * 0.3) as i32);
@@ -3695,6 +3750,7 @@ impl Game {
         }
         cues.push(Cue::Explosion(at, r / 30.0));
         self.cues = cues;
+        self.strike_land(at, r * 1.6, power * 0.3, Vec2::ZERO);
         if by_player {
             self.strike_big(at, r * 1.4, power * 0.3, vec2(0.0, 0.0), 0.0, true);
         }
@@ -3716,6 +3772,7 @@ impl Game {
             if d < rr && d > 2.0 && v.state != VState::Held {
                 let k = 1.0 - d / rr;
                 v.hurt(120.0 * k, (v.center() - at).normalize_or_zero() * 700.0 * k + vec2(0.0, -300.0 * k), by_player);
+                v.cook(0.15 + self.rng.f() * 0.75);
             }
         }
         self.fx.push(Fx::Flash { at, r: r * 2.0, t: 0.15 });
@@ -3776,15 +3833,24 @@ impl Game {
                 self.cues.push(Cue::Glass(vec2(x, y)));
                 self.check_breach(vec2(x, y));
             }
-            WEvent::Broke { x, y, .. } => self.check_breach(vec2(x, y)),
+            WEvent::Broke { x, y, .. } => {
+                self.check_breach(vec2(x, y));
+                self.roof_broke(x, y);
+            }
             WEvent::Toppled { b } => {
                 let bd = &self.world.buildings[b];
                 let at = vec2((bd.x0 + bd.x1) as f32 * 0.5, bd.ground as f32 - 60.0);
                 self.stats.toppled += 1;
-                self.stats.souls += 5;
+                if self.yours() {
+                    self.stats.souls += 5;
+                }
                 let name = if bd.name.is_empty() { "A HOME".to_string() } else { bd.name.clone() };
                 self.text(at - vec2(0.0, 40.0), &format!("{} TOPPLED", name), 0xffc060);
-                self.incident(at, 2.5);
+                if self.yours() {
+                    self.incident(at, 2.5);
+                } else {
+                    self.people.alarm(&self.world, at, 400.0, 2.5);
+                }
                 if !self.player.disguised {
                     self.heat.add(20.0, self.player.chest());
                 }
@@ -3816,7 +3882,34 @@ impl Game {
             return;
         }
         let enroute = self.vehicles.list.iter().filter(|v| matches!(v.kind, VKind::Police | VKind::Armed | VKind::Truck) && !v.unloaded && !v.exploded).count();
-        if self.district.off_world() {
+        // On foot where there's no road to come down: most of the time under the street, and
+        // anywhere inside the prison walls.
+        let afoot = match self.district {
+            District::Metro => self.underground() && (self.tick / 240) % 5 != 0,
+            District::Prison => self.player.m.pos.x > self.road.1 + 260.0,
+            _ => false,
+        };
+        if afoot {
+            if self.heat.dispatch_t <= 0.0 && have < want {
+                self.heat.dispatch_t = 2.6;
+                let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
+                if let Some(at) = self.foot_entry(side) {
+                    for k in 0..3 {
+                        let role = match self.heat.stars {
+                            0..=2 => Role::Police,
+                            3 => if k == 0 { Role::Police } else { Role::Armed },
+                            s => if s >= 5 && k == 0 && self.rng.chance(0.4) { Role::Rocket } else if k == 2 { Role::Armed } else { Role::Soldier },
+                        };
+                        let i = self.people.spawn(role, at.x + k as f32 * 3.0, at.y);
+                        let p = &mut self.people.list[i];
+                        p.xmin = 30.0;
+                        p.xmax = self.world.w as f32 - 30.0;
+                        p.act = Act::Pursue;
+                    }
+                    self.news_once("foot", if self.district == District::Metro { "TRANSPORT POLICE ASK PASSENGERS TO 'MOVE ALONG THE CARRIAGE, QUICKLY'" } else { "DREADNOUGHT: 'NOBODY HAS ESCAPED. SOMETHING HAS GOT IN'" });
+                }
+            }
+        } else if self.district.off_world() {
             // No roads on the Moon: relay security cycles out of the airlocks on foot.
             if self.heat.dispatch_t <= 0.0 && have < want {
                 self.heat.dispatch_t = 3.0;
@@ -3843,8 +3936,12 @@ impl Game {
             let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
             let x = (self.cam.x + side * 620.0).clamp(self.road.0 + 30.0, self.road.1 - 30.0);
             let facing = (lk.x - x).signum();
-            let i = self.vehicles.spawn(kind, x, self.ground(), facing);
+            let i = self.vehicles.spawn(kind, x, self.level_at(x), facing);
             self.vehicles.list[i].goal = lk.x - facing * 150.0;
+            if self.district == District::Prison {
+                // As far as the gate.
+                self.vehicles.list[i].goal = self.vehicles.list[i].goal.min(self.road.1 - 60.0);
+            }
             if !self.news_done.contains(&"police") {
                 self.news_once("police", "POLICE CORDON IN TOWN CENTRE");
             }
@@ -3890,7 +3987,8 @@ impl Game {
 
     pub fn spawn_rival(&mut self, k: RKind) {
         let side = if self.rng.chance(0.5) { 1.0 } else { -1.0 };
-        let at = vec2((self.player.m.pos.x + side * 220.0).clamp(60.0, self.world.w as f32 - 60.0), self.ground());
+        let at = vec2((self.player.m.pos.x + side * 220.0).clamp(60.0, self.world.w as f32 - 60.0), 0.0);
+        let at = vec2(at.x, if self.world.land_h.is_empty() { self.level_y() } else { self.level_at(at.x) });
         self.spawn_rival_at(k, at);
         self.banner = Some((k.name().into(), k.tagline().into(), 3.5));
         self.news_once("supe", "DEP DEPLOYS EXCEPTIONAL PERSON: 'SITUATION CONTAINED'");
@@ -3899,6 +3997,7 @@ impl Game {
     /// A supe dropping onto `at` (feet). Returns its index.
     pub fn spawn_rival_at(&mut self, k: RKind, at: Vec2) -> usize {
         let idx = self.rivals.len();
+        let at = vec2(at.x, at.y.min(self.world.land_at(at.x)));
         let mut r = Rival::new(k, at, idx);
         r.scale(self.powers.len());
         let dk = difficulty_k(self.difficulty).3 * self.escalate;
@@ -4448,7 +4547,8 @@ impl Game {
                             self.banner = Some((format!("{} IS BROKEN", name), "Get to them. Press E to absorb.".into(), 3.0));
                         }
                         self.world.spray_blood(at, dir, if post { 30 } else { 4 }, 260.0);
-                    } else if let Some(v) = self.vehicles.list.iter_mut().find(|v| !v.gone && !v.exploded && v.state != VState::Held && v.contains(q, 1.0)) {
+                    } else if let Some(v) = self.vehicles.list.iter_mut().find(|v| !v.gone && !v.exploded && !matches!(v.state, VState::Held | VState::Driven) && v.contains(q, 1.0)) {
+                        v.dmg.hit_at = Some(q);
                         v.hurt(if post { 160.0 * pw } else { dmg * 0.5 }, dir * if post { 700.0 } else { 0.0 }, true);
                         cues.push(Cue::CarHit(q));
                         struck = true;
@@ -4684,7 +4784,7 @@ impl Game {
                     d.convoy_spawned = true;
                     let start = (self.player.m.pos.x - 700.0).max(40.0);
                     for k in 0..*n {
-                        let i = self.vehicles.spawn(VKind::Decon, start - k as f32 * 110.0, self.ground(), 1.0);
+                        let i = self.vehicles.spawn(VKind::Decon, start - k as f32 * 110.0, self.world.road_at(start - k as f32 * 110.0), 1.0);
                         let v = &mut self.vehicles.list[i];
                         v.cruise = 110.0;
                         v.siren = false;
@@ -4830,7 +4930,7 @@ impl Game {
         }
     }
 
-    fn news_once(&mut self, key: &'static str, s: &str) {
+    pub(crate) fn news_once(&mut self, key: &'static str, s: &str) {
         if self.news_done.contains(&key) {
             return;
         }

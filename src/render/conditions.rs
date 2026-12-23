@@ -230,9 +230,9 @@ impl Frame {
         if !front {
             return;
         }
-        for v in g.vehicles.list.iter().filter(|v| v.kind == VKind::Car && v.cruise == 0.0 && v.ang == 0.0 && v.state == VState::Stop && !v.exploded && (v.pos.x - g.cam.x).abs() < 380.0) {
+        for v in g.vehicles.list.iter().filter(|v| v.kind == VKind::Car && v.cruise == 0.0 && v.ang == 0.0 && v.state == VState::Stop && v.dmg.shape.worst < 0.3 && !v.exploded && (v.pos.x - g.cam.x).abs() < 380.0) {
             // Parked cars have been there a while: their roofs and bonnets.
-            for (a, b, up) in [(-0.28, 0.12, v.h), (0.2, 0.46, v.h * 0.55 + 1.0), (-0.5, -0.46, v.h * 0.55 + 1.0)] {
+            for (a, b, up) in [(-0.23, 0.08, v.h), (0.24, 0.47, v.h * 0.55 + 1.0), (-0.49, -0.37, v.h * 0.57 + 1.0)] {
                 for x in (a * v.w) as i32..(b * v.w) as i32 {
                     let q = self.c.to_screen(v.pos + vec2(x as f32 * v.facing, -up));
                     let n = (hash2(x, v.pos.x as i32, 4) % 3 == 0) as i32;

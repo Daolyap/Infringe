@@ -421,7 +421,7 @@ fn a_person_you_aim_at_beats_the_weapon_at_your_feet() {
 
 #[test]
 fn every_town_has_weapons_in_it_where_they_would_be() {
-    for d in [District::High, District::Docks, District::Civic, District::Works, District::Estate, District::Seafront, District::Moon] {
+    for d in [District::High, District::Docks, District::Civic, District::Works, District::Estate, District::Seafront, District::Moon, District::Moor, District::Motorway, District::Metro, District::Prison] {
         let mut g = Game::new(GameCfg { seed: 11, width: d.width(), district: d, hour: 14.0, disguised: true, events: false, ..Default::default() });
         g.step(&Input::default());
         let n = g.arsenal.loose.len();

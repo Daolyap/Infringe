@@ -46,6 +46,7 @@ impl How {
             How::Saw => "SAWN UP",
             How::Hook => "REELED IN",
             How::Hunt => "HUNTED",
+            How::Seatbelt => "NO SEATBELT",
         }
     }
     fn worth(self) -> f32 {
@@ -74,6 +75,7 @@ impl How {
             How::Saw => 1.4,
             How::Hook => 1.5,
             How::Hunt => 0.9,
+            How::Seatbelt => 1.6,
         }
     }
 }
