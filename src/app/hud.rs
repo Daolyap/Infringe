@@ -569,7 +569,9 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
         }
     }
     let k = |i: usize| hs.keys[i];
-    let hint = if broken {
+    let hint = if g.life.offer.is_some() {
+        String::new()
+    } else if broken {
         format!("{}  ABSORB", k(keys::USE))
     } else if near_gun {
         format!("{}  take the gun", k(keys::USE))

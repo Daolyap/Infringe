@@ -192,6 +192,9 @@ pub struct Person {
     pub fight: Option<super::riot::Brawl>,
     /// On a stair: (which, going up, how far along).
     pub ride: Option<(usize, bool, f32)>,
+    /// What they're got up as, and the part they're playing in a scene (`life.rs`).
+    pub dress: super::life::Dress,
+    pub part: Option<super::life::strangers::Part>,
 }
 
 /// A limb left on the ground when its owner got up without it.
@@ -348,6 +351,8 @@ impl Person {
             kit: 0,
             fight: None,
             ride: None,
+            dress: Default::default(),
+            part: None,
             climbing: false,
             rope: None,
             job: None,
@@ -1102,6 +1107,9 @@ impl People {
         p.cool -= dt;
         if p.ride.is_some() {
             p.step_ride(w, dt);
+            return;
+        }
+        if p.act_out(w, ctx) {
             return;
         }
         let me = p.chest();

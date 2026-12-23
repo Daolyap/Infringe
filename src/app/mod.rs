@@ -319,6 +319,7 @@ impl App {
             },
             // The first few missions are for your own hands.
             support: if dir.as_ref().map(|d| d.tutorial || op.is_none() && self.profile.done.len() < 3).unwrap_or(false) { Vec::new() } else { crate::sim::support::loadout(&self.profile) },
+            life: crate::sim::life::LifeCfg::from_profile(&self.profile, district),
         };
         self.checkpoint = None;
         let deep = self.run.as_ref().map(|r| (crate::sim::deep::run_mods(cfg.mods, &r.taken), crate::sim::deep::escalation(r.depth), r.biomass, r.hp));
@@ -491,6 +492,10 @@ impl App {
         ];
         if st.posts > 0 {
             lines.push(("Clips of you online".to_string(), format!("{}  ({} views)", st.posts, crate::app::hud::views(st.views))));
+        }
+        // Who you met, and what the place will remember.
+        if !sandbox {
+            lines.extend(crate::sim::life::settle(&mut self.profile, g));
         }
         for k in st.absorbed.iter() {
             lines.push((format!("Absorbed {}", k.name()), "+".into()));
@@ -1176,6 +1181,39 @@ pub async fn main() {
                     p.latch.use_ = true;
                 }
             }
+            // A stranger's scene in the real window (ENC=<id>, CLAWS=1 without the coat, ORGANS=a,b,c,
+            // TROPHY=<supe>), or a district that remembers you (WEIGHT=).
+            "encounter" | "remembered" | "diet" => {
+                let env = |k: &str| std::env::var(k).unwrap_or_default();
+                app.profile.absorbed = vec![RKind::Paragon, RKind::Bulwark];
+                app.profile.memory_trophy = Some(env("TROPHY")).filter(|t| !t.is_empty());
+                if let Some(k) = app.profile.memory_trophy.as_deref().and_then(RKind::from_str) {
+                    app.profile.absorbed.push(k);
+                }
+                let w = env("WEIGHT").parse().unwrap_or(if name == "remembered" { 80.0 } else { 0.0 });
+                let d = District::from_str(&env("DISTRICT"));
+                app.profile.memory_town.insert(d.id().into(), crate::sim::life::memory::TownMemory { weight: w, dead: w as u32 * 2, faith: w * 0.6, coat: 0x8a3a3a, deeds: vec!["cars".into(), "church".into(), "post".into()] });
+                app.profile.tips = !0;
+                app.descend(None, d, env("HOUR").parse().unwrap_or(16.5));
+                if let Scene::Play(p) = &mut app.scene {
+                    if name == "encounter" {
+                        let x = p.g.player.m.pos.x;
+                        p.g.player.disguised = env("CLAWS").is_empty();
+                        p.g.stage_scene(&env("ENC"), x + 46.0, 1.0);
+                    }
+                    let c = p.g.player.chest();
+                    for o in env("ORGANS").split(',').filter_map(crate::sim::life::diet::Organ::from_id) {
+                        p.g.digest(o, c);
+                    }
+                    if name == "diet" {
+                        let i = p.g.people.spawn(crate::sim::people::Role::Soldier, c.x + 12.0, p.g.player.m.pos.y);
+                        p.g.player.disguised = false;
+                        p.g.people.list[i].held = true;
+                        p.g.people.list[i].ragdoll = true;
+                        p.g.player.held = crate::sim::player::Held::Person(i);
+                    }
+                }
+            }
             "power_card" => {
                 app.profile.absorbed = vec![RKind::Paragon, RKind::Static];
                 let d = app.dirs.iter().find(|d| d.id == "the_party").cloned();
@@ -1780,6 +1818,7 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 }
             }
             app.ui.shadow_text(if app.toys { "Toys out: drop supes, crowds, gas, weather. Nothing is kept." } else { "No directive. At five stars the DEP sends a supe." }, x, 360.0 * s, 16.0, Color::new(0.7, 0.7, 0.7, 1.0), &app.ui.med);
+            panels::life::remembers(&app.ui, &app.profile, districts[app.free_district], x, 338.0 * s);
             if !orbit_open {
                 app.ui.shadow_text(if moon_open { "The Halo opens after COLD OPEN." } else { "The Moon opens after DARK SIDE." }, x, 382.0 * s, 16.0, Color::new(0.6, 0.6, 0.7, 1.0), &app.ui.med);
             }
@@ -1884,6 +1923,14 @@ fn ship_scene(app: &mut App, dt: f32) -> Scene {
                 let ok = app.profile.souls >= cost;
                 let line = if tier >= 3 { "FULLY GROWN".to_string() } else { format!("FEED IT {} SOULS", cost) };
                 app.ui.shadow_text(&line, dx, y, 26.0, if tier >= 3 || ok { TEAL } else { Color::new(0.62, 0.42, 0.42, 1.0) }, &app.ui.bold);
+            }
+            if let Some(k) = ps.get(app.sub.sel).copied() {
+                if panels::life::trophy_card(&app.ui, &mut app.profile, k, px, 612.0 * s, sw - px - 50.0 * s) {
+                    app.profile.save();
+                    if let Some(a) = &mut app.audio {
+                        a.cue(crate::sim::Cue::Reach(Vec2::ZERO), Vec2::ZERO);
+                    }
+                }
             }
             app.ui.shadow_text("ESC or right click: back", px + 32.0 * s, 574.0 * s, 16.0, Color::new(0.65, 0.58, 0.58, 1.0), &app.ui.med);
             if let Some(i) = chosen {
@@ -2199,6 +2246,7 @@ fn play(app: &mut App, mut p: Box<Play>, dt: f32) -> Scene {
     }
     p.hud.keys = std::array::from_fn(|i| app.binds.label(i));
     p.g.support.key = p.hud.keys[keys::CALL];
+    p.g.life.use_key = p.hud.keys[keys::USE];
     // A finisher is a cutscene of its own: bars in, the HUD away.
     let fin = if let Some(f) = p.g.finisher { (f.t / 0.25).min(1.0) } else { (p.g.fin_out / 0.6).min(1.0) };
     let cut = p.g.cut.as_ref().map(|c| ((c.t / 0.3).min(1.0) * ((c.dur - c.t) / 0.3).clamp(0.0, 1.0), c.title.clone(), c.sub.clone(), c.t));

@@ -184,6 +184,7 @@ pub fn person(c: &mut Canvas, p: &Person, t: f32) {
             }
         }
     }
+    super::life::costume(c, p, t);
 }
 
 /// An arm lying in the road.

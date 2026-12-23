@@ -155,6 +155,12 @@ pub struct Profile {
     /// Calls the ship has taught you, and the (up to four) you take down: `support::Call` ids.
     pub calls: Vec<String>,
     pub loadout: Vec<String>,
+    /// What each district remembers of you, by id; the strangers you've met and how you left it;
+    /// who you met last; and the supe whose trophy you wear (`life.rs`).
+    pub memory_town: BTreeMap<String, super::life::memory::TownMemory>,
+    pub memory_people: BTreeMap<String, String>,
+    pub memory_met: Vec<String>,
+    pub memory_trophy: Option<String>,
     /// Which save slot this is (not saved in the file itself).
     #[serde(skip)]
     pub slot: u8,

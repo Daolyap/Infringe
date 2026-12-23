@@ -1,0 +1,318 @@
+[
+{"id":"robber","name":"The cash machine","where":"street","when":"night",
+ "props":[["cash",18]],
+ "cast":[{"id":"victim","x":6,"face":1,"woman":true,"coat":"6a4a8a"},{"id":"robber","x":-12,"face":1,"dress":"balaclava","coat":"2a2a2e","pants":"1e1e22","pose":"aim","gun":true}],
+ "beats":[
+  {"id":"hold","again":true,"say":[["robber","PIN. Now."],["victim","It's my birthday."],["robber","Happy birthday. PIN."],["victim","No. That's the PIN."],["robber","...That's everyone's PIN."],["victim","Not everyone was born on the first of the first."]],
+   "offers":[["robber","TAKE HIS GUN","coat","gun","pose:robber:hands","say:robber:Oh. You've got strong hands.","go:thanks"]],
+   "on":[["reveal","pose:robber:hands","pose:victim:hands","face:robber:you","say:robber:Take it. Take her card. Take HER.","say:victim:It's STILL my birthday.","go:wallet"],
+         ["gone:robber","face:victim:you","say:victim:Thank you. I think. I'm going to be sick.","souls:4","end:rescued"],
+         ["gone:victim","pose:robber:hands","say:robber:That's MY robbery.","go:alone"],
+         ["wait:50","say:robber:Nought one, nought one. Cheers. Many happy returns.","flag:robber:spared","run:robber:500","end:robbed"]]},
+  {"id":"thanks","say":[["victim","Are you police?"],["robber","He's not police. Look at his EYE."],["victim","I'm going to tell everyone about you."]],
+   "offers":[["robber","LET HIM GO","","say:robber:You won't regret this. I might.","souls:4","flag:robber:spared","run:robber:500","end:let off"]],
+   "on":[["gone:robber","say:victim:Oh. OH. No, that's- fine.","panic","end:rescued"],["wait:16","say:robber:I'll just. Yeah.","flag:robber:spared","run:robber:500","end:let off"]]},
+  {"id":"wallet","offers":[["robber","TAKE HIS WALLET","claws","souls:6","say:robber:There's a loyalty card. One more stamp and it's a free one.","flag:robber:spared","run:robber:500","run:victim:500","end:paid you"]],
+   "on":[["gone:robber","say:victim:Can I still have my card?","panic","end:rescued"],["gone:victim","say:robber:Birthday girl. Rough.","run:robber:500","end:her birthday"],["wait:14","flag:robber:spared","run:robber:500","run:victim:500","end:they ran"]]},
+  {"id":"alone","say":[["robber","We're not a team. Are we a team?"]],
+   "offers":[["robber","LET HIM GO","","say:robber:I'm going to get a job.","flag:robber:spared","run:robber:500","end:let off"]],
+   "on":[["gone:robber","end:nobody left"],["wait:14","flag:robber:spared","run:robber:500","end:let off"]]}
+ ]},
+
+{"id":"robber_2","name":"The security guard","where":"street","needs":"robber:spared",
+ "props":[["cash",18]],
+ "cast":[{"id":"robber","x":2,"dress":"cap","coat":"1c2638","pants":"1c2230","brave":true,"gun":true},{"id":"queue","x":-26,"face":1,"coat":"3a7a4a"}],
+ "beats":[
+  {"id":"post","say":[["robber","Evening. Remember me? I was the other side of this."],["queue","Is it working?"],["robber","It's working. I'm working. We're all working."],["robber","They gave me a gun. I said I'd already got one."]],
+   "offers":[["robber","TAKE HIS SPARE","coat","gun","say:robber:Company issue. They've never counted.","flag:robber:guard","end:armed you"],
+             ["robber","SHAKE HIS HAND","claws","souls:9","say:robber:Big fan. Professionally.","flag:robber:guard","end:shook on it"]],
+   "on":[["reveal","say:queue:IT'S-","say:robber:It's a customer. Get back in line.","panic"],
+         ["gone:robber","ship:He was doing so well.","news:SECURITY GUARD KILLED ON FIRST DAY; REFERENCES 'GLOWING'","end:last shift"],
+         ["wait:40","say:robber:Mind how you go. Actually, don't.","end:said hello"]]}
+ ]},
+
+{"id":"preacher","name":"The preacher","where":"town",
+ "props":[["box",0]],
+ "cast":[{"id":"preacher","x":0,"dress":"collar","coat":"18181c","pants":"18181c","pose":"wild","brave":true},{"id":"one","x":-28,"face":1,"coat":"3a5a8a"},{"id":"two","x":-42,"face":1,"woman":true,"coat":"c06a2a"},{"id":"three","x":30,"coat":"d0d0c8"}],
+ "beats":[
+  {"id":"sermon","again":true,"say":[["preacher","It came out of the SKY!"],["preacher","It wears a man like a COAT!"],["preacher","It has ONE weakness!"],["preacher","TRAFFIC CONES!"],["one","Is there a leaflet?"],["preacher","There is a leaflet."]],
+   "offers":[["preacher","CORRECT HIM","coat","say:preacher:...Not cones? Not any cones?","say:preacher:How TALL?","convert:preacher","convert:two","souls:6","deed:faith","flag:preacher:told","ship:You told him the truth. Now nobody will ever believe it. Well done.","end:told the truth"]],
+   "on":[["reveal","say:preacher:I SAID it was taller.","pose:one:kneel","convert:two","pose:three:cower","go:here"],
+         ["gone:preacher","say:one:...Is there still a leaflet?","panic","end:silenced"],
+         ["wait:70","say:preacher:Same time tomorrow. Bring a cone.","end:heard him out"]]},
+  {"id":"here","say":[["preacher","Has anybody got a CONE?"],["one","It's looking at you."],["preacher","It's looking at ALL of us, Martin."]],
+   "offers":[["preacher","BLESS HIM","claws","say:preacher:It's WARM. Its hand is warm!","convert:preacher","convert:one","souls:8","heal:40","deed:faith","flag:preacher:told","end:blessed him"]],
+   "on":[["gone:preacher","say:one:He'd have loved that.","panic","end:martyred"],["wait:22","say:preacher:It's shy.","panic","flag:preacher:told","deed:faith","end:seen"]]}
+ ]},
+
+{"id":"preacher_2","name":"The congregation","where":"town","needs":"preacher:told",
+ "props":[["box",0],["shrine",24]],
+ "cast":[{"id":"preacher","x":0,"dress":"collar","role":"believer","brave":true},{"id":"one","x":-24,"face":1,"role":"believer","dress":"hood","pose":"kneel","brave":true},{"id":"two","x":-38,"face":1,"role":"believer","pose":"kneel","brave":true},{"id":"three","x":44,"role":"believer","dress":"hood","pose":"kneel","brave":true}],
+ "beats":[
+  {"id":"sermon","again":true,"say":[["preacher","It is six foot eight. It told me itself."],["preacher","It hates to be CORRECTED."],["one","Cones?"],["preacher","We don't talk about the cones, Martin."]],
+   "offers":[["preacher","TAKE THE COLLECTION","coat","say:preacher:Take it. It's all yours. It's literally all yours.","souls:14","flag:preacher:church","end:passed the plate"],
+             ["preacher","BLESS THEM","claws","say:one:It touched his HEAD.","heal:80","souls:10","deed:faith","flag:preacher:church","end:blessed them"]],
+   "on":[["reveal","pose:preacher:kneel","say:preacher:Told you. TALLER.","deed:faith","cue:bell"],
+         ["eat","say:one:LUCKY.","deed:faith"],
+         ["kill","say:three:Is it our turn?"],
+         ["wait:60","end:heard them out"]]}
+ ]},
+
+{"id":"accountant","name":"The crate","where":"street",
+ "props":[["van",74],["crate",8]],
+ "cast":[{"id":"netter","x":-20,"face":1,"role":"netter"},{"id":"boffin","x":-6,"face":1,"dress":"clipboard","coat":"e0e0dc","woman":true},{"id":"sonic","x":32,"role":"sonic"},{"id":"man","x":8,"dress":"lanyard","coat":"8a8a90","hidden":true,"brave":true}],
+ "beats":[
+  {"id":"loading","say":[["crate","KNOCK KNOCK."],["boffin","It's doing it again."],["netter","It's settling."],["boffin","Crates don't settle."],["crate","Hello?"],["sonic","Don't answer it."],["boffin","Writing down that it said hello."]],
+   "offers":[["crate","OPEN IT","","open:crate","enter:man","alert","go:out"]],
+   "on":[["reveal","say:netter:It's OUT. It's already OUT.","say:boffin:Then what's in the BOX?","alert","go:box"],
+         ["gone:netter","go:box"],["gone:sonic","go:box"],
+         ["gone:boffin","alert","go:box"],
+         ["wait:45","say:sonic:Load it.","say:crate:Is this first class?","drive:van","ship:They've taken it away. Whatever it was had lovely manners.","free:all","end:driven off"]]},
+  {"id":"box","say":[["crate","Is it a bad time?"]],
+   "offers":[["crate","OPEN IT","","open:crate","enter:man","go:out"]],
+   "on":[["broke:crate","enter:man","go:out"],["wait:90","end:left it knocking"]]},
+  {"id":"out","say":[["man","Oh, thank God. I'm an ACCOUNTANT."],["man","I went on a sunbed. They said I'd gone a bit GREY."]],
+   "offers":[["man","LET HIM GO","","say:man:I'll do your tax. I MEAN it.","souls:6","flag:accountant:freed","run:man:600","end:let out"]],
+   "on":[["eat:man","ship:An accountant. You'll be full for an hour and audited for a year.","end:eaten"],
+         ["kill:man","news:DECON CONFIRMS CAPTURED ALIEN 'WAS IN ACCOUNTS'","end:written off"],
+         ["wait:22","say:man:Right. Bye. RIGHT.","flag:accountant:freed","run:man:600","end:let out"]]}
+ ]},
+
+{"id":"accountant_2","name":"The accountant","where":"town","needs":"accountant:freed",
+ "props":[["table",10]],
+ "cast":[{"id":"man","x":-8,"dress":"clipboard","coat":"8a8a90","brave":true}],
+ "beats":[
+  {"id":"desk","say":[["man","There you are. I've done your returns."],["man","The council never claimed you as a hazard. You're OWED."],["man","Just sign. Claw's fine."]],
+   "offers":[["man","SIGN","","souls:25","say:man:Under 'occupation' I've put 'weather'.","flag:accountant:done","news:COUNCIL PAYS REFUND TO 'MR A. FOG'","end:refunded"]],
+   "on":[["gone:man","ship:He'd filed for an extension.","end:closed account"],
+         ["reveal","say:man:Don't get up. Well. Further up."],
+         ["leave","flag:accountant:done","end:late return"]]}
+ ]},
+
+{"id":"stag","name":"The stag do","where":"town","when":"night",
+ "cast":[{"id":"best","x":-14,"dress":"pint","coat":"3a5a8a","brave":true},{"id":"groom","x":2,"dress":"stag","coat":"e8c0d0","brave":true},{"id":"mate","x":18,"dress":"pint","coat":"8a3a3a","brave":true},{"id":"other","x":34,"dress":"pint","coat":"3a7a4a","brave":true}],
+ "beats":[
+  {"id":"out","say":[["best","LAST NIGHT OF FREEDOM!"],["groom","I love her, Gaz. And you've shaved off my eyebrow."],["mate","SHOTS."]],
+   "on":[["near:claws","go:costume"],["near:coat","face:best:you","go:round"],["gone","go:oh"],["wait:80","end:kebab"]]},
+  {"id":"round","say":[["best","You. Coat. You look like you've had a DAY."],["mate","PINT for the coat!"]],
+   "offers":[["best","HAVE A PINT","coat","organ:drunk","feed:8","say:groom:He's all right, him.","say:best:He's got a FACE like a TAX.","flag:stag:pint","end:stood a round"]],
+   "on":[["reveal","say:best:WHERE were you hiding THAT?","go:costume"],["gone","go:oh"],["wait:40","say:mate:Kebab?","end:kebab"]]},
+  {"id":"costume","say":[["best","MATE. That is QUALITY."],["groom","How long did that TAKE you?"],["mate","It's WARM. Lads. It's warm."],["best","Photo! Everyone IN!"]],
+   "offers":[["groom","POSE FOR THE PHOTO","claws","view:stag do WON. look at the COSTUME","souls:10","style:120","say:mate:Why's there no zip?","say:best:...Gaz. There's no zip.","flag:stag:photo","end:posed"]],
+   "on":[["gone","go:oh"],["wait:40","say:groom:Right. Who's hungry?","say:mate:HE looks hungry.","end:kebab"]]},
+  {"id":"oh","say":[["other","That's not a costume."],["groom","I'm still getting MARRIED, right?"]],
+   "on":[["wait:3","panic","flag:stag:dead","end:sobered up"]]}
+ ]},
+
+{"id":"wedding","name":"The wedding","where":"town","when":"day",
+ "props":[["arch",0]],
+ "cast":[{"id":"bride","x":8,"face":-1,"woman":true,"dress":"veil","coat":"f0ece4","pants":"f0ece4","brave":true},{"id":"groom","x":-8,"face":1,"dress":"groom","coat":"2a2a34","brave":true},{"id":"vicar","x":0,"dress":"collar","coat":"18181c","brave":true},{"id":"aunt","x":-32,"face":1,"woman":true,"dress":"party","coat":"8a3a6a"},{"id":"uncle","x":-46,"face":1,"dress":"party","coat":"6a6a70"},{"id":"cousin","x":34,"dress":"party","coat":"c06a2a"},{"id":"nan","x":48,"woman":true,"dress":"party","coat":"4a8a8a","brave":true}],
+ "beats":[
+  {"id":"vows","say":[["vicar","If anyone here knows of any reason why these two"],["vicar","should not be wed, speak now."],["bride","Nobody does. Carry on."],["vicar","I do have to leave a gap."]],
+   "offers":[["vicar","OBJECT","coat","say:vicar:Oh. That's never actually happened.","say:groom:YES. I mean, no. I mean-","say:bride:KEVIN.","run:groom:600","souls:6","flag:wedding:stopped","end:objected"]],
+   "on":[["reveal","say:vicar:...I'll take that as an objection.","free:aunt","free:uncle","free:cousin","go:guest"],
+         ["gone:groom","go:widow"],["gone:bride","go:widower"],["gone","say:vicar:The bride's side, then.","panic"],
+         ["wait:42","say:vicar:Man and wife!","confetti","feed:25","say:nan:There's cake. Give that thin one some cake.","free:all","flag:wedding:cake","end:had some cake"]]},
+  {"id":"guest","say":[["bride","If you're going to do somebody, do HIM."],["groom","SHARON."],["nan","Is this the band?"]],
+   "offers":[["vicar","CARRY ON","claws","say:vicar:Do you. Er. Yes. You do. Man and wife. RUN.","confetti","souls:10","deed:wedding","run:bride:500","run:groom:500","flag:wedding:witness","end:witnessed it"]],
+   "on":[["gone:groom","go:widow"],["gone:bride","go:widower"],["wait:30","panic","deed:wedding","end:ruined"]]},
+  {"id":"widow","say":[["bride","It did say TILL."],["nan","I never liked him."]],"on":[["wait:3","panic","souls:6","deed:wedding","end:widowed"]]},
+  {"id":"widower","say":[["groom","I had a whole SPEECH."],["nan","Go on, then."]],"on":[["wait:4","panic","deed:wedding","end:no speeches"]]}
+ ]},
+
+{"id":"hearse","name":"The funeral","where":"street",
+ "props":[["hearse",34],["coffin",34]],
+ "cast":[{"id":"taker","x":-4,"dress":"tophat","coat":"141418","pants":"141418","brave":true},{"id":"corpse","x":16,"coat":"d8d4d0","pants":"3a3a3a","hidden":true,"brave":true}],
+ "beats":[
+  {"id":"waiting","say":[["coffin","KNOCK KNOCK."],["taker","That's settling."],["coffin","It's not SETTLING, Graham."],["taker","They do say things. It's gas."],["coffin","I had a NAP."],["taker","It's been paid for."]],
+   "offers":[["coffin","OPEN IT","","open:coffin","enter:corpse","go:risen"]],
+   "on":[["reveal","say:taker:Are you here for him? OFFICIALLY?"],
+         ["gone:taker","go:shut"],
+         ["wait:48","say:taker:Mind the road, please.","drive:hearse","say:coffin:GRAHAM.","news:KNOCKING AT CEMETERY 'IS PIPES', SAYS CEMETERY","end:buried"]]},
+  {"id":"shut","say":[["coffin","Was that Graham?"],["coffin","Did somebody get GRAHAM?"]],
+   "offers":[["coffin","OPEN IT","","open:coffin","enter:corpse","go:risen"]],"on":[["wait:60","end:left him in"],["broke:coffin","end:cremated"]]},
+  {"id":"risen","say":[["corpse","CHEERS. Do you know what that box COSTS?"],["taker","I'm not refunding it."],["corpse","It doesn't even FIT."]],
+   "on":[["eat:corpse","say:taker:Oh, well. That's me back in business.","end:second helping"],["kill:corpse","say:taker:There we are. Back in you go.","end:put back"],
+         ["wait:9","souls:7","flag:hearse:alive","run:corpse:600","end:risen"]]}
+ ]},
+
+{"id":"hearse_2","name":"The late Mr Potts","where":"town","needs":"hearse:alive",
+ "props":[["box",0]],
+ "cast":[{"id":"corpse","x":0,"coat":"d8d4d0","pants":"3a3a3a","brave":true},{"id":"one","x":-26,"face":1,"woman":true,"coat":"6a4a8a"},{"id":"two","x":-40,"face":1,"coat":"a07a3a"}],
+ "beats":[
+  {"id":"talk","again":true,"say":[["corpse","I have been DEAD. Ask me anything. Three pounds."],["one","Did you see a light?"],["corpse","I saw a LID."]],
+   "offers":[["corpse","ASK HIM","coat","souls:5","say:corpse:Dark. Bit of a draught. Graham.","flag:hearse:tour","end:asked him"]],
+   "on":[["reveal","say:corpse:THAT'S who let me out! Half price for him!","free:one","free:two","souls:10","flag:hearse:tour","end:remembered you"],
+         ["gone:corpse","say:one:Has he got the three pounds on him?","panic","ship:He's settled now.","end:settled"],
+         ["wait:60","end:heard him out"]]}
+ ]},
+
+{"id":"tour","name":"The monster tour","where":"town",
+ "props":[["booth",22],["bag",-2]],
+ "cast":[{"id":"seller","x":6,"dress":"tophat","coat":"b02a2a","pants":"1e1e22","brave":true},{"id":"one","x":-26,"face":1,"coat":"4a8a8a","brave":true},{"id":"two","x":-40,"face":1,"woman":true,"coat":"b8b060","brave":true},{"id":"three","x":-54,"face":1,"coat":"8a3a3a","brave":true}],
+ "beats":[
+  {"id":"pitch","again":true,"say":[["seller","SEE the MONSTER! Five pound! Four if you're frightened!"],["one","Where is it?"],["seller","It's asleep."],["two","It's a bin bag."],["seller","It's a RARE bin bag."]],
+   "offers":[["seller","BUY A TICKET","coat","souls:-1","say:seller:Front row! Don't touch it. It's got yoghurt in.","go:row"]],
+   "on":[["reveal","go:show"],["gone:seller","say:two:I want my FIVE POUND.","panic","end:refunded"],["wait:80","end:bin day"]]},
+  {"id":"row","say":[["one","It moved!"],["two","That was the wind, Barry."]],
+   "on":[["reveal","go:show"],["gone:seller","say:one:The TOUR guide's part of it!","style:150","panic","end:part of the show"],["wait:30","say:seller:And that concludes the monster.","end:saw a bin bag"]]},
+  {"id":"show","say":[["two","...All right. Worth five pound."],["seller","That's- yes. That's MINE. It's with ME."],["one","Do a ROAR!"]],
+   "offers":[["seller","TAKE THE TILL","claws","souls:12","say:seller:Fair's fair. Talent gets paid.","view:worth every penny","flag:tour:partner","end:went into business"]],
+   "on":[["gone:seller","say:one:And it's INTERACTIVE!","style:200","view:WORTH FIVE POUND","go:over"],["gone","say:seller:No refunds!","style:80","go:over"],["wait:24","say:three:I've read about this. We should leave.","panic","end:gave them a show"]]},
+  {"id":"over","on":[["wait:4","panic","end:gave them a show"]]}
+ ]},
+
+{"id":"tour_2","name":"The understudy","where":"town","needs":"tour:partner",
+ "props":[["booth",24]],
+ "cast":[{"id":"seller","x":10,"dress":"tophat","coat":"b02a2a","pants":"1e1e22","brave":true},{"id":"darren","x":-6,"dress":"foam","coat":"2c3a40","pants":"2c3a40","pose":"wild","brave":true},{"id":"one","x":-34,"face":1,"coat":"4a8a8a"},{"id":"two","x":-48,"face":1,"woman":true,"coat":"b8b060"}],
+ "beats":[
+  {"id":"act","again":true,"say":[["seller","The OFFICIAL monster! Ten pound!"],["darren","Rargh."],["seller","He couldn't commit, so I hired Darren."],["darren","I've got a mortgage. Rargh."]],
+   "offers":[["seller","BUY THE COAT","coat","souls:-2","coat:c03040","say:seller:Genuine replica. That's what HE wears.","flag:tour:franchise","end:bought the coat"]],
+   "on":[["reveal","say:darren:I'm not paid enough for this. I'm not PAID.","run:darren:700","say:seller:He's BACK! Darren, you're fired!","souls:16","flag:tour:franchise","end:comeback"],
+         ["gone:darren","say:seller:He was METHOD.","panic","end:no understudy"],["gone:seller","say:darren:Do I still get paid?","run:darren:700","panic","end:closed early"],["wait:70","end:saw Darren"]]}
+ ]},
+
+{"id":"officer","name":"The constable","where":"town","when":"night","coat":true,
+ "cast":[{"id":"officer","x":0,"role":"police","dress":"cap","brave":true,"woman":false}],
+ "beats":[
+  {"id":"alone","on":[["near","face:officer:you","go:knows"],["reveal","go:back"],["wait:60","end:never spoke"]]},
+  {"id":"knows","say":[["officer","Don't run. I know what you are."],["officer","Three weeks I've been following your coat."],["officer","I've two years to my pension. I'd like them."],["officer","So here's the deal."]],
+   "offers":[["officer","TAKE THE DEAL","","say:officer:I look left. You go right. And wear something ELSE.","coat:3a5a8a","hide:90","souls:5","flag:officer:dealt","end:looked away"]],
+   "on":[["reveal","go:back"],["gone:officer","ship:He was going to look the other way for you. He still is.","end:refused"],
+         ["wait:36","say:officer:Control? Nothing here. Nothing at all.","flag:officer:dealt","walk:officer:240","end:let you go"],
+         ["leave","heat:12","ship:He's calling it in.","end:called it in"]]},
+  {"id":"back","say":[["officer","No. NO. Put it back ON. That's the whole POINT."]],
+   "offers":[["officer","TAKE THE DEAL","","say:officer:I saw a man in a coat. I saw a man in a coat.","coat:3a5a8a","hide:90","souls:5","flag:officer:dealt","end:looked away"]],
+   "on":[["gone:officer","ship:He had two years left. He was specific about it.","end:refused"],["wait:16","say:officer:I'm getting my EYES tested.","run:officer:700","flag:officer:dealt","end:never saw you"]]}
+ ]},
+
+{"id":"officer_2","name":"The inspector","where":"town","needs":"officer:dealt",
+ "cast":[{"id":"officer","x":0,"role":"police","dress":"cap","coat":"2a2e3a","brave":true,"woman":false}],
+ "beats":[
+  {"id":"wire","say":[["officer","Evening. They've made me INSPECTOR."],["officer","Same deal? Only say it a bit louder."],["officer","Into the lapel, if you would."],["officer","No reason."]],
+   "offers":[["officer","TAKE THE DEAL","","say:officer:Sorry. It was this or traffic.","spawn:netter:2","spawn:sonic:1","alert","run:officer:700","flag:officer:rat","end:sold you"]],
+   "on":[["reveal","say:officer:That's evidence, that is. I'll just. Go and file it.","souls:7","run:officer:700","flag:officer:rat","end:lost his nerve"],
+         ["gone:officer","ship:He was wearing a wire. They'll have heard ALL of that.","view:police audio LEAKED. do not listen eating","souls:10","flag:officer:dead","end:heard on tape"],
+         ["wait:34","say:officer:You've gone quiet. That's not suspicious AT ALL.","souls:8","end:said nothing"]]}
+ ]},
+
+{"id":"duel","name":"The duel","where":"town","when":"night",
+ "cast":[{"id":"left","x":-14,"face":1,"dress":"pint","coat":"8a3a3a","brave":true,"woman":false},{"id":"right","x":18,"face":-1,"dress":"pint","coat":"3a5a8a","brave":true,"woman":false},{"id":"ref","x":2,"dress":"clipboard","coat":"d0d0c8","brave":true}],
+ "beats":[
+  {"id":"terms","again":true,"say":[["left","You SAID it."],["right","I never said it."],["ref","Gentlemen. Ten paces."],["left","What's a PACE?"],["right","Metric or proper?"]],
+   "offers":[["ref","SAY GO","","go:fight"]],
+   "on":[["reveal","say:left:He's on MY side.","say:right:He's on MINE."],["gone:left","go:rwon"],["gone:right","go:lwon"],["gone:ref","say:left:Who's keeping SCORE?"],["wait:60","go:fight"]]},
+  {"id":"fight","say":[["ref","GO."]],"on":[["wait:1.6","walk:left:14","walk:right:-14"],["wait:2.4","fall:left","fall:right"],["wait:3.4","say:ref:...I'm calling that a draw.","souls:5","end:a draw"]]},
+  {"id":"rwon","say":[["right","I WON."],["right","I want it written DOWN."]],"on":[["wait:4","souls:3","end:settled it"]]},
+  {"id":"lwon","say":[["left","I WON."],["left","He'd have wanted me to have his chips."]],"on":[["wait:4","souls:3","end:settled it"]]}
+ ]},
+
+{"id":"adequate","name":"Captain Adequate","where":"town","when":"day",
+ "props":[["table",10]],
+ "cast":[{"id":"hero","x":-2,"dress":"cape","coat":"d8a030","pants":"2a4a8a","hp":240,"brave":true,"woman":false},{"id":"one","x":-30,"face":1,"coat":"4a8a8a"},{"id":"two","x":-43,"face":1,"woman":true,"coat":"8a3a6a"},{"id":"three","x":-56,"face":1,"coat":"3a3a3a"}],
+ "beats":[
+  {"id":"queue","again":true,"say":[["hero","One each. Two if you've paid for two."],["one","What do you actually DO?"],["hero","I'm quite strong. For my height."],["two","Are you a real one?"],["hero","I'm on the RESERVE list, madam."]],
+   "offers":[["hero","GET AN AUTOGRAPH","coat","say:hero:Who's it to? ...'The Weather.' Lovely.","souls:5","heal:25","flag:adequate:signed","end:signed"]],
+   "on":[["reveal","go:fight"],["hurt:hero","go:fight"],["wait:80","end:kept his place"]]},
+  {"id":"fight","say":[["hero","I'm contractually a SUPPORT act."]],
+   "on":[["eat:hero","say:one:Can I still get it signed?","news:CAPTAIN ADEQUATE, 41, WAS 'FINE'","deed:adequate","souls:12","panic","end:eaten"],
+         ["kill:hero","news:CAPTAIN ADEQUATE, 41, WAS 'FINE'","deed:adequate","souls:10","panic","end:retired"],
+         ["wait:2.5","heat:45","run:hero:900","say:one:He's QUICK. He never said he was QUICK.","panic"],
+         ["wait:11","news:CAPTAIN ADEQUATE 'MONITORING SITUATION' FROM CARDIFF","end:ran for it"]]}
+ ]},
+
+{"id":"clive","name":"Clive","where":"any",
+ "cast":[{"id":"clive","x":0,"dress":"bib","coat":"b8c4d0","pants":"5a4a3a","brave":true,"woman":false}],
+ "beats":[
+  {"id":"asks","say":[["clive","There you are. I've had a shower."],["clive","I've been off garlic. Or on it. I didn't know which."],["clive","Please eat me."]],
+   "offers":[["clive","NO, THANK YOU","","say:clive:Is it the legs? People say it's the legs.","follow:clive","go:pleads"]],
+   "on":[["eat:clive","go:eaten"],["kill:clive","go:wasted"],["leave","flag:clive:refused","end:left waiting"],["wait:60","say:clive:I'll wait. I'm good at it.","flag:clive:refused","end:left waiting"]]},
+  {"id":"pleads","say":[["clive","I've a lovely marbling. The doctor said so."],["clive","He said it as a WARNING, but still."]],
+   "offers":[["clive","NO.","","say:clive:I'll ask again in a minute.","go:pleads2"]],
+   "on":[["eat:clive","go:eaten"],["kill:clive","go:wasted"],["wait:50","flag:clive:refused","end:left waiting"]]},
+  {"id":"pleads2","say":[["clive","It's been a minute."],["clive","I brought SAUCE."]],
+   "offers":[["clive","NO, CLIVE","","say:clive:Playing hard to get. Fine. I'll MARINATE.","souls:4","flag:clive:refused","walk:clive:260","end:turned down"]],
+   "on":[["eat:clive","go:eaten"],["kill:clive","go:wasted"],["wait:50","flag:clive:refused","end:left waiting"]]},
+  {"id":"eaten","on":[["wait:0.6","ship:He thanked you. Nobody has ever thanked you. Don't get used to it.","flag:clive:eaten","end:eaten, at last"]]},
+  {"id":"wasted","on":[["wait:0.6","ship:He only wanted the one thing.","flag:clive:eaten","end:wasted"]]}
+ ]},
+
+{"id":"clive_2","name":"Clive, again","where":"any","needs":"clive:refused",
+ "props":[["table",12]],
+ "cast":[{"id":"clive","x":0,"dress":"bib","coat":"d8c0a0","pants":"5a4a3a","brave":true,"woman":false}],
+ "beats":[
+  {"id":"asks","say":[["clive","I've brought REFERENCES."],["clive","This one's my dentist. 'Excellent legs.'"],["clive","I've been in a bath of cider since Thursday."]],
+   "offers":[["clive","IT'S NOT YOU","","say:clive:I see. I SEE. There's someone else.","say:clive:Is it a VEGETARIAN?","souls:5","flag:clive:jilted","walk:clive:280","end:let down gently"]],
+   "on":[["eat:clive","go:eaten"],["kill:clive","go:wasted"],["leave","flag:clive:jilted","end:stood up"],["wait:70","flag:clive:jilted","end:stood up"]]},
+  {"id":"eaten","on":[["wait:0.6","ship:Cider. I can taste it from here.","flag:clive:eaten","end:eaten, at last"]]},
+  {"id":"wasted","on":[["wait:0.6","ship:After all that cider.","flag:clive:eaten","end:wasted"]]}
+ ]},
+
+{"id":"clive_3","name":"Clive and Sandra","where":"any","needs":"clive:jilted",
+ "cast":[{"id":"clive","x":-4,"dress":"groom","coat":"3a4a5a","brave":true,"woman":false},{"id":"sandra","x":12,"woman":true,"dress":"party","coat":"8a3a6a","brave":true}],
+ "beats":[
+  {"id":"meets","say":[["clive","Oh. It's you."],["clive","This is Sandra. We met at a support group."],["sandra","He talks about you ALL the time."],["clive","I'm not ready to be eaten just now. I'm HAPPY."]],
+   "offers":[["clive","CONGRATULATE THEM","","say:clive:That means a lot. You could still, if you WANTED-","say:sandra:CLIVE.","confetti","souls:22","flag:clive:happy","end:moved on"]],
+   "on":[["eat:clive","say:sandra:He'd have been UNBEARABLE about this.","flag:clive:eaten","souls:5","go:after"],["kill:clive","say:sandra:Not even a BITE?","flag:clive:eaten","go:after"],["gone:sandra","say:clive:So NOW you're hungry.","flag:clive:refused","go:after"],["wait:70","say:sandra:We'll be late for the buffet.","flag:clive:happy","end:moved on"]]},
+  {"id":"after","on":[["wait:4","panic","end:not to be"]]}
+ ]},
+
+{"id":"film","name":"The film crew","where":"town",
+ "props":[["camera",-32],["light",34]],
+ "cast":[{"id":"director","x":-14,"face":1,"woman":true,"dress":"beret","coat":"18181c","pose":"stand","brave":true},{"id":"operator","x":-40,"face":1,"coat":"3a3a3a","pose":"film","brave":true},{"id":"colin","x":6,"dress":"foam","coat":"2c3a40","pants":"2c3a40","pose":"wild","brave":true},{"id":"extra","x":20,"pose":"cower","coat":"c06a2a"},{"id":"extra2","x":44,"pose":"cower","woman":true,"coat":"4a8a8a"}],
+ "beats":[
+  {"id":"take","again":true,"say":[["director","'Night of the Fog', scene nine. And... MENACE."],["colin","Rargh."],["director","Less bus stop, Colin. More apocalypse."],["colin","What's my motivation?"],["director","You're HUNGRY, Colin."]],
+   "offers":[["director","GIVE A NOTE","coat","say:director:Taller? ...TALLER. Colin, stand on something.","souls:5","flag:film:note","end:gave a note"]],
+   "on":[["reveal","go:cast"],["gone:colin","go:rolling"],["gone:director","say:colin:Is that a WRAP?","run:colin:500","panic","end:wrapped"],["gone","go:rolling"],["wait:80","end:in the can"]]},
+  {"id":"cast","say":[["director","No, no, NO. The crest's all wrong."],["director","Who sent this one? He's too BIG."],["colin","He's very good, actually."]],
+   "offers":[["director","TAKE THE PART","claws","say:director:Fine. You're on. Colin, take five.","view:the NEW one is so much better","souls:14","style:120","deed:film","go:yours"]],
+   "on":[["gone:director","say:colin:Is that a WRAP?","run:colin:500","panic","end:wrapped"],["gone","go:rolling"],["wait:30","say:colin:There's no ZIP on him, Fiona.","go:real"]]},
+  {"id":"yours","say":[["director","And... MENACE."]],"on":[["gone:director","say:operator:I got that. I GOT that.","panic","end:wrapped"],["gone","go:rolling"],["wait:14","say:director:Lovely. LOVELY. Same again tomorrow.","flag:film:star","end:a natural"]]},
+  {"id":"rolling","say":[["director","KEEP ROLLING."],["director","Is that REAL? Is that blood REAL?"],["operator","It's got a really nice colour."]],"on":[["wait:0.5","style:220","deed:film","view:how did they DO this"],["wait:6","panic","free:all","end:one take"]]},
+  {"id":"real","on":[["wait:2","panic","deed:film","end:lost the light"]]}
+ ]},
+
+{"id":"believer","name":"The hiding place","where":"any","when":"wanted",
+ "props":[["shrine",16]],
+ "cast":[{"id":"her","x":0,"role":"believer","dress":"hood","woman":true,"pose":"stand","brave":true}],
+ "beats":[
+  {"id":"here","again":true,"say":[["her","Here. HERE. Get in behind me."],["her","They're looking for everyone. Mostly you."]],
+   "offers":[["her","HIDE WITH HER","","hide:45","cool","coat:c8c4b8","heal:60","say:her:I've put the kettle on. It's been on since Tuesday.","deed:faith","go:hidden"]],
+   "on":[["eat:her","ship:She hid you. You ate the hiding place.","end:eaten"],["kill:her","ship:She'd ironed you a robe.","end:turned on her"],["wait:60","end:never came in"]]},
+  {"id":"hidden","say":[["her","Say something holy. Or just breathe. That'll do."]],"on":[["gone:her","end:poor thanks"],["wait:7","flag:believer:hid","end:hidden"]]}
+ ]},
+
+{"id":"petition","name":"The petition","where":"town","when":"day",
+ "props":[["table",14]],
+ "cast":[{"id":"clip","x":0,"woman":true,"dress":"clipboard","coat":"3a7a4a","brave":true},{"id":"signer","x":26,"coat":"6a6a70"}],
+ "beats":[
+  {"id":"ask","again":true,"say":[["clip","Have you been affected by the monster?"],["clip","We've forty thousand signatures. Thirty of them legible."],["signer","I only wanted the time."]],
+   "offers":[["clip","SIGN IT","coat","say:clip:'A. Monster.' Unusual. Is that Welsh?","souls:5","flag:petition:signed","news:PETITION TO BAN MONSTER REACHES 40,001","end:signed it"]],
+   "on":[["reveal","free:signer","say:clip:Ah. That's a conflict of interest.","say:clip:...You can still SIGN.","go:still"],["gone:clip","news:MONSTER PETITION CLOSES EARLY","panic","end:closed early"],["wait:70","end:unaffected"]]},
+  {"id":"still","offers":[["clip","SIGN IT","claws","say:clip:Under 'comments' he's put a HOLE.","souls:9","flag:petition:signed","news:PETITION TO BAN MONSTER SIGNED BY MONSTER. COUNCIL WILL 'NOTE' IT","end:signed it"]],
+   "on":[["gone:clip","news:MONSTER PETITION CLOSES EARLY","end:closed early"],["wait:20","say:clip:I'll put you down as a maybe.","end:a maybe"]]}
+ ]},
+
+{"id":"busker","name":"The busker","where":"town",
+ "props":[["hat",-10]],
+ "cast":[{"id":"busker","x":0,"dress":"guitar","coat":"a07a3a","brave":true,"woman":false},{"id":"one","x":-28,"face":1,"coat":"3a5a8a"},{"id":"two","x":28,"woman":true,"coat":"8a3a3a"}],
+ "beats":[
+  {"id":"song","again":true,"say":[["busker","~ Oh, it came down one night in the fog ~"],["busker","~ {deed} ~"],["busker","~ and the council said nobody saw ~"]],
+   "offers":[["busker","TIP HIM","coat","souls:-1","say:busker:Cheers. This next one's about you. People LIKE you.","hide:40","feed:6","flag:busker:tipped","end:tipped him"]],
+   "on":[["reveal","free:one","free:two","say:busker:~ ...and it's standing right HERE ~","go:live"],["gone:busker","say:one:He only knew the ONE.","panic","end:last song"],["wait:80","end:heard the song"]]},
+  {"id":"live","offers":[["busker","ENCORE","claws","say:busker:~ and it's got a much nicer FACE than they say ~","view:the busker KEPT PLAYING","souls:9","flag:busker:encore","end:encore"]],
+   "on":[["gone:busker","end:last song"],["wait:18","say:busker:~ and it's still standing here ~","end:stared at him"]]}
+ ]},
+
+{"id":"mugger","name":"The mugger","where":"any","when":"night","coat":true,
+ "cast":[{"id":"mugger","x":0,"dress":"balaclava","coat":"3a3a3a","pants":"2a3448","brave":true,"woman":false}],
+ "beats":[
+  {"id":"lurks","on":[["near","face:mugger:you","pose:mugger:aim","go:asks"],["reveal","go:wrong"],["wait:60","end:not today"]]},
+  {"id":"asks","say":[["mugger","Phone. Wallet. Coat."],["mugger","...That's a nice coat, actually."]],
+   "offers":[["mugger","HAND OVER THE COAT","coat","coat:6a6a70","cool","say:mugger:Pleasure. You're very calm. Are you all right?","ship:He has your description now. Let him wear it.","souls:3","flag:mugger:coat","run:mugger:600","end:robbed you"]],
+   "on":[["reveal","go:wrong"],["gone:mugger","ship:Street crime is down.","end:wrong coat"],["leave","say:mugger:That's RUDE.","end:walked off"],["wait:26","say:mugger:Are you... are you HAVING one?","run:mugger:400","end:unnerved"]]},
+  {"id":"wrong","say":[["mugger","That. That's not in the wallet."],["mugger","Have mine. Have MINE."]],
+   "offers":[["mugger","TAKE HIS WALLET","claws","souls:7","say:mugger:There's a photo of me mum. Keep it. She'd like you.","run:mugger:700","end:robbed him"]],
+   "on":[["wait:0.3","pose:mugger:hands"],["gone:mugger","ship:Street crime is down.","end:wrong coat"],["wait:16","run:mugger:700","end:ran home"]]}
+ ]}
+]
