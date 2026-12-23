@@ -467,15 +467,18 @@ impl Frame {
             }
             // You're the one thing it lights.
             let w = VIEW_W as usize;
-            for y in 1..VIEW_H as usize - 1 {
-                for x in 1..w - 1 {
-                    let i = y * w + x;
+            let o = self.c.to_screen(g.player.chest());
+            for y in (o.y as i32 - 50).max(1)..(o.y as i32 + 50).min(VIEW_H - 1) {
+                for x in (o.x as i32 - 50).max(1)..(o.x as i32 + 50).min(VIEW_W - 1) {
+                    let i = y as usize * w + x as usize;
                     if self.c.sil[i] == 1 && (self.c.sil[i - 1] != 1 || self.c.sil[i + 1] != 1 || self.c.sil[i - w] != 1) {
                         self.c.px[i] = mix(self.c.px[i], 0x38c8b4, 0.75 * k);
                     }
                 }
             }
+            self.lap("sense drain");
             self.hearts(g, t, k);
+            self.lap("hearts");
         }
         // Where you've been.
         for (at, f, left) in s.ghosts.iter() {

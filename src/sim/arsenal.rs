@@ -184,6 +184,16 @@ pub struct Cone {
     av: f32,
 }
 
+/// The arsenal's own dice, so that what it rolls doesn't change what the rest of the town does.
+#[derive(Clone)]
+pub struct Dice(pub crate::rng::Rng);
+
+impl Default for Dice {
+    fn default() -> Self {
+        Dice(crate::rng::Rng::new(0xA25E))
+    }
+}
+
 /// State for one descent (`Game::arsenal`).
 #[derive(Clone, Default)]
 pub struct Arsenal {
@@ -199,6 +209,7 @@ pub struct Arsenal {
     /// Blasts this tick, for what they set off (`Game::explode` fills it).
     pub blasts: Vec<(Vec2, f32)>,
     placed: bool,
+    pub(crate) dice: Dice,
     /// What was in your hand a moment ago, so that being knocked flat drops it.
     was: Option<(ArmK, u8)>,
     tags: u32,
@@ -399,7 +410,7 @@ impl Game {
             None => false,
         });
         for (k, at) in dropped {
-            let v = vec2(self.rng.sym() * 90.0, -170.0);
+            let v = vec2(self.arsenal.dice.0.sym() * 90.0, -170.0);
             self.drop_arm(k, k.wear(), at, v);
         }
     }
@@ -407,8 +418,8 @@ impl Game {
     pub(crate) fn drop_arm(&mut self, kind: ArmK, hp: u8, at: Vec2, vel: Vec2) {
         let mut l = Loose::lying(kind, hp, at);
         l.vel = vel;
-        l.av = self.rng.sym() * 9.0;
-        l.ang = self.rng.sym() * 3.0;
+        l.av = self.arsenal.dice.0.sym() * 9.0;
+        l.ang = self.arsenal.dice.0.sym() * 3.0;
         if self.arsenal.loose.len() > 90 {
             self.arsenal.loose.remove(0);
         }
@@ -551,14 +562,14 @@ impl Game {
 
     fn debris(&mut self, at: Vec2, col: u32, n: usize) {
         for _ in 0..n {
-            let v = vec2(self.rng.sym() * 220.0, -self.rng.f() * 260.0);
+            let v = vec2(self.arsenal.dice.0.sym() * 220.0, -self.arsenal.dice.0.f() * 260.0);
             self.world.parts_push(Particle { x: at.x, y: at.y, vx: v.x, vy: v.y, col, kind: PK::Debris, mat: AIR, life: 0.9, size: 1 });
         }
     }
 
     fn glass(&mut self, at: Vec2, n: usize) {
         for _ in 0..n {
-            let v = vec2(self.rng.sym() * 260.0, -self.rng.f() * 260.0);
+            let v = vec2(self.arsenal.dice.0.sym() * 260.0, -self.arsenal.dice.0.f() * 260.0);
             self.world.parts_push(Particle { x: at.x, y: at.y, vx: v.x, vy: v.y, col: 0xa8d8b8, kind: PK::Glass, mat: AIR, life: 0.9, size: 1 });
         }
         self.cues.push(Cue::Glass(at));
@@ -566,8 +577,8 @@ impl Game {
 
     fn sparks(&mut self, at: Vec2, dir: Vec2, n: usize) {
         for _ in 0..n {
-            let v = dir * self.rng.range(60.0, 260.0) + vec2(self.rng.sym() * 120.0, self.rng.sym() * 120.0 - 40.0);
-            self.world.parts_push(Particle { x: at.x, y: at.y, vx: v.x, vy: v.y, col: if self.rng.chance(0.5) { 0xffe0a0 } else { 0xff9a40 }, kind: PK::Spark, mat: AIR, life: 0.16 + self.rng.f() * 0.2, size: 1 });
+            let v = dir * self.arsenal.dice.0.range(60.0, 260.0) + vec2(self.arsenal.dice.0.sym() * 120.0, self.arsenal.dice.0.sym() * 120.0 - 40.0);
+            self.world.parts_push(Particle { x: at.x, y: at.y, vx: v.x, vy: v.y, col: if self.arsenal.dice.0.chance(0.5) { 0xffe0a0 } else { 0xff9a40 }, kind: PK::Spark, mat: AIR, life: 0.16 + self.arsenal.dice.0.f() * 0.2, size: 1 });
         }
     }
 
@@ -813,7 +824,7 @@ impl Game {
                 let n = v.len();
                 for i in v {
                     let at = self.people.list[i].chest();
-                    let up = self.rng.range(120.0, 260.0);
+                    let up = self.arsenal.dice.0.range(120.0, 260.0);
                     self.harm(i, at, vec2(f * 1000.0, -up), 15.0 * pw, How::Club);
                     hit = true;
                 }
@@ -913,8 +924,8 @@ impl Game {
                     let q = self.people.list[i].chest();
                     let d = vec2((q.x - c.x).signum(), -0.25);
                     self.harm(i, q, d * 800.0, 24.0 * pw, How::Club);
-                    if self.rng.chance(0.3) {
-                        let b = [7, 9, 0][self.rng.int(0, 3) as usize];
+                    if self.arsenal.dice.0.chance(0.3) {
+                        let b = [7, 9, 0][self.arsenal.dice.0.int(0, 3) as usize];
                         self.take_off(i, b, d, How::Hook);
                     }
                 }
@@ -971,7 +982,7 @@ impl Game {
                 self.player.bloody = (self.player.bloody + 0.03).min(1.0);
                 self.shake(0.08);
                 // About a quarter of a second to get through anything.
-                if self.rng.chance(0.4) {
+                if self.arsenal.dice.0.chance(0.4) {
                     self.take_off(i, bone, vec2(self.player.facing * 0.5, -0.4), How::Saw);
                     self.stop(0.04);
                 }
@@ -1188,10 +1199,12 @@ impl Game {
             let (x, y) = (l.pos.x as i32, l.pos.y as i32);
             let lit = self.tick % 6 == 0 && (-1..=1).any(|a| (-1..=1).any(|b| self.world.get(x + a * 5, y + b * 5) == FIRE));
             let hit = self.arsenal.blasts.iter().any(|(at, r)| (*at - l.pos).length() < *r);
-            let shot = self.proj.iter().any(|p| matches!(p.kind, ProjK::Bullet { .. } | ProjK::Shot { .. }) && seg_dist(l.pos, p.pos - p.vel * dt, p.pos) < 6.0);
-            if lit || hit || shot {
+            let shot = self.proj.iter().find(|p| matches!(p.kind, ProjK::Bullet { .. } | ProjK::Shot { .. }) && seg_dist(l.pos, p.pos - p.vel * dt, p.pos) < 6.0);
+            // (Theirs, if it was their bullet: and then it's you it hurts.)
+            let theirs = shot.map(|p| matches!(p.kind, ProjK::Bullet { .. })).unwrap_or(false);
+            if lit || hit || shot.is_some() {
                 self.arsenal.blasts.clear();
-                self.explode(l.pos, 22.0, 280.0, true);
+                self.explode(l.pos, 22.0, 280.0, !theirs);
                 return false;
             }
         }
@@ -1263,7 +1276,7 @@ impl Game {
                 l.vel = l.vel.lerp(d * 1000.0, (dt * 5.0).min(1.0));
                 let back = l.pos - d * 7.0;
                 for _ in 0..2 {
-                    let j = self.rng.sym() * 40.0;
+                    let j = self.arsenal.dice.0.sym() * 40.0;
                     self.world.parts_push(Particle { x: back.x, y: back.y, vx: -d.x * 200.0 + j, vy: -d.y * 200.0 - j, col: 0xe8ecec, kind: PK::Smoke, mat: AIR, life: 0.7, size: 2 });
                 }
                 self.sparks(back, -d, 2);
@@ -1551,7 +1564,7 @@ impl Game {
         let ny = l.pos.y + l.vel.y * dt;
         if self.world.walk_blocked(l.pos.x as i32, ny as i32 + 4) {
             // On the ground it pulls itself along.
-            l.vel.y = -self.rng.f() * 40.0;
+            l.vel.y = -self.arsenal.dice.0.f() * 40.0;
             l.vel.x += (f * 250.0 - l.vel.x) * (dt * 4.0).min(1.0);
             l.ang = if f > 0.0 { 0.12 } else { std::f32::consts::PI - 0.12 };
             self.sparks(l.pos + vec2(f * 7.0, 3.0), vec2(-f, -0.5), 2);

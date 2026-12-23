@@ -141,7 +141,7 @@ impl Game {
             self.support.rabid.push(Rabid::new(id, 90.0));
         }
         for _ in 0..12 {
-            let v = vec2(self.rng.sym() * 90.0, -self.rng.f() * 120.0);
+            let v = vec2(self.arsenal.dice.0.sym() * 90.0, -self.arsenal.dice.0.f() * 120.0);
             self.world.parts_push(Particle { x: neck.x, y: neck.y, vx: v.x, vy: v.y, col: s.color(), kind: PK::Spark, mat: AIR, life: 0.5, size: 1 });
         }
         self.cues.push(Cue::Serum(neck));
@@ -516,7 +516,7 @@ impl Game {
         }
         for (i, q) in shocked {
             let wet = self.people.list[i].wet > 0.0;
-            let j = vec2(self.rng.sym() * 150.0, -90.0 - self.rng.f() * 120.0);
+            let j = vec2(self.arsenal.dice.0.sym() * 150.0, -90.0 - self.arsenal.dice.0.f() * 120.0);
             let live = self.people.list[i].alive;
             self.harm(i, q, j, if live { if wet { 16.0 } else { 8.0 } } else { 0.0 }, How::Power);
             let p = &mut self.people.list[i];
@@ -525,10 +525,10 @@ impl Game {
             p.char_k = (p.char_k + 0.05).min(1.0);
             // Every muscle at once.
             for k in [LHAND, RHAND, LFOOT, RFOOT, HEAD] {
-                let v = vec2(self.rng.sym() * 260.0, self.rng.sym() * 260.0);
+                let v = vec2(self.arsenal.dice.0.sym() * 260.0, self.arsenal.dice.0.sym() * 260.0);
                 p.body.o[k] -= v * DT;
             }
-            if self.rng.chance(0.12) && !wet {
+            if self.arsenal.dice.0.chance(0.12) && !wet {
                 p.burning = p.burning.max(1.5);
             }
             if self.tick % 15 == 0 {
