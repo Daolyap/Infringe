@@ -21,6 +21,17 @@ fn list(k: &str) -> Vec<String> {
     std::env::var(k).map(|v| v.split(',').map(|s| s.trim().to_lowercase()).collect()).unwrap_or_default()
 }
 
+/// What the town remembers, for shots: WEIGHT=0-100, DEEDS=, TROPHY=<supe>.
+fn life_cfg(name: &str) -> crate::sim::life::LifeCfg {
+    let mut c = crate::sim::life::LifeCfg { trophy: std::env::var("TROPHY").ok().and_then(|k| RKind::from_str(&k)), ..Default::default() };
+    let w = env_f("WEIGHT", if name == "remembered" { 80.0 } else { 0.0 });
+    if w > 0.0 {
+        let deeds = std::env::var("DEEDS").unwrap_or("cars,church,post,supe:blitz".into());
+        c.town = crate::sim::life::memory::TownMemory { weight: w, dead: (w * 1.6) as u32, faith: w * 0.6, coat: 0x8a3a3a, deeds: deeds.split(',').map(String::from).collect() };
+    }
+    c
+}
+
 pub fn make(name: &str) -> Game {
     let district = std::env::var("DISTRICT").map(|s| District::from_str(&s)).unwrap_or(match name {
         "docks" => District::Docks,
@@ -55,6 +66,7 @@ pub fn make(name: &str) -> Game {
         stage: 0,
         conditions: list("COND").iter().chain(name.strip_prefix("cond_").map(|s| s.to_string()).iter()).filter_map(|s| crate::sim::conditions::Kind::from_name(s)).collect(),
         support: list("CALLS").iter().chain(name.strip_prefix("call_").map(|s| s.to_string()).iter()).filter_map(|s| crate::sim::support::Call::from_id(s)).collect(),
+        life: life_cfg(name),
     };
     let mut g = Game::new(cfg);
     if std::env::var("RAIN").is_ok() {
@@ -536,6 +548,30 @@ pub fn scripted(name: &str, g: &mut Game, tick: u32) -> Input {
             if tick == 4 {
                 g.call_ship();
             }
+        }
+        "encounter" => {
+            // A stranger's scene, played: ENC=<id>. USE=n presses E at tick n, REVEAL=n drops the coat.
+            if tick == 1 {
+                let at = g.player.m.pos;
+                g.people.list.retain(|p| (p.x - at.x).abs() > 260.0 || p.indoors);
+                let id = std::env::var("ENC").unwrap_or("cash_machine".into());
+                if !g.stage_scene(&id, at.x + env_f("GAP", 46.0), 1.0) {
+                    eprintln!("no such encounter: {}", id);
+                }
+            }
+            i.use_p = tick == env_f("USE", 0.0) as u32 && tick > 0;
+            i.disguise_p = tick == env_f("REVEAL", 0.0) as u32 && tick > 0;
+        }
+        "diet" => {
+            // Eating a soldier, an office worker and somebody from the pub.
+            use crate::sim::life::Dress;
+            if tick % 60 == 1 && tick < 180 {
+                let k = tick as usize / 60;
+                let i = g.people.spawn([Role::Soldier, Role::Civ, Role::Civ][k], p.x + 14.0, p.y);
+                g.people.list[i].dress = [Dress::Plain, Dress::Lanyard, Dress::Pint][k];
+            }
+            i.grab_p = tick % 60 == 3 && tick < 180;
+            i.use_p = tick % 60 == 16 && tick < 180;
         }
         "club" | "swing" => {
             // Rip out the nearest lamp post (or grab someone) and swing it into a squad.

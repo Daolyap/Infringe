@@ -16,7 +16,7 @@ mod conditions;
 pub mod support;
 mod wrecks;
 mod arsenal;
-mod life;
+pub mod life;
 mod heist;
 pub mod county;
 mod deep;

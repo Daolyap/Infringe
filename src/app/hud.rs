@@ -569,7 +569,9 @@ pub fn draw(ui: &Ui, g: &Game, hs: &mut HudState, mouse: Vec2, t: f32, dt: f32) 
         }
     }
     let k = |i: usize| hs.keys[i];
-    let hint = if g.driving().is_some() {
+    let hint = if g.life.offer.is_some() {
+        String::new()
+    } else if g.driving().is_some() {
         format!("{} {} drive   {} brake   {} through the buildings   {} get out   {} the roof", k(keys::LEFT), k(keys::RIGHT), k(keys::DOWN), k(keys::DASH), k(keys::USE), k(keys::DISGUISE))
     } else if broken {
         format!("{}  ABSORB", k(keys::USE))

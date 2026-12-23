@@ -249,6 +249,11 @@ pub struct Player {
     pub swing_t: f32,
     pub swing_hit: bool,
     pub swings: u8,
+    /// How much faster your punches come (`life/diet.rs`).
+    pub quick: f32,
+    /// The next hit does nothing (`life/trophy.rs`), and it just did.
+    pub ward: bool,
+    pub warded: bool,
 }
 
 impl Player {
@@ -321,6 +326,9 @@ impl Player {
             swing_t: 0.0,
             swing_hit: false,
             swings: 0,
+            quick: 1.0,
+            ward: false,
+            warded: false,
             trail: Vec::new(),
         }
     }
@@ -387,6 +395,12 @@ impl Player {
     /// Take a hit. Returns true if it landed.
     pub fn hurt(&mut self, dmg: f32, knock: Vec2) -> bool {
         if self.iframes > 0.0 || !self.alive() || matches!(self.state, PState::Absorb { .. } | PState::Clash) {
+            return false;
+        }
+        if self.ward {
+            self.ward = false;
+            self.warded = true;
+            self.since_hurt = 0.0;
             return false;
         }
         self.hp -= dmg * self.dmg_taken / self.mods.armour;
@@ -587,7 +601,7 @@ impl Player {
                     _ => (0.30, 0.11),
                 };
                 control = if kind == 2 { 0.3 } else { 0.75 };
-                let t = t + dt;
+                let t = t + dt * self.quick;
                 let mut hit = hit;
                 if !hit && t >= active {
                     hit = true;

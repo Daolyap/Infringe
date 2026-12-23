@@ -318,7 +318,7 @@ impl Game {
     }
 
     /// Could you stand with your feet at `at`?
-    fn room_at(&self, at: Vec2) -> bool {
+    fn room_to_stand(&self, at: Vec2) -> bool {
         let (x, y) = (at.x as i32, at.y as i32);
         x > HW + 2 && x < self.world.w - HW - 2 && (1..PH).step_by(3).all(|dy| [-HW, -HW / 2, 0, HW / 2, HW - 1].iter().all(|dx| !self.world.walk_blocked(x + dx, y - dy)))
     }
@@ -342,7 +342,7 @@ impl Game {
         for y in ys {
             for (s, d) in [(side, 16.0), (-side, 16.0), (side, 9.0), (-side, 9.0)] {
                 let to = vec2(tp.x + s * d, y);
-                if !self.room_at(to) || self.world.raycast(to - vec2(0.0, PH as f32 * 0.62), tp, true).is_some() {
+                if !self.room_to_stand(to) || self.world.raycast(to - vec2(0.0, PH as f32 * 0.62), tp, true).is_some() {
                     continue;
                 }
                 if self.clear_way(from, to) {

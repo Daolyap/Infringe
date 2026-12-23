@@ -282,13 +282,14 @@ impl<'a> Gen<'a> {
     pub(crate) fn tree(&mut self, x: i32) {
         let g = self.w.ground_y;
         let h = self.rng.int(40, 70);
-        self.rect(x - 2, g - h, x + 2, g, TRUNK);
         let r = self.rng.int(14, 22);
+        self.rect(x - 2, g - h, x + 2, g, TRUNK);
         let cy = g - h - r / 2;
         for dy in -r..=r {
             for dx in -r - 4..=r + 4 {
                 let d = (dx * dx) as f32 / ((r + 4) * (r + 4)) as f32 + (dy * dy) as f32 / (r * r) as f32;
-                if d < 1.0 && hash2(x + dx, cy + dy, 5) % 7 != 0 {
+                // Lopped by the council at head height: in your coat you can't walk through leaves.
+                if d < 1.0 && cy + dy < g - 41 && hash2(x + dx, cy + dy, 5) % 7 != 0 {
                     self.put(x + dx, cy + dy, FOLIAGE);
                 }
             }

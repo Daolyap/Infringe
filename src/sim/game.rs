@@ -310,6 +310,8 @@ pub struct GameCfg {
     pub conditions: Vec<super::conditions::Kind>,
     /// What the ship will send if you signal for it (`support.rs`).
     pub support: Vec<super::support::Call>,
+    /// The trophy you're wearing, and what the place and its people remember (`life.rs`).
+    pub life: super::life::LifeCfg,
 }
 
 /// Mutations that change the rules rather than the numbers.
@@ -351,7 +353,7 @@ pub mod tip {
 
 impl Default for GameCfg {
     fn default() -> Self {
-        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true, difficulty: 1, hunters: 0, tips: 0, rules: Rules::default(), power_tiers: [0; 9], sandbox: None, stage: 0, conditions: Vec::new(), support: Vec::new() }
+        GameCfg { seed: 7, width: 7680, district: District::High, hour: 17.5, directive: None, mods: Mods::default(), powers: Vec::new(), disguised: true, events: true, difficulty: 1, hunters: 0, tips: 0, rules: Rules::default(), power_tiers: [0; 9], sandbox: None, stage: 0, conditions: Vec::new(), support: Vec::new(), life: Default::default() }
     }
 }
 
@@ -736,6 +738,7 @@ impl Game {
         }
         g.begin_conditions(cfg.conditions);
         g.begin_support(cfg.support);
+        g.begin_life(cfg.life);
         g.update_camera(1.0);
         g
     }
@@ -1008,6 +1011,15 @@ impl Game {
             Some(i) => {
                 sense_inp = i;
                 &sense_inp
+            }
+            None => inp,
+        };
+        // Somebody in the street with something to offer: E is theirs.
+        let life_inp;
+        let inp = match self.life_input(inp) {
+            Some(i) => {
+                life_inp = i;
+                &life_inp
             }
             None => inp,
         };
@@ -1495,6 +1507,7 @@ impl Game {
     pub(crate) fn resolve(&mut self, s: Strike) -> bool {
         // Divine Right: your blows land as a god's.
         let s = if self.divine_t > 0.0 { Strike { dmg: s.dmg * 1.4, imp: s.imp * 1.2, ..s } } else { s };
+        let s = self.life_strike(s);
         self.people.method = match s.kind {
             SK::Jab | SK::Cross | SK::Hay => How::Punch,
             SK::Smash => How::Smash,
@@ -1880,6 +1893,7 @@ impl Game {
     }
 
     fn harvest(&mut self, i: usize) {
+        self.digest_person(i);
         self.people.method = How::Harvest;
         self.player.state = PState::Harvest { t: 0.45 };
         let p = &mut self.people.list[i];
@@ -2213,7 +2227,7 @@ impl Game {
                 // your feet; this is crowd control at range. Everyone in reach goes down and drops
                 // their gun, heads go up close, glass goes, cars and aircraft are knocked about, and
                 // a supe winding up is broken out of it.
-                let r = 190.0 + 30.0 * tf;
+                let r = (190.0 + 30.0 * tf) * self.loud();
                 let close = 42.0 + 6.0 * tf;
                 self.cues.push(Cue::Sonic(c));
                 self.fx.push(Fx::Ring { at: c, r: 6.0, max: r, t: 0.32, col: 0xf4f8ff });
@@ -2439,7 +2453,7 @@ impl Game {
     }
 
     /// Lightning from you to the nearest target, then on to the next nearest.
-    fn chain_lightning(&mut self, from: Vec2, hops: usize, dmg: f32) {
+    pub(crate) fn chain_lightning(&mut self, from: Vec2, hops: usize, dmg: f32) {
         self.people.method = How::Power;
         let mut at = from;
         let mut hit_people: Vec<usize> = Vec::new();
@@ -3306,6 +3320,7 @@ impl Game {
             self.cues.push(Cue::Splat(at));
             self.stats.souls += 15;
             self.stats.wardens += 1;
+            self.digest(super::life::diet::Organ::Warden, at);
             self.player.bloody = (self.player.bloody + 0.5).min(1.0);
             self.text(at - vec2(0.0, 20.0), "+15 SOULS", 0x60e0d0);
             self.stop(0.1);
@@ -3333,6 +3348,7 @@ impl Game {
         self.player.hp = self.player.max_hp;
         self.player.energy = 100.0;
         self.stats.absorbed.push(k);
+        self.digest(super::life::diet::Organ::Supe, at);
         self.player.bloody = 1.0;
         self.stats.souls += 50;
         if !self.powers.contains(&k) && k != RKind::Prime {
